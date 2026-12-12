@@ -1,0 +1,15 @@
+[package]
+name = "antd-rune"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native GPU-rendered Ant Design (v5/v6) component library for Rune"
+
+[dependencies]
+rune.workspace = true
+rune-headless.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

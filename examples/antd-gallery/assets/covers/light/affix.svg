@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="155px" height="104px" viewBox="0 0 155 104" version="1.1">
+    
+    <g id="组件骨架图更新" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版" transform="translate(-176.000000, -5141.000000)">
+            <g id="Affix" transform="translate(176.000000, 5141.000000)">
+                <rect id="矩形复制-42" fill="#F5F5F5" fill-rule="nonzero" x="0" y="19" width="155" height="10" />
+                <rect id="矩形复制-47" fill="#F5F5F5" fill-rule="nonzero" x="0" y="0" width="155" height="10" />
+                <rect id="矩形复制-43" fill="#F5F5F5" fill-rule="nonzero" x="0" y="38" width="155" height="10" />
+                <rect id="矩形复制-44" fill="#F5F5F5" fill-rule="nonzero" x="0" y="56" width="155" height="10" />
+                <rect id="矩形复制-45" fill="#F5F5F5" fill-rule="nonzero" x="0" y="75" width="155" height="10" />
+                <rect id="矩形复制-46" fill="#F5F5F5" fill-rule="nonzero" x="0" y="94" width="155" height="10" />
+                <rect id="矩形" fill="#1677FF" x="0" y="72" width="80" height="32" rx="6" />
+                <g id="编组" transform="translate(23.000000, 77.000000)" fill="#FFFFFF" fill-rule="nonzero" font-family="PingFangSC-Regular, PingFang SC" font-size="16" font-weight="normal">
+                    <g id="Affix"><path d="M1298 0H1112L960 402H352L209 0H22L572 1434H746ZM905 553 680 1164Q669 1194 658 1260H654Q644 1199 631 1164L408 553Z" transform="translate(0.000,17.000) scale(0.007812,-0.007812)" /><path d="M672 1372Q624 1399 563 1399Q391 1399 391 1182V1024H631V884H391V0H228V884H53V1024H228V1190Q228 1351 321.0 1444.5Q414 1538 553 1538Q628 1538 672 1520Z" transform="translate(10.320,17.000) scale(0.007812,-0.007812)" /><path d="M672 1372Q624 1399 563 1399Q391 1399 391 1182V1024H631V884H391V0H228V884H53V1024H228V1190Q228 1351 321.0 1444.5Q414 1538 553 1538Q628 1538 672 1520Z" transform="translate(15.328,17.000) scale(0.007812,-0.007812)" /><path d="M250 1284Q206 1284 175.0 1314.0Q144 1344 144 1390Q144 1436 175.0 1466.5Q206 1497 250 1497Q295 1497 326.5 1466.5Q358 1436 358 1390Q358 1346 326.5 1315.0Q295 1284 250 1284ZM330 0H166V1024H330Z" transform="translate(20.336,17.000) scale(0.007812,-0.007812)" /><path d="M914 1024 570 506 908 0H717L516 332Q497 363 471 410H467Q462 401 420 332L215 0H26L375 502L41 1024H232L430 674Q452 635 473 594H477L733 1024Z" transform="translate(24.211,17.000) scale(0.007812,-0.007812)" /></g></g>
+            </g>
+        </g>
+    </g>
+</svg>

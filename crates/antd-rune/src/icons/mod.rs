@@ -1,0 +1,137 @@
+//! Official Ant Design vector icon catalog (`@ant-design/icons-svg`, 1024×1024 SVG paths)
+//! and official `Empty` / `Result` / brand SVG illustrations.
+
+pub mod filled;
+pub mod illustrations;
+pub mod outlined;
+
+pub use filled::{
+    ALIPAY_CIRCLE_FILLED, APPLE_FILLED, BELL_FILLED, BUG_FILLED, BULB_FILLED, CARET_DOWN,
+    CARET_LEFT, CARET_RIGHT, CARET_UP, CHECK_CIRCLE_FILLED, CHECK_SQUARE_FILLED, CHROME_FILLED,
+    CLOSE_CIRCLE_FILLED, CLOUD_FILLED, CROWN_FILLED, EXCLAMATION_CIRCLE_FILLED, FIRE_FILLED,
+    FLAG_FILLED, FOLDER_FILLED, GITHUB_FILLED, HEART_FILLED, HOME_FILLED, INFO_CIRCLE_FILLED,
+    LIKE_FILLED, LOCK_FILLED, MINUS_CIRCLE_FILLED, PLUS_CIRCLE_FILLED, QUESTION_CIRCLE_FILLED,
+    SETTING_FILLED, SMILE_FILLED, STAR_FILLED, THUNDERBOLT_FILLED, WARNING_FILLED, WECHAT_FILLED,
+    WINDOWS_FILLED,
+};
+pub use illustrations::{
+    ANT_LOGO, EMPTY_DEFAULT_DARK, EMPTY_DEFAULT_LIGHT, EMPTY_SIMPLE_DARK, EMPTY_SIMPLE_LIGHT,
+    RESULT_403, RESULT_404, RESULT_500, empty_default, empty_simple,
+};
+pub use outlined::{
+    ALIGN_CENTER, ALIGN_LEFT, ALIGN_RIGHT, ANT_DESIGN, API, APPSTORE, AREA_CHART, ARROW_DOWN,
+    ARROW_LEFT, ARROW_RIGHT, ARROW_UP, BAR_CHART, BELL, BG_COLORS, BOLD, BOOK, BRANCHES, BUG, BULB,
+    CALENDAR, CAMERA, CHECK, CHECK_CIRCLE, CLOCK_CIRCLE, CLOSE, CLOSE_CIRCLE, CLOUD,
+    CLOUD_DOWNLOAD, CLOUD_UPLOAD, CODE, COMMENT, COMPASS, COMPRESS, CONTROL, COPY, CROWN,
+    CUSTOMER_SERVICE, DASHBOARD, DATABASE, DELETE, DESKTOP, DISLIKE, DOUBLE_LEFT, DOUBLE_RIGHT,
+    DOWN, DOWNLOAD, EDIT, ELLIPSIS, ENVIRONMENT, EXCLAMATION_CIRCLE, EXPAND, EXPERIMENT, EXPORT,
+    EYE, EYE_INVISIBLE, FILE_TEXT, FILTER, FIRE, FLAG, FOLDER, FOLDER_OPEN, FONT_SIZE, FORM_ICON,
+    FULLSCREEN, FULLSCREEN_EXIT, GIFT, GITHUB, GLOBAL, HEART, HIGHLIGHT, HISTORY, HOME, IMPORT,
+    INBOX, INFO_CIRCLE, ITALIC, KEY, LAPTOP, LEFT, LIKE, LINE_CHART, LINK_ICON, LOADING,
+    LOADING_3_QUARTERS, LOCK, LOGIN, LOGOUT, MAIL, MENU, MENU_FOLD, MENU_UNFOLD, MESSAGE, MINUS,
+    MINUS_CIRCLE, MOBILE, MOON, MORE, NOTIFICATION, ORDERED_LIST, PAPER_CLIP, PAUSE_CIRCLE, PHONE,
+    PICTURE, PIE_CHART, PLAY_CIRCLE, PLUS, PLUS_CIRCLE, POWEROFF, PRINTER, PUSHPIN, QRCODE_ICON,
+    QUESTION_CIRCLE, REDO, RELOAD, RIGHT, ROCKET, ROTATE_LEFT, ROTATE_RIGHT, SAFETY, SAVE, SCISSOR,
+    SEARCH, SEND, SETTING, SHARE_ALT, SHOPPING_CART, SLIDERS, SMILE, SORT_ASCENDING,
+    SORT_DESCENDING, STAR, SUN, SWAP, SYNC, TABLE_ICON, TAG_ICON, TEAM, THUNDERBOLT, TOOL,
+    TRANSLATION, TROPHY, UNDERLINE, UNDO, UNLOCK, UNORDERED_LIST, UP, UPLOAD, USER,
+    VERTICAL_ALIGN_TOP, WARNING, WIFI, ZOOM_IN, ZOOM_OUT,
+};
+
+use rune::{Color, El, Icon, LoopSpec, icon};
+
+use crate::theme::AntTheme;
+
+/// Renders an official Ant Design SVG icon with theme-aware tinting, hover-group tinting,
+/// and optional GPU-driven spin animation (`LoopSpec::rotation(1.0)`).
+pub struct AntIcon {
+    glyph: &'static Icon,
+    size: f32,
+    color: Option<Color>,
+    group_color: Option<Color>,
+    spin: bool,
+    rotate_deg: Option<f32>,
+    label: Option<String>,
+}
+
+impl AntIcon {
+    pub fn new(glyph: &'static Icon) -> Self {
+        Self {
+            glyph,
+            size: 16.0,
+            color: None,
+            group_color: None,
+            spin: false,
+            rotate_deg: None,
+            label: None,
+        }
+    }
+
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// Icon foreground color while its nearest ancestor `.hover_group_pointer()` is hovered.
+    pub fn group_color(mut self, color: Color) -> Self {
+        self.group_color = Some(color);
+        self
+    }
+
+    /// Enables smooth 1.0s continuous GPU rotation (matching Ant Design `<Icon spin />`).
+    pub fn spin(mut self, spin: bool) -> Self {
+        self.spin = spin;
+        self
+    }
+
+    /// Static clockwise rotation in degrees (matching Ant Design `<Icon rotate={deg} />`).
+    pub fn rotate(mut self, degrees: f32) -> Self {
+        self.rotate_deg = Some(degrees);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn build(self, theme: &AntTheme) -> El {
+        let mut el = icon(self.glyph, self.size).color(self.color.unwrap_or(theme.color_text));
+        if let Some(gc) = self.group_color {
+            el = el.group_color(gc);
+        }
+        if let Some(deg) = self.rotate_deg {
+            el = el.rotate(deg.to_radians());
+        }
+        if self.spin {
+            el = el.looping(LoopSpec::rotation(1.0));
+        }
+        if let Some(label) = self.label {
+            el = el.role("img").label(label);
+        }
+        el
+    }
+}
+
+/// Returns the full built-in official Ant Design icon catalog `(AntDesignName, &Icon)`.
+pub fn all_icons() -> Vec<(&'static str, &'static Icon)> {
+    let mut out = Vec::with_capacity(outlined::LIST.len() + filled::LIST.len());
+    out.extend_from_slice(outlined::LIST);
+    out.extend_from_slice(filled::LIST);
+    out
+}
+
+/// Returns only official Outlined icons.
+pub fn outlined_icons() -> &'static [(&'static str, &'static Icon)] {
+    outlined::LIST
+}
+
+/// Returns only official Filled icons.
+pub fn filled_icons() -> &'static [(&'static str, &'static Icon)] {
+    filled::LIST
+}

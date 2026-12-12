@@ -1,0 +1,9 @@
+/target/
+/artifacts/
+/.ref/
+__pycache__/
+*.pyc
+*.snap.png
+.DS_Store
+Thumbs.db
+

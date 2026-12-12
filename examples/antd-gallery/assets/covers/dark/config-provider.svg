@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150px" height="93px" viewBox="0 0 150 93" version="1.1">
+    
+    <g id="组件骨架图更新" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版---黑" transform="translate(-543.000000, -5147.000000)" fill-rule="nonzero">
+            <g id="ConfigProvider" transform="translate(543.000000, 5147.000000)">
+                <rect id="矩形复制-81" fill="#1677FF" x="0" y="0" width="25" height="6" />
+                <rect id="矩形复制-163" fill="#1677FF" x="100" y="0" width="25" height="6" />
+                <rect id="矩形复制-167" fill="#1677FF" x="0" y="70" width="61" height="6" />
+                <rect id="矩形复制-165" fill="#1677FF" x="108" y="14" width="29" height="6" />
+                <rect id="矩形复制-164" fill="#52C216" x="133" y="0" width="17" height="6" />
+                <rect id="矩形复制-169" fill="#52C216" x="69" y="70" width="17" height="6" />
+                <rect id="矩形复制-170" fill="#52C216" x="21" y="84" width="17" height="6" />
+                <rect id="矩形复制-162" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="33" y="0" width="59" height="6" />
+                <rect id="矩形复制-82" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="0" y="14" width="100" height="6" />
+                <rect id="矩形复制-83" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="0" y="28" width="43" height="6" />
+                <rect id="矩形复制-168" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="94" y="70" width="52" height="6" />
+                <rect id="矩形复制-171" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="46" y="84" width="52" height="6" />
+                <rect id="矩形复制-166" fill-opacity="0.15" fill="#FFFFFF" opacity="0.999255952" x="51" y="28" width="74" height="6" />
+                <g id="&lt;" transform="translate(10.000000, 79.000000)" fill="#FFFFFF" fill-opacity="0.65" font-family="PingFangSC-Regular, PingFang SC" font-size="10" font-weight="normal">
+                    <g><path d="M1132 127 272 559V618L1132 1100V950L490 594V590L1132 276Z" transform="translate(0.000,11.000) scale(0.004883,-0.004883)" /></g></g>
+                <g id="&lt;复制" transform="translate(105.500000, 86.000000) scale(-1, 1) translate(-105.500000, -86.000000) translate(102.000000, 79.000000)" fill="#FFFFFF" fill-opacity="0.65" font-family="PingFangSC-Regular, PingFang SC" font-size="10" font-weight="normal">
+                    <g id="&lt;"><path d="M1132 127 272 559V618L1132 1100V950L490 594V590L1132 276Z" transform="translate(0.000,11.000) scale(0.004883,-0.004883)" /></g></g>
+                <g id="//…" transform="translate(0.000000, 44.000000)" fill="#FFFFFF" fill-opacity="0.65" font-family="PingFangSC-Regular, PingFang SC" font-size="10" font-weight="normal">
+                    <g><path d="M813 1434 125 -238H-28L658 1434Z" transform="translate(0.000,11.000) scale(0.004883,-0.004883)" /><path d="M813 1434 125 -238H-28L658 1434Z" transform="translate(3.896,11.000) scale(0.004883,-0.004883)" /><path d="M1252 -18Q1206 -18 1174.5 14.0Q1143 46 1143 92Q1143 138 1174.5 171.5Q1206 205 1252 205Q1297 205 1329.5 171.5Q1362 138 1362 92Q1362 46 1329.5 14.0Q1297 -18 1252 -18ZM750 -18Q704 -18 671.5 14.0Q639 46 639 92Q639 138 671.5 171.5Q704 205 750 205Q795 205 827.5 171.5Q860 138 860 92Q860 46 827.5 14.0Q795 -18 750 -18ZM248 -18Q202 -18 171.0 14.0Q140 46 140 92Q140 138 171.0 171.5Q202 205 248 205Q293 205 325.5 171.5Q358 138 358 92Q358 46 326.0 14.0Q294 -18 248 -18Z" transform="translate(7.793,11.000) scale(0.004883,-0.004883)" /></g></g>
+            </g>
+        </g>
+    </g>
+</svg>

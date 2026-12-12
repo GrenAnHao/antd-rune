@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180px" height="90px" viewBox="0 0 180 90" version="1.1">
+    
+    <g id="组件骨架图更新" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版---黑" transform="translate(-164.000000, -3257.000000)" fill-rule="nonzero">
+            <g id="Carousel" transform="translate(164.000000, 3257.000000)">
+                <path d="M6,0 L174,0 C177.313708,-6.08718376e-16 180,2.6862915 180,6 L180,84 C180,87.3137085 177.313708,90 174,90 L6,90 C2.6862915,90 -4.82366169e-16,87.3137085 0,84 L0,6 C-4.05812251e-16,2.6862915 2.6862915,-2.79460044e-16 6,0 Z" id="路径" fill="#001D66" />
+                <g id="1" fill="#FFFFFF"><path d="M724 0H560V1239Q541 1220 504.5 1195.5Q468 1171 422.5 1147.0Q377 1123 326.5 1102.0Q276 1081 228 1069V1235Q282 1250 342.5 1275.5Q403 1301 461.5 1332.5Q520 1364 572.0 1398.5Q624 1433 662 1466H724Z" transform="translate(87.042,47.000) scale(0.004769,-0.004769)" /></g><polygon id="路径" fill="#FFFFFF" points="61 84 78 84 78 86 61 86" />
+                <path d="M80,84 L91,84 L91,86 L80,86 L80,84 Z M94,84 L105,84 L105,86 L94,86 L94,84 Z M108,84 L119,84 L119,86 L108,86 L108,84 Z" id="形状" fill-opacity="0.45" fill="#FFFFFF" />
+            </g>
+        </g>
+    </g>
+</svg>

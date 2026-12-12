@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="156px" height="80px" viewBox="0 0 156 80" version="1.1">
+    
+    <g id="组件骨架图更新" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版---黑" transform="translate(-176.000000, -1958.000000)">
+            <g id="Form" transform="translate(176.000000, 1958.000000)">
+                <g id="数据录入/Form表单/Light/标题-必填" transform="translate(0.000000, 2.718750)" fill="#FFFFFF" fill-rule="nonzero">
+                    <g id=":" transform="translate(31.000000, 0.000000)" fill-opacity="0.85" font-family="PingFangSC-Regular, PingFang SC" font-size="7.875" font-weight="normal">
+                        <g><path d="M223 824Q177 824 144.5 857.0Q112 890 112 936Q112 982 144.5 1014.0Q177 1046 223 1046Q270 1046 303.0 1014.0Q336 982 336 936Q336 890 303.0 857.0Q270 824 223 824ZM223 -22Q177 -22 144.5 11.0Q112 44 112 90Q112 136 144.5 169.5Q177 203 223 203Q270 203 303.0 169.5Q336 136 336 90Q336 44 303.0 11.0Q270 -22 223 -22Z" transform="translate(0.000,8.000) scale(0.003845,-0.003845)" /></g></g>
+                    <rect id="矩形复制-61" fill-opacity="0.15" opacity="0.999255952" x="0" y="2" width="29" height="10" />
+                </g>
+                <g id="数据录入/Form表单/Light/标题-必填备份" transform="translate(31.000000, 32.718750)" fill="#FFFFFF" fill-opacity="0.85" fill-rule="nonzero" font-family="PingFangSC-Regular, PingFang SC" font-size="7.875" font-weight="normal">
+                    <g id=":">
+                        <g><path d="M223 824Q177 824 144.5 857.0Q112 890 112 936Q112 982 144.5 1014.0Q177 1046 223 1046Q270 1046 303.0 1014.0Q336 982 336 936Q336 890 303.0 857.0Q270 824 223 824ZM223 -22Q177 -22 144.5 11.0Q112 44 112 90Q112 136 144.5 169.5Q177 203 223 203Q270 203 303.0 169.5Q336 136 336 90Q336 44 303.0 11.0Q270 -22 223 -22Z" transform="translate(0.000,8.000) scale(0.003845,-0.003845)" /></g></g>
+                </g>
+                <g id="3.数据录入/4.Input输入框/亮色/中-未输入" transform="translate(43.281250, 0.000000)" stroke="#FFFFFF" stroke-opacity="0.2">
+                    <path d="M111.087047,0.5 L111.4375,16.5927694 L0.85045338,16.9375 L0.5,0.84473062 L111.087047,0.5 Z" id="Rectangle-26-Copy-23" />
+                </g>
+                <g id="DataEntry/Input/Light/Search" transform="translate(43.281250, 31.000000)" stroke="#FFFFFF" stroke-opacity="0.2">
+                    <path d="M111.087047,0.5 L111.4375,16.5927694 L0.85045338,16.9375 L0.5,0.84473062 L111.087047,0.5 Z" id="bg" />
+                </g>
+                <g id="1.通用/1.Buttons按钮/主按钮/亮色/默认" transform="translate(43.000000, 61.718750)" fill="#1677FF">
+                    <rect id="矩形" x="0" y="0" width="38.625" height="18" rx="4" />
+                </g>
+                <rect id="矩形复制-60" fill-opacity="0.15" fill="#FFFFFF" fill-rule="nonzero" opacity="0.999255952" x="49" y="34.71875" width="51" height="10" />
+                <rect id="矩形复制-60备份" fill-opacity="0.15" fill="#FFFFFF" fill-rule="nonzero" opacity="0.999255952" x="49" y="3.71875" width="51" height="10" />
+                <rect id="矩形复制-61备份" fill-opacity="0.15" fill="#FFFFFF" fill-rule="nonzero" opacity="0.999255952" x="0" y="34.71875" width="29" height="10" />
+            </g>
+        </g>
+    </g>
+</svg>

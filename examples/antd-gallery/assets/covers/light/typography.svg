@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150px" height="104px" viewBox="0 0 150 104" version="1.1">
+    
+    <g id="组件骨架图更新" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版" transform="translate(-907.000000, -427.000000)" fill-rule="nonzero">
+            <g id="Typography" transform="translate(907.000000, 427.000000)">
+                <rect id="矩形复制-90" fill="#F5F5F5" x="6" y="6.5" width="137" height="90" />
+                <rect id="矩形" fill="#E0E0E0" x="0" y="18.5" width="150" height="1" />
+                <rect id="矩形复制-89" fill="#E0E0E0" transform="translate(19.000000, 52.000000) rotate(90.000000) translate(-19.000000, -52.000000) " x="-33" y="51.5" width="104" height="1" />
+                <rect id="矩形复制-91" fill="#E0E0E0" transform="translate(131.000000, 52.000000) rotate(90.000000) translate(-131.000000, -52.000000) " x="79" y="51.5" width="104" height="1" />
+                <rect id="矩形复制-88" fill="#E0E0E0" x="0" y="83.5" width="150" height="1" />
+                <g id="Aa" transform="translate(24.000000, 18.500000)" fill="#1677FF" font-family="PingFangSC-Regular, PingFang SC" font-size="48" font-weight="normal">
+                    <g><path d="M1298 0H1112L960 402H352L209 0H22L572 1434H746ZM905 553 680 1164Q669 1194 658 1260H654Q644 1199 631 1164L408 553Z" transform="translate(0.000,51.000) scale(0.023438,-0.023438)" /><path d="M899 0H735V160H731Q624 -24 416 -24Q263 -24 176.5 57.0Q90 138 90 272Q90 559 428 606L735 649Q735 910 524 910Q339 910 190 784V952Q341 1048 538 1048Q899 1048 899 666ZM735 518 488 484Q374 468 316.0 427.5Q258 387 258 284Q258 209 311.5 161.5Q365 114 454 114Q576 114 655.5 199.5Q735 285 735 416Z" transform="translate(30.961,51.000) scale(0.023438,-0.023438)" /></g></g>
+                <rect id="矩形" fill="#F5F5F5" style="mix-blend-mode: multiply;" x="53" y="31.5" width="70" height="6" />
+                <rect id="矩形复制-92" fill="#F5F5F5" style="mix-blend-mode: multiply;" x="87" y="42.5" width="36" height="6" />
+                <rect id="矩形复制-93" fill="#F5F5F5" style="mix-blend-mode: multiply;" x="87" y="52.5" width="36" height="6" />
+                <rect id="矩形复制-94" fill="#F5F5F5" style="mix-blend-mode: multiply;" x="87" y="63.5" width="36" height="6" />
+            </g>
+        </g>
+    </g>
+</svg>

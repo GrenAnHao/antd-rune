@@ -1,0 +1,150 @@
+<svg width="89px" height="85px" viewBox="0 0 89 85" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+    
+    <g id="组件骨架图更新_202311" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="🎉-5.0-新版---黑" transform="translate(-1302.000000, -3977.000000)">
+            <g id="编组-10" transform="translate(1302.000000, 3977.000000)">
+                <g id="编组-12" transform="translate(0.000000, 1.556962)">
+                    <rect id="矩形" x="0" y="0" width="9.11392405" height="6.07594937"></rect>
+                    <path d="M7.36230459,4.76344426 L4.61669573,1.58717625 C4.53810644,1.49625892 4.38678025,1.49625892 4.3073549,1.58717625 L1.56174605,4.76344426 C1.45974718,4.88188703 1.55171337,5.05538066 1.71641646,5.05538066 L7.20763417,5.05538066 C7.37233726,5.05538066 7.46430345,4.88188703 7.36230459,4.76344426 Z" id="Path" fill-opacity="0.65" fill="#FFFFFF" fill-rule="nonzero" transform="translate(4.462025, 3.287184) scale(-1, 1) rotate(-180.000000) translate(-4.462025, -3.287184) "></path>
+                </g>
+                <g id="3.DataEntry/Checkbox#" transform="translate(15.000000, 0.000000)" fill-rule="nonzero">
+                    <g id="7.Icon/control/checkbox/Checked-">
+                        <g id="icon/z/checkboxChecked-Copy" fill="#1677FF">
+                            <rect id="box" x="0" y="0" width="8" height="8" rx="1.14285714"></rect>
+                        </g>
+                        <g id="check" transform="translate(1.500000, 1.500000)">
+                            <rect id="Rectangle" fill="#000000" opacity="0" x="0" y="0" width="5" height="5"></rect>
+                            <path d="M4.73214286,0.703125 L4.34207589,0.703125 C4.28738839,0.703125 4.23549107,0.728236607 4.20200893,0.771205357 L1.90122768,3.68582589 L0.797991071,2.28794643 C0.763950893,2.24497768 0.712611607,2.21986607 0.657924107,2.21986607 L0.267857143,2.21986607 C0.23046875,2.21986607 0.209821429,2.26283482 0.232700893,2.29185268 L1.76116071,4.22823661 C1.83258929,4.31863839 1.96986607,4.31863839 2.04185268,4.22823661 L4.76729911,0.774553571 C4.79017857,0.74609375 4.76953125,0.703125 4.73214286,0.703125 Z" id="Path" stroke="#FFFFFF" stroke-width="0.5" fill="#FFFFFF"></path>
+                        </g>
+                    </g>
+                </g>
+                <g id="编组-12" transform="translate(15.000000, 62.556962)">
+                    <rect id="矩形" x="0" y="0" width="9.11392405" height="6.07594937"></rect>
+                    <path d="M7.36230459,4.76344426 L4.61669573,1.58717625 C4.53810644,1.49625892 4.38678025,1.49625892 4.3073549,1.58717625 L1.56174605,4.76344426 C1.45974718,4.88188703 1.55171337,5.05538066 1.71641646,5.05538066 L7.20763417,5.05538066 C7.37233726,5.05538066 7.46430345,4.88188703 7.36230459,4.76344426 Z" id="Path" fill-opacity="0.65" fill="#FFFFFF" fill-rule="nonzero" transform="translate(4.462025, 3.287184) scale(-1, 1) rotate(-180.000000) translate(-4.462025, -3.287184) "></path>
+                </g>
+                <g id="3.DataEntry/Checkbox#" transform="translate(30.000000, 61.000000)" fill-rule="nonzero">
+                    <g id="7.Icon/control/checkbox/Checked-">
+                        <g id="icon/z/checkboxChecked-Copy" fill="#1677FF">
+                            <rect id="box" x="0" y="0" width="8" height="8" rx="1.14285714"></rect>
+                        </g>
+                        <g id="check" transform="translate(1.500000, 1.500000)">
+                            <rect id="Rectangle" fill="#000000" opacity="0" x="0" y="0" width="5" height="5"></rect>
+                            <path d="M4.73214286,0.703125 L4.34207589,0.703125 C4.28738839,0.703125 4.23549107,0.728236607 4.20200893,0.771205357 L1.90122768,3.68582589 L0.797991071,2.28794643 C0.763950893,2.24497768 0.712611607,2.21986607 0.657924107,2.21986607 L0.267857143,2.21986607 C0.23046875,2.21986607 0.209821429,2.26283482 0.232700893,2.29185268 L1.76116071,4.22823661 C1.83258929,4.31863839 1.96986607,4.31863839 2.04185268,4.22823661 L4.76729911,0.774553571 C4.79017857,0.74609375 4.76953125,0.703125 4.73214286,0.703125 Z" id="Path" stroke="#FFFFFF" stroke-width="0.5" fill="#FFFFFF"></path>
+                        </g>
+                    </g>
+                </g>
+                <g id="3.DataEntry/Checkbox#" transform="translate(45.000000, 77.000000)" fill-rule="nonzero">
+                    <g id="7.Icon/control/checkbox/Checked-">
+                        <g id="icon/z/checkboxChecked-Copy" fill="#1677FF">
+                            <rect id="box" x="0" y="0" width="8" height="8" rx="1.14285714"></rect>
+                        </g>
+                        <g id="check" transform="translate(1.500000, 1.500000)">
+                            <rect id="Rectangle" fill="#000000" opacity="0" x="0" y="0" width="5" height="5"></rect>
+                            <path d="M4.73214286,0.703125 L4.34207589,0.703125 C4.28738839,0.703125 4.23549107,0.728236607 4.20200893,0.771205357 L1.90122768,3.68582589 L0.797991071,2.28794643 C0.763950893,2.24497768 0.712611607,2.21986607 0.657924107,2.21986607 L0.267857143,2.21986607 C0.23046875,2.21986607 0.209821429,2.26283482 0.232700893,2.29185268 L1.76116071,4.22823661 C1.83258929,4.31863839 1.96986607,4.31863839 2.04185268,4.22823661 L4.76729911,0.774553571 C4.79017857,0.74609375 4.76953125,0.703125 4.73214286,0.703125 Z" id="Path" stroke="#FFFFFF" stroke-width="0.5" fill="#FFFFFF"></path>
+                        </g>
+                    </g>
+                </g>
+                <g id="编组-12备份" transform="translate(15.000000, 16.000000)">
+                    <rect id="矩形" x="0" y="0" width="9.11392405" height="6.07594937"></rect>
+                    <path d="M7.36230459,4.76344426 L4.61669573,1.58717625 C4.53810644,1.49625892 4.38678025,1.49625892 4.3073549,1.58717625 L1.56174605,4.76344426 C1.45974718,4.88188703 1.55171337,5.05538066 1.71641646,5.05538066 L7.20763417,5.05538066 C7.37233726,5.05538066 7.46430345,4.88188703 7.36230459,4.76344426 Z" id="Path" fill-opacity="0.65" fill="#FFFFFF" fill-rule="nonzero" transform="translate(4.462025, 3.287184) scale(-1, 1) rotate(-180.000000) translate(-4.462025, -3.287184) "></path>
+                </g>
+                <g id="编组备份-66" transform="translate(29.000000, 0.000000)" fill="#FFFFFF" fill-opacity="0.88" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="编组备份-80" transform="translate(45.000000, 16.000000)" fill="#FFFFFF" fill-opacity="0.25" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="编组备份-81" transform="translate(58.000000, 31.000000)" fill="#FFFFFF" fill-opacity="0.25" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="编组备份-78" transform="translate(58.000000, 47.000000)" fill="#FFFFFF" fill-opacity="0.88" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="编组备份-79" transform="translate(44.000000, 61.000000)" fill="#FFFFFF" fill-opacity="0.88" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="编组备份-82" transform="translate(59.000000, 77.000000)" fill="#1677FF" fill-rule="nonzero">
+                    <rect id="矩形备份-11" x="28.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-10" x="26" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-9" x="23.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-8" x="20.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-7" x="18.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-6" x="15.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-5" x="13" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-4" x="10.4" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-3" x="7.8" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份-2" x="5.2" y="0" width="1" height="8"></rect>
+                    <rect id="矩形备份" x="2.6" y="0" width="1" height="8"></rect>
+                    <rect id="矩形" x="0" y="0" width="1" height="8"></rect>
+                </g>
+                <g id="icon/z/checkboxChecked-Copy" transform="translate(30.000000, 15.000000)">
+                    <rect id="box" stroke-opacity="0.2" stroke="#FFFFFF" stroke-width="0.8" fill-opacity="0.08" fill="#FFFFFF" x="0.4" y="0.4" width="9.2" height="9.2" rx="1"></rect>
+                    <path d="M7.23214286,3.203125 L6.84207589,3.203125 C6.78738839,3.203125 6.73549107,3.22823661 6.70200893,3.27120536 L4.40122768,6.18582589 L3.29799107,4.78794643 C3.26395089,4.74497768 3.21261161,4.71986607 3.15792411,4.71986607 L2.76785714,4.71986607 C2.73046875,4.71986607 2.70982143,4.76283482 2.73270089,4.79185268 L4.26116071,6.72823661 C4.33258929,6.81863839 4.46986607,6.81863839 4.54185268,6.72823661 L7.26729911,3.27455357 C7.29017857,3.24609375 7.26953125,3.203125 7.23214286,3.203125 Z" id="Path备份" stroke="#515151" stroke-width="0.5" fill="#515151" fill-rule="nonzero"></path>
+                </g>
+                <g id="编组-14备份" transform="translate(44.000000, 30.000000)" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="0.8">
+                    <g id="icon/z/checkboxChecked-Copy">
+                        <rect id="box" x="0.4" y="0.4" width="8.2" height="8.2" rx="1"></rect>
+                    </g>
+                </g>
+                <g id="编组-14备份-2" transform="translate(44.000000, 46.000000)" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="0.8">
+                    <rect id="box" x="0.4" y="0.4" width="8.2" height="8.2" rx="0.5"></rect>
+                </g>
+            </g>
+        </g>
+    </g>
+</svg>
