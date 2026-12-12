@@ -144,6 +144,7 @@ impl MessageState {
                 .fill(theme.color_bg_elevated)
                 .transition(motion)
                 .cursor(Cursor::Pointer)
+                .keyboard_focus_only()
                 .on_press(move |s: &mut S| on_dismiss(s, id))
                 .child(AntIcon::new(glyph).size(16.0).color(color).build(theme))
                 .child(text(item.content.clone()).font(theme.font_base()).color(theme.color_text));

@@ -314,6 +314,7 @@ fn doc_switch(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
 
 fn doc_time_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
     let demo = row()
+        .flex_wrap()
         .gap(16.0)
         .center_y()
         .child(
@@ -324,6 +325,16 @@ fn doc_time_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
                     .on_toggle(|st: &mut GalleryState| st.time_open = !st.time_open)
                     .on_close(|st: &mut GalleryState, _| st.time_open = false)
                     .on_change(|st: &mut GalleryState, t, _| st.time_val = Some(t))
+                    .on_clear(|st: &mut GalleryState, _| st.time_val = None)
+                    .build(theme, layer),
+            ),
+        )
+        .child(
+            el_w(
+                156.0,
+                TimePicker::new("tp-doc-hm", Some(TimeValue::new(9, 30, 0)))
+                    .show_seconds(false)
+                    .variant(Variant::Filled)
                     .build(theme, layer),
             ),
         );

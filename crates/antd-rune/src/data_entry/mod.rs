@@ -1,5 +1,6 @@
 //! Ant Design `Data Entry` category (all 18 form/input components).
 
+pub mod auto_complete;
 pub mod cascader_tree;
 pub mod choice;
 pub mod color_mentions;
@@ -10,7 +11,9 @@ pub mod input_number;
 pub mod picker;
 pub mod select;
 pub mod slider_rate;
+pub mod time_picker;
 pub mod transfer_upload;
+pub mod tree_select;
 
 pub use cascader_tree::{Cascader, CascaderNode, TreeSelect};
 pub use choice::{Checkbox, CheckboxGroup, ChoiceOption, Radio, RadioButtonStyle, RadioGroup, RadioOptionType, Switch};

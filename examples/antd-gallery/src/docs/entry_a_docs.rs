@@ -392,6 +392,10 @@ fn doc_date_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
                     }
                 })
                 .on_view_change(|st: &mut GalleryState, m, _| st.range_view = m)
+                .on_clear(|st: &mut GalleryState, _| {
+                    st.range_start = None;
+                    st.range_end = None;
+                })
                 .build(theme, layer),
         )
         .child(

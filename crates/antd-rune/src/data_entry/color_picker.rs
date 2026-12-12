@@ -207,7 +207,7 @@ fn alpha_step_btn(
 ) -> El {
     el().key(key).role("button").label(label)
         .w(14.0).h(18.0).center().radius(2.0)
-        .hover_fill(theme.color_fill_tertiary).cursor(Cursor::Pointer)
+        .hover_fill(theme.color_fill_tertiary).cursor(Cursor::Pointer).keyboard_focus_only()
         .on_press(on_press)
         .child(text(glyph).font(theme.font_sm()).color(theme.color_text_secondary))
 }
@@ -615,7 +615,7 @@ impl<'a> ColorPicker<'a> {
                 .grow(1.0).min_w(0.0).h(24.0).px(6.0).center_y()
                 .radius(theme.border_radius_sm).fill(theme.color_bg_container)
                 .border(1.0, theme.color_border).hover_border(theme.primary.hover).border_layout()
-                .cursor(Cursor::Pointer)
+                .cursor(Cursor::Pointer).keyboard_focus_only()
                 .on_press(rune::TxHandler::from_erased(move |_, tx| tx.copy(copy_str.clone())))
                 .child(text(display_str).font(compact_mono).color(theme.color_text).truncate())
         };
@@ -690,7 +690,7 @@ impl<'a> ColorPicker<'a> {
             let clear_btn = el()
                 .key(format!("{}/clear", self.key)).role("button").label("Clear color").help("清除颜色")
                 .w(24.0).h(24.0).radius(theme.border_radius_sm).fill(theme.color_bg_container)
-                .border(1.0, theme.color_border).hover_border(theme.primary.hover).cursor(Cursor::Pointer)
+                .border(1.0, theme.color_border).hover_border(theme.primary.hover).cursor(Cursor::Pointer).keyboard_focus_only()
                 .child(clear_slash(22.0))
                 .on_press(rune::TxHandler::from_erased(move |s, tx| clr_emit(s, Color::TRANSPARENT, tx)));
             popup = popup.child(row().w(PANEL_W).justify_end().child(clear_btn));

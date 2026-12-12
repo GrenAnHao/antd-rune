@@ -259,6 +259,7 @@ impl Sider {
                 })
                 .cursor(Cursor::Pointer)
                 .focusable(true)
+                .keyboard_focus_only()
                 .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(theme));
             if self.sider_theme == SiderTheme::Light {
                 trigger = trigger.border_sides([1.0, 0.0, 0.0, 0.0], theme.color_border_secondary);

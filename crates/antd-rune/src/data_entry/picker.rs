@@ -1,16 +1,46 @@
-//! Ant Design `DatePicker`, `RangePicker`, `TimePicker`, and pure-Rust `CalendarDate` math (`Data Entry`).
+//! Ant Design `DatePicker`, `RangePicker`, `TimePicker`, and pure-Rust `CalendarDate` math (`Data Entry`),
+//! with uncontrolled fallback state, `allow_clear`, keyboard Escape dismiss, and `focus_return`.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Transition, Tx, col, el, row, text};
 
 use crate::data_entry::input::{
     field_affix_color, field_colors, field_hover_border, field_pad_x, field_radius, field_text_color,
 };
+pub use crate::data_entry::time_picker::{TimePicker, TimeValue, clear_time_picker_cache};
 use crate::icons::AntIcon;
 use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
+
+#[derive(Clone, Copy, Debug, Default)]
+struct DateUiState {
+    open: bool,
+    value: Option<Option<CalendarDate>>,
+    view_month: Option<CalendarDate>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct RangeUiState {
+    open: bool,
+    range: Option<(Option<CalendarDate>, Option<CalendarDate>)>,
+    view_month: Option<CalendarDate>,
+}
+
+thread_local! {
+    static DATE_UI: RefCell<HashMap<String, DateUiState>> = RefCell::new(HashMap::new());
+    static RANGE_UI: RefCell<HashMap<String, RangeUiState>> = RefCell::new(HashMap::new());
+}
+
+/// Clears uncontrolled `DatePicker` / `RangePicker` / `TimePicker` state caches (for tests).
+pub fn clear_picker_state_cache() {
+    DATE_UI.with(|m| m.borrow_mut().clear());
+    RANGE_UI.with(|m| m.borrow_mut().clear());
+    clear_time_picker_cache();
+}
 
 /// Pure-Rust calendar date (`YYYY-MM-DD`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,7 +88,17 @@ impl CalendarDate {
     }
 }
 
-fn style_picker_trigger(
+pub(crate) fn picker_clear_btn(key: String, label: &'static str, on_press: rune::TxHandler, theme: &AntTheme) -> El {
+    el().key(key).role("button").label(label)
+        .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
+        .on_press(on_press)
+        .child(
+            AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED)
+                .size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme),
+        )
+}
+
+pub(crate) fn style_picker_trigger(
     mut trigger: El,
     theme: &AntTheme,
     variant: Variant,
@@ -97,24 +137,30 @@ fn style_picker_trigger(
     }
 }
 
-fn finish_picker_popup(mut popup: El, trigger_key: String, theme: &AntTheme, on_close: Option<rune::TxHandler>) -> El {
+pub(crate) fn finish_picker_popup(
+    mut popup: El,
+    trigger_key: String,
+    theme: &AntTheme,
+    on_close: Option<rune::TxHandler>,
+) -> El {
     popup = popup
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)
         .transition(Transition::scale(0.96).combined(Transition::opacity()))
-        .anchored_fit(trigger_key, rune::Side::Bottom, rune::Align::Start, 4.0);
+        .anchored_fit(trigger_key.clone(), rune::Side::Bottom, rune::Align::Start, 4.0)
+        .focus_return(trigger_key);
     if theme.dark { popup = popup.border(1.0, theme.color_border_secondary); }
     if let Some(cl) = on_close { popup = popup.on_escape_handler(cl); }
     theme.apply_shadow(popup, &theme.box_shadow_secondary)
 }
 
-/// Interactive `DatePicker` with month/year navigation and floating calendar grid.
+/// Interactive `DatePicker` with month/year navigation, floating calendar grid, and uncontrolled fallback.
 pub struct DatePicker {
     key: String,
     value: Option<CalendarDate>,
     view_month: CalendarDate,
     today: CalendarDate,
-    open: bool,
+    open: Option<bool>,
     placeholder: String,
     size: Option<ComponentSize>,
     variant: Variant,
@@ -131,14 +177,14 @@ impl DatePicker {
     pub fn new(key: impl Into<String>, value: Option<CalendarDate>, view_month: CalendarDate) -> Self {
         Self {
             key: key.into(), value, view_month, today: CalendarDate::new(2026, 12, 12),
-            open: false, placeholder: "Select date".into(), size: None, variant: Variant::Outlined,
+            open: None, placeholder: "Select date".into(), size: None, variant: Variant::Outlined,
             status: None, disabled: false, allow_clear: true, on_toggle: None, on_close: None,
             on_change: None, on_view_change: None,
         }
     }
 
     pub fn today(mut self, today: CalendarDate) -> Self { self.today = today; self }
-    pub fn open(mut self, open: bool) -> Self { self.open = open; self }
+    pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
     pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
@@ -158,7 +204,7 @@ impl DatePicker {
         self.on_view_change = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx))); self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
@@ -166,60 +212,105 @@ impl DatePicker {
         let fg = field_text_color(theme, self.variant, self.status, self.disabled);
         let affix_c = field_affix_color(theme, self.status, self.disabled);
         let trigger_key = format!("{}/trigger", self.key);
-        let label = self.value.map(|d| d.format_iso());
+
+        let controlled_open = self.open.is_some() || self.on_toggle.is_some();
+        let snap = DATE_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
+        let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
+        let cur_val = if self.on_change.is_some() { self.value } else { snap.value.unwrap_or(self.value) };
+        let cur_view = if self.on_view_change.is_some() { self.view_month } else { snap.view_month.unwrap_or(self.view_month) };
+        let label = cur_val.map(|d| d.format_iso());
+
+        let k_cl = self.key.clone();
+        let user_close = self.on_close.take();
+        let close_handler = rune::TxHandler::from_erased(move |s, tx| {
+            DATE_UI.with(|m| { m.borrow_mut().entry(k_cl.clone()).or_default().open = false; });
+            if let Some(cl) = &user_close { cl.call(s, tx); }
+        });
+
+        let toggle_handler = if let Some(t) = self.on_toggle.take() {
+            Some(t)
+        } else if !controlled_open {
+            let k_tog = self.key.clone();
+            Some(rune::TxHandler::from_erased(move |_, _| {
+                DATE_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_tog.clone()).or_default();
+                    st.open = !st.open;
+                });
+            }))
+        } else {
+            None
+        };
+
+        let k_chg = self.key.clone();
+        let user_change = self.on_change.clone();
+        let emit_change: Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)> = Rc::new(move |s, d, tx| {
+            if let Some(cb) = &user_change {
+                cb(s, d, tx);
+            } else {
+                DATE_UI.with(|m| { m.borrow_mut().entry(k_chg.clone()).or_default().value = Some(d); });
+            }
+        });
+
+        let k_vw = self.key.clone();
+        let user_view = self.on_view_change.clone();
+        let emit_view: Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)> = Rc::new(move |s, d, tx| {
+            if let Some(cb) = &user_view {
+                cb(s, d, tx);
+            } else {
+                DATE_UI.with(|m| { m.borrow_mut().entry(k_vw.clone()).or_default().view_month = Some(d); });
+            }
+        });
 
         let mut trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(self.open)
+            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(is_open)
             .w_full().min_w(132.0).shrink().h(h).px(field_pad_x(size)).gap(theme.padding_xxs).center_y().radius(radius)
             .child(
                 text(label.clone().unwrap_or_else(|| self.placeholder.clone()))
                     .grow(1.0).truncate().font(font)
                     .color(if label.is_some() { fg } else { theme.color_text_placeholder }),
             );
-        if self.allow_clear && !self.disabled && self.value.is_some() {
-            if let Some(chg_h) = self.on_change.clone() {
-                trigger = trigger.child(
-                    el().key(format!("{}/clear", self.key)).role("button").label("Clear date")
-                        .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
-                        .on_press(rune::TxHandler::from_erased(move |s, tx| chg_h(s, None, tx)))
-                        .child(
-                            AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED)
-                                .size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme),
-                        ),
-                );
-            }
+        if self.allow_clear && !self.disabled && cur_val.is_some() {
+            let chg_h = emit_change.clone();
+            trigger = trigger.child(picker_clear_btn(
+                format!("{}/clear", self.key),
+                "Clear date",
+                rune::TxHandler::from_erased(move |s, tx| chg_h(s, None, tx)),
+                theme,
+            ));
         }
         trigger = trigger.child(AntIcon::new(&crate::icons::CALENDAR).size(14.0).color(affix_c).build(theme));
-        trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, self.open, self.on_toggle);
+        trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, is_open, toggle_handler);
 
-        if self.open && !self.disabled {
-            if let Some(close_h) = self.on_close.clone() {
-                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_h));
-            }
+        if is_open {
+            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
             let panel = build_calendar_panel(
-                &self.key, self.view_month, self.view_month, self.value, None, self.today,
-                true, theme, self.on_view_change, self.on_change, self.on_close.clone(),
+                &self.key, cur_view, cur_view, cur_val, None, self.today,
+                true, theme, Some(emit_view), Some(emit_change), Some(close_handler.clone()),
             );
-            layer.push_popup(finish_picker_popup(panel, trigger_key, theme, self.on_close));
+            layer.push_popup(finish_picker_popup(panel, trigger_key, theme, Some(close_handler)));
         }
         trigger
     }
 }
 
-/// Dual-date `RangePicker` (`Start Date → End Date`) with 2-month side-by-side popup.
+/// Dual-date `RangePicker` (`Start Date → End Date`) with 2-month side-by-side popup, `allow_clear`,
+/// and uncontrolled fallback.
 pub struct RangePicker {
     key: String,
     start: Option<CalendarDate>,
     end: Option<CalendarDate>,
     view_month: CalendarDate,
-    open: bool,
+    open: Option<bool>,
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
     disabled: bool,
+    allow_clear: bool,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
     on_pick: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
+    on_clear: Option<rune::TxHandler>,
     on_view_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
 }
 
@@ -231,16 +322,18 @@ impl RangePicker {
         view_month: CalendarDate,
     ) -> Self {
         Self {
-            key: key.into(), start, end, view_month, open: false, size: None, variant: Variant::Outlined,
-            status: None, disabled: false, on_toggle: None, on_close: None, on_pick: None, on_view_change: None,
+            key: key.into(), start, end, view_month, open: None, size: None, variant: Variant::Outlined,
+            status: None, disabled: false, allow_clear: true, on_toggle: None, on_close: None,
+            on_pick: None, on_clear: None, on_view_change: None,
         }
     }
 
-    pub fn open(mut self, open: bool) -> Self { self.open = open; self }
+    pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    pub fn allow_clear(mut self, allow: bool) -> Self { self.allow_clear = allow; self }
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s))); self
     }
@@ -250,11 +343,14 @@ impl RangePicker {
     pub fn on_pick<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_pick = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx))); self
     }
+    pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.on_clear = Some(rune::TxHandler::new(f)); self
+    }
     pub fn on_view_change<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_view_change = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx))); self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
@@ -262,42 +358,114 @@ impl RangePicker {
         let fg = field_text_color(theme, self.variant, self.status, self.disabled);
         let affix_c = field_affix_color(theme, self.status, self.disabled);
         let trigger_key = format!("{}/trigger", self.key);
-        let s_txt = self.start.map_or_else(|| "Start date".into(), |d| d.format_iso());
-        let e_txt = self.end.map_or_else(|| "End date".into(), |d| d.format_iso());
 
-        let trigger = row()
-            .key(trigger_key.clone()).role("combobox").label("Select date range").expanded(self.open)
+        let controlled_open = self.open.is_some() || self.on_toggle.is_some();
+        let snap = RANGE_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
+        let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
+        let (cur_start, cur_end) = if self.on_pick.is_some() {
+            (self.start, self.end)
+        } else {
+            snap.range.unwrap_or((self.start, self.end))
+        };
+        let cur_view = if self.on_view_change.is_some() { self.view_month } else { snap.view_month.unwrap_or(self.view_month) };
+        let s_txt = cur_start.map_or_else(|| "Start date".into(), |d| d.format_iso());
+        let e_txt = cur_end.map_or_else(|| "End date".into(), |d| d.format_iso());
+
+        let k_cl = self.key.clone();
+        let user_close = self.on_close.take();
+        let close_handler = rune::TxHandler::from_erased(move |s, tx| {
+            RANGE_UI.with(|m| { m.borrow_mut().entry(k_cl.clone()).or_default().open = false; });
+            if let Some(cl) = &user_close { cl.call(s, tx); }
+        });
+
+        let toggle_handler = if let Some(t) = self.on_toggle.take() {
+            Some(t)
+        } else if !controlled_open {
+            let k_tog = self.key.clone();
+            Some(rune::TxHandler::from_erased(move |_, _| {
+                RANGE_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_tog.clone()).or_default();
+                    st.open = !st.open;
+                });
+            }))
+        } else {
+            None
+        };
+
+        let mut trigger = row()
+            .key(trigger_key.clone()).role("combobox").label("Select date range").expanded(is_open)
             .w_full().min_w(216.0).shrink().h(h).px(field_pad_x(size)).gap(8.0).center_y().radius(radius)
-            .child(text(s_txt).grow(1.0).truncate().font(font).color(if self.start.is_some() { fg } else { theme.color_text_placeholder }))
+            .child(text(s_txt).grow(1.0).truncate().font(font).color(if cur_start.is_some() { fg } else { theme.color_text_placeholder }))
             .child(AntIcon::new(&crate::icons::ARROW_RIGHT).size(12.0).color(theme.color_text_quaternary).build(theme))
-            .child(text(e_txt).grow(1.0).truncate().font(font).color(if self.end.is_some() { fg } else { theme.color_text_placeholder }))
-            .child(AntIcon::new(&crate::icons::CALENDAR).size(14.0).color(affix_c).build(theme));
-        let trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, self.open, self.on_toggle);
-
-        if self.open && !self.disabled {
-            if let Some(close_h) = self.on_close.clone() {
-                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_h));
+            .child(text(e_txt).grow(1.0).truncate().font(font).color(if cur_end.is_some() { fg } else { theme.color_text_placeholder }));
+        if self.allow_clear && !self.disabled && (cur_start.is_some() || cur_end.is_some()) {
+            let clear_h = if let Some(cb) = self.on_clear.take() {
+                Some(cb)
+            } else if self.on_pick.is_none() {
+                let k_clr = self.key.clone();
+                Some(rune::TxHandler::from_erased(move |_, _| {
+                    RANGE_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().range = Some((None, None)); });
+                }))
+            } else {
+                None
+            };
+            if let Some(ch) = clear_h {
+                trigger = trigger.child(picker_clear_btn(format!("{}/clear", self.key), "Clear date range", ch, theme));
             }
-            let next_month = self.view_month.add_months(1);
-            let on_pick_l = self.on_pick.clone().map(|p| {
-                Rc::new(move |s: rune::StateAccess<'_>, d: Option<CalendarDate>, tx: &mut Tx| {
-                    if let Some(date) = d { p(s, date, tx); }
-                }) as Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)>
+        }
+        trigger = trigger.child(AntIcon::new(&crate::icons::CALENDAR).size(14.0).color(affix_c).build(theme));
+        trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, is_open, toggle_handler);
+
+        if is_open {
+            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            let next_month = cur_view.add_months(1);
+            let k_pk = self.key.clone();
+            let user_pick = self.on_pick.clone();
+            let emit_pick: Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)> = Rc::new(move |s, d, tx| {
+                let Some(date) = d else { return; };
+                if let Some(p) = &user_pick {
+                    p(s, date, tx);
+                } else {
+                    RANGE_UI.with(|m| {
+                        let mut map = m.borrow_mut();
+                        let st = map.entry(k_pk.clone()).or_default();
+                        let (a, b) = st.range.unwrap_or((cur_start, cur_end));
+                        st.range = Some(if a.is_none() || b.is_some() {
+                            (Some(date), None)
+                        } else if let Some(start) = a && date < start {
+                            (Some(date), Some(start))
+                        } else {
+                            (a, Some(date))
+                        });
+                    });
+                }
             });
-            let close_after_second = (self.start.is_some() && self.end.is_none()).then(|| self.on_close.clone()).flatten();
+
+            let k_vw = self.key.clone();
+            let user_view = self.on_view_change.clone();
+            let emit_view: Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)> = Rc::new(move |s, d, tx| {
+                if let Some(cb) = &user_view {
+                    cb(s, d, tx);
+                } else {
+                    RANGE_UI.with(|m| { m.borrow_mut().entry(k_vw.clone()).or_default().view_month = Some(d); });
+                }
+            });
+
+            let close_after_second = (cur_start.is_some() && cur_end.is_none()).then(|| close_handler.clone());
             let today = CalendarDate::new(2026, 12, 12);
             let left_p = build_calendar_panel(
-                &format!("{}-l", self.key), self.view_month, self.view_month, self.start, self.end,
-                today, false, theme, self.on_view_change.clone(), on_pick_l.clone(), close_after_second.clone(),
+                &format!("{}-l", self.key), cur_view, cur_view, cur_start, cur_end,
+                today, false, theme, Some(emit_view.clone()), Some(emit_pick.clone()), close_after_second.clone(),
             );
             let right_p = build_calendar_panel(
-                &format!("{}-r", self.key), next_month, self.view_month, self.start, self.end,
-                today, false, theme, self.on_view_change, on_pick_l, close_after_second,
+                &format!("{}-r", self.key), next_month, cur_view, cur_start, cur_end,
+                today, false, theme, Some(emit_view), Some(emit_pick), close_after_second,
             );
             let popup = row()
                 .key(format!("{}/popup", self.key)).gap(0.0)
                 .child(left_p).child(el().w(1.0).h_full().fill(theme.color_split)).child(right_p);
-            layer.push_popup(finish_picker_popup(popup, trigger_key, theme, self.on_close));
+            layer.push_popup(finish_picker_popup(popup, trigger_key, theme, Some(close_handler)));
         }
         trigger
     }
@@ -423,162 +591,6 @@ fn build_calendar_panel(
         );
     }
     panel
-}
-
-/// Pure-Rust `HH:MM:SS` value for `TimePicker`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct TimeValue {
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
-}
-
-impl TimeValue {
-    pub const fn new(hour: u8, minute: u8, second: u8) -> Self {
-        Self { hour: hour % 24, minute: minute % 60, second: second % 60 }
-    }
-    pub fn format_hms(self) -> String { format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second) }
-    pub fn format_hm(self) -> String { format!("{:02}:{:02}", self.hour, self.minute) }
-}
-
-/// `TimePicker`: `HH:mm:ss` (or 2-column `HH:mm`) trigger + scrollable column popup with `"Now"` / `"OK"` footer.
-pub struct TimePicker {
-    key: String,
-    value: Option<TimeValue>,
-    now: TimeValue,
-    open: bool,
-    show_seconds: bool,
-    placeholder: String,
-    size: Option<ComponentSize>,
-    variant: Variant,
-    status: Option<ValidateStatus>,
-    disabled: bool,
-    on_toggle: Option<rune::TxHandler>,
-    on_close: Option<rune::TxHandler>,
-    on_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, TimeValue, &mut Tx)>>,
-}
-
-impl TimePicker {
-    pub fn new(key: impl Into<String>, value: Option<TimeValue>) -> Self {
-        Self {
-            key: key.into(), value, now: TimeValue::new(12, 0, 0), open: false, show_seconds: true,
-            placeholder: "Select time".into(), size: None, variant: Variant::Outlined, status: None,
-            disabled: false, on_toggle: None, on_close: None, on_change: None,
-        }
-    }
-
-    pub fn now(mut self, now: TimeValue) -> Self { self.now = now; self }
-    pub fn open(mut self, open: bool) -> Self { self.open = open; self }
-    pub fn show_seconds(mut self, show: bool) -> Self { self.show_seconds = show; self }
-    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
-    pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
-    pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
-    pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
-    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
-    pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
-        self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s))); self
-    }
-    pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_close = Some(rune::TxHandler::new(f)); self
-    }
-    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, TimeValue, &mut Tx) + 'static) -> Self {
-        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| f(s.downcast::<S>(), v, tx))); self
-    }
-
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-        let size = self.size.unwrap_or(theme.component_size);
-        let h = theme.size_height(size);
-        let font = theme.size_font(size);
-        let radius = field_radius(theme, self.variant, size);
-        let fg = field_text_color(theme, self.variant, self.status, self.disabled);
-        let affix_c = field_affix_color(theme, self.status, self.disabled);
-        let cur = self.value.unwrap_or_default();
-        let trigger_key = format!("{}/trigger", self.key);
-        let formatted = self.value.map(|v| if self.show_seconds { v.format_hms() } else { v.format_hm() });
-
-        let trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(self.open)
-            .w_full().min_w(132.0).shrink().h(h).px(field_pad_x(size)).gap(theme.padding_xxs).center_y().radius(radius)
-            .child(
-                text(formatted.unwrap_or_else(|| self.placeholder.clone()))
-                    .grow(1.0).truncate().font(font)
-                    .color(if self.value.is_some() { fg } else { theme.color_text_placeholder }),
-            )
-            .child(AntIcon::new(&crate::icons::CLOCK_CIRCLE).size(14.0).color(affix_c).build(theme));
-        let trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, self.open, self.on_toggle);
-
-        if self.open && !self.disabled {
-            if let Some(close_h) = self.on_close.clone() {
-                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_h));
-            }
-            let col_h = 360.0;
-            let make_col = |sub: &str, count: u8, active: u8, kind: u8| {
-                let mut list = col()
-                    .key(format!("{}/{sub}", self.key)).w(56.0).h(col_h).padding(4.0).gap(0.0)
-                    .scroll(ScrollSpec { stick_bottom: false });
-                for n in 0..count {
-                    let sel = n == active;
-                    let next = match kind {
-                        0 => TimeValue::new(n, cur.minute, cur.second),
-                        1 => TimeValue::new(cur.hour, n, cur.second),
-                        _ => TimeValue::new(cur.hour, cur.minute, n),
-                    };
-                    let mut cell = el()
-                        .key(format!("{}/{sub}-{n}", self.key)).role("button").label(format!("{sub} {n:02}"))
-                        .w_full().h(22.0).center().radius(theme.border_radius_sm)
-                        .fill(if sel { theme.primary.bg } else { Color::TRANSPARENT })
-                        .hover_fill(if sel { theme.primary.bg } else { theme.color_fill_tertiary })
-                        .cursor(Cursor::Pointer).keyboard_focus_only()
-                        .child(
-                            text(format!("{n:02}"))
-                                .font(if sel { theme.font_strong() } else { theme.font_base() })
-                                .color(if sel { theme.primary.base } else { theme.color_text }),
-                        );
-                    if let Some(cb) = self.on_change.clone() {
-                        cell = cell.on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, next, tx)));
-                    }
-                    list = list.child(cell);
-                }
-                list
-            };
-
-            let mut cols = row()
-                .child(make_col("hr", 24, cur.hour, 0))
-                .child(el().w(1.0).h(col_h).fill(theme.color_split))
-                .child(make_col("min", 60, cur.minute, 1));
-            if self.show_seconds {
-                cols = cols.child(el().w(1.0).h(col_h).fill(theme.color_split)).child(make_col("sec", 60, cur.second, 2));
-            }
-
-            let now_val = self.now;
-            let mut now_btn = el()
-                .key(format!("{}/now", self.key)).role("button").label("Now").px(6.0).h(24.0).center()
-                .radius(theme.border_radius_sm).hover_group_pointer().cursor(Cursor::Pointer).keyboard_focus_only()
-                .child(text("Now").font(theme.font_base()).color(theme.primary.base).group_color(theme.primary.hover));
-            if self.on_change.is_some() || self.on_close.is_some() {
-                let (chg_now, cl_now) = (self.on_change.clone(), self.on_close.clone());
-                now_btn = now_btn.on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                    if let Some(cb) = &chg_now { cb(s.reborrow(), now_val, tx); }
-                    if let Some(cl) = &cl_now { cl.call(s, tx); }
-                }));
-            }
-
-            let mut ok_btn = el()
-                .key(format!("{}/ok", self.key)).role("button").label("OK").px(8.0).h(24.0).center()
-                .radius(theme.border_radius_sm).fill(theme.primary.base).hover_fill(theme.primary.hover)
-                .press_fill(theme.primary.active).cursor(Cursor::Pointer).keyboard_focus_only()
-                .child(text("OK").font(theme.font_sm()).color(theme.components.button_primary_color));
-            if let Some(cl) = self.on_close.clone() { ok_btn = ok_btn.on_press(cl); }
-
-            let popup = col().key(format!("{}/popup", self.key)).child(cols).child(
-                row().w_full().px(12.0).py(6.0).center_y().justify_between()
-                    .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split).border_layout()
-                    .child(now_btn).child(ok_btn),
-            );
-            layer.push_popup(finish_picker_popup(popup, trigger_key, theme, self.on_close));
-        }
-        trigger
-    }
 }
 
 #[cfg(test)]

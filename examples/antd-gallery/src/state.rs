@@ -399,4 +399,12 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
         s.open_doc("color-picker");
         s.color_open = true;
     }),
+    ("select-open", |s| {
+        s.open_doc("select");
+        s.select_open = true;
+    }),
+    ("date-picker-open", |s| {
+        s.open_doc("date-picker");
+        s.date_open = true;
+    }),
 ];
