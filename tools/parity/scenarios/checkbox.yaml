@@ -1,0 +1,8 @@
+checkbox/basic:
+  - name: toggle_checkbox
+    steps:
+      - capture: before
+      - click: { role: checkbox, text: "Checkbox" }
+      - capture: after_toggle
+      - key: Tab
+      - capture: after_tab

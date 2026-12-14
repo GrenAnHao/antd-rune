@@ -107,8 +107,7 @@ fn mini_layout(slug: &str, theme: &AntTheme) -> El {
             .h(68.0)
             .radius(4.0)
             .border(1.0, pri_bdr)
-            .clip_x()
-            .clip_y()
+            .clip_soft(0.0)
             .child(el().w_full().h(14.0).fill(pri_bg))
             .child(row().w_full().grow(1.0).child(el().w(24.0).h_full().fill(pri_hov)).child(el().grow(1.0).h_full().padding(5.0).child(el().w_full().h_full().radius(2.0).fill(fill3)))),
         "masonry" => row()

@@ -1,7 +1,11 @@
-//! `AntApp`: top-level wrapper mounting body + `OverlayLayer` (analogous to Ant Design `<App>`).
+//! `AntApp`: top-level wrapper mounting body + `OverlayLayer` (analogous to Ant Design `<App>`),
+//! plus `AppFeedback` (typed equivalent of `App.useApp()` bundling `message`, `notification`, and `modal`).
 
-use rune::{Cursor, Cx, El, HelpLook, Side, el};
+use rune::{Cursor, Cx, El, HelpLook, Side, Tx, el, text};
 
+use crate::feedback::{
+    MessageState, Modal, ModalConfirmKind, NoticeKind, NotificationPlacement, NotificationState,
+};
 use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 
@@ -70,6 +74,111 @@ pub fn configure_cx<S: 'static>(cx: &mut Cx<S>, theme: &AntTheme) {
             .side(Side::Top)
             .arrow(6.0),
     );
+}
+
+/// Declarative modal request managed by `AppFeedback` (analogous to `App.useApp().modal.warning(...)`).
+#[derive(Clone, Debug)]
+pub struct AppModalDialog {
+    pub kind: ModalConfirmKind,
+    pub title: String,
+    pub content: String,
+    pub ok_text: String,
+    pub ok_danger: bool,
+}
+
+/// Unified app-level feedback controller mirroring Ant Design `App.useApp()` (`message`, `notification`, `modal`)
+/// with `<App message={{ maxCount }} notification={{ placement }}>` config support.
+#[derive(Clone, Debug, Default)]
+pub struct AppFeedback {
+    pub message: MessageState,
+    pub notification: NotificationState,
+    pub active_modal: Option<AppModalDialog>,
+}
+
+impl AppFeedback {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Configures `<App message={{ maxCount }}>` limit.
+    pub fn with_message_max_count(mut self, max_count: usize) -> Self {
+        self.message.set_max_count(max_count);
+        self
+    }
+
+    /// Configures `<App notification={{ placement }}>` default placement.
+    pub fn with_notification_placement(mut self, placement: NotificationPlacement) -> Self {
+        self.notification.set_default_placement(placement);
+        self
+    }
+
+    pub fn message_timed(&mut self, kind: NoticeKind, content: impl Into<String>, tx: &mut Tx) {
+        self.message.push_timed(kind, content, tx);
+    }
+
+    pub fn notify_timed(
+        &mut self,
+        kind: NoticeKind,
+        title: impl Into<String>,
+        description: impl Into<String>,
+        tx: &mut Tx,
+    ) {
+        self.notification.open_timed(kind, title, description, tx);
+    }
+
+    pub fn open_modal(
+        &mut self,
+        kind: ModalConfirmKind,
+        title: impl Into<String>,
+        content: impl Into<String>,
+    ) {
+        self.active_modal = Some(AppModalDialog {
+            kind,
+            title: title.into(),
+            content: content.into(),
+            ok_text: "OK".into(),
+            ok_danger: kind == ModalConfirmKind::Error,
+        });
+    }
+
+    pub fn close_modal(&mut self) {
+        self.active_modal = None;
+    }
+
+    /// Advances both `message` and `notification` expiry timers from `AppSpec::poll`.
+    pub fn tick(&mut self, now: f64, tx: &mut Tx) -> bool {
+        self.message.tick(now, tx) | self.notification.tick(now, tx)
+    }
+
+    /// Renders active `message`, `notification`, and `modal` overlays into `OverlayLayer`.
+    pub fn render<S: 'static>(
+        &self,
+        theme: &AntTheme,
+        layer: &mut OverlayLayer,
+        on_dismiss_msg: fn(&mut S, u64),
+        on_dismiss_notif: fn(&mut S, u64),
+        on_close_modal: fn(&mut S, &mut Tx),
+    ) {
+        self.message.render(theme, layer, on_dismiss_msg);
+        self.notification.render(theme, layer, on_dismiss_notif);
+        if let Some(ref dlg) = self.active_modal {
+            Modal::method(
+                dlg.kind,
+                "antd-app-modal",
+                true,
+                dlg.title.clone(),
+                text(dlg.content.clone())
+                    .font(theme.font_base())
+                    .color(theme.color_text_secondary)
+                    .wrap(),
+            )
+            .ok_text(dlg.ok_text.clone())
+            .ok_danger(dlg.ok_danger)
+            .on_ok(on_close_modal)
+            .on_cancel(on_close_modal)
+            .build(theme, layer);
+        }
+    }
 }
 
 /// Root application wrapper that establishes the `colorBgLayout` canvas and mounts all

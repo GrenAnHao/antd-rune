@@ -1,11 +1,29 @@
 //! Official Ant Design v6 `CodeBox` demo card, API & Design Token tables, and right-rail `Anchor`.
 
+use std::cell::RefCell;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cursor, El, TextStyle, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::state::GalleryState;
+
+thread_local! {
+    static DEMO_LIST_CAPTURE: RefCell<Option<Vec<(String, String, String)>>> = const { RefCell::new(None) };
+}
+
+/// Starts capturing `(slug, id, title)` from `render_doc_page` calls for `--list-demos`.
+pub fn begin_demo_capture() {
+    DEMO_LIST_CAPTURE.with(|cell| {
+        *cell.borrow_mut() = Some(Vec::new());
+    });
+}
+
+/// Finishes demo capture and returns the collected `(slug, id, title)` entries.
+pub fn take_demo_capture() -> Vec<(String, String, String)> {
+    DEMO_LIST_CAPTURE.with(|cell| cell.borrow_mut().take().unwrap_or_default())
+}
 
 /// Specification for one interactive `CodeBox` demonstration card on a component doc page.
 pub struct CodeBoxSpec {
@@ -44,6 +62,16 @@ impl CodeBoxSpec {
 /// Renders one official Ant Design `CodeBox` (live demo + split title/desc + copy/`<>` toolbar + expandable Rust snippet).
 #[inline(never)]
 pub fn render_code_box(spec: CodeBoxSpec, s: &GalleryState, theme: &AntTheme) -> El {
+    render_code_box_bound(spec, s, theme, None)
+}
+
+#[inline(never)]
+fn render_code_box_bound(
+    spec: CodeBoxSpec,
+    s: &GalleryState,
+    theme: &AntTheme,
+    anchor_id: Option<&str>,
+) -> El {
     let expanded = s.expanded_code.iter().any(|x| x == spec.id);
     let id_for_code = spec.id;
     let code_for_copy = spec.code;
@@ -186,6 +214,15 @@ pub fn render_code_box(spec: CodeBoxSpec, s: &GalleryState, theme: &AntTheme) ->
         );
     }
 
+    if let Some(aid) = anchor_id {
+        card = Anchor::bind_target_tx(
+            aid,
+            format!("cb-{}", spec.id),
+            card,
+            |st: &mut GalleryState, k, _| st.active_anchor = k.to_owned(),
+        );
+    }
+
     if let Some(ver) = spec.ribbon {
         BadgeRibbon::new(ver, card).build(theme).key(format!("cb-rib-{}", spec.id))
     } else {
@@ -233,6 +270,41 @@ pub fn render_doc_page(
     api_rows: Vec<ApiRow>,
     token_rows: Vec<TokenRow>,
 ) -> El {
+    let captured = DEMO_LIST_CAPTURE.with(|cell| {
+        if let Some(buf) = cell.borrow_mut().as_mut() {
+            for d in &demos {
+                buf.push((meta.slug.to_owned(), d.id.to_owned(), d.title.to_owned()));
+            }
+            true
+        } else {
+            false
+        }
+    });
+    if captured {
+        return el();
+    }
+
+    if let Some(iso_id) = &s.isolate_demo {
+        let matched = demos.into_iter().find(|d| d.id == iso_id.as_str());
+        let inner = match matched {
+            Some(spec) => spec.demo,
+            None => text(format!("Demo `{}` / `{}` not found", meta.slug, iso_id))
+                .font(theme.font_base())
+                .color(theme.error.base),
+        };
+        return col()
+            .key("parity-root")
+            .w_full()
+            .h_full()
+            .min_w(0.0)
+            .min_h(0.0)
+            .px(24.0)
+            .py(24.0)
+            .fill(theme.color_bg_container)
+            .scroll(rune::ScrollSpec { stick_bottom: false })
+            .child(inner);
+    }
+
     let demo_links: Vec<AnchorLink> = demos
         .iter()
         .map(|d| AnchorLink::new(format!("anc-{}", d.id), short_toc_label(d.title), format!("cb-{}", d.id)))
@@ -243,6 +315,13 @@ pub fn render_doc_page(
             .iter()
             .all(|id| s.expanded_code.iter().any(|x| x == id));
 
+    let anchor_id = format!("doc-anchor-{}", meta.slug);
+    let toc_links = vec![
+        AnchorLink::new("when-to-use", "何时使用", "sec-when-to-use"),
+        AnchorLink::new("demos", "代码演示", "sec-demos").children(demo_links),
+        AnchorLink::new("api", "API", "sec-api"),
+        AnchorLink::new("tokens", "主题变量", "sec-tokens"),
+    ];
     let sel_tint = theme.primary.base.alpha(0.22);
     let scr = theme.screens();
     let show_toc = scr.xl;
@@ -306,19 +385,24 @@ pub fn render_doc_page(
             )
     }));
 
-    let when_sec = col()
-        .key("sec-when-to-use")
-        .w_full()
-        .pt(8.0)
-        .gap(14.0)
-        .child(
-            text("何时使用")
-                .font(TextStyle::new(24.0, 500.0).lh(32.0))
-                .color(theme.color_text)
-                .selectable(true)
-                .selection_color(sel_tint),
-        )
-        .child(bullets);
+    let when_sec = Anchor::bind_target_tx(
+        &anchor_id,
+        "sec-when-to-use",
+        col()
+            .key("sec-when-to-use")
+            .w_full()
+            .pt(8.0)
+            .gap(14.0)
+            .child(
+                text("何时使用")
+                    .font(TextStyle::new(24.0, 500.0).lh(32.0))
+                    .color(theme.color_text)
+                    .selectable(true)
+                    .selection_color(sel_tint),
+            )
+            .child(bullets),
+        |st: &mut GalleryState, k, _| st.active_anchor = k.to_owned(),
+    );
 
     // "代码演示" Header + Expand-All Button + 2-Col / 1-Col CodeBox Grid
     let expand_all_btn = el()
@@ -356,7 +440,7 @@ pub fn render_doc_page(
         let mut left_col = col().key(format!("demos-left-{}", meta.slug)).w_full().min_w(0.0).gap(16.0);
         let mut right_col = col().key(format!("demos-right-{}", meta.slug)).w_full().min_w(0.0).gap(16.0);
         for (idx, spec) in demos.into_iter().enumerate() {
-            let box_el = render_code_box(spec, s, theme);
+            let box_el = render_code_box_bound(spec, s, theme, Some(&anchor_id));
             if idx % 2 == 0 {
                 left_col = left_col.child(box_el);
             } else {
@@ -374,29 +458,34 @@ pub fn render_doc_page(
             .key(format!("demos-grid-1c-{}", meta.slug))
             .w_full()
             .gap(16.0)
-            .children(demos.into_iter().map(|spec| render_code_box(spec, s, theme)))
+            .children(demos.into_iter().map(|spec| render_code_box_bound(spec, s, theme, Some(&anchor_id))))
     };
 
-    let demos_sec = col()
-        .key("sec-demos")
-        .w_full()
-        .pt(8.0)
-        .gap(16.0)
-        .child(
-            row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(
-                    text("代码演示")
-                        .font(TextStyle::new(24.0, 500.0).lh(32.0))
-                        .color(theme.color_text)
-                        .selectable(true)
-                        .selection_color(sel_tint),
-                )
-                .child(expand_all_btn),
-        )
-        .child(demos_grid);
+    let demos_sec = Anchor::bind_target_tx(
+        &anchor_id,
+        "sec-demos",
+        col()
+            .key("sec-demos")
+            .w_full()
+            .pt(8.0)
+            .gap(16.0)
+            .child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .center_y()
+                    .child(
+                        text("代码演示")
+                            .font(TextStyle::new(24.0, 500.0).lh(32.0))
+                            .color(theme.color_text)
+                            .selectable(true)
+                            .selection_color(sel_tint),
+                    )
+                    .child(expand_all_btn),
+            )
+            .child(demos_grid),
+        |st: &mut GalleryState, k, _| st.active_anchor = k.to_owned(),
+    );
 
     // "API" Table (fully selectable & copyable across cells/rows per `.component-api-table`)
     let type_fg = if theme.dark { hex(0xF759AB) } else { hex(0xC41D7F) };
@@ -453,27 +542,32 @@ pub fn render_doc_page(
     .size(if compact_tbl { ComponentSize::Small } else { ComponentSize::Middle })
     .build(theme);
 
-    let api_sec = col()
-        .key("sec-api")
-        .w_full()
-        .pt(16.0)
-        .gap(12.0)
-        .child(
-            text("API")
-                .font(TextStyle::new(24.0, 500.0).lh(32.0))
-                .color(theme.color_text)
-                .selectable(true)
-                .selection_color(sel_tint),
-        )
-        .child(
-            text("通用构建器属性参考 Ant Design v6 规范，通过链式方法配置并调用 .build(&theme) 生成 GPU 节点（支持鼠标拖选与 Ctrl+C 复制）。")
-                .font(theme.font_base())
-                .color(theme.color_text_secondary)
-                .selectable(true)
-                .selection_color(sel_tint)
-                .wrap(),
-        )
-        .child(api_table);
+    let api_sec = Anchor::bind_target_tx(
+        &anchor_id,
+        "sec-api",
+        col()
+            .key("sec-api")
+            .w_full()
+            .pt(16.0)
+            .gap(12.0)
+            .child(
+                text("API")
+                    .font(TextStyle::new(24.0, 500.0).lh(32.0))
+                    .color(theme.color_text)
+                    .selectable(true)
+                    .selection_color(sel_tint),
+            )
+            .child(
+                text("通用构建器属性参考 Ant Design v6 规范，通过链式方法配置并调用 .build(&theme) 生成 GPU 节点（支持鼠标拖选与 Ctrl+C 复制）。")
+                    .font(theme.font_base())
+                    .color(theme.color_text_secondary)
+                    .selectable(true)
+                    .selection_color(sel_tint)
+                    .wrap(),
+            )
+            .child(api_table),
+        |st: &mut GalleryState, k, _| st.active_anchor = k.to_owned(),
+    );
 
     // "主题变量 (Design Token)" Table (fully selectable & copyable)
     let (tok_w_name, tok_w_desc, tok_w_ty, tok_w_def) = if compact_tbl {
@@ -529,20 +623,25 @@ pub fn render_doc_page(
     .size(if compact_tbl { ComponentSize::Small } else { ComponentSize::Middle })
     .build(theme);
 
-    let token_sec = col()
-        .key("sec-tokens")
-        .w_full()
-        .pt(16.0)
-        .pb(36.0)
-        .gap(12.0)
-        .child(
-            text("主题变量 (Design Token)")
-                .font(TextStyle::new(24.0, 500.0).lh(32.0))
-                .color(theme.color_text)
-                .selectable(true)
-                .selection_color(sel_tint),
-        )
-        .child(token_table);
+    let token_sec = Anchor::bind_target_tx(
+        &anchor_id,
+        "sec-tokens",
+        col()
+            .key("sec-tokens")
+            .w_full()
+            .pt(16.0)
+            .pb(36.0)
+            .gap(12.0)
+            .child(
+                text("主题变量 (Design Token)")
+                    .font(TextStyle::new(24.0, 500.0).lh(32.0))
+                    .color(theme.color_text)
+                    .selectable(true)
+                    .selection_color(sel_tint),
+            )
+            .child(token_table),
+        |st: &mut GalleryState, k, _| st.active_anchor = k.to_owned(),
+    );
 
     let main_col = col()
         .grow(1.0)
@@ -556,26 +655,21 @@ pub fn render_doc_page(
         .child(token_sec);
 
     if show_toc {
-        // Right-side Vertical Anchor TOC matching `.dumi/theme/slots/Content/DocAnchor.tsx` (`>= 1200px`)
+        // Right-side Sticky Vertical Anchor TOC matching `.dumi/theme/slots/Content/DocAnchor.tsx` (`>= 1200px`)
         let toc = col()
             .key(format!("doc-toc-{}", meta.slug))
             .w(152.0)
             .pl(4.0)
             .pr(12.0)
             .pt(4.0)
+            .sticky_top(20.0)
             .child(
-                Anchor::new(
-                    format!("doc-anchor-{}", meta.slug),
-                    s.active_anchor.clone(),
-                    vec![
-                        AnchorLink::new("when-to-use", "何时使用", "sec-when-to-use"),
-                        AnchorLink::new("demos", "代码演示", "sec-demos").children(demo_links),
-                        AnchorLink::new("api", "API", "sec-api"),
-                        AnchorLink::new("tokens", "主题变量", "sec-tokens"),
-                    ],
-                )
-                .on_click(|st: &mut GalleryState, k, _| st.active_anchor = k.to_owned())
-                .build(theme),
+                Anchor::new(anchor_id, s.active_anchor.clone(), toc_links)
+                    .affix(false)
+                    .show_ink_in_fixed(true)
+                    .target_offset(16.0)
+                    .on_click(|st: &mut GalleryState, k, _| st.active_anchor = k.to_owned())
+                    .build(theme),
             );
         row()
             .key(format!("doc-page-{}", meta.slug))
@@ -586,6 +680,7 @@ pub fn render_doc_page(
             .child(main_col)
             .child(toc)
     } else {
+        Anchor::sync_links(anchor_id, &s.active_anchor, &toc_links, 16.0, 5.0);
         main_col.key(format!("doc-page-{}", meta.slug)).w_full()
     }
 }

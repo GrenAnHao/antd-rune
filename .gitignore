@@ -3,7 +3,13 @@
 /.ref/
 __pycache__/
 *.pyc
+*.egg-info/
 *.snap.png
 .DS_Store
 Thumbs.db
+tools/parity/web/node_modules/
+tools/parity/web/dist/
+tools/parity/.venv/
+reports/parity/
+
 

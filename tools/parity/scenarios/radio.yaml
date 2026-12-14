@@ -1,0 +1,6 @@
+radio/basic:
+  - name: select_radio
+    steps:
+      - capture: before
+      - click: { role: radio, text: "Radio" }
+      - capture: after_click

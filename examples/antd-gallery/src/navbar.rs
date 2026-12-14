@@ -9,10 +9,14 @@ use crate::state::{GalleryState, TopNavMode};
 
 /// Official multi-color Ant Design brand mark SVG (`KDpgvguMpGfqaHPjicRK.svg`).
 pub fn ant_design_logo() -> El {
-    el().w(32.0)
-        .h(32.0)
+    ant_design_logo_sized(32.0)
+}
+
+fn ant_design_logo_sized(size: f32) -> El {
+    el().w(size)
+        .h(size)
         .center()
-        .child(rune::icon(&icons::ANT_LOGO, 32.0))
+        .child(rune::icon(&icons::ANT_LOGO, size))
 }
 
 pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
@@ -24,13 +28,24 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     let show_version = scr.md;
     let show_brand_text = scr.width >= 440.0;
 
-    // ── Left: Optional Mobile Hamburger + Brand Logo ("Ant Design") aligned with Sidebar width ──
+    // ── Left: Optional Mobile Hamburger + Brand Logo ("Ant Design Rune") aligned with Sidebar width ──
+    let compact_mobile = scr.width < 520.0;
+    let logo_size = if compact_mobile { 28.0 } else { 32.0 };
+    let brand_font_size = if scr.xl {
+        18.0
+    } else if compact_mobile {
+        14.0
+    } else if is_mobile {
+        15.5
+    } else {
+        16.0
+    };
     let mut brand_btn = row()
         .key("nav-brand-home")
         .role("button")
-        .label("Ant Design 首页")
+        .label("Ant Design Rune 首页")
         .h_full()
-        .gap(10.0)
+        .gap(if compact_mobile { 6.0 } else if scr.xl { 10.0 } else { 8.0 })
         .center_y()
         .cursor(Cursor::Pointer)
         .focusable(true)
@@ -39,11 +54,11 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             st.search = rune::TextEdit::default();
             st.overview_search = rune::TextEdit::default();
         })
-        .child(ant_design_logo());
+        .child(ant_design_logo_sized(logo_size));
     if show_brand_text {
         brand_btn = brand_btn.child(
-            text("Ant Design")
-                .font(rune::TextStyle::new(if is_mobile { 16.0 } else { 18.0 }, 600.0).lh(32.0))
+            text(crate::APP_BRAND)
+                .font(rune::TextStyle::new(brand_font_size, 600.0).lh(32.0))
                 .color(theme.color_text),
         );
     }
@@ -51,9 +66,9 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     let brand_left = if is_mobile {
         row()
             .h_full()
-            .pl(12.0)
-            .pr(8.0)
-            .gap(6.0)
+            .pl(if compact_mobile { 10.0 } else { 12.0 })
+            .pr(6.0)
+            .gap(if compact_mobile { 4.0 } else { 6.0 })
             .center_y()
             .child(
                 Button::icon_only(&icons::MENU)
@@ -65,14 +80,14 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             )
             .child(brand_btn)
     } else {
-        let (brand_w, brand_pl) = if scr.xl {
-            (280.0, 40.0)
+        let (brand_w, brand_pl, brand_pr) = if scr.xl {
+            (280.0, 40.0, 12.0)
         } else if scr.lg {
-            (232.0, 24.0)
+            (232.0, 20.0, 8.0)
         } else {
-            (208.0, 20.0)
+            (208.0, 16.0, 8.0)
         };
-        brand_btn.w(brand_w).pl(brand_pl).pr(12.0)
+        brand_btn.w(brand_w).pl(brand_pl).pr(brand_pr)
     };
 
     // ── Right-aligned Search (`输入关键字搜索...`, visible at lg/xl; accessible in Drawer on narrow screens) ──
@@ -214,7 +229,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     }
 
     // ── Right: Top Nav Links (`设计` | `组件`), Version, Swatches, Compact & Dark
-    let tab_px = if is_mobile { 10.0 } else { 14.0 };
+    let tab_px = if compact_mobile { 7.0 } else if is_mobile { 10.0 } else { 14.0 };
     let nav_tab = |key: &'static str, label: &'static str, active: bool, mode: TopNavMode| {
         let fg = if active { theme.primary.base } else { theme.color_text };
         let mut item = row()
@@ -252,10 +267,10 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         .child(nav_tab("nav-link-design", "设计", s.top_mode == TopNavMode::Design, TopNavMode::Design))
         .child(nav_tab("nav-link-components", "组件", s.top_mode == TopNavMode::Components, TopNavMode::Components));
 
-    // Version dropdown (`6.7.0`)
+    // Version dropdown (local crate version)
     let version_dd = Dropdown::new(
         "nav-version-dd",
-        Button::new(s.version.clone())
+        Button::new(format!("v{}", s.version))
             .key("nav-version-btn")
             .size(ComponentSize::Small)
             .icon(&icons::DOWN)
@@ -263,16 +278,23 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             .on_press(|st: &mut GalleryState| st.version_open = !st.version_open)
             .build(theme),
         vec![
-            DropdownItem::new("6.7.0", "6.7.0 (Latest)"),
-            DropdownItem::new("6.0.0", "6.0.0"),
-            DropdownItem::new("5.24.0", "5.24.x"),
+            DropdownItem::new(
+                crate::APP_VERSION,
+                concat!("v", env!("CARGO_PKG_VERSION"), " (当前版本)"),
+            ),
+            DropdownItem::new("changelog", "查看更新日志"),
         ],
     )
     .open(s.version_open)
+    .trigger(DropdownTrigger::Click)
     .on_close(|st: &mut GalleryState, _| st.version_open = false)
     .on_select(|st: &mut GalleryState, v, _| {
-        st.version = v.to_owned();
-        st.messages.info(format!("文档版本已切换至 v{v}"));
+        if v == "changelog" {
+            st.open_doc("changelog");
+        } else {
+            st.version = v.to_owned();
+            st.messages.info(format!("{} 当前版本：v{v}", crate::APP_BRAND));
+        }
     })
     .build(theme, layer);
 
@@ -315,6 +337,75 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                 .build(theme),
         );
 
+    let (fps_dot, fps_fg, fps_bg, fps_bd) = match s.fps.color_tier() {
+        0 => (
+            theme.color_text_tertiary,
+            theme.color_text_secondary,
+            theme.color_fill_quaternary,
+            theme.color_border_secondary,
+        ),
+        1 => (
+            theme.info.base,
+            theme.color_text_secondary,
+            theme.color_fill_quaternary,
+            theme.color_border_secondary,
+        ),
+        2 => (
+            theme.success.base,
+            theme.success.base,
+            theme.success.bg,
+            theme.success.border,
+        ),
+        3 => (
+            theme.warning.base,
+            theme.warning.base,
+            theme.warning.bg,
+            theme.warning.border,
+        ),
+        _ => (
+            theme.error.base,
+            theme.error.base,
+            theme.error.bg,
+            theme.error.border,
+        ),
+    };
+    let fps_live = if scr.xl {
+        &s.fps.live_text
+    } else {
+        &s.fps.live_text_short
+    };
+    let fps_text = fps_live.get().to_string();
+    let fps_help = if s.fps.continuous {
+        "全局帧率监控（连续采样中，点击切换按需刷新）"
+    } else {
+        "按需刷新模式（静态页面 0 FPS 休眠，点击切换连续监控）"
+    };
+    let mut fps_font = theme.font_code().lh(16.0);
+    fps_font.size = 11.5;
+    let fps_ctrl = row()
+        .key("gal-fps-pill")
+        .role("button")
+        .label(format!("全局帧率 {}", s.fps.live_text.get()))
+        .help(fps_help)
+        .h(24.0)
+        .px(if scr.xl { 10.0 } else { 7.0 })
+        .gap(if scr.xl { 6.0 } else { 4.0 })
+        .center_y()
+        .radius(12.0)
+        .fill(fps_bg)
+        .border(1.0, fps_bd)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .keyboard_focus_only()
+        .on_press(|st: &mut GalleryState| st.fps.toggle_continuous())
+        .child(el().w(6.0).h(6.0).radius(3.0).fill(fps_dot))
+        .child(
+            text(fps_text)
+                .font(fps_font)
+                .color(fps_fg)
+                .live_text_reflow(fps_live),
+        );
+
     let dark_icon = if s.dark { &icons::MOON } else { &icons::SUN };
     let dark_ctrl = row()
         .gap(5.0)
@@ -329,8 +420,8 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         );
 
     let mut right_controls = row()
-        .pr(if is_mobile { 12.0 } else if scr.xl { 24.0 } else { 16.0 })
-        .gap(if is_mobile { 8.0 } else if scr.xl { 14.0 } else { 10.0 })
+        .pr(if compact_mobile { 8.0 } else if is_mobile { 12.0 } else if scr.xl { 24.0 } else { 16.0 })
+        .gap(if compact_mobile { 6.0 } else if is_mobile { 8.0 } else if scr.xl { 14.0 } else { 10.0 })
         .center_y();
     if show_search {
         right_controls = right_controls.child(search_box);
@@ -345,6 +436,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     if show_compact {
         right_controls = right_controls.child(compact_ctrl);
     }
+    right_controls = right_controls.child(fps_ctrl);
     right_controls = right_controls.child(dark_ctrl);
 
     let bar = row()
@@ -357,7 +449,12 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         .child(brand_left)
         .child(rune::spacer())
         .child(right_controls);
-    theme.apply_shadow(bar, &theme.box_shadow_tertiary)
+    bar.box_shadow(rune::Shadow {
+        y: 1.0,
+        blur: 4.0,
+        color: rune::Color::BLACK.alpha(if theme.dark { 0.24 } else { 0.04 }),
+        ..rune::Shadow::default()
+    })
 }
 
 /// Compact search + theme controls embedded at the top of the mobile navigation `Drawer` (`< 768px`).

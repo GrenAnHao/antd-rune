@@ -49,6 +49,7 @@ pub struct Flex {
     key: Option<String>,
     vertical: bool,
     wrap: bool,
+    full_width: bool,
     justify: FlexJustify,
     align: FlexAlign,
     gap: Option<FlexGap>,
@@ -61,6 +62,7 @@ impl Flex {
             key: None,
             vertical: false,
             wrap: false,
+            full_width: false,
             justify: FlexJustify::Start,
             align: FlexAlign::Stretch,
             gap: None,
@@ -80,6 +82,12 @@ impl Flex {
 
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.wrap = wrap;
+        self
+    }
+
+    /// Expands the flex container to fill its parent's full width (`.w_full()`).
+    pub fn full_width(mut self, full: bool) -> Self {
+        self.full_width = full;
         self
     }
 
@@ -110,6 +118,9 @@ impl Flex {
 
     pub fn build(self, theme: &AntTheme) -> El {
         let mut box_el = if self.vertical { col() } else { row() };
+        if self.full_width {
+            box_el = box_el.w_full().min_w(0.0);
+        }
         if let Some(key) = self.key {
             box_el = box_el.key(key);
         }

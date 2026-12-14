@@ -1,10 +1,12 @@
 //! Ant Design `Button` and `ButtonGroup` (`General`).
 
-use rune::{Color, Curve, Cursor, Easing, El, Shadow, TxHandler, row, text};
+use rune::{Color, Curve, Cursor, Easing, El, TxHandler, row, text};
 
+use super::button_style::{format_cjk_label, resolve_button_tokens};
+pub use super::button_style::ButtonGroup;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
-use crate::types::{ComponentSize, PresetColor, hex, rgba};
+use crate::types::{ComponentSize, PresetColor};
 
 /// Classic Ant Design `type` prop (`default`, `primary`, `dashed`, `text`, `link`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -59,9 +61,11 @@ pub struct Button {
     danger: bool,
     ghost: bool,
     loading: bool,
+    loading_icon: Option<&'static rune::Icon>,
     disabled: bool,
     block: bool,
     default_button: bool,
+    auto_insert_space: bool,
     icon: Option<&'static rune::Icon>,
     icon_end: bool,
     tooltip: Option<String>,
@@ -85,9 +89,11 @@ impl Button {
             danger: false,
             ghost: false,
             loading: false,
+            loading_icon: None,
             disabled: false,
             block: false,
             default_button: false,
+            auto_insert_space: true,
             icon: None,
             icon_end: false,
             tooltip: None,
@@ -101,27 +107,9 @@ impl Button {
 
     pub fn icon_only(icon: &'static rune::Icon) -> Self {
         Self {
-            key: None,
             label: None,
-            button_type: ButtonType::Default,
-            variant: None,
-            color: None,
-            shape: ButtonShape::Default,
-            size: None,
-            danger: false,
-            ghost: false,
-            loading: false,
-            disabled: false,
-            block: false,
-            default_button: false,
             icon: Some(icon),
-            icon_end: false,
-            tooltip: None,
-            corners_override: None,
-            border_sides_override: None,
-            gradient: None,
-            wave: true,
-            press_handlers: Vec::new(),
+            ..Self::new("")
         }
     }
 
@@ -205,6 +193,12 @@ impl Button {
         self
     }
 
+    /// Custom spinning loading icon (matching Ant Design v5.23 `loading={{ icon }}` / v6.3 `loadingIcon`).
+    pub fn loading_icon(mut self, icon: &'static rune::Icon) -> Self {
+        self.loading_icon = Some(icon);
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -217,6 +211,12 @@ impl Button {
 
     pub fn default_button(mut self, is_default: bool) -> Self {
         self.default_button = is_default;
+        self
+    }
+
+    /// Automatically inserts a space between two Chinese characters (Ant Design v5.17 `autoInsertSpace`, default `true`).
+    pub fn auto_insert_space(mut self, enabled: bool) -> Self {
+        self.auto_insert_space = enabled;
         self
     }
 
@@ -300,236 +300,9 @@ impl Button {
             ButtonColor::Default
         });
 
-        let ramp = match color_kind {
-            ButtonColor::Default => None,
-            ButtonColor::Primary => Some(theme.primary),
-            ButtonColor::Danger => Some(theme.error),
-            ButtonColor::Preset(p) => Some(theme.preset(p)),
-        };
-
         let disabled = self.disabled;
         let interactive = !disabled && !self.loading;
-
-        struct StyleTokens {
-            bg: Color,
-            hover_bg: Color,
-            active_bg: Color,
-            fg: Color,
-            hover_fg: Color,
-            active_fg: Color,
-            border: Option<Color>,
-            hover_border: Option<Color>,
-            active_border: Option<Color>,
-            shadow: Option<Shadow>,
-            wave_color: Option<Color>,
-        }
-
-        let tokens = if disabled {
-            let has_bg = matches!(
-                variant,
-                ButtonVariant::Solid | ButtonVariant::Outlined | ButtonVariant::Dashed | ButtonVariant::Filled
-            ) && !self.ghost;
-            StyleTokens {
-                bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
-                hover_bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
-                active_bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
-                fg: theme.color_text_disabled,
-                hover_fg: theme.color_text_disabled,
-                active_fg: theme.color_text_disabled,
-                border: matches!(variant, ButtonVariant::Outlined | ButtonVariant::Dashed)
-                    .then_some(theme.color_border),
-                hover_border: None,
-                active_border: None,
-                shadow: None,
-                wave_color: None,
-            }
-        } else if self.ghost {
-            let base_c = ramp.map(|r| r.base).unwrap_or(theme.color_text_light_solid);
-            let hover_c = ramp.map(|r| r.hover).unwrap_or(theme.primary.hover);
-            let active_c = ramp.map(|r| r.active).unwrap_or(theme.primary.active);
-            let has_wave = !matches!(variant, ButtonVariant::Text | ButtonVariant::Link);
-            StyleTokens {
-                bg: Color::TRANSPARENT,
-                hover_bg: Color::TRANSPARENT,
-                active_bg: Color::TRANSPARENT,
-                fg: base_c,
-                hover_fg: hover_c,
-                active_fg: active_c,
-                border: matches!(variant, ButtonVariant::Solid | ButtonVariant::Outlined | ButtonVariant::Dashed)
-                    .then_some(base_c),
-                hover_border: Some(hover_c),
-                active_border: Some(active_c),
-                shadow: None,
-                wave_color: has_wave.then(|| ramp.map(|r| r.base).unwrap_or(theme.primary.base)),
-            }
-        } else {
-            match (variant, ramp) {
-                (ButtonVariant::Solid, Some(r)) => {
-                    let fg = if color_kind == ButtonColor::Primary {
-                        theme.components.button_primary_color
-                    } else {
-                        theme.color_text_light_solid
-                    };
-                    StyleTokens {
-                        bg: r.base,
-                        hover_bg: r.hover,
-                        active_bg: r.active,
-                        fg,
-                        hover_fg: fg,
-                        active_fg: fg,
-                        border: None,
-                        hover_border: None,
-                        active_border: None,
-                        shadow: Some(Shadow {
-                            y: 2.0,
-                            blur: 0.0,
-                            color: r.base.alpha(0.12),
-                            ..Shadow::default()
-                        }),
-                        wave_color: Some(r.base),
-                    }
-                }
-                (ButtonVariant::Solid, None) => {
-                    let (bg, hover_bg, active_bg, fg) = if theme.dark {
-                        (
-                            hex(0xFFFFFF),
-                            rgba(255, 255, 255, 0.75),
-                            rgba(255, 255, 255, 0.95),
-                            hex(0x000000),
-                        )
-                    } else {
-                        (
-                            hex(0x000000),
-                            rgba(0, 0, 0, 0.75),
-                            rgba(0, 0, 0, 0.95),
-                            hex(0xFFFFFF),
-                        )
-                    };
-                    StyleTokens {
-                        bg,
-                        hover_bg,
-                        active_bg,
-                        fg,
-                        hover_fg: fg,
-                        active_fg: fg,
-                        border: None,
-                        hover_border: None,
-                        active_border: None,
-                        shadow: None,
-                        wave_color: Some(bg),
-                    }
-                }
-                (ButtonVariant::Outlined | ButtonVariant::Dashed, None) => StyleTokens {
-                    bg: theme.color_bg_container,
-                    hover_bg: theme.color_bg_container,
-                    active_bg: theme.color_bg_container,
-                    fg: theme.color_text,
-                    hover_fg: theme.primary.hover,
-                    active_fg: theme.primary.active,
-                    border: Some(theme.color_border),
-                    hover_border: Some(theme.primary.hover),
-                    active_border: Some(theme.primary.active),
-                    shadow: Some(Shadow {
-                        y: 2.0,
-                        blur: 0.0,
-                        color: rune::Color::BLACK.alpha(if theme.dark { 0.16 } else { 0.02 }),
-                        ..Shadow::default()
-                    }),
-                    wave_color: Some(theme.primary.base),
-                },
-                (ButtonVariant::Outlined | ButtonVariant::Dashed, Some(r)) => StyleTokens {
-                    bg: theme.color_bg_container,
-                    hover_bg: theme.color_bg_container,
-                    active_bg: theme.color_bg_container,
-                    fg: r.base,
-                    hover_fg: r.hover,
-                    active_fg: r.active,
-                    border: Some(r.base),
-                    hover_border: Some(r.hover),
-                    active_border: Some(r.active),
-                    shadow: None,
-                    wave_color: Some(r.base),
-                },
-                (ButtonVariant::Filled, None) => StyleTokens {
-                    bg: theme.color_fill_tertiary,
-                    hover_bg: theme.color_fill_secondary,
-                    active_bg: theme.color_fill,
-                    fg: theme.color_text,
-                    hover_fg: theme.color_text,
-                    active_fg: theme.color_text,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: Some(theme.color_text_tertiary),
-                },
-                (ButtonVariant::Filled, Some(r)) => StyleTokens {
-                    bg: r.bg,
-                    hover_bg: r.bg_hover,
-                    active_bg: r.border,
-                    fg: r.base,
-                    hover_fg: r.base,
-                    active_fg: r.base,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: Some(r.base),
-                },
-                (ButtonVariant::Text, None) => StyleTokens {
-                    bg: Color::TRANSPARENT,
-                    hover_bg: theme.color_fill_secondary,
-                    active_bg: theme.color_fill,
-                    fg: theme.color_text,
-                    hover_fg: theme.color_text,
-                    active_fg: theme.color_text,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: None,
-                },
-                (ButtonVariant::Text, Some(r)) => StyleTokens {
-                    bg: Color::TRANSPARENT,
-                    hover_bg: r.bg,
-                    active_bg: r.border,
-                    fg: r.base,
-                    hover_fg: r.hover,
-                    active_fg: r.active,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: None,
-                },
-                (ButtonVariant::Link, None) => StyleTokens {
-                    bg: Color::TRANSPARENT,
-                    hover_bg: Color::TRANSPARENT,
-                    active_bg: Color::TRANSPARENT,
-                    fg: theme.color_text,
-                    hover_fg: theme.primary.hover,
-                    active_fg: theme.primary.active,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: None,
-                },
-                (ButtonVariant::Link, Some(r)) => StyleTokens {
-                    bg: Color::TRANSPARENT,
-                    hover_bg: Color::TRANSPARENT,
-                    active_bg: Color::TRANSPARENT,
-                    fg: r.base,
-                    hover_fg: r.hover,
-                    active_fg: r.active,
-                    border: None,
-                    hover_border: None,
-                    active_border: None,
-                    shadow: None,
-                    wave_color: None,
-                },
-            }
-        };
+        let tokens = resolve_button_tokens(theme, variant, color_kind, disabled, self.ghost);
 
         let resolved_corners = self.corners_override.unwrap_or([radius; 4]);
         let wave_key = self.key.clone().unwrap_or_else(|| {
@@ -622,7 +395,6 @@ impl Button {
                 container = container.press_color(tokens.active_fg);
             }
             if theme.motion {
-                // Gradient buttons cross-fade over `motionDurationSlow` (0.3s) per `linear-gradient.tsx`.
                 let hover_dur = if has_gradient { 0.30 } else { 0.18 };
                 let ease = Curve::tween(hover_dur, Easing::cubic(0.645, 0.045, 0.355, 1.0));
                 let down = Curve::tween(0.08, Easing::EASE_OUT);
@@ -650,17 +422,11 @@ impl Button {
             ComponentSize::Middle => 14.0,
             ComponentSize::Large => 16.0,
         };
-
         let hover_tint = (interactive && tokens.hover_fg != tokens.fg).then_some(tokens.hover_fg);
 
         let icon_el = if self.loading {
-            Some(
-                AntIcon::new(&crate::icons::LOADING)
-                    .size(icon_size)
-                    .color(tokens.fg)
-                    .spin(true)
-                    .build(theme),
-            )
+            let load_ic = self.loading_icon.unwrap_or(&crate::icons::LOADING);
+            Some(AntIcon::new(load_ic).size(icon_size).color(tokens.fg).spin(true).build(theme))
         } else {
             self.icon.map(|ic| {
                 let mut builder = AntIcon::new(ic).size(icon_size).color(tokens.fg);
@@ -671,8 +437,10 @@ impl Button {
             })
         };
 
+        let should_insert_space = self.auto_insert_space && self.icon.is_none() && !self.loading;
         let text_el = self.label.filter(|s| !s.is_empty()).map(|s| {
-            let mut t = text(s).font(font).color(tokens.fg);
+            let display = format_cjk_label(&s, should_insert_space);
+            let mut t = text(display).font(font).color(tokens.fg);
             if let Some(hc) = hover_tint {
                 t = t.group_color(hc);
             }
@@ -725,54 +493,9 @@ impl Button {
                     }
                 }));
             } else {
-                // Keep `:active` press visuals responsive even on showcase buttons without user callbacks.
                 container = container.on_press(TxHandler::any(|tx| tx.live_only()));
             }
         }
         container
-    }
-}
-
-/// Joins buttons flush into a compact segmented toolbar group.
-pub struct ButtonGroup {
-    key: Option<String>,
-    children: Vec<El>,
-}
-
-impl ButtonGroup {
-    pub fn new() -> Self {
-        Self {
-            key: None,
-            children: Vec::new(),
-        }
-    }
-
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn child(mut self, child: El) -> Self {
-        self.children.push(child);
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
-        self.children.extend(children);
-        self
-    }
-
-    pub fn build(self, _theme: &AntTheme) -> El {
-        let mut r = row().gap(0.0).center_y();
-        if let Some(key) = self.key {
-            r = r.key(key);
-        }
-        r.children(self.children)
-    }
-}
-
-impl Default for ButtonGroup {
-    fn default() -> Self {
-        Self::new()
     }
 }

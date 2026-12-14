@@ -1,11 +1,19 @@
 //! Ant Design `Tabs` (`Line`, `Card`, `EditableCard`) (`Navigation`).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
+
+thread_local! {
+    /// Uncontrolled active tab key fallback when `Tabs` omits `on_change`.
+    static TABS_ACTIVE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsType {
@@ -22,6 +30,15 @@ pub enum TabPosition {
     Bottom,
     Left,
     Right,
+}
+
+/// Horizontal alignment of a custom-width ink indicator bar (Ant Design v5.13 `indicator.align`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TabIndicatorAlign {
+    Start,
+    #[default]
+    Center,
+    End,
 }
 
 /// One tab pane in `Tabs`.
@@ -62,14 +79,23 @@ impl TabPane {
     }
 }
 
-/// Ant Design `Tabs` container with `Line`, `Card`, and `EditableCard` modes.
+/// Ant Design `Tabs` container with `Line`, `Card`, and `EditableCard` modes, `centered`,
+/// `extra_left`/`extra`, `hide_add`, custom `indicator_size`/`indicator_align`, and uncontrolled fallback.
 pub struct Tabs {
     key: String,
     active_key: String,
     tabs_type: TabsType,
     position: TabPosition,
     size: Option<ComponentSize>,
+    centered: bool,
+    hide_add: bool,
+    tab_bar_gutter: Option<f32>,
+    indicator_size: Option<f32>,
+    indicator_align: TabIndicatorAlign,
+    add_icon: &'static rune::Icon,
+    remove_icon: &'static rune::Icon,
     items: Vec<TabPane>,
+    extra_left: Option<El>,
     extra: Option<El>,
     on_change: Option<StrHandler>,
     on_close: Option<StrHandler>,
@@ -84,7 +110,15 @@ impl Tabs {
             tabs_type: TabsType::Line,
             position: TabPosition::Top,
             size: None,
+            centered: false,
+            hide_add: false,
+            tab_bar_gutter: None,
+            indicator_size: None,
+            indicator_align: TabIndicatorAlign::Center,
+            add_icon: &crate::icons::PLUS,
+            remove_icon: &crate::icons::CLOSE,
             items,
+            extra_left: None,
             extra: None,
             on_change: None,
             on_close: None,
@@ -104,6 +138,52 @@ impl Tabs {
 
     pub fn size(mut self, size: ComponentSize) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// Centers horizontal tab labels across the tab strip (matching Ant Design `centered`).
+    pub fn centered(mut self, centered: bool) -> Self {
+        self.centered = centered;
+        self
+    }
+
+    /// Hides the built-in `+` button in `EditableCard` mode (`hideAdd`).
+    pub fn hide_add(mut self, hide: bool) -> Self {
+        self.hide_add = hide;
+        self
+    }
+
+    /// Custom spacing in px between adjacent `Line` tabs (`tabBarGutter`).
+    pub fn tab_bar_gutter(mut self, px: f32) -> Self {
+        self.tab_bar_gutter = Some(px.max(0.0));
+        self
+    }
+
+    /// Custom fixed width (in px) for the active Line ink bar (`indicator.size`, v5.13).
+    pub fn indicator_size(mut self, px: f32) -> Self {
+        self.indicator_size = Some(px.max(4.0));
+        self
+    }
+
+    /// Alignment of a custom-width ink bar under the active tab (`indicator.align`, v5.13).
+    pub fn indicator_align(mut self, align: TabIndicatorAlign) -> Self {
+        self.indicator_align = align;
+        self
+    }
+
+    pub fn add_icon(mut self, icon: &'static rune::Icon) -> Self {
+        self.add_icon = icon;
+        self
+    }
+
+    pub fn remove_icon(mut self, icon: &'static rune::Icon) -> Self {
+        self.remove_icon = icon;
+        self
+    }
+
+    /// Extra content mounted to the left of horizontal tabs (`tabBarExtraContent.left`).
+    pub fn extra_left(mut self, extra: El) -> Self {
+        self.extra_left = Some(extra);
         self
     }
 
@@ -132,12 +212,22 @@ impl Tabs {
     }
 
     pub fn build(mut self, theme: &AntTheme) -> El {
+        let controlled = self.on_change.is_some();
+        let active_key = if controlled {
+            self.active_key.clone()
+        } else {
+            TABS_ACTIVE.with(|m| {
+                m.borrow()
+                    .get(&self.key)
+                    .cloned()
+                    .unwrap_or_else(|| self.active_key.clone())
+            })
+        };
+
         let is_card = matches!(self.tabs_type, TabsType::Card | TabsType::EditableCard);
         let vertical = matches!(self.position, TabPosition::Left | TabPosition::Right);
         let size = self.size.unwrap_or(ComponentSize::Middle);
 
-        // Official Ant Design v6 `tabs/style/index.ts`:
-        // cardHeight: SM = controlHeight (32), MD = controlHeightLG (40), LG = controlHeightLG + 8 (48)
         let (card_h, card_px, card_r, line_py, title_font) = match size {
             ComponentSize::Small => (
                 theme.control_height,
@@ -163,11 +253,11 @@ impl Tabs {
         };
         let active_font = TextStyle::new(title_font.size, 500.0).lh(title_font.line_height);
         let icon_sz = if size == ComponentSize::Large { 16.0 } else { 14.0 };
-        let line_gap = if size == ComponentSize::Small || theme.compact {
+        let line_gap = self.tab_bar_gutter.unwrap_or(if size == ComponentSize::Small || theme.compact {
             24.0
         } else {
             32.0
-        };
+        });
 
         let strip_border = match self.position {
             TabPosition::Top => [0.0, 0.0, 1.0, 0.0],
@@ -196,13 +286,9 @@ impl Tabs {
 
         let make_card_seam = || {
             if vertical {
-                el().w_full()
-                    .h(2.0)
-                    .border_sides(strip_border, theme.color_border_secondary)
+                el().w_full().h(2.0).border_sides(strip_border, theme.color_border_secondary)
             } else {
-                el().w(2.0)
-                    .h(card_h)
-                    .border_sides(strip_border, theme.color_border_secondary)
+                el().w(2.0).h(card_h).border_sides(strip_border, theme.color_border_secondary)
             }
         };
 
@@ -217,21 +303,28 @@ impl Tabs {
         }
         .role("tablist");
 
-        // For Line tabs, draw the strip baseline directly.
-        // For Card/EditableCard tabs, each inactive tab + 2px seam + trailing spacer draws the 1px line
-        // so the active card's panel-facing edge merges seamlessly into the container surface below.
         if !is_card {
             tab_strip = tab_strip.border_sides(strip_border, theme.color_border_secondary);
+        }
+        if !vertical {
+            if let Some(left_ex) = self.extra_left {
+                tab_strip = tab_strip.child(left_ex);
+            }
+            if self.centered {
+                tab_strip = tab_strip.child(rune::spacer());
+            }
         }
 
         let items = std::mem::take(&mut self.items);
         let item_count = items.len();
+        let custom_ind = !is_card && !vertical && self.indicator_size.is_some();
+
         for (idx, pane) in items.into_iter().enumerate() {
             if is_card && idx > 0 {
                 tab_strip = tab_strip.child(make_card_seam());
             }
 
-            let is_active = pane.key == self.active_key;
+            let is_active = pane.key == active_key;
             if is_active {
                 active_content = Some(pane.content);
             }
@@ -248,59 +341,14 @@ impl Tabs {
                 pane.label.clone()
             };
 
-            let mut tab = row()
-                .key(format!("{}/tab-{}", self.key, pane.key))
-                .role("tab")
-                .label(a11y_label.clone())
-                .a11y_selected(is_active)
-                .center_y()
-                .gap(8.0)
-                .focusable(!pane.disabled)
-                .keyboard_focus_only();
-
-            if is_card {
-                let card_sides = if is_active {
-                    active_card_sides
-                } else {
-                    [1.0, 1.0, 1.0, 1.0]
-                };
-                tab = tab
-                    .px(card_px)
-                    .h(card_h)
-                    .corners(card_corners)
-                    .border_sides(card_sides, theme.color_border_secondary)
-                    .border_layout()
-                    .fill(if is_active {
-                        theme.color_bg_container
-                    } else {
-                        theme.color_fill_alter
-                    });
-                if vertical {
-                    tab = tab.w_full();
-                }
-            } else {
-                if vertical {
-                    tab = tab.w_full().py(theme.padding_xs).px(theme.padding_lg);
-                } else {
-                    tab = tab.py(line_py);
-                }
-                tab = tab.border_sides(
-                    ink_sides,
-                    if is_active {
-                        theme.components.tabs_ink_bar_color
-                    } else {
-                        Color::TRANSPARENT
-                    },
-                );
-            }
-
+            let mut tab_row = row().center_y().gap(8.0);
             let hover_tint = (!pane.disabled && !is_active).then_some(theme.primary.hover);
             if let Some(ic) = pane.icon {
                 let mut builder = AntIcon::new(ic).size(icon_sz).color(fg);
                 if let Some(hc) = hover_tint {
                     builder = builder.group_color(hc);
                 }
-                tab = tab.child(builder.build(theme));
+                tab_row = tab_row.child(builder.build(theme));
             }
             let mut label_el = text(pane.label)
                 .font(if is_active { active_font } else { title_font })
@@ -308,7 +356,7 @@ impl Tabs {
             if let Some(hc) = hover_tint {
                 label_el = label_el.group_color(hc);
             }
-            tab = tab.child(label_el);
+            tab_row = tab_row.child(label_el);
 
             if self.tabs_type == TabsType::EditableCard && pane.closable && !pane.disabled {
                 let close_k = pane.key.clone();
@@ -327,7 +375,7 @@ impl Tabs {
                     .keyboard_focus_only()
                     .focus_ring(2.0, 1.0, theme.primary.border)
                     .child(
-                        AntIcon::new(&crate::icons::CLOSE)
+                        AntIcon::new(self.remove_icon)
                             .size(10.0)
                             .color(theme.color_text_tertiary)
                             .group_color(theme.color_text)
@@ -336,18 +384,79 @@ impl Tabs {
                 if let Some(close_h) = self.on_close.clone() {
                     x_btn = x_btn.on_press(rune::TxHandler::from_erased(move |s, tx| close_h(s, &close_k, tx)));
                 }
-                tab = tab.child(x_btn);
+                tab_row = tab_row.child(x_btn);
             }
 
+            let mut tab = if custom_ind {
+                let ind_w = self.indicator_size.unwrap_or(20.0);
+                let ind_bar = el()
+                    .w(ind_w)
+                    .h(2.0)
+                    .radius(1.0)
+                    .fill(if is_active { theme.components.tabs_ink_bar_color } else { Color::TRANSPARENT });
+                let mut c = col().py(line_py).gap(4.0);
+                c = match self.indicator_align {
+                    TabIndicatorAlign::Start => c.items_start(),
+                    TabIndicatorAlign::Center => c.items_center(),
+                    TabIndicatorAlign::End => c.items_end(),
+                };
+                if self.position == TabPosition::Bottom {
+                    c.child(ind_bar).child(tab_row)
+                } else {
+                    c.child(tab_row).child(ind_bar)
+                }
+            } else if is_card {
+                let card_sides = if is_active { active_card_sides } else { [1.0, 1.0, 1.0, 1.0] };
+                let mut c = tab_row
+                    .px(card_px)
+                    .h(card_h)
+                    .corners(card_corners)
+                    .border_sides(card_sides, theme.color_border_secondary)
+                    .border_layout()
+                    .fill(if is_active { theme.color_bg_container } else { theme.color_fill_alter });
+                if vertical {
+                    c = c.w_full();
+                }
+                c
+            } else {
+                let mut c = if vertical {
+                    tab_row.w_full().py(theme.padding_xs).px(theme.padding_lg)
+                } else {
+                    tab_row.py(line_py)
+                };
+                c = c.border_sides(
+                    ink_sides,
+                    if is_active { theme.components.tabs_ink_bar_color } else { Color::TRANSPARENT },
+                );
+                c
+            };
+
+            tab = tab
+                .key(format!("{}/tab-{}", self.key, pane.key))
+                .role("tab")
+                .label(a11y_label)
+                .a11y_selected(is_active)
+                .focusable(!pane.disabled)
+                .keyboard_focus_only();
+
             if !pane.disabled {
+                let tabs_id = self.key.clone();
+                let k = pane.key.clone();
+                let chg_h = self.on_change.clone();
                 tab = tab
                     .hover_group_pointer()
                     .cursor(Cursor::Pointer)
-                    .focus_ring(2.0, 1.0, theme.primary.border);
-                if let Some(chg_h) = self.on_change.clone() {
-                    let k = pane.key.clone();
-                    tab = tab.on_press(rune::TxHandler::from_erased(move |s, tx| chg_h(s, &k, tx)));
-                }
+                    .focus_ring(2.0, 1.0, theme.primary.border)
+                    .on_press(rune::TxHandler::from_erased(move |s, tx| {
+                        if !controlled {
+                            TABS_ACTIVE.with(|m| {
+                                m.borrow_mut().insert(tabs_id.clone(), k.clone());
+                            });
+                        }
+                        if let Some(h) = &chg_h {
+                            h(s, &k, tx);
+                        }
+                    }));
             } else {
                 tab = tab.disabled(true).cursor(Cursor::NotAllowed);
             }
@@ -355,7 +464,7 @@ impl Tabs {
             tab_strip = tab_strip.child(tab);
         }
 
-        if self.tabs_type == TabsType::EditableCard {
+        if self.tabs_type == TabsType::EditableCard && !self.hide_add {
             if item_count > 0 {
                 tab_strip = tab_strip.child(make_card_seam());
             }
@@ -377,7 +486,7 @@ impl Tabs {
                 .keyboard_focus_only()
                 .focus_ring(2.0, 1.0, theme.primary.border)
                 .child(
-                    AntIcon::new(&crate::icons::PLUS)
+                    AntIcon::new(self.add_icon)
                         .size(13.0)
                         .color(theme.color_text)
                         .group_color(theme.primary.hover)
@@ -413,35 +522,14 @@ impl Tabs {
             .key(format!("{}/panel", self.key))
             .role("tabpanel")
             .w_full()
-            .pt(if vertical || self.position == TabPosition::Bottom {
-                0.0
-            } else {
-                theme.margin
-            })
+            .pt(if vertical || self.position == TabPosition::Bottom { 0.0 } else { theme.margin })
             .children(active_content);
 
         match self.position {
             TabPosition::Top => col().key(self.key).w_full().child(tab_strip).child(panel),
-            TabPosition::Bottom => col()
-                .key(self.key)
-                .w_full()
-                .gap(theme.margin)
-                .child(panel)
-                .child(tab_strip),
-            TabPosition::Left => row()
-                .key(self.key)
-                .w_full()
-                .gap(theme.padding_lg)
-                .items_start()
-                .child(tab_strip)
-                .child(panel.grow(1.0).min_w(0.0)),
-            TabPosition::Right => row()
-                .key(self.key)
-                .w_full()
-                .gap(theme.padding_lg)
-                .items_start()
-                .child(panel.grow(1.0).min_w(0.0))
-                .child(tab_strip),
+            TabPosition::Bottom => col().key(self.key).w_full().gap(theme.margin).child(panel).child(tab_strip),
+            TabPosition::Left => row().key(self.key).w_full().gap(theme.padding_lg).items_start().child(tab_strip).child(panel.grow(1.0).min_w(0.0)),
+            TabPosition::Right => row().key(self.key).w_full().gap(theme.padding_lg).items_start().child(panel.grow(1.0).min_w(0.0)).child(tab_strip),
         }
     }
 }

@@ -1,0 +1,6 @@
+switch/basic:
+  - name: toggle_switch
+    steps:
+      - capture: before
+      - click: { role: switch, index: 0 }
+      - capture: { name: toggle, at_ms: [0, 100, 220] }

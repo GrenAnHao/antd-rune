@@ -1,14 +1,34 @@
-//! Ant Design `Transfer` and `Upload` controls (`Data Entry`).
+//! Ant Design `Transfer` (dual-column shuttle with tri-state select-all, live `show_search`,
+//! `one_way`, `status`, custom `operations`, and uncontrolled fallback) and `Upload` (`Data Entry`).
 
+#[path = "upload.rs"]
+mod upload;
+
+pub use upload::{Upload, UploadFile, UploadListType, UploadStatus, clear_upload_cache};
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, ScrollSpec, Tx, col, el, row, text};
 
 use crate::data_entry::choice::Checkbox;
 use crate::general::Button;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
-use crate::types::ComponentSize;
+use crate::types::{ComponentSize, ValidateStatus};
+
+thread_local! {
+    static TRANSFER_SEARCH: RefCell<HashMap<String, (String, String)>> = RefCell::new(HashMap::new());
+    static TRANSFER_UI: RefCell<HashMap<String, TransferState>> = RefCell::new(HashMap::new());
+}
+
+/// Clears internal `Transfer` search & uncontrolled state caches (useful for isolated tests).
+pub fn clear_transfer_cache() {
+    TRANSFER_SEARCH.with(|m| m.borrow_mut().clear());
+    TRANSFER_UI.with(|m| m.borrow_mut().clear());
+    clear_upload_cache();
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Transfer
@@ -58,8 +78,7 @@ impl TransferState {
         }
     }
 
-    /// Tri-state select-all toggle for the left (source) panel: selects all `all_left_keys` when
-    /// none or only some are checked, and deselects them when all are already checked.
+    /// Tri-state select-all toggle for the left (source) panel.
     pub fn toggle_all_left<K: AsRef<str>>(&mut self, all_left_keys: &[K]) {
         if all_left_keys.is_empty() {
             return;
@@ -80,8 +99,7 @@ impl TransferState {
         }
     }
 
-    /// Tri-state select-all toggle for the right (target) panel: selects all `all_right_keys` when
-    /// none or only some are checked, and deselects them when all are already checked.
+    /// Tri-state select-all toggle for the right (target) panel.
     pub fn toggle_all_right<K: AsRef<str>>(&mut self, all_right_keys: &[K]) {
         if all_right_keys.is_empty() {
             return;
@@ -114,17 +132,31 @@ impl TransferState {
         let moving: Vec<String> = self.right_checked.drain(..).collect();
         self.target_keys.retain(|k| !moving.contains(k));
     }
+
+    /// Removes a single item from the target (right) list back to source (used in `one_way` mode).
+    pub fn remove_from_right(&mut self, key: &str) {
+        self.target_keys.retain(|k| k != key);
+        self.right_checked.retain(|k| k != key);
+    }
 }
 
-/// Two-column `Transfer` shuttle selector with official Ant Design tri-state select-all headers.
+/// Two-column `Transfer` shuttle selector with tri-state select-all headers, `show_search`,
+/// `one_way`, `status`, custom `operations`, and uncontrolled fallback.
 pub struct Transfer {
     key: String,
     items: Vec<TransferItem>,
     titles: (&'static str, &'static str),
+    operations: Option<(String, String)>,
+    list_size: (f32, f32),
     disabled: bool,
+    one_way: bool,
+    show_search: bool,
+    show_select_all: bool,
+    status: Option<ValidateStatus>,
     on_toggle_item: Option<Rc<dyn Fn(rune::StateAccess<'_>, bool, &str, &mut Tx)>>,
     on_toggle_all: Option<Rc<dyn Fn(rune::StateAccess<'_>, bool, &mut Tx)>>,
     on_move: Option<Rc<dyn Fn(rune::StateAccess<'_>, bool, &mut Tx)>>,
+    on_remove_target: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
 }
 
 impl Transfer {
@@ -133,10 +165,17 @@ impl Transfer {
             key: key.into(),
             items,
             titles: ("Source", "Target"),
+            operations: None,
+            list_size: (212.0, 240.0),
             disabled: false,
+            one_way: false,
+            show_search: false,
+            show_select_all: true,
+            status: None,
             on_toggle_item: None,
             on_toggle_all: None,
             on_move: None,
+            on_remove_target: None,
         }
     }
 
@@ -145,10 +184,25 @@ impl Transfer {
         self
     }
 
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+    /// Custom text labels for the middle move buttons (e.g. `("to right", "to left")`).
+    pub fn operations(mut self, to_right: impl Into<String>, to_left: impl Into<String>) -> Self {
+        self.operations = Some((to_right.into(), to_left.into()));
         self
     }
+
+    /// Sets custom `(width, height)` for each shuttle list panel.
+    pub fn list_size(mut self, width: f32, height: f32) -> Self {
+        self.list_size = (width.max(160.0), height.max(160.0));
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    /// One-way mode: only `>` move button; target items have per-row delete icons.
+    pub fn one_way(mut self, one_way: bool) -> Self { self.one_way = one_way; self }
+    /// Displays live search inputs at the top of both source and target panels.
+    pub fn show_search(mut self, show: bool) -> Self { self.show_search = show; self }
+    pub fn show_select_all(mut self, show: bool) -> Self { self.show_select_all = show; self }
+    pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
 
     pub fn on_toggle_item<S: 'static>(mut self, f: impl Fn(&mut S, bool, &str, &mut Tx) + 'static) -> Self {
         self.on_toggle_item = Some(Rc::new(move |s: rune::StateAccess<'_>, is_right, k, tx| {
@@ -171,20 +225,108 @@ impl Transfer {
         self
     }
 
+    /// Callback invoked when removing a target item in `one_way(true)` mode.
+    pub fn on_remove_target<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
+        self.on_remove_target = Some(Rc::new(move |s: rune::StateAccess<'_>, k, tx| {
+            f(s.downcast::<S>(), k, tx);
+        }));
+        self
+    }
+
     pub fn build(self, state: &TransferState, theme: &AntTheme) -> El {
+        let controlled = self.on_toggle_item.is_some() || self.on_move.is_some() || self.on_remove_target.is_some();
+        let cur_state = if controlled {
+            state.clone()
+        } else {
+            TRANSFER_UI
+                .with(|m| m.borrow().get(&self.key).cloned())
+                .unwrap_or_else(|| state.clone())
+        };
+
+        let (left_q, right_q) = if self.show_search {
+            TRANSFER_SEARCH.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_default())
+        } else {
+            (String::new(), String::new())
+        };
+        let left_needle = left_q.trim().to_ascii_lowercase();
+        let right_needle = right_q.trim().to_ascii_lowercase();
+
         let left_items: Vec<&TransferItem> = self
             .items
             .iter()
-            .filter(|i| !state.target_keys.contains(&i.key))
+            .filter(|i| !cur_state.target_keys.contains(&i.key))
+            .filter(|i| left_needle.is_empty() || i.title.to_ascii_lowercase().contains(&left_needle))
             .collect();
         let right_items: Vec<&TransferItem> = self
             .items
             .iter()
-            .filter(|i| state.target_keys.contains(&i.key))
+            .filter(|i| cur_state.target_keys.contains(&i.key))
+            .filter(|i| right_needle.is_empty() || i.title.to_ascii_lowercase().contains(&right_needle))
             .collect();
-        let all_disabled = self.disabled;
 
-        let render_panel = |side_name: &str, title: &str, is_right: bool, list: &[&TransferItem], checked: &[String]| {
+        let all_disabled = self.disabled;
+        let one_way = self.one_way;
+        let panel_border = match self.status {
+            Some(ValidateStatus::Error) => theme.error.base,
+            Some(ValidateStatus::Warning) => theme.warning.base,
+            _ => theme.color_border,
+        };
+        let (panel_w, base_h) = self.list_size;
+        let panel_h = if self.show_search { base_h.max(264.0) } else { base_h };
+
+        // Unified controlled / uncontrolled emitters
+        let init_st = cur_state.clone();
+        let k_item = self.key.clone();
+        let user_item = self.on_toggle_item.clone();
+        let emit_toggle_item: Rc<dyn Fn(rune::StateAccess<'_>, bool, &str, &mut Tx)> = Rc::new(move |s, is_r, k, tx| {
+            if let Some(h) = &user_item {
+                h(s, is_r, k, tx);
+            } else if !controlled {
+                TRANSFER_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_item.clone()).or_insert_with(|| init_st.clone());
+                    if is_r { st.toggle_right(k); } else { st.toggle_left(k); }
+                });
+            }
+        });
+
+        let init_mv = cur_state.clone();
+        let k_mv = self.key.clone();
+        let user_mv = self.on_move.clone();
+        let emit_move: Rc<dyn Fn(rune::StateAccess<'_>, bool, &mut Tx)> = Rc::new(move |s, to_r, tx| {
+            if let Some(h) = &user_mv {
+                h(s, to_r, tx);
+            } else if !controlled {
+                TRANSFER_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_mv.clone()).or_insert_with(|| init_mv.clone());
+                    if to_r { st.move_to_right(); } else { st.move_to_left(); }
+                });
+            }
+        });
+
+        let init_rm = cur_state.clone();
+        let k_rm = self.key.clone();
+        let user_rm = self.on_remove_target.clone();
+        let emit_remove_target: Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)> = Rc::new(move |s, k, tx| {
+            if let Some(h) = &user_rm {
+                h(s, k, tx);
+            } else if !controlled {
+                TRANSFER_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_rm.clone()).or_insert_with(|| init_rm.clone());
+                    st.remove_from_right(k);
+                });
+            }
+        });
+
+        let render_panel = |side_name: &str,
+                            title: &str,
+                            is_right: bool,
+                            list: &[&TransferItem],
+                            checked: &[String],
+                            query: &str| {
+            let hide_checks = is_right && one_way;
             let enabled_keys: Vec<String> = list
                 .iter()
                 .filter(|i| !i.disabled && !all_disabled)
@@ -194,387 +336,253 @@ impl Transfer {
             let all_chk = !enabled_keys.is_empty() && checked_enabled == enabled_keys.len();
             let indet = checked_enabled > 0 && checked_enabled < enabled_keys.len();
 
-            let mut hdr_cb = Checkbox::new(format!("{}/{side_name}-all", self.key), all_chk)
-                .indeterminate(indet)
-                .disabled(enabled_keys.is_empty())
-                .aria_label(format!("Select all {title}"));
-
-            if !enabled_keys.is_empty() {
-                if let Some(all_h) = self.on_toggle_all.clone() {
-                    hdr_cb = hdr_cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| {
-                        all_h(s, is_right, tx);
-                    }));
-                } else if let Some(item_h) = self.on_toggle_item.clone() {
-                    let keys_to_flip: Vec<String> = if all_chk {
-                        enabled_keys.into_iter().filter(|k| checked.contains(k)).collect()
-                    } else {
-                        enabled_keys.into_iter().filter(|k| !checked.contains(k)).collect()
-                    };
-                    hdr_cb = hdr_cb.on_press_handler(rune::TxHandler::from_erased(move |mut s, tx| {
-                        for k in &keys_to_flip {
-                            item_h(s.reborrow(), is_right, k, tx);
-                        }
-                    }));
-                }
-            }
-
-            let count_label = if checked.is_empty() {
+            let count_label = if hide_checks || checked.is_empty() {
                 format!("{} items", list.len())
             } else {
                 format!("{}/{} items", checked.len(), list.len())
             };
 
+            let mut hdr_left = row().gap(8.0).center_y();
+            if self.show_select_all && !hide_checks {
+                let mut hdr_cb = Checkbox::new(format!("{}/{side_name}-all", self.key), all_chk)
+                    .indeterminate(indet)
+                    .disabled(enabled_keys.is_empty())
+                    .aria_label(format!("Select all {title}"));
+                if !enabled_keys.is_empty() {
+                    if let Some(all_h) = self.on_toggle_all.clone() {
+                        hdr_cb = hdr_cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| {
+                            all_h(s, is_right, tx);
+                        }));
+                    } else {
+                        let item_h = emit_toggle_item.clone();
+                        let keys_to_flip: Vec<String> = if all_chk {
+                            enabled_keys.into_iter().filter(|k| checked.contains(k)).collect()
+                        } else {
+                            enabled_keys.into_iter().filter(|k| !checked.contains(k)).collect()
+                        };
+                        hdr_cb = hdr_cb.on_press_handler(rune::TxHandler::from_erased(move |mut s, tx| {
+                            for k in &keys_to_flip {
+                                item_h(s.reborrow(), is_right, k, tx);
+                            }
+                        }));
+                    }
+                }
+                hdr_left = hdr_left.child(hdr_cb.build(theme));
+            }
+            hdr_left = hdr_left.child(
+                text(count_label)
+                    .font(theme.font_base())
+                    .color(if all_disabled { theme.color_text_disabled } else { theme.color_text }),
+            );
+
             let hdr = row()
-                .w_full()
-                .h(40.0)
-                .px(12.0)
-                .gap(8.0)
-                .center_y()
-                .justify_between()
-                .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
-                .border_layout()
+                .w_full().h(40.0).px(12.0).gap(8.0).center_y().justify_between()
+                .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split).border_layout()
+                .child(hdr_left)
                 .child(
-                    row()
-                        .gap(8.0)
-                        .center_y()
-                        .child(hdr_cb.build(theme))
-                        .child(
-                            text(count_label)
-                                .font(theme.font_base())
-                                .color(if all_disabled { theme.color_text_disabled } else { theme.color_text }),
-                        ),
-                )
-                .child(
-                    text(title.to_owned())
-                        .truncate()
-                        .font(theme.font_base())
+                    text(title.to_owned()).truncate().font(theme.font_base())
                         .color(if all_disabled { theme.color_text_disabled } else { theme.color_text }),
                 );
 
             let mut body = col()
                 .key(format!("{}/{side_name}-scroll", self.key))
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .py(4.0)
-                .gap(1.0)
+                .w_full().grow(1.0).min_h(0.0).py(4.0).gap(1.0)
                 .scroll(ScrollSpec { stick_bottom: false });
 
             if list.is_empty() {
                 body = body.child(
-                    col()
-                        .w_full()
-                        .grow(1.0)
-                        .py(32.0)
-                        .center()
-                        .gap(4.0)
+                    col().w_full().grow(1.0).py(24.0).center().gap(4.0)
                         .child(rune::icon(crate::icons::empty_simple(theme.dark), 40.0))
                         .child(text("No Data").font(theme.font_sm()).color(theme.color_text_disabled)),
                 );
             } else {
                 for item in list {
                     let row_dis = item.disabled || all_disabled;
-                    let is_chk = checked.contains(&item.key);
+                    let is_chk = !hide_checks && checked.contains(&item.key);
                     let row_bg = if is_chk { theme.primary.bg } else { Color::TRANSPARENT };
-                    let mut cb = Checkbox::new(format!("{}/{side_name}-chk-{}", self.key, item.key), is_chk)
-                        .label(item.title.clone())
-                        .disabled(row_dis);
                     let mut r = row()
                         .key(format!("{}/{side_name}-row-{}", self.key, item.key))
-                        .w_full()
-                        .h(32.0)
-                        .px(12.0)
-                        .center_y()
+                        .w_full().h(32.0).px(12.0).gap(8.0).center_y().justify_between()
                         .fill(row_bg);
-                    if !row_dis {
-                        r = r
-                            .hover_fill(if is_chk { theme.primary.bg_hover } else { theme.color_fill_tertiary })
-                            .cursor(Cursor::Pointer);
-                        if let Some(h) = self.on_toggle_item.clone() {
+
+                    if hide_checks {
+                        r = r.child(
+                            text(item.title.clone()).grow(1.0).truncate().font(theme.font_base())
+                                .color(if row_dis { theme.color_text_disabled } else { theme.color_text }),
+                        );
+                        if !row_dis {
+                            let rm = emit_remove_target.clone();
+                            let k = item.key.clone();
+                            r = r.hover_fill(theme.color_fill_tertiary).child(
+                                el().key(format!("{}/right-del-{}", self.key, item.key))
+                                    .role("button").label(format!("Remove {}", item.title))
+                                    .w(20.0).h(20.0).center().radius(theme.border_radius_sm)
+                                    .hover_group_pointer().hover_fill(theme.color_fill_secondary)
+                                    .cursor(Cursor::Pointer).focusable(true).keyboard_focus_only()
+                                    .on_press(rune::TxHandler::from_erased(move |s, tx| rm(s, &k, tx)))
+                                    .child(AntIcon::new(&crate::icons::DELETE).size(12.0).color(theme.color_text_tertiary).group_color(theme.error.base).build(theme)),
+                            );
+                        } else {
+                            r = r.cursor(Cursor::NotAllowed);
+                        }
+                    } else {
+                        let mut cb = Checkbox::new(format!("{}/{side_name}-chk-{}", self.key, item.key), is_chk)
+                            .label(item.title.clone())
+                            .disabled(row_dis);
+                        if !row_dis {
                             let item_k = item.key.clone();
-                            let h_row = h.clone();
                             let item_k_row = item.key.clone();
+                            let h = emit_toggle_item.clone();
+                            let h_row = emit_toggle_item.clone();
                             cb = cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| {
                                 h(s, is_right, &item_k, tx);
                             }));
-                            r = r.on_background_press(rune::TxHandler::from_erased(move |s, tx| {
-                                h_row(s, is_right, &item_k_row, tx);
-                            }));
+                            r = r
+                                .hover_fill(if is_chk { theme.primary.bg_hover } else { theme.color_fill_tertiary })
+                                .cursor(Cursor::Pointer)
+                                .on_background_press(rune::TxHandler::from_erased(move |s, tx| {
+                                    h_row(s, is_right, &item_k_row, tx);
+                                }));
+                        } else {
+                            r = r.cursor(Cursor::NotAllowed);
                         }
-                    } else {
-                        r = r.cursor(Cursor::NotAllowed);
+                        r = r.child(cb.build(theme));
                     }
-                    body = body.child(r.child(cb.build(theme)));
+                    body = body.child(r);
                 }
             }
 
-            col()
+            let mut panel = col()
                 .key(format!("{}/{side_name}", self.key))
-                .w(212.0)
-                .h(240.0)
-                .radius(theme.border_radius_lg)
+                .w(panel_w).h(panel_h).radius(theme.border_radius_lg)
                 .fill(if all_disabled { theme.color_bg_container_disabled } else { theme.color_bg_container })
-                .border(1.0, theme.color_border)
-                .border_layout()
-                .clip_x()
-                .clip_y()
-                .child(hdr)
-                .child(body)
+                .border(1.0, panel_border).border_layout().clip_soft(0.0)
+                .child(hdr);
+
+            if self.show_search {
+                let sk = format!("{}/{side_name}-search", self.key);
+                let focus_sk = sk.clone();
+                let k_q = self.key.clone();
+                let mut sb = row()
+                    .key(sk).role("textbox").label(format!("Search {title}"))
+                    .w_full().h(28.0).px(8.0).gap(6.0).center_y().radius(theme.border_radius_sm)
+                    .fill(if all_disabled { theme.color_bg_container_disabled } else { theme.color_bg_container })
+                    .border(1.0, theme.color_border).border_layout()
+                    .focusable(!all_disabled)
+                    .focus_on_press()
+                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_quaternary).build(theme))
+                    .child(
+                        text(if query.is_empty() { "Search here".into() } else { query.to_owned() })
+                            .grow(1.0).truncate().font(theme.font_sm())
+                            .color(if query.is_empty() { theme.color_text_placeholder } else { theme.color_text }),
+                    );
+                if !all_disabled {
+                    sb = sb
+                        .hover_border(theme.primary.hover).focus_border(theme.primary.base)
+                        .focus_ring(2.0, 0.0, theme.primary.base.alpha(0.18))
+                        .cursor(Cursor::Text)
+                        .on_press(rune::TxHandler::any(move |tx: &mut Tx| tx.focus(&focus_sk, false)))
+                        .on_key_handler(KeyHandler::from_erased(move |_, ev: &KeyEvent, tx| match &ev.key {
+                            Key::Text(txt) if !txt.chars().all(char::is_control) => {
+                                TRANSFER_SEARCH.with(|m| {
+                                    let mut map = m.borrow_mut();
+                                    let entry = map.entry(k_q.clone()).or_default();
+                                    if is_right { entry.1.push_str(txt); } else { entry.0.push_str(txt); }
+                                });
+                                tx.instant();
+                                true
+                            }
+                            Key::Backspace => {
+                                TRANSFER_SEARCH.with(|m| {
+                                    let mut map = m.borrow_mut();
+                                    let entry = map.entry(k_q.clone()).or_default();
+                                    if is_right { entry.1.pop(); } else { entry.0.pop(); }
+                                });
+                                tx.instant();
+                                true
+                            }
+                            Key::Escape => {
+                                TRANSFER_SEARCH.with(|m| {
+                                    let mut map = m.borrow_mut();
+                                    let entry = map.entry(k_q.clone()).or_default();
+                                    if is_right { entry.1.clear(); } else { entry.0.clear(); }
+                                });
+                                tx.instant();
+                                true
+                            }
+                            _ => false,
+                        }));
+                    if !query.is_empty() {
+                        let k_c = self.key.clone();
+                        sb = sb.child(
+                            el().key(format!("{}/{side_name}-search-clear", self.key)).role("button").label("Clear search")
+                                .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
+                                .on_press(rune::TxHandler::from_erased(move |_, tx| {
+                                    TRANSFER_SEARCH.with(|m| {
+                                        let mut map = m.borrow_mut();
+                                        let entry = map.entry(k_c.clone()).or_default();
+                                        if is_right { entry.1.clear(); } else { entry.0.clear(); }
+                                    });
+                                    tx.instant();
+                                }))
+                                .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme)),
+                        );
+                    }
+                } else {
+                    sb = sb.disabled(true).cursor(Cursor::NotAllowed);
+                }
+                panel = panel.child(el().w_full().px(12.0).pt(10.0).pb(4.0).child(sb));
+            }
+            panel.child(body)
         };
 
-        let left_panel = render_panel("left", self.titles.0, false, &left_items, &state.left_checked);
-        let right_panel = render_panel("right", self.titles.1, true, &right_items, &state.right_checked);
+        let left_panel = render_panel("left", self.titles.0, false, &left_items, &cur_state.left_checked, &left_q);
+        let right_panel = render_panel("right", self.titles.1, true, &right_items, &cur_state.right_checked, &right_q);
 
-        let can_right = !all_disabled && !state.left_checked.is_empty();
-        let can_left = !all_disabled && !state.right_checked.is_empty();
+        let can_right = !all_disabled && !cur_state.left_checked.is_empty();
+        let can_left = !all_disabled && !cur_state.right_checked.is_empty();
 
-        let mut btn_right = Button::icon_only(&crate::icons::RIGHT)
-            .key(format!("{}/to-right", self.key))
-            .size(ComponentSize::Small)
-            .primary()
-            .disabled(!can_right);
-        let mut btn_left = Button::icon_only(&crate::icons::LEFT)
+        let mut btn_right = if let Some((ref r_lbl, _)) = self.operations {
+            Button::new(r_lbl.clone()).icon(&crate::icons::RIGHT)
+        } else {
+            Button::icon_only(&crate::icons::RIGHT)
+        }
+        .key(format!("{}/to-right", self.key))
+        .size(ComponentSize::Small)
+        .primary()
+        .disabled(!can_right);
+        if can_right {
+            let mv = emit_move.clone();
+            btn_right = btn_right.on_press_handler(rune::TxHandler::from_erased(move |s, tx| mv(s, true, tx)));
+        }
+
+        let mut ops_col = col().gap(4.0).child(btn_right.build(theme).label("Move selected to target"));
+        if !one_way {
+            let mut btn_left = if let Some((_, ref l_lbl)) = self.operations {
+                Button::new(l_lbl.clone()).icon(&crate::icons::LEFT)
+            } else {
+                Button::icon_only(&crate::icons::LEFT)
+            }
             .key(format!("{}/to-left", self.key))
             .size(ComponentSize::Small)
             .primary()
             .disabled(!can_left);
-
-        if can_right {
-            if let Some(h) = self.on_move.clone() {
-                btn_right = btn_right.on_press_handler(rune::TxHandler::from_erased(move |s, tx| h(s, true, tx)));
+            if can_left {
+                let mv = emit_move;
+                btn_left = btn_left.on_press_handler(rune::TxHandler::from_erased(move |s, tx| mv(s, false, tx)));
             }
-        }
-        if can_left {
-            if let Some(h) = self.on_move.clone() {
-                btn_left = btn_left.on_press_handler(rune::TxHandler::from_erased(move |s, tx| h(s, false, tx)));
-            }
+            ops_col = ops_col.child(btn_left.build(theme).label("Move selected to source"));
         }
 
         row()
             .key(self.key)
             .w_fit()
+            .flex_wrap()
             .gap(8.0)
             .center_y()
             .child(left_panel)
-            .child(
-                col()
-                    .gap(4.0)
-                    .child(btn_right.build(theme).label("Move selected to target"))
-                    .child(btn_left.build(theme).label("Move selected to source")),
-            )
+            .child(ops_col)
             .child(right_panel)
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Upload & UploadDragger
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UploadStatus {
-    Uploading(u8),
-    Done,
-    Error,
-}
-
-/// One uploaded file item rendered under `Upload`.
-#[derive(Clone, Debug)]
-pub struct UploadFile {
-    pub uid: String,
-    pub name: String,
-    pub status: UploadStatus,
-}
-
-/// Ant Design `Upload` button / dragger + file list.
-pub struct Upload {
-    key: String,
-    dragger: bool,
-    disabled: bool,
-    title: Option<String>,
-    hint: Option<String>,
-    files: Vec<UploadFile>,
-    on_trigger: Option<rune::TxHandler>,
-    on_remove: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
-}
-
-impl Upload {
-    pub fn new(key: impl Into<String>, files: Vec<UploadFile>) -> Self {
-        Self {
-            key: key.into(),
-            dragger: false,
-            disabled: false,
-            title: None,
-            hint: None,
-            files,
-            on_trigger: None,
-            on_remove: None,
-        }
-    }
-
-    pub fn dragger(mut self, dragger: bool) -> Self { self.dragger = dragger; self }
-    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
-    pub fn title(mut self, title: impl Into<String>) -> Self { self.title = Some(title.into()); self }
-    pub fn hint(mut self, hint: impl Into<String>) -> Self { self.hint = Some(hint.into()); self }
-
-    pub fn on_trigger<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_trigger = Some(rune::TxHandler::new(f));
-        self
-    }
-
-    pub fn on_remove<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
-        self.on_remove = Some(Rc::new(move |s: rune::StateAccess<'_>, uid, tx| {
-            f(s.downcast::<S>(), uid, tx);
-        }));
-        self
-    }
-
-    pub fn build(self, theme: &AntTheme) -> El {
-        let trigger = if self.dragger {
-            let drag_title = self
-                .title
-                .unwrap_or_else(|| "Click or drag file to this area to upload".into());
-            let drag_hint = self.hint.unwrap_or_else(|| {
-                "Support for a single or bulk upload. Strictly prohibited from uploading company data or other banned files."
-                    .into()
-            });
-            let (icon_c, title_c, hint_c) = if self.disabled {
-                (theme.color_text_disabled, theme.color_text_disabled, theme.color_text_disabled)
-            } else {
-                (theme.primary.base, theme.color_text, theme.color_text_tertiary)
-            };
-            let mut zone = col()
-                .key(format!("{}/dragger", self.key))
-                .role("button")
-                .label("Click or drag file to upload")
-                .w_full()
-                .py(20.0)
-                .px(16.0)
-                .center()
-                .gap(4.0)
-                .radius(theme.border_radius_lg)
-                .fill(theme.color_fill_alter)
-                .border(1.0, theme.color_border)
-                .border_dash(5.0, 4.0)
-                .border_layout()
-                .focusable(!self.disabled)
-                .keyboard_focus_only()
-                .child(
-                    el().pb(12.0)
-                        .child(AntIcon::new(&crate::icons::INBOX).size(48.0).color(icon_c).build(theme)),
-                )
-                .child(text(drag_title).font(theme.font_lg()).color(title_c))
-                .child(text(drag_hint).font(theme.font_base()).color(hint_c).wrap());
-            if !self.disabled {
-                zone = zone.hover_border(theme.primary.hover).cursor(Cursor::Pointer);
-                if let Some(h) = self.on_trigger {
-                    zone = zone.on_press(h);
-                }
-            } else {
-                zone = zone.disabled(true).cursor(Cursor::NotAllowed);
-            }
-            zone
-        } else {
-            let mut btn = Button::new("Click to Upload")
-                .key(format!("{}/btn", self.key))
-                .icon(&crate::icons::UPLOAD)
-                .disabled(self.disabled);
-            if !self.disabled {
-                if let Some(h) = self.on_trigger {
-                    btn = btn.on_press_handler(h);
-                }
-            }
-            btn.build(theme)
-        };
-
-        let has_files = !self.files.is_empty();
-        let mut list = col().w_full().gap(4.0);
-        for file in self.files {
-            let is_err = file.status == UploadStatus::Error;
-            let (fg, icon_c) = if is_err {
-                (theme.error.base, theme.error.base)
-            } else {
-                (theme.color_text, theme.color_text_tertiary)
-            };
-            let lead_icon = match file.status {
-                UploadStatus::Uploading(_) => AntIcon::new(&crate::icons::LOADING)
-                    .size(14.0)
-                    .color(theme.color_text_tertiary)
-                    .spin(true)
-                    .build(theme),
-                UploadStatus::Done | UploadStatus::Error => AntIcon::new(&crate::icons::PAPER_CLIP)
-                    .size(14.0)
-                    .color(icon_c)
-                    .build(theme),
-            };
-
-            let mut item_row = row()
-                .w_full()
-                .px(6.0)
-                .py(3.0)
-                .gap(8.0)
-                .center_y()
-                .radius(theme.border_radius_sm)
-                .hover_group_pointer()
-                .hover_fill(theme.color_fill_tertiary)
-                .child(lead_icon)
-                .child(text(file.name).grow(1.0).truncate().font(theme.font_base()).color(fg));
-
-            if let UploadStatus::Uploading(pct) = file.status {
-                item_row = item_row.child(
-                    text(format!("{pct}%")).font(theme.font_sm()).color(theme.color_text_tertiary),
-                );
-            }
-            if let Some(rem) = self.on_remove.clone() {
-                let uid = file.uid.clone();
-                let del_c = if is_err { theme.error.base } else { theme.color_text_tertiary };
-                let mut del = el()
-                    .key(format!("{}/del-{}", self.key, file.uid))
-                    .role("button")
-                    .label("Remove file")
-                    .w(20.0)
-                    .h(20.0)
-                    .center()
-                    .radius(theme.border_radius_sm)
-                    .hover_fill(theme.color_fill_secondary)
-                    .cursor(Cursor::Pointer)
-                    .focusable(true)
-                    .keyboard_focus_only()
-                    .on_press(rune::TxHandler::from_erased(move |s, tx| rem(s, &uid, tx)))
-                    .child(AntIcon::new(&crate::icons::DELETE).size(13.0).color(del_c).build(theme));
-                if !is_err {
-                    del = del.group_opacity(0.0, 1.0);
-                }
-                item_row = item_row.child(del);
-            }
-
-            let mut item_wrap = col()
-                .key(format!("{}/file-{}", self.key, file.uid))
-                .w_full()
-                .gap(2.0)
-                .child(item_row);
-
-            if let UploadStatus::Uploading(pct) = file.status {
-                let frac = (pct.min(100) as f32) / 100.0;
-                item_wrap = item_wrap.child(
-                    el().w_full().pl(28.0).pr(6.0).child(
-                        row()
-                            .w_full()
-                            .h(2.0)
-                            .radius(1.0)
-                            .fill(theme.color_fill_secondary)
-                            .child(el().w(0.0).grow(frac).h(2.0).radius(1.0).fill(theme.primary.base))
-                            .child(el().w(0.0).grow(1.0 - frac).h(2.0)),
-                    ),
-                );
-            }
-            list = list.child(item_wrap);
-        }
-
-        let mut root = col().key(self.key).w_full().gap(8.0).items_start().child(trigger);
-        if has_files {
-            root = root.child(list);
-        }
-        root
     }
 }
 

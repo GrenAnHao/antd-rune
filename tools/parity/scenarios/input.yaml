@@ -1,0 +1,6 @@
+input/basic:
+  - name: focus_and_type
+    steps:
+      - capture: before
+      - type: { target: { role: textbox, index: 0 }, text: "RuneUI" }
+      - capture: after_type

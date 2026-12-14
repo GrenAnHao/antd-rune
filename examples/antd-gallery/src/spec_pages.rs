@@ -36,11 +36,11 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                     row()
                         .gap(10.0)
                         .center_y()
-                        .child(Tag::new("Ant Design 6.7.0").preset(PresetColor::Blue).solid(true).build(theme))
+                        .child(Tag::new(concat!("Ant Design Rune v", env!("CARGO_PKG_VERSION"))).preset(PresetColor::Blue).solid(true).build(theme))
                         .child(Tag::new("Native WGPU / Rune").color(TagColor::Success).build(theme)),
                 )
                 .child(
-                    text("介绍 - Ant Design 企业级 UI 设计语言")
+                    text("介绍 - Ant Design Rune 企业级原生 UI 设计体系")
                         .font(TextStyle::new(30.0, 600.0).lh(38.0))
                         .color(theme.color_text)
                         .selectable(true)

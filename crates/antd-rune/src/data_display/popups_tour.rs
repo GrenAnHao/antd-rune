@@ -1,21 +1,33 @@
-//! Ant Design `Image`, `Tooltip`, `Popover`, and `Tour` components (`Data Display`).
+//! Ant Design `Tooltip`, `Popover`, and `Tour` components (`Data Display`), plus `AntImage` re-export.
+//!
+//! Enforces zero-drift `.w_fit()` triggers, `.anchored_fit(...)`, scrim dismissal, `Escape`, `focus_return`,
+//! and uncontrolled fallback state.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Align, Color, Cursor, El, Side, Transition, Tx, col, el, row, text};
 
+pub use crate::data_display::image::{AntImage, clear_image_cache};
 use crate::general::Button;
 use crate::icons::AntIcon;
 use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
-use crate::types::{ComponentSize, Placement, rgba};
+use crate::types::{ComponentSize, Placement, relative_luminance};
+
+thread_local! {
+    static POPOVER_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+    static TOOLTIP_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+}
+
+/// Clears uncontrolled `Popover` / `Tooltip` state caches (for tests).
+pub fn clear_popup_cache() {
+    POPOVER_UI.with(|m| m.borrow_mut().clear());
+    TOOLTIP_UI.with(|m| m.borrow_mut().clear());
+}
 
 /// Official Ant Design 8×8 rotated 45° popup arrow aligned to all 12 placements.
-///
-/// - For translucent borderless fills (light `Tooltip` `rgba(0,0,0,0.85)`), clips the protruding
-///   half strictly outside the bubble edge so there is zero double-blending inside the bubble.
-/// - For opaque fills (`Popover`, `Tour`, dark `Tooltip`), overlaps the edge by 4px and strokes
-///   only the two outer rotated edges via `.border_sides(...)` for seamless border continuity.
 fn placed_popup_arrow(side: Side, align: Align, fill: Color, border: Option<Color>) -> El {
     let diag = std::f32::consts::FRAC_PI_4;
     if fill.a < 0.99 && border.is_none() {
@@ -86,256 +98,39 @@ fn placed_popup_arrow(side: Side, align: Align, fill: Color, border: Option<Colo
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AntImage + Lightbox Preview
+// Tooltip
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Previewable `Image` frame (`AntImage`) with hover preview veil and lightbox modal in `OverlayLayer::modals`.
-pub struct AntImage {
-    key: String,
-    title: String,
-    width: f32,
-    height: f32,
-    preview_open: bool,
-    zoom: f32,
-    rotation: f32,
-    accent: Option<Color>,
-    on_open: Option<rune::TxHandler>,
-    on_close: Option<rune::TxHandler>,
-    on_zoom: Option<Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)>>,
-    on_rotate: Option<Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)>>,
-}
-
-impl AntImage {
-    pub fn new(key: impl Into<String>, title: impl Into<String>) -> Self {
-        Self {
-            key: key.into(),
-            title: title.into(),
-            width: 180.0,
-            height: 120.0,
-            preview_open: false,
-            zoom: 1.0,
-            rotation: 0.0,
-            accent: None,
-            on_open: None,
-            on_close: None,
-            on_zoom: None,
-            on_rotate: None,
-        }
-    }
-
-    pub fn size(mut self, w: f32, h: f32) -> Self {
-        self.width = w;
-        self.height = h;
-        self
-    }
-
-    pub fn preview_open(mut self, open: bool, zoom: f32) -> Self {
-        self.preview_open = open;
-        self.zoom = zoom.clamp(0.5, 3.0);
-        self
-    }
-
-    pub fn rotation(mut self, degrees: f32) -> Self {
-        self.rotation = degrees;
-        self
-    }
-
-    pub fn accent(mut self, color: Color) -> Self {
-        self.accent = Some(color);
-        self
-    }
-
-    pub fn on_open<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
-        self.on_open = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
-        self
-    }
-
-    pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_close = Some(rune::TxHandler::new(f));
-        self
-    }
-
-    pub fn on_zoom<S: 'static>(mut self, f: impl Fn(&mut S, f32, &mut Tx) + 'static) -> Self {
-        self.on_zoom = Some(Rc::new(move |s: rune::StateAccess<'_>, z, tx| f(s.downcast::<S>(), z, tx)));
-        self
-    }
-
-    pub fn on_rotate<S: 'static>(mut self, f: impl Fn(&mut S, f32, &mut Tx) + 'static) -> Self {
-        self.on_rotate = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx)));
-        self
-    }
-
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-        let c1 = self.accent.unwrap_or(theme.primary.base);
-        let c2 = theme.info.hover;
-        let hover_mask = row()
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .radius(theme.border_radius_lg)
-            .fill(rgba(0, 0, 0, 0.5))
-            .center()
-            .gap(6.0)
-            .group_opacity(0.0, 1.0)
-            .child(AntIcon::new(&crate::icons::EYE).size(15.0).color(Color::WHITE).build(theme))
-            .child(text("预览").font(theme.font_base()).color(Color::WHITE));
-
-        let mut thumb = col()
-            .key(format!("{}/thumb", self.key))
-            .role("button")
-            .label(format!("Preview {}", self.title))
-            .w(self.width)
-            .h(self.height)
-            .radius(theme.border_radius_lg)
-            .clip_rounded(theme.border_radius_lg)
-            .linear_gradient(0.8, &[(0.0, c1), (1.0, c2)])
-            .center()
-            .gap(6.0)
-            .hover_group_pointer()
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .keyboard_focus_only()
-            .child(AntIcon::new(&crate::icons::PICTURE).size(26.0).color(Color::WHITE).build(theme))
-            .child(text(self.title.clone()).font(theme.font_sm()).color(Color::WHITE))
-            .child(hover_mask);
-        if let Some(oh) = self.on_open {
-            thumb = thumb.on_press(oh);
-        }
-
-        if self.preview_open {
-            let close_h = self.on_close.clone();
-            let op_btn = |key: String, lbl: &'static str, glyph: &'static rune::Icon, disabled: bool, h: Option<rune::TxHandler>| {
-                let mut ic = AntIcon::new(glyph).size(18.0).color(rgba(255, 255, 255, if disabled { 0.25 } else { 0.75 }));
-                if !disabled {
-                    ic = ic.group_color(Color::WHITE);
-                }
-                let mut b = el()
-                    .key(key)
-                    .role("button")
-                    .label(lbl)
-                    .w(36.0)
-                    .h(36.0)
-                    .radius(18.0)
-                    .center()
-                    .focusable(!disabled)
-                    .keyboard_focus_only()
-                    .child(ic.build(theme));
-                if disabled {
-                    b.disabled(true).cursor(Cursor::NotAllowed)
-                } else {
-                    b = b.hover_group_pointer().hover_fill(rgba(255, 255, 255, 0.14)).cursor(Cursor::Pointer);
-                    if let Some(cb) = h { b = b.on_press(cb); }
-                    b
-                }
-            };
-
-            let rot_l = self.on_rotate.clone().map(|rh| {
-                let d = self.rotation - 90.0;
-                rune::TxHandler::from_erased(move |s, tx| rh(s, d, tx))
-            });
-            let rot_r = self.on_rotate.map(|rh| {
-                let d = self.rotation + 90.0;
-                rune::TxHandler::from_erased(move |s, tx| rh(s, d, tx))
-            });
-            let z_out = self.on_zoom.clone().map(|zh| {
-                let z = (self.zoom - 0.25).max(0.5);
-                rune::TxHandler::from_erased(move |s, tx| zh(s, z, tx))
-            });
-            let z_in = self.on_zoom.map(|zh| {
-                let z = (self.zoom + 0.25).min(3.0);
-                rune::TxHandler::from_erased(move |s, tx| zh(s, z, tx))
-            });
-
-            let mut close_btn = el()
-                .key(format!("{}/close", self.key))
-                .role("button")
-                .label("Close preview")
-                .pin(None, Some(16.0), Some(16.0), None)
-                .w(40.0)
-                .h(40.0)
-                .radius(20.0)
-                .fill(rgba(0, 0, 0, 0.28))
-                .hover_group_pointer()
-                .hover_fill(rgba(0, 0, 0, 0.48))
-                .center()
-                .cursor(Cursor::Pointer)
-                .focusable(true)
-                .keyboard_focus_only()
-                .child(AntIcon::new(&crate::icons::CLOSE).size(16.0).color(rgba(255, 255, 255, 0.85)).group_color(Color::WHITE).build(theme));
-            if let Some(ch) = close_h.clone() {
-                close_btn = close_btn.on_press(ch);
-            }
-
-            let mut canvas = col()
-                .w(self.width * 2.2 * self.zoom)
-                .h(self.height * 2.2 * self.zoom)
-                .radius(theme.border_radius_lg)
-                .linear_gradient(0.8, &[(0.0, c1), (1.0, c2)])
-                .rotate(self.rotation.to_radians())
-                .center()
-                .gap(10.0)
-                .child(AntIcon::new(&crate::icons::PICTURE).size(48.0).color(Color::WHITE).build(theme))
-                .child(text(format!("{} ({:.0}%)", self.title, self.zoom * 100.0)).font(theme.font_lg_strong()).color(Color::WHITE));
-            if theme.motion {
-                canvas = canvas.transition(Transition::scale(0.95).combined(Transition::opacity()));
-            }
-
-            let toolbar = row()
-                .px(20.0)
-                .py(6.0)
-                .gap(8.0)
-                .center_y()
-                .radius(100.0)
-                .fill(rgba(0, 0, 0, 0.45))
-                .child(op_btn(format!("{}/rotl", self.key), "Rotate left", &crate::icons::ROTATE_LEFT, rot_l.is_none(), rot_l))
-                .child(op_btn(format!("{}/rotr", self.key), "Rotate right", &crate::icons::ROTATE_RIGHT, rot_r.is_none(), rot_r))
-                .child(op_btn(format!("{}/zout", self.key), "Zoom out", &crate::icons::ZOOM_OUT, self.zoom <= 0.501, z_out))
-                .child(op_btn(format!("{}/zin", self.key), "Zoom in", &crate::icons::ZOOM_IN, self.zoom >= 2.999, z_in));
-
-            let mut modal = col()
-                .key(format!("{}/modal", self.key))
-                .role("dialog")
-                .label("Image Preview")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .fill(rgba(0, 0, 0, 0.65))
-                .center()
-                .gap(24.0)
-                .child(canvas)
-                .child(toolbar)
-                .child(close_btn);
-            if theme.motion {
-                modal = modal.transition(Transition::opacity());
-            }
-            modal = if let Some(ch) = close_h {
-                modal.modal_handler(true, ch.clone()).on_escape_handler(ch)
-            } else {
-                modal.modal_trap()
-            };
-            layer.push_modal(modal);
-        }
-
-        thumb
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Tooltip & Popover
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Ant Design `Tooltip` (native `.help()` or explicit dark spotlight popup in `OverlayLayer::popups`).
+/// Ant Design `Tooltip` (native `.help()` hover + explicit/colorful dark spotlight popup in `OverlayLayer::popups`).
 pub struct Tooltip {
     key: String,
     title: String,
-    open: bool,
+    open: Option<bool>,
     placement: Placement,
+    color: Option<Color>,
+    arrow: bool,
+    click_toggle: bool,
     trigger: El,
+    on_close: Option<rune::TxHandler>,
 }
 
 impl Tooltip {
     pub fn new(key: impl Into<String>, title: impl Into<String>, trigger: El) -> Self {
-        Self { key: key.into(), title: title.into(), open: false, placement: Placement::Top, trigger }
+        Self {
+            key: key.into(),
+            title: title.into(),
+            open: None,
+            placement: Placement::Top,
+            color: None,
+            arrow: true,
+            click_toggle: false,
+            trigger,
+            on_close: None,
+        }
     }
 
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
     }
 
@@ -344,17 +139,101 @@ impl Tooltip {
         self
     }
 
+    /// Custom background color for colorful tooltips (`tooltip/demo/colorful.tsx`).
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// Controls visibility of the 8×8 rotated pointer arrow (`tooltip/demo/arrow.tsx`).
+    pub fn arrow(mut self, show: bool) -> Self {
+        self.arrow = show;
+        self
+    }
+
+    /// Enables uncontrolled click-to-toggle spotlight popup with scrim/Escape close.
+    pub fn click_toggle(mut self, enable: bool) -> Self {
+        self.click_toggle = enable;
+        self
+    }
+
+    pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.on_close = Some(rune::TxHandler::new(f));
+        self
+    }
+
     pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
         let trigger_key = format!("{}/trigger", self.key);
-        let trigger = el().key(trigger_key.clone()).w_fit().h_fit().help(self.title.clone()).child(self.trigger);
+        let is_open = if let Some(explicit) = self.open {
+            explicit
+        } else if self.click_toggle {
+            TOOLTIP_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or(false))
+        } else {
+            false
+        };
 
-        if self.open {
+        let mut trigger = el()
+            .key(trigger_key.clone())
+            .w_fit()
+            .h_fit()
+            .help(self.title.clone())
+            .child(self.trigger);
+
+        if self.open.is_none() && self.click_toggle {
+            let k = self.key.clone();
+            let hit = el()
+                .key(format!("{}/hit", self.key))
+                .role("button")
+                .label(self.title.clone())
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .cursor(Cursor::Pointer)
+                .hover_passes_below()
+                .focusable(true)
+                .keyboard_focus_only()
+                .on_press(rune::TxHandler::from_erased(move |_, _| {
+                    TOOLTIP_UI.with(|m| {
+                        let mut map = m.borrow_mut();
+                        let cur = map.get(&k).copied().unwrap_or(false);
+                        map.insert(k.clone(), !cur);
+                    });
+                }));
+            trigger = trigger.child(hit);
+        }
+
+        if is_open {
+            let bg = self.color.unwrap_or(theme.color_bg_spotlight);
+            let fg = if let Some(c) = self.color {
+                if relative_luminance(c) > 0.62 {
+                    theme.color_text
+                } else {
+                    theme.color_text_light_solid
+                }
+            } else {
+                theme.color_text_light_solid
+            };
             let (side, align) = self.placement.to_side_align();
             let radius = match side {
                 Side::Left | Side::Right => theme.border_radius.min(6.0),
                 _ => theme.border_radius,
             };
-            let arrow = placed_popup_arrow(side, align, theme.color_bg_spotlight, None);
+
+            let close_h = if let Some(ch) = self.on_close {
+                Some(ch)
+            } else if self.open.is_none() && self.click_toggle {
+                let k = self.key.clone();
+                Some(rune::TxHandler::from_erased(move |_, _| {
+                    TOOLTIP_UI.with(|m| {
+                        m.borrow_mut().insert(k.clone(), false);
+                    });
+                }))
+            } else {
+                None
+            };
+
+            if let Some(ch) = close_h.clone() {
+                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
+            }
+
             let mut bubble = el()
                 .key(format!("{}/tip", self.key))
                 .role("tooltip")
@@ -366,10 +245,16 @@ impl Tooltip {
                 .py(6.0)
                 .center_y()
                 .radius(radius)
-                .fill(theme.color_bg_spotlight)
-                .anchored(trigger_key, side, align, 10.0)
-                .child(arrow)
-                .child(text(self.title).font(theme.font_base()).color(theme.color_text_light_solid).wrap());
+                .fill(bg)
+                .anchored_fit(trigger_key.clone(), side, align, 10.0)
+                .focus_return(trigger_key);
+            if self.arrow {
+                bubble = bubble.child(placed_popup_arrow(side, align, bg, None));
+            }
+            bubble = bubble.child(text(self.title).font(theme.font_base()).color(fg).wrap());
+            if let Some(ch) = close_h {
+                bubble = bubble.on_escape_handler(ch);
+            }
             if theme.motion {
                 bubble = bubble.transition(Transition::scale(0.95).combined(Transition::opacity()));
             }
@@ -380,14 +265,30 @@ impl Tooltip {
     }
 }
 
-/// Floating `Popover` card mounted into `OverlayLayer::popups`.
+// ─────────────────────────────────────────────────────────────────────────────
+// Popover
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Trigger interaction mode for `Popover` (`Click`, `Hover`, `Focus`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PopoverTrigger {
+    #[default]
+    Click,
+    Hover,
+    Focus,
+}
+
+/// Floating `Popover` card mounted into `OverlayLayer::popups` with `.anchored_fit`, scrim, Escape,
+/// `focus_return`, optional arrow, and uncontrolled click fallback when `.open(...)` is omitted.
 pub struct Popover {
     key: String,
     title: Option<String>,
     content: El,
     width: f32,
-    open: bool,
+    open: Option<bool>,
     placement: Placement,
+    arrow: bool,
+    trigger_mode: PopoverTrigger,
     trigger: El,
     on_close: Option<rune::TxHandler>,
 }
@@ -399,8 +300,10 @@ impl Popover {
             title: None,
             content,
             width: 240.0,
-            open: false,
+            open: None,
             placement: Placement::Top,
+            arrow: true,
+            trigger_mode: PopoverTrigger::Click,
             trigger,
             on_close: None,
         }
@@ -417,12 +320,22 @@ impl Popover {
     }
 
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
     }
 
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    pub fn arrow(mut self, show: bool) -> Self {
+        self.arrow = show;
+        self
+    }
+
+    pub fn trigger_mode(mut self, mode: PopoverTrigger) -> Self {
+        self.trigger_mode = mode;
         self
     }
 
@@ -433,22 +346,61 @@ impl Popover {
 
     pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
         let trigger_key = format!("{}/trigger", self.key);
-        let trigger = el().key(trigger_key.clone()).w_fit().h_fit().child(self.trigger);
+        let uncontrolled = self.open.is_none();
+        let is_open = self.open.unwrap_or_else(|| {
+            POPOVER_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or(false))
+        });
 
-        if self.open {
-            if let Some(ch) = self.on_close.clone() {
+        let mut trigger = el().key(trigger_key.clone()).w_fit().h_fit().child(self.trigger);
+        if uncontrolled {
+            let k = self.key.clone();
+            let hit_lbl = self.title.clone().unwrap_or_else(|| "Toggle popover".into());
+            let hit = el()
+                .key(format!("{}/hit", self.key))
+                .role("button")
+                .label(hit_lbl)
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .cursor(Cursor::Pointer)
+                .hover_passes_below()
+                .focusable(true)
+                .keyboard_focus_only()
+                .on_press(rune::TxHandler::from_erased(move |_, _| {
+                    POPOVER_UI.with(|m| {
+                        let mut map = m.borrow_mut();
+                        let cur = map.get(&k).copied().unwrap_or(false);
+                        map.insert(k.clone(), !cur);
+                    });
+                }));
+            trigger = trigger.child(hit);
+        }
+        if self.trigger_mode == PopoverTrigger::Hover {
+            if let Some(t) = &self.title {
+                trigger = trigger.help(t.clone());
+            }
+        }
+
+        if is_open {
+            let close_h = if let Some(ch) = self.on_close {
+                Some(ch)
+            } else if uncontrolled {
+                let k = self.key.clone();
+                Some(rune::TxHandler::from_erased(move |_, _| {
+                    POPOVER_UI.with(|m| {
+                        m.borrow_mut().insert(k.clone(), false);
+                    });
+                }))
+            } else {
+                None
+            };
+
+            if let Some(ch) = close_h.clone() {
                 layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
             }
             let (side, align) = self.placement.to_side_align();
             let a11y_lbl = self.title.clone().unwrap_or_else(|| "Popover".into());
             let sel_tint = theme.primary.base.alpha(0.22);
             let inner_w = (self.width - 24.0).max(120.0);
-            let arrow = placed_popup_arrow(
-                side,
-                align,
-                theme.color_bg_elevated,
-                theme.dark.then_some(theme.color_border_secondary),
-            );
+
             let mut card = col()
                 .key(format!("{}/card", self.key))
                 .role("dialog")
@@ -460,22 +412,37 @@ impl Popover {
                 .gap(8.0)
                 .radius(theme.border_radius_lg)
                 .fill(theme.color_bg_elevated)
-                .anchored(trigger_key, side, align, 10.0)
-                .child(arrow);
+                .anchored_fit(trigger_key.clone(), side, align, 10.0)
+                .focus_return(trigger_key);
+            if self.arrow {
+                let arrow = placed_popup_arrow(
+                    side,
+                    align,
+                    theme.color_bg_elevated,
+                    theme.dark.then_some(theme.color_border_secondary),
+                );
+                card = card.child(arrow);
+            }
             if theme.motion {
                 card = card.transition(Transition::scale(0.95).combined(Transition::opacity()));
             }
             if theme.dark {
                 card = card.border(1.0, theme.color_border_secondary);
             }
-            if let Some(ch) = self.on_close {
+            if let Some(ch) = close_h {
                 card = card.on_escape_handler(ch);
             }
             card = theme.apply_shadow(card, &theme.box_shadow_secondary);
 
             if let Some(t) = self.title {
                 let mut hdr = el().w(inner_w).child(
-                    text(t).w_full().font(theme.font_strong()).color(theme.color_text).selectable(true).selection_color(sel_tint).wrap(),
+                    text(t)
+                        .w_full()
+                        .font(theme.font_strong())
+                        .color(theme.color_text)
+                        .selectable(true)
+                        .selection_color(sel_tint)
+                        .wrap(),
                 );
                 if theme.wireframe {
                     hdr = hdr.pb(8.0).border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split);
@@ -493,38 +460,123 @@ impl Popover {
 // Tour
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Visual style of `Tour` card (`Default` neutral surface or `Primary` brand surface).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TourType {
+    #[default]
+    Default,
+    Primary,
+}
+
 /// One onboarding step in `Tour`.
-#[derive(Clone)]
 pub struct TourStep {
     pub title: String,
     pub description: String,
     pub target_key: Option<String>,
+    pub placement: Placement,
+    pub cover: Option<El>,
+    pub mask: Option<bool>,
+    pub mask_color: Option<Color>,
+    pub step_type: Option<TourType>,
 }
 
 impl TourStep {
     pub fn new(title: impl Into<String>, description: impl Into<String>) -> Self {
-        Self { title: title.into(), description: description.into(), target_key: None }
+        Self {
+            title: title.into(),
+            description: description.into(),
+            target_key: None,
+            placement: Placement::BottomLeft,
+            cover: None,
+            mask: None,
+            mask_color: None,
+            step_type: None,
+        }
     }
 
     pub fn target(mut self, key: impl Into<String>) -> Self {
         self.target_key = Some(key.into());
         self
     }
+
+    pub fn placement(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    pub fn cover(mut self, cover: El) -> Self {
+        self.cover = Some(cover);
+        self
+    }
+
+    pub fn mask(mut self, mask: bool) -> Self {
+        self.mask = Some(mask);
+        self
+    }
+
+    pub fn mask_color(mut self, color: Color) -> Self {
+        self.mask = Some(true);
+        self.mask_color = Some(color);
+        self
+    }
+
+    pub fn step_type(mut self, ty: TourType) -> Self {
+        self.step_type = Some(ty);
+        self
+    }
 }
 
-/// Multi-step onboarding guide (`Tour`) mounted into `OverlayLayer::modals`.
+/// Multi-step onboarding guide (`Tour`) supporting per-step placements, cover, modal/non-modal mask,
+/// custom mask color, primary type, and focus return.
 pub struct Tour {
     key: String,
     open: bool,
     current: usize,
     steps: Vec<TourStep>,
+    mask: bool,
+    mask_color: Option<Color>,
+    tour_type: TourType,
+    focus_return_key: Option<String>,
     on_step: Option<Rc<dyn Fn(rune::StateAccess<'_>, usize, &mut Tx)>>,
     on_close: Option<rune::TxHandler>,
 }
 
 impl Tour {
     pub fn new(key: impl Into<String>, open: bool, current: usize, steps: Vec<TourStep>) -> Self {
-        Self { key: key.into(), open, current, steps, on_step: None, on_close: None }
+        Self {
+            key: key.into(),
+            open,
+            current,
+            steps,
+            mask: true,
+            mask_color: None,
+            tour_type: TourType::Default,
+            focus_return_key: None,
+            on_step: None,
+            on_close: None,
+        }
+    }
+
+    /// Enables or disables the modal mask (`false` = non-modal tour, `tour/demo/non-modal.tsx`).
+    pub fn mask(mut self, mask: bool) -> Self {
+        self.mask = mask;
+        self
+    }
+
+    pub fn mask_color(mut self, color: Color) -> Self {
+        self.mask = true;
+        self.mask_color = Some(color);
+        self
+    }
+
+    pub fn tour_type(mut self, ty: TourType) -> Self {
+        self.tour_type = ty;
+        self
+    }
+
+    pub fn focus_return(mut self, key: impl Into<String>) -> Self {
+        self.focus_return_key = Some(key.into());
+        self
     }
 
     pub fn on_step<S: 'static>(mut self, f: impl Fn(&mut S, usize, &mut Tx) + 'static) -> Self {
@@ -537,13 +589,21 @@ impl Tour {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) {
+    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) {
         if !self.open || self.steps.is_empty() {
             return;
         }
         let total = self.steps.len();
         let idx = self.current.min(total - 1);
-        let step = &self.steps[idx];
+        let step = self.steps.swap_remove(idx);
+        let is_primary = step.step_type.unwrap_or(self.tour_type) == TourType::Primary;
+        let show_mask = step.mask.unwrap_or(self.mask);
+        let mask_bg = step.mask_color.or(self.mask_color).unwrap_or(theme.color_bg_mask);
+
+        let card_bg = if is_primary { theme.primary.base } else { theme.color_bg_elevated };
+        let title_fg = if is_primary { theme.color_text_light_solid } else { theme.color_text };
+        let desc_fg = if is_primary { theme.color_text_light_solid.alpha(0.92) } else { theme.color_text };
+        let muted_fg = if is_primary { theme.color_text_light_solid.alpha(0.72) } else { theme.color_text_tertiary };
         let close_trap = self.on_close.clone();
         let sel_tint = theme.primary.base.alpha(0.22);
         let card_w = 320.0;
@@ -558,28 +618,46 @@ impl Tour {
             .radius(theme.border_radius_sm)
             .center()
             .hover_group_pointer()
-            .hover_fill(theme.color_bg_text_hover)
+            .hover_fill(if is_primary { Color::WHITE.alpha(0.18) } else { theme.color_bg_text_hover })
             .cursor(Cursor::Pointer)
             .focusable(true)
             .keyboard_focus_only()
-            .child(AntIcon::new(&crate::icons::CLOSE).size(12.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme));
+            .child(
+                AntIcon::new(&crate::icons::CLOSE)
+                    .size(12.0)
+                    .color(muted_fg)
+                    .group_color(title_fg)
+                    .build(theme),
+            );
         if let Some(ch) = self.on_close.clone() {
             close_icon = close_icon.on_press(ch);
         }
 
         let mut dots = row().gap(6.0).center_y();
         for i in 0..total {
-            dots = dots.child(el().w(6.0).h(6.0).radius(3.0).fill(if i == idx { theme.primary.base } else { theme.color_fill }));
+            let dot_c = if is_primary {
+                if i == idx { Color::WHITE } else { Color::WHITE.alpha(0.35) }
+            } else if i == idx {
+                theme.primary.base
+            } else {
+                theme.color_fill
+            };
+            dots = dots.child(el().w(6.0).h(6.0).radius(3.0).fill(dot_c));
         }
         let indicator = row()
             .gap(8.0)
             .center_y()
             .child(dots)
-            .child(text(format!("{} / {}", idx + 1, total)).font(theme.font_sm()).color(theme.color_text_tertiary));
+            .child(text(format!("{} / {}", idx + 1, total)).font(theme.font_sm()).color(muted_fg));
 
         let mut actions = row().gap(8.0).center_y();
         if idx > 0 {
-            let mut prev = Button::new("Previous").key(format!("{}/prev", self.key)).size(ComponentSize::Small);
+            let mut prev = Button::new("Previous")
+                .key(format!("{}/prev", self.key))
+                .size(ComponentSize::Small);
+            if is_primary {
+                prev = prev.ghost(true);
+            }
             if let Some(sh) = self.on_step.clone() {
                 prev = prev.on_press_handler(rune::TxHandler::from_erased(move |s, tx| sh(s, idx - 1, tx)));
             }
@@ -589,8 +667,10 @@ impl Tour {
         let is_last = idx + 1 == total;
         let mut next = Button::new(if is_last { "Finish" } else { "Next" })
             .key(format!("{}/next", self.key))
-            .primary()
             .size(ComponentSize::Small);
+        if !is_primary {
+            next = next.primary();
+        }
         if is_last {
             if let Some(ch) = self.on_close {
                 next = next.on_press_handler(ch);
@@ -610,38 +690,81 @@ impl Tour {
             .padding(16.0)
             .gap(8.0)
             .radius(theme.border_radius_lg)
-            .fill(theme.color_bg_elevated)
+            .fill(card_bg);
+        if let Some(cov) = step.cover {
+            card = card.child(el().w(inner_w).radius(theme.border_radius).clip_rounded(theme.border_radius).child(cov));
+        }
+        card = card
             .child(
                 row()
                     .w(inner_w)
                     .justify_between()
                     .items_start()
                     .gap(8.0)
-                    .child(text(step.title.clone()).grow(1.0).min_w(0.0).font(theme.font_strong()).color(theme.color_text).selectable(true).selection_color(sel_tint).wrap())
+                    .child(
+                        text(step.title)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .font(theme.font_strong())
+                            .color(title_fg)
+                            .selectable(true)
+                            .selection_color(sel_tint)
+                            .wrap(),
+                    )
                     .child(close_icon),
             )
-            .child(text(step.description.clone()).w(inner_w).font(theme.font_base()).color(theme.color_text).selectable(true).selection_color(sel_tint).wrap())
+            .child(
+                text(step.description)
+                    .w(inner_w)
+                    .font(theme.font_base())
+                    .color(desc_fg)
+                    .selectable(true)
+                    .selection_color(sel_tint)
+                    .wrap(),
+            )
             .child(row().w(inner_w).justify_between().center_y().pt(8.0).child(indicator).child(actions));
-        if theme.dark {
+        if theme.dark && !is_primary {
             card = card.border(1.0, theme.color_border_secondary);
         }
         if theme.motion {
             card = card.transition(Transition::scale(0.95).combined(Transition::opacity()));
         }
+        if let Some(fk) = self.focus_return_key {
+            card = card.focus_return(fk);
+        }
         card = theme.apply_shadow(card, &theme.box_shadow_secondary);
-        card = if let Some(ch) = close_trap {
-            card.modal_handler(false, ch.clone()).on_escape_handler(ch)
-        } else {
-            card.modal_trap()
-        };
 
-        let mask = el().key(format!("{}/mask", self.key)).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(theme.color_bg_mask);
-        if let Some(target) = &step.target_key {
-            let arrow = placed_popup_arrow(Side::Bottom, Align::Start, theme.color_bg_elevated, theme.dark.then_some(theme.color_border_secondary));
-            layer.push_modal(mask);
-            layer.push_modal(card.child(arrow).anchored_fit(target.clone(), Side::Bottom, Align::Start, 10.0));
+        if show_mask {
+            card = if let Some(ch) = close_trap {
+                card.modal_handler(false, ch.clone()).on_escape_handler(ch)
+            } else {
+                card.modal_trap()
+            };
+            let mask = el()
+                .key(format!("{}/mask", self.key))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .fill(mask_bg);
+            if let Some(target) = step.target_key {
+                let (side, align) = step.placement.to_side_align();
+                let arrow_border = (theme.dark && !is_primary).then_some(theme.color_border_secondary);
+                let arrow = placed_popup_arrow(side, align, card_bg, arrow_border);
+                layer.push_modal(mask);
+                layer.push_modal(card.child(arrow).anchored_fit(target, side, align, 10.0));
+            } else {
+                layer.push_modal(mask.center().child(card));
+            }
         } else {
-            layer.push_modal(mask.center().child(card));
+            if let Some(ch) = close_trap {
+                card = card.on_escape_handler(ch);
+            }
+            if let Some(target) = step.target_key {
+                let (side, align) = step.placement.to_side_align();
+                let arrow_border = (theme.dark && !is_primary).then_some(theme.color_border_secondary);
+                let arrow = placed_popup_arrow(side, align, card_bg, arrow_border);
+                layer.push_popup(card.child(arrow).anchored_fit(target, side, align, 10.0));
+            } else {
+                layer.push_popup(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).center().child(card));
+            }
         }
     }
 }

@@ -1,9 +1,10 @@
-//! Ant Design `Space` and `SpaceCompact` (`Layout`).
+//! Ant Design `Space`, `SpaceCompact`, and `SpaceAddon` (`Layout`).
 
-use rune::{El, col, el, row};
+use rune::{El, col, el, row, text};
 
 use super::flex::{FlexAlign, FlexGap};
 use crate::theme::AntTheme;
+use crate::types::ComponentSize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpaceDirection {
@@ -12,14 +13,16 @@ pub enum SpaceDirection {
     Vertical,
 }
 
-/// Evenly spaced horizontal/vertical layout with optional wrap and divider between items.
+/// Evenly spaced horizontal/vertical layout with optional wrap, dual-axis gaps, and divider/separator.
 pub struct Space {
     key: Option<String>,
     direction: SpaceDirection,
-    size: FlexGap,
+    size_x: FlexGap,
+    size_y: Option<FlexGap>,
     align: FlexAlign,
     wrap: bool,
     split: bool,
+    separator_text: Option<String>,
     children: Vec<El>,
 }
 
@@ -28,10 +31,12 @@ impl Space {
         Self {
             key: None,
             direction: SpaceDirection::Horizontal,
-            size: FlexGap::Small,
+            size_x: FlexGap::Small,
+            size_y: None,
             align: FlexAlign::Center,
             wrap: false,
             split: false,
+            separator_text: None,
             children: Vec::new(),
         }
     }
@@ -53,7 +58,15 @@ impl Space {
     }
 
     pub fn size(mut self, size: FlexGap) -> Self {
-        self.size = size;
+        self.size_x = size;
+        self.size_y = None;
+        self
+    }
+
+    /// Sets independent horizontal and vertical gaps (matching Ant Design `size={[h, v]}`).
+    pub fn size_xy(mut self, horizontal: FlexGap, vertical: FlexGap) -> Self {
+        self.size_x = horizontal;
+        self.size_y = Some(vertical);
         self
     }
 
@@ -72,6 +85,12 @@ impl Space {
         self
     }
 
+    /// Inserts a text separator between consecutive children (matching Ant Design v6 `separator`).
+    pub fn separator_text(mut self, sep: impl Into<String>) -> Self {
+        self.separator_text = Some(sep.into());
+        self
+    }
+
     pub fn child(mut self, child: El) -> Self {
         self.children.push(child);
         self
@@ -83,7 +102,8 @@ impl Space {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
-        let gap = self.size.resolve(theme);
+        let gx = self.size_x.resolve(theme);
+        let gy = self.size_y.map(|g| g.resolve(theme)).unwrap_or(gx);
         let mut container = match self.direction {
             SpaceDirection::Horizontal => row(),
             SpaceDirection::Vertical => col(),
@@ -94,7 +114,7 @@ impl Space {
         if self.wrap {
             container = container.flex_wrap();
         }
-        container = container.gap(gap);
+        container = container.gaps(gy, gx);
         container = match self.align {
             FlexAlign::Stretch => container.items_stretch(),
             FlexAlign::Start => container.items_start(),
@@ -103,7 +123,7 @@ impl Space {
             FlexAlign::Baseline => container.items_baseline(),
         };
 
-        if !self.split {
+        if !self.split && self.separator_text.is_none() {
             return container.children(self.children);
         }
 
@@ -112,9 +132,13 @@ impl Space {
         for (idx, child) in self.children.into_iter().enumerate() {
             items.push(child);
             if idx + 1 < len {
-                let sep = match self.direction {
-                    SpaceDirection::Horizontal => el().w(1.0).h(14.0).fill(theme.color_split),
-                    SpaceDirection::Vertical => el().w_full().h(1.0).fill(theme.color_split),
+                let sep = if let Some(ref sep_txt) = self.separator_text {
+                    text(sep_txt.clone()).font(theme.font_base()).color(theme.color_text_tertiary)
+                } else {
+                    match self.direction {
+                        SpaceDirection::Horizontal => el().w(1.0).h(14.0).fill(theme.color_split),
+                        SpaceDirection::Vertical => el().w_full().h(1.0).fill(theme.color_split),
+                    }
                 };
                 items.push(sep);
             }
@@ -187,5 +211,69 @@ impl SpaceCompact {
 impl Default for SpaceCompact {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Styled prefix/suffix cell inside `SpaceCompact` (matching Ant Design v5.29 `<Space.Addon>`).
+pub struct SpaceAddon {
+    key: Option<String>,
+    label: String,
+    size: Option<ComponentSize>,
+    corners: Option<[f32; 4]>,
+    border_sides: [f32; 4],
+}
+
+impl SpaceAddon {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            key: None,
+            label: label.into(),
+            size: None,
+            corners: None,
+            border_sides: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    pub fn size(mut self, size: ComponentSize) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    pub fn corners(mut self, corners: [f32; 4]) -> Self {
+        self.corners = Some(corners);
+        self
+    }
+
+    pub fn border_sides(mut self, sides: [f32; 4]) -> Self {
+        self.border_sides = sides;
+        self
+    }
+
+    pub fn build(self, theme: &AntTheme) -> El {
+        let sz = self.size.unwrap_or(theme.component_size);
+        let h = theme.size_height(sz);
+        let r = match sz {
+            ComponentSize::Small => theme.border_radius_sm,
+            ComponentSize::Middle => theme.border_radius,
+            ComponentSize::Large => theme.border_radius_lg,
+        };
+        let mut cell = row()
+            .h(h)
+            .px(theme.padding_sm)
+            .center()
+            .fill(theme.color_fill_alter)
+            .border_sides(self.border_sides, theme.color_border)
+            .border_layout()
+            .corners(self.corners.unwrap_or([r; 4]))
+            .child(text(self.label).font(theme.size_font(sz)).color(theme.color_text));
+        if let Some(key) = self.key {
+            cell = cell.key(key);
+        }
+        cell
     }
 }

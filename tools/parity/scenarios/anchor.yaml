@@ -1,0 +1,15 @@
+anchor/basic:
+  - name: two_way_glide
+    steps:
+      - capture: before
+      - click: { role: link, text: "Part 3" }
+      - capture: { name: glide, at_ms: [0, 60, 150, 300, 450, 700] }
+      - wheel: { target: scroller, dy: 240 }
+      - capture: after_wheel_up
+
+anchor/horizontal:
+  - name: ink_slide
+    steps:
+      - capture: before
+      - click: { role: link, text: "Part 2" }
+      - capture: { name: ink_slide, at_ms: [0, 80, 160, 300] }

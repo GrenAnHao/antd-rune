@@ -1,0 +1,14 @@
+{
+  "component": "switch",
+  "mapped_demos": 5,
+  "missing_demos": 0,
+  "passed_scenarios": 3,
+  "total_scenarios": 8,
+  "total_findings": 65,
+  "findings_by_category": {
+    "extra-element": 13,
+    "layout-major": 34,
+    "layout-minor": 9,
+    "color": 9
+  }
+}

@@ -1,0 +1,34 @@
+menu/inline:
+  - name: select_menuitem
+    steps:
+      - capture: before
+      - click: { role: menuitem, index: 0 }
+      - capture: after_click
+
+menu/horizontal:
+  - name: hover_submenu
+    steps:
+      - capture: before
+      - hover: { role: menuitem, text: "Navigation Three - Submenu" }
+      - capture: open
+
+menu/vertical:
+  - name: hover_submenu
+    steps:
+      - capture: before
+      - hover: { role: menuitem, text: "Navigation Two" }
+      - capture: open
+
+menu/inline-collapsed:
+  - name: collapse_toggle
+    steps:
+      - capture: expanded
+      - click: { role: button, index: 0 }
+      - capture: collapsed
+
+menu/theme:
+  - name: toggle_theme
+    steps:
+      - capture: dark
+      - click: { role: switch, index: 0 }
+      - capture: light

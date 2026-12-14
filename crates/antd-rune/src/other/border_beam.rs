@@ -93,8 +93,7 @@ impl BorderBeam {
             .padding(self.border_width)
             .radius(r)
             .fill(theme.color_border_secondary)
-            .clip_x()
-            .clip_y()
+            .clip_soft(0.0)
             .child(beam)
             .child(inner);
         if let Some(key) = self.key {

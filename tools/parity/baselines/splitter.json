@@ -1,0 +1,15 @@
+{
+  "component": "splitter",
+  "mapped_demos": 9,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 12,
+  "total_findings": 161,
+  "findings_by_category": {
+    "layout-major": 108,
+    "color": 18,
+    "layout-minor": 9,
+    "missing-element": 8,
+    "extra-element": 18
+  }
+}

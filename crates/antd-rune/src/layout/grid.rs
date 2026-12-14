@@ -2,6 +2,7 @@
 
 use rune::{El, GridTrack, col, el};
 
+use super::flex::FlexAlign;
 use crate::theme::AntTheme;
 
 /// Official Ant Design v5/v6 responsive breakpoints (`screenXS/SM/MD/LG/XL/XXL`).
@@ -27,6 +28,7 @@ impl Breakpoint {
     pub const LG_PX: f32 = 992.0;
     pub const XL_PX: f32 = 1200.0;
     pub const XXL_PX: f32 = 1600.0;
+    pub const XXXL_PX: f32 = 1920.0;
 
     /// Classifies a logical viewport width in points into its active Ant Design breakpoint.
     pub fn from_width(width: f32) -> Self {
@@ -91,6 +93,11 @@ impl ScreenMap {
         !self.md
     }
 
+    /// Ant Design v6.3 `xxxl` (`>= 1920px`) screen helper.
+    pub const fn xxxl(self) -> bool {
+        self.width >= Breakpoint::XXXL_PX
+    }
+
     pub fn at_least(self, bp: Breakpoint) -> bool {
         self.breakpoint >= bp
     }
@@ -101,6 +108,9 @@ pub struct Col {
     key: Option<String>,
     span: u8,
     offset: u8,
+    push: u8,
+    pull: u8,
+    order: i32,
     xs: Option<u8>,
     sm: Option<u8>,
     md: Option<u8>,
@@ -116,6 +126,9 @@ impl Col {
             key: None,
             span: span.min(24),
             offset: 0,
+            push: 0,
+            pull: 0,
+            order: 0,
             xs: None,
             sm: None,
             md: None,
@@ -133,6 +146,24 @@ impl Col {
 
     pub fn offset(mut self, offset: u8) -> Self {
         self.offset = offset.min(23);
+        self
+    }
+
+    /// Shifts column right by `cols` grid tracks (matching Ant Design `Col.push`).
+    pub fn push(mut self, cols: u8) -> Self {
+        self.push = cols.min(24);
+        self
+    }
+
+    /// Shifts column left by `cols` grid tracks (matching Ant Design `Col.pull`).
+    pub fn pull(mut self, cols: u8) -> Self {
+        self.pull = cols.min(24);
+        self
+    }
+
+    /// Visual flex/grid sort order (smaller numbers render first, matching `Col.order`).
+    pub fn order(mut self, order: i32) -> Self {
+        self.order = order;
         self
     }
 
@@ -156,11 +187,13 @@ impl Col {
     }
 }
 
-/// 24-column responsive CSS-Grid-backed row (`Row` + `Col`) with `(gx, gy)` gutters.
+/// 24-column responsive CSS-Grid-backed row (`Row` + `Col`) with `(gx, gy)` gutters,
+/// vertical `align`, `order`, and `push`/`pull` grid sorting.
 pub struct Row {
     key: Option<String>,
     gutter_x: f32,
     gutter_y: f32,
+    align: FlexAlign,
     cols: Vec<Col>,
 }
 
@@ -170,6 +203,7 @@ impl Row {
             key: None,
             gutter_x: 0.0,
             gutter_y: 0.0,
+            align: FlexAlign::Stretch,
             cols: Vec::new(),
         }
     }
@@ -185,6 +219,12 @@ impl Row {
         self
     }
 
+    /// Sets vertical alignment of columns inside each row track (`Start`, `Center`, `End`, `Stretch`).
+    pub fn align(mut self, align: FlexAlign) -> Self {
+        self.align = align;
+        self
+    }
+
     pub fn col(mut self, c: Col) -> Self {
         self.cols.push(c);
         self
@@ -195,7 +235,7 @@ impl Row {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(mut self, theme: &AntTheme) -> El {
         let bp = theme.breakpoint();
         let tracks = vec![GridTrack::fr(1.0); 24];
         let mut g = el()
@@ -203,8 +243,20 @@ impl Row {
             .min_w(0.0)
             .grid_columns(&tracks)
             .gaps(self.gutter_y, self.gutter_x);
+        g = match self.align {
+            FlexAlign::Start => g.items_start(),
+            FlexAlign::Center => g.items_center(),
+            FlexAlign::End => g.items_end(),
+            FlexAlign::Baseline => g.items_baseline(),
+            FlexAlign::Stretch => g.items_stretch(),
+        };
         if let Some(key) = self.key {
             g = g.key(key);
+        }
+
+        // Stable sort by `Col.order` matching CSS Flex/Grid order semantics.
+        if self.cols.iter().any(|c| c.order != 0) {
+            self.cols.sort_by_key(|c| c.order);
         }
 
         let mut children = Vec::new();
@@ -221,17 +273,19 @@ impl Row {
                 cur_row += 1;
                 cur_col = 0;
             }
-            cur_col += offset as usize;
+            let flow_col = cur_col + offset as usize;
+            let visual_col = (flow_col as i32 + c.push as i32 - c.pull as i32)
+                .clamp(0, (24 - span) as i32) as usize;
             let mut cell = col()
                 .w_full()
                 .min_w(0.0)
-                .grid_place(cur_col, span as usize, cur_row, 1)
+                .grid_place(visual_col, span as usize, cur_row, 1)
                 .child(c.child);
             if let Some(key) = c.key {
                 cell = cell.key(key);
             }
             children.push(cell);
-            cur_col += span as usize;
+            cur_col = flow_col + span as usize;
         }
         g.children(children)
     }

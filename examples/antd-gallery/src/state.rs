@@ -32,6 +32,7 @@ pub struct GalleryState {
     pub active_anchor: String,
     pub expanded_code: Vec<String>,
     pub mobile_nav_open: bool,
+    pub isolate_demo: Option<String>,
 
     // Button doc page interactive demos
     pub btn_icon_pos: String,
@@ -149,6 +150,122 @@ pub struct GalleryState {
     pub spin_active: bool,
     pub skeleton_loading: bool,
     pub affixed: bool,
+    pub fps: FpsMeter,
+    pub knobs: crate::dev_knobs::DevKnobs,
+}
+
+/// Real-time display-paced FPS & frame-time meter for the gallery navbar.
+#[derive(Clone, Debug)]
+pub struct FpsMeter {
+    pub continuous: bool,
+    pub fps: f32,
+    pub frame_ms: f32,
+    pub has_sample: bool,
+    pub live_text: rune::LiveText,
+    pub live_text_short: rune::LiveText,
+    last_t: Option<f64>,
+    win_start: Option<f64>,
+    win_frames: u32,
+}
+
+impl FpsMeter {
+    pub fn new() -> Self {
+        Self {
+            continuous: false,
+            fps: 0.0,
+            frame_ms: 0.0,
+            has_sample: false,
+            live_text: rune::LiveText::new("0 FPS · 按需"),
+            live_text_short: rune::LiveText::new("0 FPS"),
+            last_t: None,
+            win_start: None,
+            win_frames: 0,
+        }
+    }
+
+    pub fn color_tier(&self) -> u8 {
+        if !self.continuous {
+            0
+        } else if !self.has_sample {
+            1
+        } else if self.fps >= 55.0 {
+            2
+        } else if self.fps >= 30.0 {
+            3
+        } else {
+            4
+        }
+    }
+
+    pub fn set_readout(&self, full: &str, short: &str) {
+        self.live_text.set_instant(full);
+        self.live_text_short.set_instant(short);
+    }
+
+    pub fn reset_idle_readout(&self) {
+        if !self.continuous {
+            self.set_readout("0 FPS · 按需", "0 FPS");
+        }
+    }
+
+    pub fn toggle_continuous(&mut self) {
+        self.continuous = !self.continuous;
+        self.fps = 0.0;
+        self.frame_ms = 0.0;
+        self.has_sample = false;
+        self.last_t = None;
+        self.win_start = None;
+        self.win_frames = 0;
+        if self.continuous {
+            self.set_readout("-- FPS · --ms", "-- FPS");
+        } else {
+            self.set_readout("0 FPS · 按需", "0 FPS");
+        }
+    }
+
+    /// Samples frame cadence across 0.25s windows only in explicit continuous benchmark mode.
+    /// Returns `true` only when the navbar pill's color tier changed so continuous frames never
+    /// force periodic full-tree `view()` rebuilds.
+    pub fn tick(&mut self, now: f64, is_isolate: bool, tx: &mut rune::Tx) -> bool {
+        if is_isolate || !self.continuous {
+            return false;
+        }
+        if let Some(prev) = self.last_t {
+            if now <= prev + 1e-6 {
+                return false;
+            }
+            if now - prev > 1.0 {
+                self.last_t = Some(now);
+                self.win_start = Some(now);
+                self.win_frames = 0;
+                tx.wake_after(std::time::Duration::ZERO);
+                return false;
+            }
+        }
+        self.last_t = Some(now);
+        tx.wake_after(std::time::Duration::ZERO);
+        let Some(start) = self.win_start else {
+            self.win_start = Some(now);
+            self.win_frames = 0;
+            return false;
+        };
+        self.win_frames = self.win_frames.saturating_add(1);
+        let win_dt = now - start;
+        if win_dt >= 0.25 {
+            let prev_tier = self.color_tier();
+            let frames = self.win_frames as f64;
+            self.fps = (frames / win_dt) as f32;
+            self.frame_ms = ((win_dt / frames) * 1000.0) as f32;
+            self.has_sample = true;
+            self.win_start = Some(now);
+            self.win_frames = 0;
+            let full = format!("{:.0} FPS · {:.1}ms", self.fps, self.frame_ms);
+            let short = format!("{:.0} FPS", self.fps);
+            self.set_readout(&full, &short);
+            return self.color_tier() != prev_tier;
+        }
+        false
+    }
 }
 
 impl GalleryState {
@@ -163,12 +280,12 @@ impl GalleryState {
         if algos.is_empty() {
             algos.push(ThemeAlgorithm::Default);
         }
-        ConfigProvider::new()
+        let cp = ConfigProvider::new()
             .primary(self.preset.seed())
             .algorithms(algos)
             .border_radius(self.border_radius)
-            .component_size(self.size)
-            .resolve()
+            .component_size(self.size);
+        self.knobs.apply_theme(cp).resolve()
     }
 
     pub fn open_doc(&mut self, slug: &str) {
@@ -177,6 +294,7 @@ impl GalleryState {
         self.active_anchor = "when-to-use".into();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
+        self.fps.reset_idle_readout();
     }
 
     pub fn open_spec(&mut self, slug: &str) {
@@ -184,6 +302,7 @@ impl GalleryState {
         self.active_spec = slug.to_owned();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
+        self.fps.reset_idle_readout();
     }
 
     pub fn toggle_code(&mut self, id: &str) {
@@ -195,14 +314,14 @@ impl GalleryState {
     }
 }
 
-pub fn init_state() -> GalleryState {
+pub fn base_state() -> GalleryState {
     GalleryState {
         dark: false,
         compact: false,
         preset: PresetColor::Blue,
         size: ComponentSize::Middle,
         border_radius: 6.0,
-        version: "6.7.0".into(),
+        version: crate::APP_VERSION.into(),
         version_open: false,
 
         top_mode: TopNavMode::Components,
@@ -214,6 +333,7 @@ pub fn init_state() -> GalleryState {
         active_anchor: "when-to-use".into(),
         expanded_code: Vec::new(),
         mobile_nav_open: false,
+        isolate_demo: None,
 
         btn_icon_pos: "end".into(),
         btn_size_demo: ComponentSize::Large,
@@ -223,7 +343,7 @@ pub fn init_state() -> GalleryState {
 
         float_group_open: false,
         float_shape_square: false,
-        split_ratio: 0.45,
+        split_ratio: 0.5,
         grid_gutter: 12.0,
         space_size: "Middle".into(),
         sider_collapsed: false,
@@ -258,7 +378,7 @@ pub fn init_state() -> GalleryState {
         single_checked: true,
         radio_val: "Hangzhou".into(),
         switch_on: true,
-        switch_small_on: false,
+        switch_small_on: true,
         slider_val: 64.0,
         rate_val: 4.5,
         select_open: false,
@@ -342,10 +462,71 @@ pub fn init_state() -> GalleryState {
         notifications: NotificationState::default(),
         progress_pct: 70.0,
         result_status: ResultStatus::Success,
-        spin_active: true,
+        spin_active: false,
         skeleton_loading: true,
         affixed: false,
+        fps: FpsMeter::new(),
+        knobs: crate::dev_knobs::DevKnobs::new(false),
     }
+}
+
+pub fn init_state() -> GalleryState {
+    let mut s = base_state();
+    let args = rune::tooling::extra_args();
+    let mut i = 0;
+    let mut demo_arg: Option<String> = None;
+    let mut comp_arg: Option<String> = None;
+    let mut knobs_open = false;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--demo" => {
+                if let Some(val) = args.get(i + 1) {
+                    demo_arg = Some(val.clone());
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--demo=") => {
+                demo_arg = Some(arg.trim_start_matches("--demo=").to_owned());
+            }
+            "--component" => {
+                if let Some(val) = args.get(i + 1) {
+                    comp_arg = Some(val.clone());
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--component=") => {
+                comp_arg = Some(arg.trim_start_matches("--component=").to_owned());
+            }
+            "--knobs" => knobs_open = true,
+            "--dark" => s.dark = true,
+            "--compact" => s.compact = true,
+            _ => {}
+        }
+        i += 1;
+    }
+
+    if let Some(comp) = comp_arg {
+        s.open_doc(&comp);
+    }
+    if knobs_open {
+        s.knobs.open_panel();
+    }
+
+    if let Some(raw) = demo_arg {
+        if let Some((slug, id)) = raw.split_once('/') {
+            s.open_doc(slug);
+            s.isolate_demo = Some(id.to_owned());
+        } else {
+            let demos = crate::collect_all_demos();
+            if let Some((slug, id, _)) = demos.into_iter().find(|(_, id, _)| id == &raw) {
+                s.open_doc(&slug);
+                s.isolate_demo = Some(id);
+            } else {
+                s.isolate_demo = Some(raw);
+            }
+        }
+    }
+    s
 }
 
 pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
@@ -382,6 +563,7 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
     ("divider", |s| s.open_doc("divider")),
     ("masonry", |s| s.open_doc("masonry")),
     ("splitter", |s| s.open_doc("splitter")),
+    ("anchor", |s| s.open_doc("anchor")),
     ("tabs", |s| {
         s.open_doc("tabs");
         s.active_tab = "tab-2".into();
@@ -407,4 +589,5 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
         s.open_doc("date-picker");
         s.date_open = true;
     }),
+    ("isolate", |_| {}),
 ];

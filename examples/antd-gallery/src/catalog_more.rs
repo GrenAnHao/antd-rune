@@ -121,7 +121,7 @@ pub const PART_B: [ComponentMeta; 35] = [
         en: "Listy",
         zh: "虚拟列表",
         category: "data-display",
-        version_tag: Some("6.0.0"),
+        version_tag: None,
         summary: "基于 Rune virtual_rows 的高性能 GPU 虚拟滚动长列表。",
         when_to_use: &["当列表条目达到数千甚至数万行，需要只实例化可视窗口内的行以保持恒定帧率时。"],
         keywords: "listy virtual scroll rows performance v6",

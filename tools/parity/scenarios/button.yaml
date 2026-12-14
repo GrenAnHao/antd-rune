@@ -1,0 +1,19 @@
+button/basic:
+  - name: wave_halo
+    steps:
+      - capture: before
+      - click: { role: button, text: "Primary Button" }
+      - capture: { name: wave, at_ms: [0, 80, 180, 350] }
+      - click: { role: button, text: "Default Button" }
+      - capture: after_click_focus_check
+      - key: Tab
+      - capture: after_tab
+
+button/linear-gradient:
+  - name: gradient_hover_wave
+    steps:
+      - capture: static
+      - hover: { role: button, text: "Gradient Button" }
+      - capture: hovered
+      - click: { role: button, text: "Gradient Button" }
+      - capture: { name: wave, at_ms: [0, 80, 200] }

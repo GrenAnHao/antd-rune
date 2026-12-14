@@ -1,436 +1,295 @@
-//! Ant Design `Slider` and `Rate` controls (`Data Entry`).
-//!
-//! `Slider` measures its live laid-out rail width via `.on_layout_any` + thread-local cache
-//! and positions track/handle/dots with zero-basis flex proportionality so mouse drags track
-//! strictly 1:1 across any container width and restore the initial value on Escape/cancel.
+//! Ant Design `Slider` (single & dual-thumb range, horizontal & vertical, marks, tooltip,
+//! reverse, draggable track) and `Rate` controls (`Data Entry`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+#[path = "rate.rs"]
+mod rate;
+#[path = "slider_build.rs"]
+mod slider_build;
+
+pub use rate::{Rate, clear_rate_cache};
+
 use std::rc::Rc;
 
-use rune::{
-    Cursor, Drag, DragHandler, El, Key, KeyEvent, KeyHandler, Phase, StepHandler, Tx, col, el, row,
-    text,
+use rune::{Color, El, Tx};
+
+use crate::theme::AntTheme;
+use slider_build::{
+    RangeEmit, SLIDER_ACTIVE_THUMB, SLIDER_RANGE_UI, SLIDER_SINGLE_UI, SingleEmit, SliderMark,
+    SliderRenderSpec, TipFormatter, TooltipMode, build_slider,
 };
 
-use crate::icons::AntIcon;
-use crate::theme::AntTheme;
-use crate::types::{ComponentSize, hex};
-
-const HANDLE_SZ: f32 = 14.0;
-const HANDLE_R: f32 = HANDLE_SZ * 0.5;
-const DOT_SZ: f32 = 8.0;
-const DOT_INSET: f32 = HANDLE_R - DOT_SZ * 0.5;
-
-thread_local! {
-    /// Last laid-out `[x, y, w, h]` of each mounted `Slider` bar keyed by `self.key`.
-    static SLIDER_RECTS: RefCell<HashMap<String, [f32; 4]>> = RefCell::new(HashMap::new());
-}
-
-fn format_slider_value(v: f32, step: f32) -> String {
-    if step >= 1.0 || (v - v.round()).abs() < 1e-3 {
-        format!("{:.0}", v.round())
-    } else if step >= 0.1 {
-        format!("{v:.1}")
-    } else {
-        format!("{v:.2}")
-    }
-}
-
-fn snap_slider(local_x: f32, usable: f32, min_v: f32, max_v: f32, step: f32) -> f32 {
-    let ratio = ((local_x - HANDLE_R) / usable.max(1.0)).clamp(0.0, 1.0);
-    let raw = min_v + ratio * (max_v - min_v).max(1e-6);
-    (((raw - min_v) / step).round() * step + min_v).clamp(min_v, max_v)
+/// Clears uncontrolled `Slider` and `Rate` caches (useful for isolated tests).
+pub fn clear_slider_cache() {
+    SLIDER_SINGLE_UI.with(|m| m.borrow_mut().clear());
+    SLIDER_RANGE_UI.with(|m| m.borrow_mut().clear());
+    SLIDER_ACTIVE_THUMB.with(|m| m.borrow_mut().clear());
+    clear_rate_cache();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Slider
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Ant Design horizontal `Slider` supporting 1:1 click/drag, Escape cancel, keyboard steps,
-/// hover value tooltip, responsive or explicit width, and marks with aligned dots.
+/// Ant Design `Slider` supporting single & dual-thumb range modes, horizontal & vertical
+/// orientations, reverse axis, 1:1 mouse drag with Escape cancel, keyboard steps, marks,
+/// custom tooltip formatting / visibility, draggable range track, and uncontrolled fallback.
 pub struct Slider {
     key: String,
     value: f32,
+    range_values: Option<(f32, f32)>,
     min: f32,
     max: f32,
     step: f32,
     width: Option<f32>,
+    height: Option<f32>,
     disabled: bool,
-    show_tooltip: bool,
-    marks: Vec<(f32, String)>,
-    on_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)>>,
+    included: bool,
+    reverse: bool,
+    vertical: bool,
+    dots: bool,
+    marks_only: bool,
+    draggable_track: bool,
+    tooltip_mode: TooltipMode,
+    tip_formatter: Option<TipFormatter>,
+    marks: Vec<SliderMark>,
+    on_change: Option<SingleEmit>,
+    on_range_change: Option<RangeEmit>,
 }
 
 impl Slider {
+    /// Creates a single-thumb `Slider` initialized at `value`.
     pub fn new(key: impl Into<String>, value: f32) -> Self {
         Self {
             key: key.into(),
             value,
+            range_values: None,
             min: 0.0,
             max: 100.0,
             step: 1.0,
             width: None,
+            height: None,
             disabled: false,
-            show_tooltip: true,
+            included: true,
+            reverse: false,
+            vertical: false,
+            dots: false,
+            marks_only: false,
+            draggable_track: false,
+            tooltip_mode: TooltipMode::Hover,
+            tip_formatter: None,
             marks: Vec::new(),
             on_change: None,
+            on_range_change: None,
         }
     }
 
+    /// Creates a dual-thumb range `Slider` initialized at `(low, high)`.
+    pub fn new_range(key: impl Into<String>, low: f32, high: f32) -> Self {
+        let mut s = Self::new(key, low);
+        s.range_values = Some((low.min(high), low.max(high)));
+        s
+    }
+
+    /// Switches this `Slider` into dual-thumb range mode with `(low, high)`.
+    pub fn values(mut self, low: f32, high: f32) -> Self {
+        self.range_values = Some((low.min(high), low.max(high)));
+        self
+    }
+
+    /// Sets `[min, max]` domain bounds.
     pub fn range(mut self, min: f32, max: f32) -> Self {
         self.min = min;
         self.max = max.max(min + 0.001);
         self
     }
 
-    pub fn step(mut self, step: f32) -> Self { self.step = step.max(0.001); self }
-    pub fn width(mut self, width: f32) -> Self { self.width = Some(width.max(48.0)); self }
-    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
-    pub fn tooltip(mut self, show: bool) -> Self { self.show_tooltip = show; self }
+    pub fn min(mut self, min: f32) -> Self {
+        self.min = min;
+        if self.max <= min {
+            self.max = min + 1.0;
+        }
+        self
+    }
+
+    pub fn max(mut self, max: f32) -> Self {
+        self.max = max.max(self.min + 0.001);
+        self
+    }
+
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = step.max(0.001);
+        self
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width.max(48.0));
+        self
+    }
+
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height.max(64.0));
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Controls whether the active range bar is highlighted (`true` = included, `false` = standalone).
+    pub fn included(mut self, included: bool) -> Self {
+        self.included = included;
+        self
+    }
+
+    /// Reverses the slider coordinate axis (`max` on left / bottom).
+    pub fn reverse(mut self, reverse: bool) -> Self {
+        self.reverse = reverse;
+        self
+    }
+
+    /// Renders a vertical slider (default height `200px`, override with `.height(...)`).
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
+        self
+    }
+
+    /// Renders tick dots at each `step` interval along the rail.
+    pub fn dots(mut self, dots: bool) -> Self {
+        self.dots = dots;
+        self
+    }
+
+    /// Restricts snapping strictly to the configured `marks` (official `step={null}`).
+    pub fn marks_only(mut self, only: bool) -> Self {
+        self.marks_only = only;
+        self
+    }
+
+    /// Allows dragging the highlighted track between two handles in range mode.
+    pub fn draggable_track(mut self, draggable: bool) -> Self {
+        self.draggable_track = draggable;
+        self
+    }
+
+    /// Enables or disables the hover value tooltip.
+    pub fn tooltip(mut self, show: bool) -> Self {
+        self.tooltip_mode = if show { TooltipMode::Hover } else { TooltipMode::Hidden };
+        self
+    }
+
+    /// Explicitly forces the value tooltip always open (`true`) or always hidden (`false`).
+    pub fn tooltip_open(mut self, open: bool) -> Self {
+        self.tooltip_mode = if open { TooltipMode::Always } else { TooltipMode::Hidden };
+        self
+    }
+
+    /// Custom formatter for value tooltip text (e.g. `|v| format!("{v:.0}%")`).
+    pub fn tip_formatter(mut self, f: impl Fn(f32) -> String + 'static) -> Self {
+        self.tip_formatter = Some(Rc::new(f));
+        self
+    }
 
     pub fn marks(mut self, marks: Vec<(f32, impl Into<String>)>) -> Self {
-        self.marks = marks.into_iter().map(|(v, s)| (v, s.into())).collect();
-        self
-    }
-
-    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, f32, &mut Tx) + 'static) -> Self {
-        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| f(s.downcast::<S>(), v, tx)));
-        self
-    }
-
-    pub fn build(self, theme: &AntTheme) -> El {
-        let span = (self.max - self.min).max(1e-6);
-        let pct = ((self.value - self.min) / span).clamp(0.0, 1.0);
-        let (min_v, max_v, step, val) = (self.min, self.max, self.step, self.value);
-
-        let track_bg = if self.disabled { theme.color_text_disabled } else { theme.primary.border };
-        let handle_border = if self.disabled { theme.color_text_disabled } else { theme.primary.base };
-
-        let mut filled = el().w(0.0).grow(pct).h(4.0).radius(2.0).fill(track_bg);
-        if !self.disabled {
-            filled = filled.group_fill(theme.primary.border_hover);
-        }
-        let mut rail_track = row()
-            .w_full()
-            .h(4.0)
-            .radius(2.0)
-            .fill(theme.color_fill_tertiary)
-            .child(filled)
-            .child(el().w(0.0).grow(1.0 - pct).h(4.0));
-        if !self.disabled {
-            rail_track = rail_track.group_fill(theme.color_fill_secondary);
-        }
-        let rail = el().w_full().px(HANDLE_R).child(rail_track);
-
-        let mut handle_circle = el()
-            .key(format!("{}/handle", self.key))
-            .w(HANDLE_SZ)
-            .h(HANDLE_SZ)
-            .radius(HANDLE_R)
-            .fill(theme.color_bg_elevated)
-            .border(2.0, handle_border)
-            .border_layout();
-        if !self.disabled {
-            handle_circle = handle_circle.group_border(theme.primary.base).group_scale(1.14);
-        }
-
-        let mut handle_slot = el().w(HANDLE_SZ).h(HANDLE_SZ).center();
-        if !self.disabled {
-            handle_slot = handle_slot.child(
-                el().w(24.0)
-                    .h(24.0)
-                    .radius(12.0)
-                    .fill(theme.primary.base.alpha(0.20))
-                    .absolute(-5.0, -5.0)
-                    .group_opacity(0.0, 1.0)
-                    .inert(),
-            );
-        }
-        handle_slot = handle_slot.child(handle_circle);
-        if self.show_tooltip && !self.disabled {
-            let tip = theme.apply_shadow(
-                el().min_w(28.0)
-                    .px(7.0)
-                    .py(2.0)
-                    .center()
-                    .radius(theme.border_radius_sm)
-                    .fill(theme.color_bg_spotlight)
-                    .child(text(format_slider_value(val, step)).font(theme.font_sm()).color(theme.color_text_light_solid)),
-                &theme.box_shadow_tertiary,
-            );
-            handle_slot = handle_slot.child(
-                row().w(64.0).center().absolute(-25.0, -30.0).group_opacity(0.0, 1.0).inert().child(tip),
-            );
-        }
-
-        let handle_layer = row()
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .center_y()
-            .child(el().w(0.0).grow(pct).inert())
-            .child(handle_slot)
-            .child(el().w(0.0).grow(1.0 - pct).inert());
-
-        let key_for_layout = self.key.clone();
-        let mut bar = el()
-            .key(self.key.clone())
-            .role("slider")
-            .label(format!("Slider {}", format_slider_value(val, step)))
-            .h(24.0)
-            .center_y()
-            .focusable(!self.disabled)
-            .on_layout_any(move |rect, tx| {
-                SLIDER_RECTS.with(|m| { m.borrow_mut().insert(key_for_layout.clone(), rect); });
-                tx.live_only();
+        self.marks = marks
+            .into_iter()
+            .map(|(value, label)| SliderMark {
+                value,
+                label: label.into(),
+                color: None,
+                strong: false,
             })
-            .child(rail);
-        bar = if self.marks.is_empty() {
-            match self.width {
-                Some(w) => bar.w(w),
-                None => bar.w_full().min_w(120.0),
-            }
-        } else {
-            bar.w_full()
-        };
-
-        for &(mark_val, _) in &self.marks {
-            let m_pct = ((mark_val - min_v) / span).clamp(0.0, 1.0);
-            let active = mark_val <= val + 1e-4;
-            let dot_c = if self.disabled {
-                theme.color_text_disabled
-            } else if active {
-                theme.primary.border
-            } else {
-                theme.color_border_secondary
-            };
-            let mut dot = el().w(DOT_SZ).h(DOT_SZ).radius(DOT_SZ * 0.5).fill(theme.color_bg_elevated).border(2.0, dot_c).border_layout();
-            if !self.disabled {
-                dot = dot.group_border(if active { theme.primary.border_hover } else { theme.color_border });
-            }
-            bar = bar.child(
-                row()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .px(DOT_INSET)
-                    .center_y()
-                    .inert()
-                    .child(el().w(0.0).grow(m_pct))
-                    .child(dot)
-                    .child(el().w(0.0).grow(1.0 - m_pct)),
-            );
-        }
-        bar = bar.child(handle_layer);
-
-        if !self.disabled {
-            bar = bar.hover_group().cursor(Cursor::Pointer);
-            if let Some(cb) = self.on_change.clone() {
-                let (cb_key, cb_drag) = (cb.clone(), cb.clone());
-                let (focus_key, key_for_drag) = (self.key.clone(), self.key.clone());
-                bar = bar
-                    .on_step_handler(StepHandler::from_erased(move |s, delta, tx| {
-                        cb(s, (val + (delta as f32) * step).clamp(min_v, max_v), tx);
-                    }))
-                    .on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| match ev.key {
-                        Key::Right | Key::Up => { cb_key(s, (val + step).clamp(min_v, max_v), tx); true }
-                        Key::Left | Key::Down => { cb_key(s, (val - step).clamp(min_v, max_v), tx); true }
-                        Key::Home => { cb_key(s, min_v, tx); true }
-                        Key::End => { cb_key(s, max_v, tx); true }
-                        _ => false,
-                    }))
-                    .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
-                        if d.phase == Phase::Down {
-                            let measured_w = SLIDER_RECTS
-                                .with(|m| m.borrow().get(&key_for_drag).copied())
-                                .map(|r| r[2])
-                                .filter(|&w| w > HANDLE_SZ + 1.0)
-                                .unwrap_or_else(|| d.w.max(HANDLE_SZ + 1.0));
-                            let usable = (measured_w - HANDLE_SZ).max(1.0);
-                            d.data = val;
-                            d.set_data_xy([val, usable]);
-                            tx.focus(&focus_key, false);
-                            cb_drag(s, snap_slider(d.x, usable, min_v, max_v, step), tx);
-                            return;
-                        }
-                        let [start_val, usable] = d.data_xy();
-                        if d.cancelled() {
-                            cb_drag(s, start_val.clamp(min_v, max_v), tx);
-                            return;
-                        }
-                        cb_drag(s, snap_slider(d.start_x + d.dx, usable, min_v, max_v, step), tx);
-                    }));
-            }
-        } else {
-            bar = bar.disabled(true).cursor(Cursor::NotAllowed);
-        }
-
-        if self.marks.is_empty() {
-            return bar;
-        }
-
-        let mut marks_layer = el().w_full().h(20.0);
-        for (mark_val, label) in self.marks {
-            let m_pct = ((mark_val - min_v) / span).clamp(0.0, 1.0);
-            let active = mark_val <= val + 1e-4;
-            let fg = if self.disabled {
-                theme.color_text_disabled
-            } else if active {
-                theme.color_text
-            } else {
-                theme.color_text_tertiary
-            };
-            let mut lbl = text(label).font(theme.font_sm()).color(fg);
-            if !self.disabled {
-                if let Some(cb) = self.on_change.clone() {
-                    let target = mark_val.clamp(min_v, max_v);
-                    lbl = lbl.cursor(Cursor::Pointer).on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, target, tx)));
-                }
-            }
-            marks_layer = marks_layer.child(
-                row()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .center_y()
-                    .child(el().w(0.0).grow(m_pct).inert())
-                    .child(lbl)
-                    .child(el().w(0.0).grow(1.0 - m_pct).inert()),
-            );
-        }
-        let outer = match self.width {
-            Some(w) => col().w(w),
-            None => col().w_full().min_w(120.0),
-        };
-        outer.gap(2.0).child(bar).child(marks_layer)
+            .collect();
+        self
     }
-}
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Rate
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Ant Design `Rate` 5-star interactive rating control (supports `allow_half` and keyboard arrows).
-pub struct Rate {
-    key: String,
-    value: f32,
-    count: usize,
-    size: Option<ComponentSize>,
-    allow_half: bool,
-    allow_clear: bool,
-    disabled: bool,
-    on_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)>>,
-}
-
-impl Rate {
-    pub fn new(key: impl Into<String>, value: f32) -> Self {
-        Self {
-            key: key.into(),
+    /// Appends a styled mark (e.g. bold `#FF5500` `"100°C"`).
+    pub fn mark_styled(mut self, value: f32, label: impl Into<String>, color: Color, strong: bool) -> Self {
+        self.marks.push(SliderMark {
             value,
-            count: 5,
-            size: None,
-            allow_half: false,
-            allow_clear: true,
-            disabled: false,
-            on_change: None,
-        }
+            label: label.into(),
+            color: Some(color),
+            strong,
+        });
+        self
     }
-
-    pub fn count(mut self, count: usize) -> Self { self.count = count.clamp(1, 10); self }
-    pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
-    pub fn allow_half(mut self, allow: bool) -> Self { self.allow_half = allow; self }
-    pub fn allow_clear(mut self, allow: bool) -> Self { self.allow_clear = allow; self }
-    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
 
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, f32, &mut Tx) + 'static) -> Self {
-        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| f(s.downcast::<S>(), v, tx)));
+        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| {
+            f(s.downcast::<S>(), v, tx);
+        }));
+        self
+    }
+
+    /// Callback for dual-thumb range mode receiving `(state, low, high, tx)`.
+    pub fn on_range_change<S: 'static>(mut self, f: impl Fn(&mut S, f32, f32, &mut Tx) + 'static) -> Self {
+        self.on_range_change = Some(Rc::new(move |s: rune::StateAccess<'_>, lo, hi, tx| {
+            f(s.downcast::<S>(), lo, hi, tx);
+        }));
         self
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
-        let active_gold = hex(0xFADB14);
-        let inactive = theme.color_fill_secondary;
-        let star_sz = match self.size.unwrap_or(ComponentSize::Middle) {
-            ComponentSize::Small => (theme.control_height_sm * 0.625).round(),
-            ComponentSize::Middle => (theme.control_height * 0.625).round(),
-            ComponentSize::Large => (theme.control_height_lg * 0.625).round(),
+        let cur_single = if self.on_change.is_some() {
+            self.value
+        } else {
+            SLIDER_SINGLE_UI
+                .with(|m| m.borrow().get(&self.key).copied())
+                .unwrap_or(self.value)
         };
-        let half_w = star_sz * 0.5;
-        let max_stars = self.count as f32;
-        let step_r = if self.allow_half { 0.5 } else { 1.0 };
-        let cur_val = self.value;
-
-        let mut r = row().key(self.key.clone()).role("radiogroup").label("Rating").w_fit().gap(8.0).center_y();
-        for idx in 1..=self.count {
-            let f_idx = idx as f32;
-            let full = self.value >= f_idx - 0.05;
-            let half = self.allow_half && !full && self.value >= f_idx - 0.55;
-            let full_target = if self.allow_clear && (self.value - f_idx).abs() < 0.01 { 0.0 } else { f_idx };
-
-            let mut star = el()
-                .key(format!("{}/star-{idx}", self.key))
-                .role("radio")
-                .label(format!("{idx} stars"))
-                .checked(full || half)
-                .w(star_sz)
-                .h(star_sz)
-                .center()
-                .focusable(!self.disabled)
-                .keyboard_focus_only()
-                .child(AntIcon::new(&crate::icons::STAR_FILLED).size(star_sz).color(if full { active_gold } else { inactive }).build(theme));
-
-            if half {
-                star = star.child(
-                    el().w(half_w).h(star_sz).absolute(0.0, 0.0).clip_rounded(0.0).child(
-                        el().w(star_sz).h(star_sz).center().child(
-                            AntIcon::new(&crate::icons::STAR_FILLED).size(star_sz).color(active_gold).build(theme),
-                        ),
-                    ),
-                );
-            }
-
-            if !self.disabled {
-                star = star.cursor(Cursor::Pointer).hover_scale(1.1);
-                if let Some(h) = self.on_change.clone() {
-                    let (h_star, h_key) = (h.clone(), h.clone());
-                    star = star
-                        .on_press(rune::TxHandler::from_erased(move |s, tx| h_star(s, full_target, tx)))
-                        .on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| match ev.key {
-                            Key::Right | Key::Up => { h_key(s, (cur_val + step_r).clamp(0.0, max_stars), tx); true }
-                            Key::Left | Key::Down => { h_key(s, (cur_val - step_r).clamp(0.0, max_stars), tx); true }
-                            Key::Home => { h_key(s, 0.0, tx); true }
-                            Key::End => { h_key(s, max_stars, tx); true }
-                            _ => false,
-                        }));
-
-                    if self.allow_half {
-                        let half_val = f_idx - 0.5;
-                        let half_target = if self.allow_clear && (self.value - half_val).abs() < 0.01 { 0.0 } else { half_val };
-                        let (h_left, h_right) = (h.clone(), h);
-                        let left_zone = el()
-                            .key(format!("{}/star-{idx}-half", self.key))
-                            .role("button")
-                            .label(format!("{half_val:.1} stars"))
-                            .w(half_w)
-                            .h(star_sz)
-                            .absolute(0.0, 0.0)
-                            .cursor(Cursor::Pointer)
-                            .focusable(false)
-                            .on_press(rune::TxHandler::from_erased(move |s, tx| h_left(s, half_target, tx)));
-                        let right_zone = el()
-                            .key(format!("{}/star-{idx}-full", self.key))
-                            .role("button")
-                            .label(format!("{idx} stars"))
-                            .w(half_w)
-                            .h(star_sz)
-                            .absolute(half_w, 0.0)
-                            .cursor(Cursor::Pointer)
-                            .focusable(false)
-                            .on_press(rune::TxHandler::from_erased(move |s, tx| h_right(s, full_target, tx)));
-                        star = star.child(left_zone).child(right_zone);
-                    }
-                }
+        let cur_range = self.range_values.map(|(lo, hi)| {
+            if self.on_range_change.is_some() {
+                (lo.min(hi), lo.max(hi))
             } else {
-                star = star.disabled(true).cursor(Cursor::NotAllowed);
+                SLIDER_RANGE_UI
+                    .with(|m| m.borrow().get(&self.key).copied())
+                    .unwrap_or((lo.min(hi), lo.max(hi)))
             }
-            r = r.child(star);
-        }
-        r
+        });
+
+        let k_s = self.key.clone();
+        let user_single = self.on_change;
+        let single_emit: SingleEmit = Rc::new(move |s, v, tx| {
+            if let Some(cb) = &user_single {
+                cb(s, v, tx);
+            } else {
+                SLIDER_SINGLE_UI.with(|m| {
+                    m.borrow_mut().insert(k_s.clone(), v);
+                });
+            }
+        });
+
+        let k_r = self.key.clone();
+        let user_range = self.on_range_change;
+        let range_emit: RangeEmit = Rc::new(move |s, lo, hi, tx| {
+            if let Some(cb) = &user_range {
+                cb(s, lo, hi, tx);
+            } else {
+                SLIDER_RANGE_UI.with(|m| {
+                    m.borrow_mut().insert(k_r.clone(), (lo, hi));
+                });
+            }
+        });
+
+        let spec = SliderRenderSpec {
+            key: self.key,
+            min: self.min,
+            max: self.max,
+            step: self.step,
+            width: self.width,
+            height: self.height,
+            disabled: self.disabled,
+            included: self.included,
+            reverse: self.reverse,
+            vertical: self.vertical,
+            dots: self.dots,
+            marks_only: self.marks_only,
+            draggable_track: self.draggable_track,
+            tooltip_mode: self.tooltip_mode,
+            tip_formatter: self.tip_formatter,
+            marks: self.marks,
+        };
+        build_slider(spec, cur_range, cur_single, single_emit, range_emit, theme)
     }
 }
 
@@ -445,7 +304,7 @@ mod tests {
     };
     use crate::overlay::OverlayLayer;
     use crate::types::PresetColor;
-    use rune::{AppSpec, Cx, Env, TextEdit};
+    use rune::{AppSpec, Cx, Env, Key, KeyEvent, TextEdit, col, el};
 
     struct AuditState {
         txt: TextEdit, num: f64, radio: String, sw: bool, slider: f32, rate: f32,
@@ -645,7 +504,6 @@ mod tests {
         let cx0 = h0[0] + h0[2] * 0.5;
         let cy = bar[1] + bar[3] * 0.5;
 
-        // Drag handle right by +110px -> handle center must travel strictly +110px (<= 1.5px tolerance)
         rt.pointer_down(cx0, cy); rt.frame(0.032);
         rt.pointer_move(cx0 + 110.0, cy); rt.frame(0.048);
         rt.pointer_up(cx0 + 110.0, cy); rt.frame(0.064);
@@ -654,7 +512,6 @@ mod tests {
         let cx1 = h1[0] + h1[2] * 0.5;
         assert!((cx1 - (cx0 + 110.0)).abs() <= 1.5, "Slider drifted! expected {}, got {}", cx0 + 110.0, cx1);
 
-        // Start a drag and press Escape -> restores previous value
         let saved = rt.state.val;
         rt.pointer_down(cx1, cy); rt.frame(0.080);
         rt.pointer_move(cx1 + 140.0, cy); rt.frame(0.096);
@@ -662,7 +519,6 @@ mod tests {
         rt.key(KeyEvent::from(Key::Escape)); rt.frame(0.112);
         assert!((rt.state.val - saved).abs() < 0.01, "Escape must restore {saved}, got {}", rt.state.val);
 
-        // Keyboard arrows on Rate
         rt.key(KeyEvent::from(Key::Tab)); rt.frame(0.128);
         rt.key(KeyEvent::from(Key::Right)); rt.frame(0.144);
         assert!((rt.state.rate - 2.5).abs() < 0.01, "Rate Right arrow expected 2.5, got {}", rt.state.rate);

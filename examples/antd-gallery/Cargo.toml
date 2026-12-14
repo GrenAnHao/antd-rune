@@ -9,7 +9,12 @@ description = "Ant Design Kitchen Sink Explorer for antd-rune"
 antd-rune.workspace = true
 rune.workspace = true
 rune-headless.workspace = true
+rune-knobs = { workspace = true, optional = true }
 serde_json.workspace = true
+
+[features]
+dev-knobs = ["dep:rune-knobs", "rune-knobs/panel"]
+frame-profile = ["rune/frame-profile"]
 
 [lints]
 workspace = true

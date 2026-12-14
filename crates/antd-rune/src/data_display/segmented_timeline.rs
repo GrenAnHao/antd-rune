@@ -1,5 +1,8 @@
-//! Ant Design `Segmented` and `Timeline` components (`Data Display`).
+//! Ant Design `Segmented` (sizes, block, icon/icon-only, disabled, vertical, round shape, uncontrolled)
+//! and `Timeline` (colors, Left/Right/Alternate mode, pending, reverse, label column) (`Data Display`).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, text};
@@ -9,9 +12,26 @@ use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
+thread_local! {
+    static SEGMENTED_UI: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
+
+/// Clears uncontrolled `Segmented` state cache (for tests).
+pub fn clear_segmented_cache() {
+    SEGMENTED_UI.with(|m| m.borrow_mut().clear());
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Segmented
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// Corner geometry for `Segmented` (`Default` rounded rect or `Round` pill).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SegmentedShape {
+    #[default]
+    Default,
+    Round,
+}
 
 #[derive(Clone)]
 pub struct SegmentedOption {
@@ -31,6 +51,16 @@ impl SegmentedOption {
         }
     }
 
+    /// Icon-only option (`segmented/demo/icon-only.tsx`).
+    pub fn icon_only(value: impl Into<String>, icon: &'static rune::Icon) -> Self {
+        Self {
+            value: value.into(),
+            label: String::new(),
+            icon: Some(icon),
+            disabled: false,
+        }
+    }
+
     pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
         self.icon = Some(icon);
         self
@@ -42,12 +72,16 @@ impl SegmentedOption {
     }
 }
 
-/// Pill-track `Segmented` switcher.
+/// Pill-track `Segmented` switcher supporting horizontal/vertical orientation, round shape, block,
+/// whole-control or per-item disabled state, and uncontrolled fallback.
 pub struct Segmented {
     key: String,
     options: Vec<SegmentedOption>,
     value: String,
     block: bool,
+    vertical: bool,
+    disabled: bool,
+    shape: SegmentedShape,
     size: Option<ComponentSize>,
     on_change: Option<StrHandler>,
 }
@@ -59,6 +93,9 @@ impl Segmented {
             options,
             value: value.into(),
             block: false,
+            vertical: false,
+            disabled: false,
+            shape: SegmentedShape::Default,
             size: None,
             on_change: None,
         }
@@ -66,6 +103,24 @@ impl Segmented {
 
     pub fn block(mut self, block: bool) -> Self {
         self.block = block;
+        self
+    }
+
+    /// Stacks options vertically (`segmented/demo/vertical.tsx`, official v5.21.0 `orientation="vertical"`).
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
+        self
+    }
+
+    /// Disables the entire segmented control (`segmented/demo/disabled.tsx`).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Sets pill capsule geometry (`SegmentedShape::Round`, official v5.24.0 `shape="round"`).
+    pub fn shape(mut self, shape: SegmentedShape) -> Self {
+        self.shape = shape;
         self
     }
 
@@ -82,16 +137,26 @@ impl Segmented {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
+        let cur_val = if self.on_change.is_some() {
+            self.value.clone()
+        } else {
+            SEGMENTED_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_else(|| self.value.clone()))
+        };
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = (theme.size_height(size) - 4.0).max(20.0);
         let font = theme.size_font(size);
-        let (track_r, item_r, px, icon_sz) = match size {
+        let (base_track_r, base_item_r, px, icon_sz) = match size {
             ComponentSize::Small => (theme.border_radius_sm, theme.border_radius_xs, 7.0, 12.0),
             ComponentSize::Middle => (theme.border_radius, theme.border_radius_sm, 11.0, 14.0),
             ComponentSize::Large => (theme.border_radius_lg, theme.border_radius, 11.0, 16.0),
         };
+        let (track_r, item_r) = match self.shape {
+            SegmentedShape::Round if !self.vertical => (h * 0.5 + 2.0, h * 0.5),
+            _ => (base_track_r, base_item_r),
+        };
 
-        let mut track = row()
+        let mut track = if self.vertical { col() } else { row() }
             .key(self.key.clone())
             .role("radiogroup")
             .label("Segmented options")
@@ -99,66 +164,79 @@ impl Segmented {
             .gap(2.0)
             .radius(track_r)
             .fill(theme.color_fill_tertiary);
-        if self.block {
+        if self.block && !self.vertical {
             track = track.w_full();
         } else {
             track = track.w_fit();
         }
 
         for opt in self.options {
-            let active = opt.value == self.value;
-            let fg = if opt.disabled {
+            let item_disabled = self.disabled || opt.disabled;
+            let active = opt.value == cur_val;
+            let fg = if item_disabled {
                 theme.color_text_disabled
             } else if active {
                 theme.color_text
             } else {
                 theme.color_text_secondary
             };
+            let is_icon_only = opt.label.is_empty() && opt.icon.is_some();
 
             let mut item = row()
                 .key(format!("{}/{}", self.key, opt.value))
                 .role("radio")
-                .label(opt.label.clone())
+                .label(if opt.label.is_empty() { opt.value.clone() } else { opt.label.clone() })
                 .checked(active)
                 .h(h)
-                .px(px)
-                .gap(6.0)
+                .px(if is_icon_only { (h - icon_sz) * 0.5 } else { px })
+                .gap(if is_icon_only { 0.0 } else { 6.0 })
                 .center()
                 .radius(item_r)
                 .fill(if active { theme.color_bg_elevated } else { Color::TRANSPARENT })
-                .focusable(!opt.disabled)
+                .focusable(!item_disabled)
                 .keyboard_focus_only();
-            if self.block {
+            if self.block && !self.vertical {
                 item = item.grow(1.0).min_w(0.0);
+            } else if self.vertical {
+                item = item.w_full();
             }
             if active {
                 item = theme.apply_shadow(item, &theme.box_shadow_tertiary);
-            } else if !opt.disabled {
+            } else if !item_disabled {
                 item = item.hover_group_pointer().hover_fill(theme.color_fill_secondary);
             }
             if let Some(ic) = opt.icon {
                 let mut ic_b = AntIcon::new(ic).size(icon_sz).color(fg);
-                if !active && !opt.disabled {
+                if !active && !item_disabled {
                     ic_b = ic_b.group_color(theme.color_text);
                 }
                 item = item.child(ic_b.build(theme));
             }
-            let mut lbl_el = text(opt.label).font(font).color(fg);
-            if !active && !opt.disabled {
-                lbl_el = lbl_el.group_color(theme.color_text);
+            if !opt.label.is_empty() {
+                let mut lbl_el = text(opt.label).font(font).color(fg);
+                if !active && !item_disabled {
+                    lbl_el = lbl_el.group_color(theme.color_text);
+                }
+                if self.block && !self.vertical {
+                    lbl_el = lbl_el.truncate();
+                }
+                item = item.child(lbl_el);
             }
-            if self.block {
-                lbl_el = lbl_el.truncate();
-            }
-            item = item.child(lbl_el);
 
-            if opt.disabled {
+            if item_disabled {
                 item = item.disabled(true).cursor(Cursor::NotAllowed);
             } else {
                 item = item.cursor(Cursor::Pointer);
+                let val = opt.value.clone();
                 if let Some(cb) = self.on_change.clone() {
-                    let val = opt.value.clone();
                     item = item.on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, &val, tx)));
+                } else {
+                    let seg_k = self.key.clone();
+                    item = item.on_press(rune::TxHandler::from_erased(move |_, _| {
+                        SEGMENTED_UI.with(|m| {
+                            m.borrow_mut().insert(seg_k.clone(), val.clone());
+                        });
+                    }));
                 }
             }
             track = track.child(item);
@@ -171,13 +249,23 @@ impl Segmented {
 // Timeline
 // ─────────────────────────────────────────────────────────────────────────────
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TimelineColor {
     #[default]
     Blue,
     Green,
     Red,
     Gray,
+    Custom(Color),
+}
+
+/// Alignment mode for `Timeline` (`Left` default, `Right`, or `Alternate`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TimelineMode {
+    #[default]
+    Left,
+    Right,
+    Alternate,
 }
 
 /// One node in `Timeline`.
@@ -214,11 +302,15 @@ impl TimelineItem {
     }
 }
 
-/// Vertical `Timeline` sequence.
+/// Vertical `Timeline` sequence supporting `Left`/`Right`/`Alternate` modes, dedicated label column,
+/// `pending` spinner node, and `reverse` ordering.
 pub struct Timeline {
     key: Option<String>,
     items: Vec<TimelineItem>,
     pending: Option<String>,
+    mode: TimelineMode,
+    reverse: bool,
+    label_column: bool,
 }
 
 impl Timeline {
@@ -227,6 +319,9 @@ impl Timeline {
             key: None,
             items,
             pending: None,
+            mode: TimelineMode::Left,
+            reverse: false,
+            label_column: false,
         }
     }
 
@@ -237,6 +332,23 @@ impl Timeline {
 
     pub fn pending(mut self, pending: impl Into<String>) -> Self {
         self.pending = Some(pending.into());
+        self
+    }
+
+    pub fn mode(mut self, mode: TimelineMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Reverses timeline item order (matching official `timeline/demo/pending.tsx`).
+    pub fn reverse(mut self, reverse: bool) -> Self {
+        self.reverse = reverse;
+        self
+    }
+
+    /// Places item labels in a dedicated left column opposite the content (`timeline/demo/title.tsx`).
+    pub fn label_column(mut self, enabled: bool) -> Self {
+        self.label_column = enabled;
         self
     }
 
@@ -255,6 +367,9 @@ impl Timeline {
                 .build(theme);
             items.push(TimelineItem::new(pend).color(TimelineColor::Blue).dot(spin_dot));
         }
+        if self.reverse {
+            items.reverse();
+        }
 
         let len = items.len();
         for (i, item) in items.into_iter().enumerate() {
@@ -263,6 +378,7 @@ impl Timeline {
                 TimelineColor::Green => theme.success.base,
                 TimelineColor::Red => theme.error.base,
                 TimelineColor::Gray => theme.color_text_quaternary,
+                TimelineColor::Custom(c) => c,
             };
             let is_custom = item.dot.is_some();
             let top_off = if is_custom { 5.0 } else { 6.0 };
@@ -275,7 +391,6 @@ impl Timeline {
                     .border_layout()
             });
 
-            // Continuous 2px rail strictly centered in an even 16px track (zero subpixel offset or gap).
             let top_seg = if i > 0 {
                 el().w(2.0).h(top_off).fill(theme.color_split)
             } else {
@@ -288,30 +403,78 @@ impl Timeline {
                 .child(dot_el)
                 .children((i + 1 < len).then(|| el().w(2.0).min_h(16.0).grow(1.0).fill(theme.color_split)));
 
-            let mut body = col()
-                .grow(1.0)
-                .min_w(0.0)
-                .pb(if i + 1 < len { 20.0 } else { 0.0 })
-                .gap(2.0);
-            if let Some(lbl) = item.label {
-                body = body.child(
-                    text(lbl)
-                        .font(theme.font_sm())
-                        .color(theme.color_text_tertiary)
-                        .selectable(true)
-                        .selection_color(sel_tint),
-                );
-            }
-            body = body.child(
-                text(item.content)
-                    .font(theme.font_base())
-                    .color(theme.color_text)
-                    .selectable(true)
-                    .selection_color(sel_tint)
-                    .wrap(),
-            );
+            let pb = if i + 1 < len { 20.0 } else { 0.0 };
 
-            list = list.child(row().w_full().items_stretch().gap(12.0).child(rail).child(body));
+            let make_content = |align_end: bool, lbl_inline: Option<String>, content_str: String| {
+                let mut c = col().w(0.0).grow(1.0).min_w(0.0).pb(pb).gap(2.0);
+                if align_end {
+                    c = c.items_end();
+                }
+                if let Some(lbl) = lbl_inline {
+                    c = c.child(
+                        text(lbl)
+                            .font(theme.font_sm())
+                            .color(theme.color_text_tertiary)
+                            .selectable(true)
+                            .selection_color(sel_tint),
+                    );
+                }
+                c.child(
+                    text(content_str)
+                        .font(theme.font_base())
+                        .color(theme.color_text)
+                        .selectable(true)
+                        .selection_color(sel_tint)
+                        .wrap(),
+                )
+            };
+
+            let row_el = match self.mode {
+                TimelineMode::Alternate => {
+                    let on_right = i % 2 == 0;
+                    let lbl_el = item.label.map(|l| {
+                        text(l)
+                            .font(theme.font_sm())
+                            .color(theme.color_text_tertiary)
+                            .selectable(true)
+                            .selection_color(sel_tint)
+                    });
+                    if on_right {
+                        let left_slot = col().w(0.0).grow(1.0).min_w(0.0).items_end().pb(pb).children(lbl_el);
+                        let right_slot = make_content(false, None, item.content);
+                        row().w_full().items_stretch().gap(12.0).child(left_slot).child(rail).child(right_slot)
+                    } else {
+                        let left_slot = make_content(true, None, item.content);
+                        let right_slot = col().w(0.0).grow(1.0).min_w(0.0).items_start().pb(pb).children(lbl_el);
+                        row().w_full().items_stretch().gap(12.0).child(left_slot).child(rail).child(right_slot)
+                    }
+                }
+                TimelineMode::Right => {
+                    let left_slot = make_content(true, item.label, item.content);
+                    row().w_full().items_stretch().gap(12.0).child(left_slot).child(rail)
+                }
+                TimelineMode::Left if self.label_column => {
+                    let lbl_slot = col()
+                        .w(112.0)
+                        .items_end()
+                        .pb(pb)
+                        .children(item.label.map(|l| {
+                            text(l)
+                                .font(theme.font_sm())
+                                .color(theme.color_text_tertiary)
+                                .selectable(true)
+                                .selection_color(sel_tint)
+                        }));
+                    let right_slot = make_content(false, None, item.content);
+                    row().w_full().items_stretch().gap(12.0).child(lbl_slot).child(rail).child(right_slot)
+                }
+                TimelineMode::Left => {
+                    let body = make_content(false, item.label, item.content);
+                    row().w_full().items_stretch().gap(12.0).child(rail).child(body)
+                }
+            };
+
+            list = list.child(row_el);
         }
         list
     }

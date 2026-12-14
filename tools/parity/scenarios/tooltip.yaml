@@ -1,0 +1,6 @@
+tooltip/basic:
+  - name: hover_tooltip
+    steps:
+      - capture: before
+      - hover: { text: "Tooltip will show", web_selector: "#parity-root span", rune_key: "tt-basic-tr" }
+      - capture: opened

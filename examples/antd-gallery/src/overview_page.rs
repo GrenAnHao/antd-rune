@@ -23,7 +23,7 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
             .w_full()
             .items_start()
             .gap(6.0)
-            .child(Text::new("antd").code(true).build(theme))
+            .child(Text::new("antd-rune").code(true).build(theme))
             .child(
                 text("为应用提供了丰富的基础 UI 组件，我们还将持续探索企业级应用的最佳 UI 实践。除了官方组件，我们也提供了社区精选组件作为必要的补充，全部 71 个组件均基于 Rune WGPU 原生渲染。")
                     .grow(1.0)
@@ -40,7 +40,7 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
             .flex_wrap()
             .gap(4.0)
             .center_y()
-            .child(Text::new("antd").code(true).build(theme))
+            .child(Text::new("antd-rune").code(true).build(theme))
             .child(
                 text("为应用提供了丰富的基础 UI 组件，我们还将持续探索企业级应用的最佳 UI 实践。除了官方组件，我们也提供了")
                     .font(theme.font_base())
@@ -226,8 +226,7 @@ fn render_preview_card(comp: &'static ComponentMeta, theme: &AntTheme) -> El {
         .h(152.0)
         .padding(12.0)
         .center()
-        .clip_x()
-        .clip_y()
+        .clip_soft(0.0)
         .child(preview_visual);
 
     // 1:1 `ComponentOverview/index.tsx`: crisp 1px border at rest (NO muddy static drop-shadow)
@@ -270,19 +269,19 @@ pub fn render_changelog(theme: &AntTheme) -> El {
                         .selectable(true)
                         .selection_color(sel_tint),
                 )
-                .child(Tag::new("v6.7.0").color(TagColor::Success).build(theme)),
+                .child(Tag::new(crate::APP_VERSION_TAG).color(TagColor::Success).build(theme)),
         )
         .child(
-            Alert::new("antd-rune 严格遵循语义化版本控制（SemVer 2.0）与 Ant Design v6.7.0 官方设计规范。")
+            Alert::new("Ant Design Rune (antd-rune) 严格遵循语义化版本控制（SemVer 2.0），版本号以当前仓库发布版本为准，组件与设计规范持续对齐 Ant Design v6。")
                 .alert_type(AlertType::Info)
                 .show_icon(true)
                 .build(theme),
         )
         .child(
             Card::new()
-                .key("cl-card-670")
-                .title("6.7.0 (2026-12-12)")
-                .extra(Tag::new("Latest").preset(PresetColor::Blue).build(theme))
+                .key("cl-card-current")
+                .title(format!("v{} (2026-12-14)", crate::APP_VERSION))
+                .extra(Tag::new("Current").preset(PresetColor::Blue).build(theme))
                 .child(
                     Timeline::new(vec![
                         TimelineItem::new("色彩管线：IEC 61966-2-1 精确 sRGB <-> Linear-sRGB 硬件级色彩对齐，#1677FF 与 #141414 像素零偏差。")
@@ -292,7 +291,7 @@ pub fn render_changelog(theme: &AntTheme) -> El {
                             .label("General")
                             .color(TimelineColor::Green),
                         TimelineItem::new("Masonry 瀑布流与 Listy 虚拟列表：基于 Rune GPU 布局引擎实现零 DOM 开销高性能虚拟渲染。")
-                            .label("v6.0+")
+                            .label("Layout")
                             .color(TimelineColor::Green),
                         TimelineItem::new("全量 71 个官方组件独立交互文档页、API 属性表与 Design Token 主题变量表全覆盖。")
                             .label("Docs")

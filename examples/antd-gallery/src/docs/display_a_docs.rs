@@ -1,12 +1,53 @@
-//! Dedicated doc pages for Data Display Part A (`avatar`, `badge`, `calendar`, `card`, `carousel`, `collapse`, `descriptions`, `empty`, `image`, `list`, `listy`).
+//! Dedicated doc pages for Data Display Part A (`avatar`, `badge`, `calendar`, `card`, `carousel`,
+//! `collapse`, `descriptions`, `empty`, `image`, `list`, `listy`).
+
+#[path = "display_a_cards.rs"]
+mod display_a_cards;
+#[path = "display_a_media.rs"]
+mod display_a_media;
+
+use std::cell::RefCell;
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{Color, El, TextStyle, col, el, row, text};
+use rune::{Color, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
+
+#[derive(Clone, Debug)]
+struct DisplayADemoState {
+    avatar_user_idx: usize,
+    avatar_gap: f32,
+    avatar_group_extra: usize,
+    badge_standalone_show: bool,
+    cal_mode: CalendarMode,
+}
+
+impl Default for DisplayADemoState {
+    fn default() -> Self {
+        Self {
+            avatar_user_idx: 0,
+            avatar_gap: 4.0,
+            avatar_group_extra: 0,
+            badge_standalone_show: true,
+            cal_mode: CalendarMode::Month,
+        }
+    }
+}
+
+thread_local! {
+    static DISPLAY_A_STATE: RefCell<DisplayADemoState> = RefCell::new(DisplayADemoState::default());
+}
+
+fn read_a() -> DisplayADemoState {
+    DISPLAY_A_STATE.with(|s| s.borrow().clone())
+}
+
+fn mutate_a(f: impl FnOnce(&mut DisplayADemoState)) {
+    DISPLAY_A_STATE.with(|s| f(&mut s.borrow_mut()));
+}
 
 pub fn render(
     meta: &ComponentMeta,
@@ -18,26 +59,35 @@ pub fn render(
         "avatar" => doc_avatar(meta, s, theme),
         "badge" => doc_badge(meta, s, theme),
         "calendar" => doc_calendar(meta, s, theme),
-        "card" => doc_card(meta, s, theme),
-        "carousel" => doc_carousel(meta, s, theme),
-        "collapse" => doc_collapse(meta, s, theme),
-        "descriptions" => doc_descriptions(meta, s, theme),
-        "empty" => doc_empty(meta, s, theme),
-        "image" => doc_image(meta, s, theme, layer),
-        "list" => doc_list(meta, s, theme),
-        _ => doc_listy(meta, s, theme),
+        "card" => display_a_cards::doc_card(meta, s, theme),
+        "carousel" => display_a_cards::doc_carousel(meta, s, theme),
+        "collapse" => display_a_cards::doc_collapse(meta, s, theme),
+        "descriptions" => display_a_cards::doc_descriptions(meta, s, theme),
+        "empty" => display_a_media::doc_empty(meta, s, theme),
+        "image" => display_a_media::doc_image(meta, s, theme, layer),
+        "list" => display_a_media::doc_list(meta, s, theme),
+        _ => display_a_media::doc_listy(meta, s, theme),
     }
 }
 
 fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = col()
+    let st = read_a();
+    const USERS: [(&str, u32); 4] = [
+        ("U", 0xF56A00),
+        ("Lucy", 0x7265E6),
+        ("Tom", 0xFFBF00),
+        ("Edward", 0x00A2AE),
+    ];
+    let (u_name, u_hex) = USERS[st.avatar_user_idx % USERS.len()];
+
+    let d_basic = col()
         .gap(14.0)
         .child(
             row()
                 .flex_wrap()
                 .gap(14.0)
                 .center_y()
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(48.0)).bg(theme.primary.base).build(theme))
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).build(theme))
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Large).build(theme))
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Default).build(theme))
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Small).build(theme)),
@@ -47,23 +97,92 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(14.0)
                 .center_y()
-                .child(Avatar::text("U").shape(AvatarShape::Square).size(AvatarSize::Large).bg(PresetColor::Orange.seed()).build(theme))
-                .child(Avatar::text("USER").shape(AvatarShape::Square).bg(PresetColor::Cyan.seed()).build(theme))
-                .child(Avatar::icon(&icons::TEAM).shape(AvatarShape::Square).size(AvatarSize::Small).bg(theme.success.base).build(theme)),
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Custom(64.0)).build(theme))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Default).build(theme))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Small).build(theme)),
         );
 
-    let d2 = col()
+    let d_type = col()
+        .gap(14.0)
+        .child(
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .center_y()
+                .child(Avatar::icon(&icons::USER).build(theme))
+                .child(Avatar::text("U").build(theme))
+                .child(Avatar::text("USER").build(theme))
+                .child(Avatar::text("U").bg(hex(0xFDE3CF)).fg(hex(0xF56A00)).build(theme))
+                .child(Avatar::icon(&icons::USER).bg(hex(0x87D068)).build(theme)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .center_y()
+                .child(
+                    Avatar::text(u_name)
+                        .size(AvatarSize::Large)
+                        .gap(st.avatar_gap)
+                        .bg(hex(u_hex))
+                        .build(theme),
+                )
+                .child(
+                    Button::new("ChangeUser")
+                        .key("av-chg-user")
+                        .size(ComponentSize::Small)
+                        .on_press(|_: &mut GalleryState| mutate_a(|d| d.avatar_user_idx = (d.avatar_user_idx + 1) % 4))
+                        .build(theme),
+                )
+                .child(
+                    Button::new(format!("ChangeGap ({}px)", st.avatar_gap as i32))
+                        .key("av-chg-gap")
+                        .size(ComponentSize::Small)
+                        .on_press(|_: &mut GalleryState| {
+                            mutate_a(|d| d.avatar_gap = if d.avatar_gap <= 1.0 { 4.0 } else { d.avatar_gap - 1.0 });
+                        })
+                        .build(theme),
+                ),
+        );
+
+    let d_badge = row()
+        .flex_wrap()
+        .gap(24.0)
+        .center_y()
+        .child(Badge::count(1, Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(theme)).build(theme))
+        .child(Badge::dot(Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(theme)).build(theme))
+        .child(
+            Badge::count(s.badge_count, Avatar::text("AD").bg(theme.primary.base).build(theme))
+                .show_zero(true)
+                .build(theme),
+        );
+
+    let mut members = vec![
+        Avatar::text("A").bg(PresetColor::Blue.seed()),
+        Avatar::text("K").bg(PresetColor::Purple.seed()),
+        Avatar::text("C").bg(PresetColor::Green.seed()),
+        Avatar::text("Z").bg(PresetColor::Orange.seed()),
+        Avatar::text("R").bg(PresetColor::Pink.seed()),
+    ];
+    for extra_i in 0..st.avatar_group_extra {
+        members.push(Avatar::text(format!("M{}", extra_i + 1)).bg(PresetColor::Cyan.seed()));
+    }
+    let d_group = col()
         .gap(12.0)
         .child(
-            AvatarGroup::new(vec![
-                Avatar::text("A").bg(PresetColor::Blue.seed()),
-                Avatar::text("K").bg(PresetColor::Purple.seed()),
-                Avatar::text("C").bg(PresetColor::Green.seed()),
-                Avatar::text("Z").bg(PresetColor::Orange.seed()),
-                Avatar::text("R").bg(PresetColor::Pink.seed()),
-            ])
-            .max_count(3)
-            .build(theme),
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .center_y()
+                .child(AvatarGroup::new(members).max_count(3).build(theme))
+                .child(
+                    Button::new("+ 成员")
+                        .key("av-grp-add")
+                        .size(ComponentSize::Small)
+                        .on_press(|_: &mut GalleryState| mutate_a(|d| d.avatar_group_extra = (d.avatar_group_extra + 1) % 5))
+                        .build(theme),
+                ),
         )
         .child(
             AvatarGroup::new(vec![
@@ -73,7 +192,9 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 Avatar::text("D").bg(PresetColor::Geekblue.seed()),
             ])
             .size(AvatarSize::Large)
+            .shape(AvatarShape::Square)
             .max_count(3)
+            .max_colors(hex(0xFDE3CF), hex(0xF56A00))
             .build(theme),
         );
 
@@ -83,47 +204,121 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         theme,
         true,
         vec![
-            CodeBoxSpec::new("av-basic", "尺寸与形状 (Circle / Square)", "头像提供 24 / 32 / 40px 三种标准尺寸与任意自定义像素，方形圆角随尺寸自动匹配 borderRadiusSM / Base / LG。", "Avatar::icon(&icons::USER).size(AvatarSize::Large).bg(theme.primary.base).build(&theme)", d1),
-            CodeBoxSpec::new("av-group", "Avatar.Group 叠放头像组", "头像间采用 -8px 负边距叠放与 1.5px 容器背景描边环，设置 max_count 自动收敛为 `+N` 徽标。", "AvatarGroup::new(avatars).max_count(3).build(&theme)", d2),
+            CodeBoxSpec::new("av-basic", "基本尺寸与形状 (Circle / Square)", "头像有大、中、小三种尺寸与自定义像素，支持圆形和方形两种形状。", "Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).shape(AvatarShape::Square).build(&theme)", d_basic),
+            CodeBoxSpec::new("av-type", "类型与自动调整字符大小", "支持图标与字符，可自定义配色并通过 .gap(px) 控制字符距边界间距，点击按钮实时切换。", "Avatar::text(\"Lucy\").gap(4.0).bg(hex(0x7265E6)).build(&theme)", d_type),
+            CodeBoxSpec::new("av-badge", "带徽标的头像", "通常用于消息提示，将 Avatar 作为 Badge::count 或 Badge::dot 的子节点即可。", "Badge::count(1, Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(&theme)).build(&theme)", d_badge),
+            CodeBoxSpec::new("av-group", "Avatar.Group 叠放头像组", "头像间采用 -8px 负边距叠放与 1.5px 描边环，设置 max_count 自动收敛为 +N，支持统一 shape 与尺寸。", "AvatarGroup::new(avatars).size(AvatarSize::Large).shape(AvatarShape::Square).max_count(3).build(&theme)", d_group),
         ],
         vec![
             ApiRow::new("shape", "指定头像形状", "AvatarShape (Circle | Square)", "Circle"),
             ApiRow::new("size", "设置头像大小（24 / 32 / 40 / Custom）", "AvatarSize", "Default (32px)"),
+            ApiRow::new("gap", "字符类型距离左右两侧边界单位像素", "f32", "4.0"),
             ApiRow::new("bg / fg", "自定义头像背景色与前景文字/图标色", "Color", "colorTextQuaternary / #FFF"),
-            ApiRow::new("AvatarGroup::max_count", "头像组最多显示个数，超出折叠为 +N", "Option<usize>", "None"),
+            ApiRow::new("AvatarGroup::max_count / shape", "头像组最多显示个数与统一形状", "Option<usize> / AvatarShape", "None / Circle"),
         ],
         vec![
             TokenRow::new("containerSize / LG / SM", "标准 / 大号 / 小号头像尺寸", "f32", "32.0 / 40.0 / 24.0"),
+            TokenRow::new("iconFontSize / LG / SM", "图标默认 / 大号 / 小号字号", "f32", "18.0 / 24.0 / 14.0"),
             TokenRow::new("groupOverlapping", "AvatarGroup 负边距重叠像素", "f32", "-8.0"),
             TokenRow::new("groupBorderColor", "头像组描边环颜色", "Color", "colorBgContainer"),
         ],
     )
 }
 
+fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
+    row()
+        .gap(6.0)
+        .center_y()
+        .child(sw)
+        .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
+}
+
 fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = col()
+    let st = read_a();
+
+    let d_basic = col()
+        .gap(16.0)
+        .child(
+            row()
+                .flex_wrap()
+                .gap(24.0)
+                .center_y()
+                .child(Badge::count(5, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
+                .child(Badge::count(0, Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).show_zero(true).build(theme))
+                .child(Badge::count(10, Avatar::text("OFF").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).offset(6.0, 6.0).build(theme)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .center_y()
+                .child(labeled_switch(
+                    Switch::new("bdg-standalone-sw", st.badge_standalone_show)
+                        .label("独立使用")
+                        .on_change(|_: &mut GalleryState| mutate_a(|d| d.badge_standalone_show = !d.badge_standalone_show))
+                        .build(theme),
+                    "独立显示",
+                    theme,
+                ))
+                .child(Badge::standalone(if st.badge_standalone_show { 11 } else { 0 }).show_zero(true).color(hex(0xFAAD14)).build(theme))
+                .child(Badge::standalone(if st.badge_standalone_show { 25 } else { 0 }).build(theme))
+                .child(Badge::standalone(if st.badge_standalone_show { 109 } else { 0 }).overflow_count(999).color(hex(0x52C41A)).build(theme)),
+        );
+
+    let d_overflow = col()
+        .gap(16.0)
+        .child(
+            row()
+                .flex_wrap()
+                .gap(24.0)
+                .center_y()
+                .child(Badge::count(99, Avatar::text("99").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
+                .child(Badge::count(100, Avatar::text("99+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
+                .child(Badge::count(99, Avatar::text("10+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).overflow_count(10).build(theme))
+                .child(Badge::count(1000, Avatar::text("999+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).overflow_count(999).build(theme)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(24.0)
+                .center_y()
+                .child(Badge::count(5, Avatar::text("MD").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).size(BadgeSize::Default).build(theme))
+                .child(Badge::count(5, Avatar::text("SM").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).size(BadgeSize::Small).build(theme)),
+        );
+
+    let d_dynamic = col()
         .gap(16.0)
         .child(
             row()
                 .gap(24.0)
                 .center_y()
-                .child(Badge::count(s.badge_count, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).build(theme)).show_zero(true).build(theme))
-                .child(Badge::count(128, Avatar::text("99+").shape(AvatarShape::Square).bg(theme.primary.base).build(theme)).overflow_count(99).build(theme))
+                .child(Badge::count(s.badge_count, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).show_zero(true).build(theme))
                 .child(if s.badge_dot_on {
-                    Badge::dot(Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).build(theme)).build(theme)
+                    Badge::dot(Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme)
                 } else {
-                    Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).build(theme)
+                    Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)
                 }),
         )
         .child(
             row()
+                .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(ButtonGroup::new().child(Button::icon_only(&icons::MINUS).key("bdg-dec").on_press(|st: &mut GalleryState| st.badge_count = st.badge_count.saturating_sub(1)).build(theme)).child(Button::icon_only(&icons::PLUS).key("bdg-inc").on_press(|st: &mut GalleryState| st.badge_count += 1).build(theme)).build(theme))
-                .child(Switch::new("bdg-dot-sw", s.badge_dot_on).label("切换红点").on_change(|st: &mut GalleryState| st.badge_dot_on = !st.badge_dot_on).build(theme)),
+                .child(
+                    ButtonGroup::new()
+                        .child(Button::icon_only(&icons::MINUS).key("bdg-dec").on_press(|st: &mut GalleryState| st.badge_count = st.badge_count.saturating_sub(1)).build(theme))
+                        .child(Button::icon_only(&icons::PLUS).key("bdg-inc").on_press(|st: &mut GalleryState| st.badge_count += 1).build(theme))
+                        .child(Button::new("Reset").key("bdg-rst").on_press(|st: &mut GalleryState| st.badge_count = 5).build(theme))
+                        .build(theme),
+                )
+                .child(labeled_switch(
+                    Switch::new("bdg-dot-sw", s.badge_dot_on).label("切换红点").on_change(|st: &mut GalleryState| st.badge_dot_on = !st.badge_dot_on).build(theme),
+                    "小红点",
+                    theme,
+                )),
         );
 
-    let d2 = col()
+    let d_status = col()
         .gap(12.0)
         .child(
             row()
@@ -136,16 +331,40 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .child(Badge::status(BadgeStatus::Error, "Error").build(theme)),
         )
         .child(
-            BadgeRibbon::new(
-                "Hippies",
-                Card::new()
-                    .key("bdg-rib-card")
-                    .size(ComponentSize::Small)
-                    .child(text("Pushes open the window and raises the spyglass.").font(theme.font_base()).color(theme.color_text_secondary))
-                    .build(theme),
-            )
-            .build(theme),
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .child(Badge::preset_status(PresetColor::Pink, "pink").build(theme))
+                .child(Badge::preset_status(PresetColor::Red, "red").build(theme))
+                .child(Badge::preset_status(PresetColor::Orange, "orange").build(theme))
+                .child(Badge::preset_status(PresetColor::Cyan, "cyan").build(theme))
+                .child(Badge::preset_status(PresetColor::Green, "green").build(theme))
+                .child(Badge::preset_status(PresetColor::Purple, "purple").build(theme))
+                .child(Badge::preset_status(PresetColor::Geekblue, "geekblue").build(theme)),
         );
+
+    let ribbon_card = |k: &str, txt: &str, preset: Option<PresetColor>, place: RibbonPlacement| {
+        let mut r = BadgeRibbon::new(
+            txt,
+            Card::new()
+                .key(k)
+                .size(ComponentSize::Small)
+                .title("Pushes open the window")
+                .child(text("and raises the spyglass.").font(theme.font_base()).color(theme.color_text_secondary))
+                .build(theme),
+        )
+        .placement(place);
+        if let Some(p) = preset {
+            r = r.preset(p);
+        }
+        r.build(theme)
+    };
+    let d_ribbon = col()
+        .gap(12.0)
+        .child(ribbon_card("bdg-rib-1", "Hippies", None, RibbonPlacement::End))
+        .child(ribbon_card("bdg-rib-2", "Pink · Start", Some(PresetColor::Pink), RibbonPlacement::Start))
+        .child(ribbon_card("bdg-rib-3", "Cyan", Some(PresetColor::Cyan), RibbonPlacement::End))
+        .child(ribbon_card("bdg-rib-4", "Purple", Some(PresetColor::Purple), RibbonPlacement::End));
 
     render_doc_page(
         meta,
@@ -153,28 +372,37 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         theme,
         true,
         vec![
-            CodeBoxSpec::new("bdg-dynamic", "动态数字徽标与封顶红点", "点击 +/- 实时增减消息计数；目标容器紧贴尺寸（w_fit/h_fit），右上角 20px 胶囊徽标带 1px 容器背景描边环。", "Badge::count(s.badge_count, avatar).overflow_count(99).build(&theme)", d1),
-            CodeBoxSpec::new("bdg-status-ribbon", "状态点与卡片缎带 (Badge.Ribbon)", "6px 状态圆点支持 Processing GPU 脉动光环，Badge.Ribbon 贴合卡片右上边缘并带折叠暗角。", "Badge::status(BadgeStatus::Processing, \"Processing\").build(&theme)\nBadgeRibbon::new(\"Hippies\", card).build(&theme)", d2),
+            CodeBoxSpec::new("bdg-basic", "基本、偏移与独立使用", "包裹子元素时紧贴 w_fit 零漂移，支持 offset 自定义偏移与 Badge::standalone 无包裹独立徽标。", "Badge::standalone(25).build(&theme)\nBadge::count(10, avatar).offset(6.0, 6.0).build(&theme)", d_basic),
+            CodeBoxSpec::new("bdg-overflow", "封顶数字与大小 (Default / Small)", "超过 overflow_count 显示 N+，提供 Default (20px) 与 Small (14px) 两档数字徽标高度。", "Badge::count(1000, avatar).overflow_count(999).size(BadgeSize::Small).build(&theme)", d_overflow),
+            CodeBoxSpec::new("bdg-dynamic", "动态计数与小红点", "点击 +/-/Reset 实时更新数字徽标，切换 Switch 动态显隐右上角红点。", "Badge::count(s.badge_count, avatar).show_zero(true).build(&theme)", d_dynamic),
+            CodeBoxSpec::new("bdg-status", "状态点与多彩预设徽标", "5 种语义状态点（Processing 带 GPU 脉动光环）以及多色 PresetColor 状态圆点。", "Badge::status(BadgeStatus::Processing, \"Processing\").build(&theme)", d_status),
+            CodeBoxSpec::new("bdg-ribbon", "缎带 (Badge.Ribbon)", "使用预设或自定义色彩缎带装饰卡片，支持 End（右上）与 Start（左上）两种停靠方向。", "BadgeRibbon::new(\"Hippies\", card).preset(PresetColor::Cyan).placement(RibbonPlacement::End).build(&theme)", d_ribbon),
         ],
         vec![
+            ApiRow::new("count / standalone", "包裹节点计数或无包裹独立计数徽标", "u32", "-"),
             ApiRow::new("overflow_count", "展示封顶的数字值（超出显示 N+）", "u32", "99"),
-            ApiRow::new("show_zero", "当数值为 0 时是否仍然显示徽标", "bool", "false"),
-            ApiRow::new("status", "设置独立状态点语义类型（Processing 带脉动）", "BadgeStatus", "-"),
-            ApiRow::new("color", "自定义圆点、徽标或缎带颜色", "Color", "colorError / colorPrimary"),
+            ApiRow::new("show_zero / dot", "数值为 0 时是否显示 / 仅显示小红点", "bool", "false"),
+            ApiRow::new("size / offset", "徽标尺寸 (Default 20px | Small 14px) 与坐标偏移", "BadgeSize / (f32, f32)", "Default / (0, 0)"),
+            ApiRow::new("status / preset_status", "独立状态点语义类型或预设色", "BadgeStatus / PresetColor", "-"),
+            ApiRow::new("BadgeRibbon::placement", "缎带停靠位置（Start | End）", "RibbonPlacement", "End"),
         ],
         vec![
-            TokenRow::new("indicatorHeight", "圆形数字徽标高度", "f32", "20.0"),
+            TokenRow::new("indicatorHeight / SM", "默认 / 小号圆形数字徽标高度", "f32", "20.0 / 14.0"),
             TokenRow::new("dotSize / statusSize", "红点与状态点核心直径", "f32", "6.0"),
+            TokenRow::new("paddingInline", "徽标水平内边距", "f32", "8.0"),
         ],
     )
 }
 
 fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let demo = col()
+    let st = read_a();
+    let mode_txt = if st.cal_mode == CalendarMode::Year { "年视图 (Year)" } else { "月视图 (Month)" };
+
+    let d_card = col()
         .gap(12.0)
         .child(
             Alert::new(format!(
-                "当前选中日期: {:04}-{:02}-{:02}",
+                "当前选中日期: {:04}-{:02}-{:02} · 当前面板: {mode_txt}",
                 s.calendar_date.year, s.calendar_date.month, s.calendar_date.day
             ))
             .alert_type(AlertType::Info)
@@ -182,371 +410,64 @@ fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             .build(theme),
         )
         .child(
-            Calendar::new("cal-doc-main", s.calendar_date)
-                .fullscreen(false)
-                .on_select(|st: &mut GalleryState, d, _| st.calendar_date = d)
-                .on_month_step(|st: &mut GalleryState, d, _| st.calendar_date = d)
-                .build(theme),
+            el().w(340.0).max_w(340.0).child(
+                Calendar::new("cal-doc-main", s.calendar_date)
+                    .fullscreen(false)
+                    .mode(st.cal_mode)
+                    .on_select(|st: &mut GalleryState, d, _| st.calendar_date = d)
+                    .on_month_step(|st: &mut GalleryState, d, _| st.calendar_date = d)
+                    .on_mode_change(|_: &mut GalleryState, m, _| mutate_a(|d| d.cal_mode = m))
+                    .build(theme),
+            ),
         );
+
+    let d_full = Calendar::new("cal-doc-full", CalendarDate::new(2026, 12, 12))
+        .fullscreen(true)
+        .cell_render(|d, th| {
+            let items: &[(&str, Color)] = match d.day {
+                8 => &[("Warning event", th.warning.base), ("Usual event", th.success.base)],
+                10 => &[("Release cut", th.primary.base), ("Error audit", th.error.base)],
+                15 => &[("Design review", th.success.base)],
+                _ => &[],
+            };
+            if items.is_empty() {
+                return None;
+            }
+            let mut list = col().w_full().gap(2.0);
+            for &(lbl, c) in items {
+                list = list.child(
+                    row()
+                        .w_full()
+                        .gap(4.0)
+                        .center_y()
+                        .child(el().w(5.0).h(5.0).radius(2.5).fill(c))
+                        .child(text(lbl).font(rune::TextStyle::new(11.0, 400.0)).color(th.color_text_secondary).truncate()),
+                );
+            }
+            Some(list)
+        })
+        .build(theme);
 
     render_doc_page(
         meta,
         s,
         theme,
         false,
-        vec![CodeBoxSpec::new("cal-card", "卡片模式交互日历", "严格等宽 7 列（Su..Sa），今日带 1px 主色描边，选中日主色实心填充，相邻月份日期自动置灰并支持点击切换。", "Calendar::new(\"cal\", s.date).fullscreen(false).on_select(|st, d, _| st.date = d).build(&theme)", demo)],
         vec![
-            ApiRow::new("fullscreen", "是否全屏大格子模式", "bool", "true"),
+            CodeBoxSpec::new("cal-card", "卡片模式与月/年视图切换", "嵌套于 340px 卡片容器内，顶部支持 Month / Year 模式切换与上/下翻页，点击日期实时同步顶部 Alert。", "Calendar::new(\"cal\", s.date).fullscreen(false).mode(mode).on_select(...).on_mode_change(...).build(&theme)", d_card),
+            CodeBoxSpec::new("cal-full", "全屏通知事项日历 (cell_render)", "全屏 7 列等宽网格（支持非受控模式点击日期与切换年/月），通过 .cell_render(...) 在单元格内渲染日程事件点。", "Calendar::new(\"cal-full\", date).fullscreen(true).cell_render(|d, th| ...).build(&theme)", d_full),
+        ],
+        vec![
+            ApiRow::new("fullscreen", "是否全屏大格子模式（false 为卡片模式）", "bool", "true"),
+            ApiRow::new("mode / on_mode_change", "初始视图模式与 Month / Year 切换回调", "CalendarMode (Month | Year)", "Month"),
             ApiRow::new("today", "自定义今日标记日期", "CalendarDate", "2026-12-12"),
-            ApiRow::new("on_select / on_month_step", "点选日期与上/下月翻页回调", "Fn(&mut S, CalendarDate, &mut Tx)", "-"),
+            ApiRow::new("cell_render", "全屏模式自定义单元格渲染函数（通知事项等）", "Fn(CalendarDate, &AntTheme) -> Option<El>", "None"),
+            ApiRow::new("on_select / on_month_step", "点选日期与翻月/翻年回调（省略时启用非受控回退）", "Fn(&mut S, CalendarDate, &mut Tx)", "-"),
         ],
         vec![
+            TokenRow::new("fullBg / fullPanelBg", "日历主体与面板背景色", "Color", "colorBgContainer"),
             TokenRow::new("itemActiveBg", "选中日期高亮背景色", "Color", "#E6F4FF / #1677FF"),
-            TokenRow::new("fullBg", "日历面板背景色", "Color", "colorBgContainer"),
+            TokenRow::new("miniContentHeight", "卡片模式主体高度基准", "f32", "256.0"),
         ],
-    )
-}
-
-fn doc_card(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = col()
-        .gap(12.0)
-        .child(
-            Card::new()
-                .key("card-doc-std")
-                .title("Default size card")
-                .extra(Link::new("More").build(theme))
-                .hoverable(true)
-                .child(text("Card content · 56px 头部高度与 24px 标准内边距").font(theme.font_base()).color(theme.color_text))
-                .child(text("Card content · 支持标题文字选中与 hoverable 阴影抬升").font(theme.font_base()).color(theme.color_text_secondary))
-                .build(theme),
-        )
-        .child(
-            Card::new()
-                .key("card-doc-sm")
-                .size(ComponentSize::Small)
-                .title("Small size card")
-                .extra(Link::new("More").build(theme))
-                .child(text("Small card · 38px 头部高度与 12px 紧凑内边距").font(theme.font_base()).color(theme.color_text_secondary))
-                .build(theme),
-        );
-
-    let d2 = col()
-        .gap(10.0)
-        .child(
-            Switch::new("card-load-sw", s.card_loading)
-                .checked_children("Loading")
-                .unchecked_children("Loaded")
-                .label("切换卡片骨架态")
-                .on_change(|st: &mut GalleryState| st.card_loading = !st.card_loading)
-                .build(theme),
-        )
-        .child(
-            Card::new()
-                .key("card-doc-meta")
-                .loading(s.card_loading)
-                .action(AntIcon::new(&icons::SETTING).size(15.0).color(theme.color_text_tertiary).build(theme))
-                .action(AntIcon::new(&icons::EDIT).size(15.0).color(theme.color_text_tertiary).build(theme))
-                .action(AntIcon::new(&icons::ELLIPSIS).size(15.0).color(theme.color_text_tertiary).build(theme))
-                .child(
-                    CardMeta::new("Ant Design Rune Card")
-                        .avatar(Avatar::text("AD").bg(theme.primary.base).build(theme))
-                        .description("This is the description with equal-width divided action bar.")
-                        .build(theme),
-                )
-                .build(theme),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("card-basic", "典型尺寸卡片与悬停抬升", "展示标准卡片（56px 头部 / 24px 内边距）与小尺寸卡片（38px / 12px），标题支持选中复制。", "Card::new().title(\"Default size card\").hoverable(true).child(body).build(&theme)", d1),
-            CodeBoxSpec::new("card-meta", "预加载骨架与 CardMeta 操作栏", "切换开关预览 loading 骨架态，底部 .action(...) 严格等宽均分并带 12px 留白分割线。", "Card::new().loading(s.loading).action(icon).child(CardMeta::new(\"Title\").build(&theme)).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("size", "卡片尺寸（Middle: 56px/24px | Small: 38px/12px）", "ComponentSize", "Middle"),
-            ApiRow::new("variant", "卡片边框形态", "Variant (Outlined | Borderless)", "Outlined"),
-            ApiRow::new("hoverable / loading", "悬停阴影 / 内容骨架加载态", "bool", "false"),
-            ApiRow::new("action", "向底部等宽操作栏追加操作节点", "El", "-"),
-        ],
-        vec![
-            TokenRow::new("headerHeight / SM", "标准 / 小号卡片头部最小高度", "f32", "56.0 / 38.0"),
-            TokenRow::new("bodyPadding / SM", "标准 / 小号卡片内容内边距", "f32", "24.0 / 12.0"),
-        ],
-    )
-}
-
-fn doc_carousel(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let slide = |txt: &'static str, bg: Color| {
-        el().fill(bg)
-            .center()
-            .child(text(txt).font(TextStyle::new(22.0, 600.0)).color(Color::WHITE))
-    };
-    let demo = Carousel::new(
-        "car-doc-main",
-        s.carousel_idx,
-        vec![
-            slide("1 · Ant Design v6 Token Engine", theme.primary.base),
-            slide("2 · Native WGPU DX12 / Metal / Vulkan", hex(0x364D79)),
-            slide("3 · Zero Virtual-DOM Reconciliation", theme.success.base),
-            slide("4 · Full AccessKit ARIA Tree", PresetColor::Purple.seed()),
-        ],
-    )
-    .height(160.0)
-    .on_change(|st: &mut GalleryState, idx, _| st.carousel_idx = idx)
-    .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("car-basic", "基本轮播与指示点切换", "圆角裁剪视口内点击左右边缘箭头或底部 16px → 24px 白色胶囊指示条平滑切换幻灯片。", "Carousel::new(\"car\", s.idx, slides).height(160.0).on_change(|st, i, _| st.idx = i).build(&theme)", demo)],
-        vec![
-            ApiRow::new("height", "走马灯视口像素高度", "f32", "160.0"),
-            ApiRow::new("on_change", "切换面板索引回调", "Fn(&mut S, usize, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("dotWidth / dotActiveWidth", "未激活 / 激活指示条宽度", "f32", "16.0 / 24.0"),
-            TokenRow::new("dotHeight / dotOffset", "指示条高度与底部偏移", "f32", "3.0 / 12.0"),
-        ],
-    )
-}
-
-fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let panels = || {
-        vec![
-            CollapsePanel::new("1", "This is panel header 1", text("A dog is a type of domesticated animal. Known for its loyalty and faithfulness.").font(theme.font_base()).color(theme.color_text_secondary).wrap())
-                .extra(AntIcon::new(&icons::SETTING).size(14.0).color(theme.color_text_tertiary).build(theme)),
-            CollapsePanel::new("2", "This is panel header 2", text("SeedToken -> MapToken -> AliasToken -> ComponentTokens deterministic derivation.").font(theme.font_base()).color(theme.color_text_secondary).wrap()),
-        ]
-    };
-
-    let d1 = Collapse::new("col-doc-bdr", s.collapse_keys.clone(), panels())
-        .on_toggle(|st: &mut GalleryState, k, _| {
-            if let Some(p) = st.collapse_keys.iter().position(|x| x == k) {
-                st.collapse_keys.remove(p);
-            } else {
-                st.collapse_keys.push(k.to_owned());
-            }
-        })
-        .build(theme);
-
-    let d2 = Collapse::new("col-doc-gh", s.collapse_keys.clone(), panels())
-        .ghost(true)
-        .on_toggle(|st: &mut GalleryState, k, _| {
-            if let Some(p) = st.collapse_keys.iter().position(|x| x == k) {
-                st.collapse_keys.remove(p);
-            } else {
-                st.collapse_keys.push(k.to_owned());
-            }
-        })
-        .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("col-basic", "折叠面板 (支持多面板同时展开)", "12px 16px 头部与 colorFillAlter 底色，展开时 RIGHT 箭头顺时针旋转 90°，并自动同步 aria-expanded。", "Collapse::new(\"col\", s.keys.clone(), panels).on_toggle(...).build(&theme)", d1),
-            CodeBoxSpec::new("col-ghost", "幽灵折叠面板 (ghost)", "透明背景且无外边框与分隔线，适合嵌入卡片或侧栏内部。", "Collapse::new(\"col-gh\", s.keys.clone(), panels).ghost(true).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("bordered / ghost", "是否带边框 / 是否透明无边框幽灵态", "bool", "true / false"),
-            ApiRow::new("CollapsePanel::extra", "面板头部右侧附加操作节点", "Option<El>", "None"),
-            ApiRow::new("on_toggle", "点击面板头部的展开/收起回调", "Fn(&mut S, &str, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("headerBg", "折叠头部填充色", "Color", "colorFillAlter (#FAFAFA)"),
-            TokenRow::new("headerPadding / contentPadding", "头部与内容区域内边距", "String", "12px 16px / 16px"),
-        ],
-    )
-}
-
-fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = Descriptions::new(vec![
-        DescriptionItem::text("Product", "Cloud Database", theme),
-        DescriptionItem::text("Billing Mode", "Prepaid", theme),
-        DescriptionItem::text("Automatic Renewal", "YES", theme),
-        DescriptionItem::custom("Status", Badge::status(BadgeStatus::Processing, "Running").build(theme)),
-        DescriptionItem::text("Negotiated Amount", "$80.00", theme),
-        DescriptionItem::text("Official Receipts", "$60.00", theme),
-    ])
-    .title("User Info · 带边框描述列表")
-    .column(2)
-    .bordered(true)
-    .build(theme);
-
-    let d2 = Descriptions::new(vec![
-        DescriptionItem::text("UserName", "Zhou Maomao", theme),
-        DescriptionItem::text("Telephone", "1810000000", theme),
-        DescriptionItem::text("Live", "Hangzhou, Zhejiang", theme),
-        DescriptionItem::text("Remark", "empty", theme),
-        DescriptionItem::text("Address", "No. 18, Wantang Road, Xihu District", theme),
-    ])
-    .title("Basic · 无边框等宽描述列表")
-    .column(3)
-    .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![
-            CodeBoxSpec::new("desc-bordered", "带边框的多列详情描述表", "colorFillAlter 标签列与 1px 内网格线，所有列严格等宽（零 flex-basis），全表支持鼠标拖拽划选复制。", "Descriptions::new(items).title(\"User Info\").column(2).bordered(true).build(&theme)", d1),
-            CodeBoxSpec::new("desc-basic", "基本无边框描述列表", "自动附加标签冒号并保持三列均分对齐，适合轻量信息摘要展示。", "Descriptions::new(items).title(\"Basic\").column(3).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("title / extra", "描述列表标题与右上角附加操作", "Option<String> / Option<El>", "None"),
-            ApiRow::new("column", "一行的 DescriptionItems 数量 (1..=6)", "usize", "3"),
-            ApiRow::new("bordered", "是否展示灰底标签列与网格边框", "bool", "false"),
-        ],
-        vec![
-            TokenRow::new("labelBg", "带边框模式下左侧标签背景色", "Color", "colorFillAlter (#FAFAFA)"),
-            TokenRow::new("labelColor", "无边框模式下标签文字颜色", "Color", "colorTextTertiary"),
-        ],
-    )
-}
-
-fn doc_empty(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = Empty::new().build(theme);
-    let d2 = Empty::new()
-        .simple(true)
-        .description("暂无已部署应用")
-        .footer(
-            Button::new("Create Now")
-                .key("emp-create-btn")
-                .primary()
-                .on_press(|st: &mut GalleryState| st.messages.success("已发起创建引导"))
-                .build(theme),
-        )
-        .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("emp-basic", "基本空状态矢量插画", "内置官方 Ant Design Light/Dark 自适应 EMPTY_DEFAULT 矢量插画（120×100）。", "Empty::new().build(&theme)", d1),
-            CodeBoxSpec::new("emp-footer", "简约插画与引导创建行动点", "启用 simple(true) 切换官方 EMPTY_SIMPLE 插画，并通过 .footer(...) 附加主按钮。", "Empty::new().simple(true).description(\"暂无应用\").footer(btn).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("description", "自定义空状态描述文案（支持划选）", "impl Into<String>", "\"No Data\""),
-            ApiRow::new("simple", "切换官方简约插画与紧凑间距", "bool", "false"),
-            ApiRow::new("footer", "底部附加引导操作节点（16px 间距）", "Option<El>", "None"),
-        ],
-        vec![
-            TokenRow::new("emptyImgHeight / MD", "默认 / 简约空状态插画高度", "f32", "100.0 / 41.0"),
-            TokenRow::new("colorTextDescription", "空状态说明文本颜色", "Color", "rgba(0,0,0,0.45)"),
-        ],
-    )
-}
-
-fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let demo = row()
-        .gap(18.0)
-        .center_y()
-        .child(
-            AntImage::new("img-doc-main", "Ant Design Preview")
-                .size(200.0, 132.0)
-                .preview_open(s.image_preview, s.image_zoom)
-                .on_open(|st: &mut GalleryState| {
-                    st.image_preview = true;
-                    st.image_zoom = 1.0;
-                })
-                .on_close(|st: &mut GalleryState, _| st.image_preview = false)
-                .on_zoom(|st: &mut GalleryState, z, _| st.image_zoom = z)
-                .build(theme, layer),
-        )
-        .child(Text::new("悬停显示深色预览遮罩，点击打开全屏灯箱并支持缩放、旋转与 Escape 快捷关闭").secondary().build(theme));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("img-preview", "图片灯箱预览与缩放控制", "点击缩略图在 OverlayLayer::modals 中打开全屏深色灯箱，提供缩放、旋转与关闭工具栏。", "AntImage::new(\"img\", \"Preview\").size(200.0, 132.0).preview_open(s.open, s.zoom).build(&theme, &mut layer)", demo)],
-        vec![
-            ApiRow::new("size(w, h)", "缩略图显示宽高", "(f32, f32)", "(180.0, 120.0)"),
-            ApiRow::new("preview_open(open, zoom)", "控制灯箱打开状态与缩放倍率 (0.5..=3.0)", "(bool, f32)", "(false, 1.0)"),
-            ApiRow::new("on_open / on_close / on_zoom", "打开、关闭与缩放倍率变更回调", "Fn(&mut S, ...)", "-"),
-        ],
-        vec![
-            TokenRow::new("colorBgMask", "全屏预览遮罩底色", "Color", "rgba(0,0,0,0.45)"),
-            TokenRow::new("previewOperationColor", "工具栏操作图标颜色", "Color", "rgba(255,255,255,0.65)"),
-        ],
-    )
-}
-
-fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let demo = List::new(vec![
-        ListItem::new("Ant Design Title 1")
-            .avatar(Avatar::text("A").bg(theme.primary.base).build(theme))
-            .description("Ant Design, a design language for background applications, is refined by Ant UED Team.")
-            .action(Link::new("edit").build(theme))
-            .action(Link::new("more").build(theme)),
-        ListItem::new("Ant Design Title 2")
-            .avatar(Avatar::text("R").bg(theme.success.base).build(theme))
-            .description("Native GPU rendering on anomalyco/rune with zero CSS-in-JS runtime overhead.")
-            .action(Link::new("edit").build(theme))
-            .action(Link::new("more").build(theme)),
-    ])
-    .header(text("Header · 标准信息列表").font(theme.font_strong()).color(theme.color_text))
-    .footer(text("Footer · 共 2 条记录").font(theme.font_sm()).color(theme.color_text_tertiary))
-    .bordered(true)
-    .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("list-meta", "带头像、描述与操作列的列表", "内置 List.Item.Meta 布局结构及首尾区块。", "List::new(items).header(hdr).footer(ftr).bordered(true).build(&theme)", demo)],
-        vec![
-            ApiRow::new("bordered / split", "是否绘制外边框 / 是否绘制行间分割线", "bool", "false / true"),
-            ApiRow::new("size", "列表内边距尺寸", "ComponentSize", "Middle"),
-        ],
-        vec![TokenRow::new("item_padding", "Middle 标准行内边距", "(f32, f32)", "(24.0, 12.0)")],
-    )
-}
-
-fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let demo = Listy::<GalleryState>::new(
-        "listy-doc-10k",
-        10_000,
-        34.0,
-        204.0,
-        |_, idx| format!("vrow-{idx}").into(),
-        |st, idx| {
-            let th = st.theme();
-            row()
-                .w_full()
-                .h(34.0)
-                .px(16.0)
-                .center_y()
-                .justify_between()
-                .border_sides([0.0, 0.0, 1.0, 0.0], th.color_border_secondary)
-                .child(text(format!("Virtualized GPU Row #{idx:05}")).font(th.font_base()).color(th.color_text))
-                .child(Tag::new(if idx % 2 == 0 { "60 FPS" } else { "120 FPS" }).color(TagColor::Success).bordered(false).build(&th))
-        },
-    )
-    .build(theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("listy-10k", "10,000 行 GPU 虚拟滚动长列表", "仅实例化可视视口高度（204px）内的约 7 行节点，支持滚轮顺滑浏览万级数据集。", "Listy::<State>::new(\"listy\", 10_000, 34.0, 204.0, row_key, render_row).build(&theme)", demo).ribbon("6.0.0")],
-        vec![
-            ApiRow::new("count", "虚拟总行数", "usize", "-"),
-            ApiRow::new("row_height / viewport_height", "固定行高与滚动视口高度", "f32", "-"),
-        ],
-        vec![TokenRow::new("border_radius_lg", "虚拟视口容器圆角", "f32", "8.0")],
     )
 }

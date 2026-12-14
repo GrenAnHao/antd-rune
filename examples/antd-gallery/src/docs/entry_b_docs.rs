@@ -1,11 +1,64 @@
-//! Dedicated doc pages for Data Entry Part B (`radio`, `rate`, `select`, `slider`, `switch`, `time-picker`, `transfer`, `tree-select`, `upload`).
+//! Dedicated doc pages for Data Entry Part B (`radio`, `rate`, `select`, `slider`, `switch`,
+//! `time-picker`, `transfer`, `tree-select`, `upload`).
 
+#[path = "entry_b_select_slider.rs"]
+mod entry_b_select_slider;
+#[path = "entry_b_pick_transfer.rs"]
+mod entry_b_pick_transfer;
+
+use std::cell::RefCell;
+
+use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row};
+use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
+
+pub(super) struct EntryBLocal {
+    pub radio_disabled: bool,
+    pub rate_tip_val: f32,
+    pub sw_disabled: bool,
+    pub sel_size: ComponentSize,
+    pub sld_disabled: bool,
+    pub sld_basic_range: (f32, f32),
+    pub sld_int_val: f64,
+    pub sld_dec_val: f64,
+    pub sld_reverse: bool,
+    pub sld_drag_range: (f32, f32),
+    pub tr_disabled: bool,
+    pub tr_oneway: TransferState,
+    pub up_preview_msg: Option<String>,
+}
+
+impl Default for EntryBLocal {
+    fn default() -> Self {
+        Self {
+            radio_disabled: true,
+            rate_tip_val: 3.0,
+            sw_disabled: true,
+            sel_size: ComponentSize::Middle,
+            sld_disabled: false,
+            sld_basic_range: (20.0, 50.0),
+            sld_int_val: 8.0,
+            sld_dec_val: 0.42,
+            sld_reverse: true,
+            sld_drag_range: (20.0, 60.0),
+            tr_disabled: false,
+            tr_oneway: TransferState {
+                target_keys: vec!["ow2".into(), "ow4".into()],
+                left_checked: vec!["ow1".into()],
+                right_checked: Vec::new(),
+            },
+            up_preview_msg: None,
+        }
+    }
+}
+
+thread_local! {
+    pub(super) static ENTRY_B_LOCAL: RefCell<EntryBLocal> = RefCell::new(EntryBLocal::default());
+}
 
 pub fn render(
     meta: &ComponentMeta,
@@ -16,17 +69,18 @@ pub fn render(
     match meta.slug {
         "radio" => doc_radio(meta, s, theme),
         "rate" => doc_rate(meta, s, theme),
-        "select" => doc_select(meta, s, theme, layer),
-        "slider" => doc_slider(meta, s, theme),
+        "select" => entry_b_select_slider::doc_select(meta, s, theme, layer),
+        "slider" => entry_b_select_slider::doc_slider(meta, s, theme),
         "switch" => doc_switch(meta, s, theme),
-        "time-picker" => doc_time_picker(meta, s, theme, layer),
-        "transfer" => doc_transfer(meta, s, theme),
-        "tree-select" => doc_tree_select(meta, s, theme, layer),
-        _ => doc_upload(meta, s, theme),
+        "time-picker" => entry_b_pick_transfer::doc_time_picker(meta, s, theme, layer),
+        "transfer" => entry_b_pick_transfer::doc_transfer(meta, s, theme),
+        "tree-select" => entry_b_pick_transfer::doc_tree_select(meta, s, theme, layer),
+        _ => entry_b_pick_transfer::doc_upload(meta, s, theme),
     }
 }
 
 fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+    let rad_dis = ENTRY_B_LOCAL.with(|c| c.borrow().radio_disabled);
     let opts = || {
         vec![
             ChoiceOption::new("Hangzhou", "Hangzhou"),
@@ -35,9 +89,42 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             ChoiceOption::new("Chengdu", "Chengdu").disabled(true),
         ]
     };
+    let fruit_opts = || {
+        vec![
+            ChoiceOption::new("Apple", "Apple"),
+            ChoiceOption::new("Pear", "Pear"),
+            ChoiceOption::new("Orange", "Orange"),
+        ]
+    };
 
-    let d1 = col()
+    let d_basic = col()
         .gap(12.0)
+        .items_start()
+        .child(
+            row()
+                .flex_wrap()
+                .gap(16.0)
+                .center_y()
+                .child(Radio::new("rad-doc-single", "Radio", true).build(theme))
+                .child(Radio::new("rad-doc-dis-off", "Disabled", false).disabled(rad_dis).build(theme))
+                .child(Radio::new("rad-doc-dis-on", "Disabled Checked", true).disabled(rad_dis).build(theme)),
+        )
+        .child(
+            Button::new("Toggle disabled")
+                .key("rad-doc-toggle-dis")
+                .primary()
+                .size(ComponentSize::Small)
+                .on_press(|_: &mut GalleryState| {
+                    ENTRY_B_LOCAL.with(|c| {
+                        let mut st = c.borrow_mut();
+                        st.radio_disabled = !st.radio_disabled;
+                    });
+                })
+                .build(theme),
+        );
+
+    let d_group = col()
+        .gap(14.0)
         .child(
             RadioGroup::new("rad-doc-circle", opts(), s.radio_val.clone())
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
@@ -50,7 +137,26 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .build(theme),
         );
 
-    let d2 = col()
+    let d_block = col()
+        .w_full()
+        .gap(12.0)
+        .child(RadioGroup::new("rad-doc-blk-def", fruit_opts(), "Apple").block(true).build(theme))
+        .child(
+            RadioGroup::new("rad-doc-blk-solid", fruit_opts(), "Apple")
+                .option_type(RadioOptionType::Button)
+                .button_style(RadioButtonStyle::Solid)
+                .block(true)
+                .build(theme),
+        )
+        .child(
+            RadioGroup::new("rad-doc-blk-out", fruit_opts(), "Pear")
+                .option_type(RadioOptionType::Button)
+                .button_style(RadioButtonStyle::Outline)
+                .block(true)
+                .build(theme),
+        );
+
+    let d_button = col()
         .gap(10.0)
         .child(
             RadioGroup::new("rad-doc-outline", opts(), s.radio_val.clone())
@@ -63,6 +169,29 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             RadioGroup::new("rad-doc-solid", opts(), s.radio_val.clone())
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Solid)
+                .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
+                .build(theme),
+        )
+        .child(
+            RadioGroup::new("rad-doc-btn-dis", opts(), "Hangzhou")
+                .option_type(RadioOptionType::Button)
+                .disabled(true)
+                .build(theme),
+        );
+
+    let d_size = col()
+        .gap(10.0)
+        .child(
+            RadioGroup::new("rad-doc-lg", opts(), s.radio_val.clone())
+                .option_type(RadioOptionType::Button)
+                .size(ComponentSize::Large)
+                .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
+                .build(theme),
+        )
+        .child(
+            RadioGroup::new("rad-doc-md", opts(), s.radio_val.clone())
+                .option_type(RadioOptionType::Button)
+                .size(ComponentSize::Middle)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
                 .build(theme),
         )
@@ -81,23 +210,69 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         theme,
         true,
         vec![
-            CodeBoxSpec::new("radio-group", "单选组合 (Radio.Group)", "一组互斥的 16×16 圆形 Radio 配合使用，支持横向与纵向排列。", "RadioGroup::new(\"rg\", options, s.val.clone()).on_change(...).build(&theme)", d1),
-            CodeBoxSpec::new("radio-button", "填底与描边按钮样式 (Radio.Button)", "相邻按钮共享 1px 内侧边框零重叠，支持 Outline / Solid 风格及 Small / Middle / Large 三种尺寸。", "RadioGroup::new(\"rg-btn\", options, s.val.clone())\n    .option_type(RadioOptionType::Button)\n    .button_style(RadioButtonStyle::Solid)\n    .build(&theme)", d2),
+            CodeBoxSpec::new("radio-basic", "基本与不可用", "最简单的单个单选框用法，以及通过 disabled 动态切换不可用态。", "Radio::new(\"rad\", \"Radio\", true).disabled(false).build(&theme)", d_basic),
+            CodeBoxSpec::new("radio-group", "单选组合与垂直排列", "一组互斥的 16×16 圆形 Radio 配合使用，支持横向与 vertical(true) 纵向排列。", "RadioGroup::new(\"rg\", options, s.val.clone()).vertical(true).on_change(...).build(&theme)", d_group),
+            CodeBoxSpec::new("radio-block", "Block 单选组合", "设置 block(true) 将 RadioGroup 宽度拉满父容器并等分选项宽度。", "RadioGroup::new(\"rg-blk\", options, \"Apple\").option_type(RadioOptionType::Button).button_style(RadioButtonStyle::Solid).block(true).build(&theme)", d_block).ribbon("5.21+"),
+            CodeBoxSpec::new("radio-button", "描边、填底按钮样式与整组禁用", "相邻按钮共享 1px 内侧边框零重叠，支持 Outline / Solid 风格及整组或单项禁用。", "RadioGroup::new(\"rg-btn\", options, s.val.clone()).option_type(RadioOptionType::Button).button_style(RadioButtonStyle::Solid).build(&theme)", d_button),
+            CodeBoxSpec::new("radio-size", "大、中、小三种大小", "大中小三种按钮组合，高度分别对应 40px / 32px / 24px。", "RadioGroup::new(\"rg-lg\", options, s.val.clone()).option_type(RadioOptionType::Button).size(ComponentSize::Large).build(&theme)", d_size),
         ],
         vec![
+            ApiRow::new("checked / value", "当前是否选中 / RadioGroup 当前选中值", "bool / String", "false / -"),
+            ApiRow::new("options", "以配置形式设置选项数组", "Vec<ChoiceOption>", "[]"),
             ApiRow::new("option_type", "默认圆点或按钮式单选", "RadioOptionType (Default | Button)", "Default"),
-            ApiRow::new("button_style", "按钮单选选中风格", "RadioButtonStyle (Outline | Solid)", "Outline"),
-            ApiRow::new("size / vertical", "按钮尺寸与纵向排列开关", "ComponentSize / bool", "Middle / false"),
+            ApiRow::new("button_style", "Radio.Button 描边或实心填底风格", "RadioButtonStyle (Outline | Solid)", "Outline"),
+            ApiRow::new("size", "按钮尺寸（仅对 Button 样式生效）", "ComponentSize (Large | Middle | Small)", "Middle"),
+            ApiRow::new("vertical", "垂直方向排列", "bool", "false"),
+            ApiRow::new("block", "宽度调整为父容器 100% 并等宽分布", "bool", "false"),
+            ApiRow::new("disabled", "禁用单个选项或整组单选框", "bool", "false"),
+            ApiRow::new("on_change", "选项变化时的回调函数", "Fn(&mut S, &str, &mut Tx)", "-"),
         ],
         vec![
-            TokenRow::new("radio_size / dot_size", "单选圆框与中心白点尺寸", "f32", "16.0 / 6.0"),
-            TokenRow::new("button_solid_checked_bg", "实心单选按钮激活背景色", "Color", "#1677FF"),
+            TokenRow::new("radioSize / dotSize", "单选圆框与中心白点尺寸", "f32", "16.0 / 6.0"),
+            TokenRow::new("buttonBg / buttonColor", "单选按钮默认背景与文本色", "Color", "#FFFFFF / rgba(0,0,0,0.88)"),
+            TokenRow::new("buttonSolidCheckedBg", "实心单选按钮激活背景色", "Color", "#1677FF"),
+            TokenRow::new("buttonSolidCheckedColor", "实心单选按钮激活文本色", "Color", "#FFFFFF"),
+            TokenRow::new("buttonCheckedBgDisabled", "禁用且选中状态按钮背景色", "Color", "rgba(0,0,0,0.15)"),
+            TokenRow::new("buttonPaddingInline", "按钮左右内边距 (Middle / Small)", "f32", "15.0 / 7.0"),
         ],
     )
 }
 
 fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = row()
+    let tip_val = ENTRY_B_LOCAL.with(|c| c.borrow().rate_tip_val);
+    let tip_labels = ["terrible", "bad", "normal", "good", "wonderful"];
+    let cur_tip = if tip_val >= 1.0 {
+        tip_labels.get((tip_val.round() as usize).saturating_sub(1)).copied().unwrap_or("")
+    } else {
+        ""
+    };
+
+    let d_basic = col()
+        .gap(12.0)
+        .child(
+            row()
+                .gap(12.0)
+                .center_y()
+                .child(Rate::new("rate-doc-sz-sm", 3.0).size(ComponentSize::Small).build(theme))
+                .child(text("Small (15px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
+        )
+        .child(
+            row()
+                .gap(12.0)
+                .center_y()
+                .child(Rate::new("rate-doc-sz-md", 3.0).size(ComponentSize::Middle).build(theme))
+                .child(text("Middle (20px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
+        )
+        .child(
+            row()
+                .gap(12.0)
+                .center_y()
+                .child(Rate::new("rate-doc-sz-lg", 4.0).size(ComponentSize::Large).build(theme))
+                .child(text("Large (25px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
+        );
+
+    let d_half = row()
+        .flex_wrap()
         .gap(16.0)
         .center_y()
         .child(
@@ -108,369 +283,185 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         )
         .child(Tag::new(format!("{:.1} 星", s.rate_val)).color(TagColor::Warning).build(theme));
 
-    let d2 = col()
-        .gap(10.0)
-        .child(Rate::new("rate-doc-sm", 3.5).size(ComponentSize::Small).allow_half(true).disabled(true).build(theme))
-        .child(Rate::new("rate-doc-ro", 4.0).disabled(true).build(theme))
-        .child(Rate::new("rate-doc-lg", 4.5).size(ComponentSize::Large).allow_half(true).disabled(true).build(theme));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("rate-half", "半星评价与键盘微调 (allow_half)", "支持点击左半区选中 x.5 半星、右半区选中整星，支持键盘左右方向键按 0.5 步进微调。", "Rate::new(\"rate\", s.rate_val).allow_half(true).on_change(|st, v, _| st.rate_val = v).build(&theme)", d1),
-            CodeBoxSpec::new("rate-readonly", "三种尺寸与只读展示", "支持 Small (15px) / Middle (20px) / Large (25px) 与 disabled(true) 只读评分展示。", "Rate::new(\"rate-ro\", 4.0).disabled(true).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("count", "star 总数", "usize", "5"),
-            ApiRow::new("allow_half / allow_clear", "允许半选 / 再次点击清除", "bool", "false / true"),
-            ApiRow::new("size / disabled", "星星尺寸 / 只读禁用态", "ComponentSize / bool", "Middle / false"),
-        ],
-        vec![
-            TokenRow::new("star_color", "点亮星星金色色值", "Color", "#FADB14"),
-            TokenRow::new("star_size / star_bg", "标准星标尺寸 / 未点亮底色", "f32 / Color", "20.0 / rgba(0,0,0,0.06)"),
-        ],
-    )
-}
-
-fn doc_select(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let basic_opts = || {
-        vec![
-            SelectOption::new("jack", "Jack"),
-            SelectOption::new("lucy", "Lucy"),
-            SelectOption::new("yiminghe", "Yiminghe"),
-            SelectOption::new("disabled", "Disabled").disabled(true),
-        ]
-    };
-
-    let d1 = col()
-        .w(240.0)
-        .gap(10.0)
+    let d_tooltips = row()
+        .flex_wrap()
+        .gap(14.0)
+        .center_y()
         .child(
-            Select::new("sel-doc-single", basic_opts())
-                .value(s.select_val.as_deref())
-                .open(s.select_open)
-                .allow_clear(true)
-                .show_search(&s.select_search, |st: &mut GalleryState| &mut st.select_search)
-                .on_toggle(|st: &mut GalleryState| st.select_open = !st.select_open)
-                .on_close(|st: &mut GalleryState, _| st.select_open = false)
-                .on_choose(|st: &mut GalleryState, v, _| st.select_val = Some(v.to_owned()))
-                .on_clear(|st: &mut GalleryState, _| st.select_val = None)
-                .build(theme, layer),
+            Rate::new("rate-doc-tips", tip_val)
+                .tooltips(tip_labels)
+                .on_change(|_: &mut GalleryState, v, _| {
+                    ENTRY_B_LOCAL.with(|c| c.borrow_mut().rate_tip_val = v);
+                })
+                .build(theme),
         )
         .child(
-            Select::new("sel-doc-dis", basic_opts())
-                .value(Some("lucy"))
-                .disabled(true)
-                .build(theme, layer),
+            text(if cur_tip.is_empty() { "未评分" } else { cur_tip })
+                .font(theme.font_base())
+                .color(theme.color_text_secondary),
         );
 
-    let d2 = col()
-        .w(280.0)
-        .gap(10.0)
-        .child(
-            Select::new(
-                "sel-doc-multi",
-                vec![
-                    SelectOption::new("tokens", "Design Tokens v6"),
-                    SelectOption::new("a11y", "AccessKit Native"),
-                    SelectOption::new("wgpu", "WGPU DX12 / Metal"),
-                    SelectOption::new("motion", "Spring Motion"),
-                ],
-            )
-            .mode(SelectMode::Multiple)
-            .values(s.multi_sel_vals.clone())
-            .open(s.multi_sel_open)
-            .allow_clear(true)
-            .on_toggle(|st: &mut GalleryState| st.multi_sel_open = !st.multi_sel_open)
-            .on_close(|st: &mut GalleryState, _| st.multi_sel_open = false)
-            .on_clear(|st: &mut GalleryState, _| st.multi_sel_vals.clear())
-            .on_choose(|st: &mut GalleryState, v, _| {
-                if let Some(p) = st.multi_sel_vals.iter().position(|x| x == v) {
-                    st.multi_sel_vals.remove(p);
-                } else {
-                    st.multi_sel_vals.push(v.to_owned());
-                }
-            })
-            .build(theme, layer),
-        );
-
-    let d3 = col()
-        .w(260.0)
-        .gap(8.0)
-        .child(Select::new("sel-doc-v-out", basic_opts()).value(Some("lucy")).variant(Variant::Outlined).build(theme, layer))
-        .child(Select::new("sel-doc-v-fill", basic_opts()).value(Some("jack")).variant(Variant::Filled).build(theme, layer))
-        .child(Select::new("sel-doc-v-under", basic_opts()).value(Some("yiminghe")).variant(Variant::Underlined).build(theme, layer))
-        .child(Select::new("sel-doc-v-err", basic_opts()).value(Some("lucy")).status(ValidateStatus::Error).size(ComponentSize::Small).build(theme, layer));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("sel-single", "带搜索框、清除与禁用态", "展开后支持关键字实时过滤、Escape 关闭与右侧一键清空，自动对齐触发框宽度。", "Select::new(\"sel\", opts).value(s.val.as_deref()).allow_clear(true).show_search(...).build(&theme, &mut layer)", d1),
-            CodeBoxSpec::new("sel-multi", "多选标签模式 (SelectMode::Multiple)", "多选器在框内渲染 24px 胶囊标签与关闭 `×`，下拉列表右侧显示主色对勾。", "Select::new(\"msel\", opts).mode(SelectMode::Multiple).values(s.vals.clone()).build(&theme, &mut layer)", d2),
-            CodeBoxSpec::new("sel-variants", "四种形态变体、尺寸与校验态", "支持 Outlined / Filled / Borderless / Underlined 四种 v6 变体、24/32/40 尺寸及 Error/Warning 状态。", "Select::new(\"sel\", opts).variant(Variant::Filled).size(ComponentSize::Small).build(&theme, &mut layer)", d3).ribbon("5.13+"),
-        ],
-        vec![
-            ApiRow::new("mode", "单选、多选或自由标签模式", "SelectMode (Single | Multiple | Tags)", "Single"),
-            ApiRow::new("variant / size / status", "形态变体 / 控件尺寸 / 校验状态", "Variant / ComponentSize / ValidateStatus", "Outlined / Middle / -"),
-            ApiRow::new("show_search / allow_clear", "弹层搜索过滤 / 一键清除", "(&TextEdit, Fn) / bool", "- / false"),
-        ],
-        vec![
-            TokenRow::new("option_selected_bg", "下拉选中项背景色", "Color", "#E6F4FF"),
-            TokenRow::new("multiple_item_height / bg", "多选标签高度与底色", "f32 / Color", "24.0 / rgba(0,0,0,0.06)"),
-        ],
-    )
-}
-
-fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = col()
-        .w_full()
-        .gap(16.0)
+    let d_clear = col()
+        .gap(12.0)
         .child(
             row()
-                .w_full()
-                .gap(14.0)
+                .gap(12.0)
                 .center_y()
-                .child(
-                    Slider::new("sld-doc-main", s.slider_val)
-                        .marks(vec![(0.0, "0°C"), (37.0, "37°C"), (100.0, "100°C")])
-                        .on_change(|st: &mut GalleryState, v, _| st.slider_val = v)
-                        .build(theme)
-                        .grow(1.0),
-                )
-                .child(Tag::new(format!("{:.0}°C", s.slider_val)).preset(PresetColor::Blue).build(theme)),
+                .child(Rate::new("rate-doc-clr-yes", 3.0).allow_clear(true).build(theme))
+                .child(text("allowClear: true（再次点击当前星清除）").font(theme.font_sm()).color(theme.color_text_secondary)),
         )
-        .child(Slider::new("sld-doc-dis", s.slider_val).disabled(true).build(theme));
+        .child(
+            row()
+                .gap(12.0)
+                .center_y()
+                .child(Rate::new("rate-doc-clr-no", 3.0).allow_clear(false).build(theme))
+                .child(text("allowClear: false").font(theme.font_sm()).color(theme.color_text_secondary)),
+        )
+        .child(
+            row()
+                .gap(12.0)
+                .center_y()
+                .child(Rate::new("rate-doc-ro", 4.0).disabled(true).build(theme))
+                .child(text("disabled: true（只读）").font(theme.font_sm()).color(theme.color_text_tertiary)),
+        );
+
+    let d_char = col()
+        .gap(12.0)
+        .child(
+            Rate::new("rate-doc-heart", 3.5)
+                .allow_half(true)
+                .character_icon(&icons::HEART_FILLED)
+                .color(hex(0xEB2F96))
+                .build(theme),
+        )
+        .child(
+            Rate::new("rate-doc-letter", 2.5)
+                .allow_half(true)
+                .character("A")
+                .size(ComponentSize::Large)
+                .build(theme),
+        )
+        .child(
+            Rate::new("rate-doc-cjk", 4.0)
+                .allow_half(true)
+                .character("好")
+                .build(theme),
+        )
+        .child(
+            Rate::new("rate-doc-fn", 3.0)
+                .character_icons(vec![
+                    &icons::DISLIKE,
+                    &icons::DISLIKE,
+                    &icons::SMILE,
+                    &icons::LIKE,
+                    &icons::FIRE_FILLED,
+                ])
+                .build(theme),
+        );
 
     render_doc_page(
         meta,
         s,
         theme,
-        false,
-        vec![CodeBoxSpec::new("sld-marks", "带刻度圆点、气泡提示与 1:1 拖拽滑动条", "自适应容器宽度 1:1 跟随鼠标拖拽，悬停显示数值气泡与光晕，支持 Escape 撤销本次拖拽及方向键微调。", "Slider::new(\"sld\", s.val).marks(vec![(0.0, \"0°C\"), (37.0, \"37°C\"), (100.0, \"100°C\")]).on_change(...).build(&theme)", d1)],
+        true,
         vec![
-            ApiRow::new("range(min, max) / step", "数值上下限区间与步长", "(f32, f32) / f32", "(0.0, 100.0) / 1.0"),
-            ApiRow::new("width / tooltip", "显式宽度（默认自适应父宽）与悬停数值气泡", "Option<f32> / bool", "None / true"),
-            ApiRow::new("marks", "按比例对齐的轨道刻度圆点与可点击文字", "Vec<(f32, String)>", "[]"),
+            CodeBoxSpec::new("rate-size", "基本与三种尺寸", "支持 Small (15px) / Middle (20px) / Large (25px) 三种尺寸评分。", "Rate::new(\"rate\", 3.0).size(ComponentSize::Large).build(&theme)", d_basic).ribbon("6.0+"),
+            CodeBoxSpec::new("rate-half", "半星与键盘微调", "开启 allow_half(true) 支持点击左/右半星，并支持键盘方向键按 0.5 步进微调。", "Rate::new(\"rate\", s.rate_val).allow_half(true).on_change(|st, v, _| st.rate_val = v).build(&theme)", d_half),
+            CodeBoxSpec::new("rate-tooltips", "文案展现与悬停提示", "通过 tooltips 为每一级星标配置悬停气泡与文案说明。", "Rate::new(\"rate\", v).tooltips([\"terrible\", \"bad\", \"normal\", \"good\", \"wonderful\"]).build(&theme)", d_tooltips),
+            CodeBoxSpec::new("rate-clear", "清除与只读状态", "默认 allow_clear(true) 允许再次点击清除；disabled(true) 进入只读态。", "Rate::new(\"rate\", 3.0).allow_clear(false).build(&theme)", d_clear),
+            CodeBoxSpec::new("rate-char", "其他字符与自定义图标", "可将星星替换为官方 SVG 图标、英文字母、中文字符或按位置映射不同图标。", "Rate::new(\"rate\", 3.5).allow_half(true).character_icon(&icons::HEART_FILLED).build(&theme)", d_char),
         ],
         vec![
-            TokenRow::new("rail_size / handle_size", "轨道高度与圆柄直径", "f32", "4.0 / 14.0"),
-            TokenRow::new("track_bg / track_hover_bg", "已滑过轨道默认与悬停色", "Color", "#91CAFF / #69B1FF"),
+            ApiRow::new("value", "当前评分数值", "f32", "0.0"),
+            ApiRow::new("count", "star 总数", "usize", "5"),
+            ApiRow::new("size", "星星尺寸 (Small / Middle / Large)", "ComponentSize", "Middle"),
+            ApiRow::new("allow_half", "是否允许半选", "bool", "false"),
+            ApiRow::new("allow_clear", "是否允许再次点击后清除", "bool", "true"),
+            ApiRow::new("disabled", "只读，无法进行交互", "bool", "false"),
+            ApiRow::new("tooltips", "自定义每项的悬停提示文案", "Vec<String>", "[]"),
+            ApiRow::new("character / character_icon", "自定义字符或官方 SVG 图标", "String / &'static Icon", "STAR_FILLED"),
+            ApiRow::new("color", "自定义点亮色值", "Color", "#FADB14"),
+            ApiRow::new("on_change", "评分变化时的回调", "Fn(&mut S, f32, &mut Tx)", "-"),
+        ],
+        vec![
+            TokenRow::new("starColor", "点亮星星金色 (yellow6)", "Color", "#FADB14"),
+            TokenRow::new("starBg", "未点亮星星底色", "Color", "rgba(0,0,0,0.06)"),
+            TokenRow::new("starSize / SM / LG", "中 / 小 / 大星星尺寸", "f32", "20.0 / 15.0 / 25.0"),
+            TokenRow::new("starHoverScale", "星星悬停缩放系数", "f32", "1.1"),
         ],
     )
 }
 
 fn doc_switch(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = row()
-        .flex_wrap()
+    let sw_dis = ENTRY_B_LOCAL.with(|c| c.borrow().sw_disabled);
+
+    let d_basic = Switch::new("sw-doc-1", s.switch_on)
+        .on_change(|st: &mut GalleryState| st.switch_on = !st.switch_on)
+        .build(theme);
+
+    let d_disabled = col()
+        .gap(8.0)
+        .items_start()
+        .child(Switch::new("sw-doc-dis", true).disabled(sw_dis).build(theme))
+        .child(
+            Button::new("Toggle disabled")
+                .key("sw-doc-toggle-dis")
+                .primary()
+                .on_press(|_: &mut GalleryState| {
+                    ENTRY_B_LOCAL.with(|c| {
+                        let mut st = c.borrow_mut();
+                        st.sw_disabled = !st.sw_disabled;
+                    });
+                })
+                .build(theme),
+        );
+
+    let d_text = col()
         .gap(16.0)
-        .center_y()
+        .items_start()
         .child(
-            Switch::new("sw-doc-1", s.switch_on)
-                .label("主开关")
-                .on_change(|st: &mut GalleryState| st.switch_on = !st.switch_on)
+            Switch::new("sw-doc-txt", true)
+                .checked_children("On")
+                .unchecked_children("Off")
                 .build(theme),
         )
         .child(
-            Switch::new("sw-doc-txt", s.switch_on)
-                .checked_children("开启")
-                .unchecked_children("关闭")
-                .label("文字开关")
-                .on_change(|st: &mut GalleryState| st.switch_on = !st.switch_on)
+            Switch::new("sw-doc-num", true)
+                .checked_children("1")
+                .unchecked_children("0")
                 .build(theme),
         )
+        .child(
+            Switch::new("sw-doc-ic", true)
+                .checked_icon(&icons::CHECK)
+                .unchecked_icon(&icons::CLOSE)
+                .build(theme),
+        )
+        .child(
+            Switch::new("sw-doc-ic-txt", true)
+                .checked_icon(&icons::SMILE)
+                .checked_children("Happy")
+                .unchecked_icon(&icons::FROWN)
+                .unchecked_children("Sad")
+                .build(theme),
+        );
+
+    let d_size = col()
+        .gap(5.0)
+        .items_start()
+        .child(Switch::new("sw-doc-md", true).build(theme))
         .child(
             Switch::new("sw-doc-sm", s.switch_small_on)
                 .small(true)
-                .label("迷你开关")
                 .on_change(|st: &mut GalleryState| st.switch_small_on = !st.switch_small_on)
                 .build(theme),
-        )
-        .child(Switch::new("sw-doc-load", true).loading(true).label("加载中开关").build(theme))
-        .child(Switch::new("sw-doc-dis", false).disabled(true).label("禁用开关").build(theme));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("sw-basic", "基本用法、文字自适应、小尺寸与加载中", "标准 44×22 / 迷你 28×16 尺寸，文字开关按中英文宽度自动撑宽，loading 态在白色把手内驱动 GPU 旋转加载图标。", "Switch::new(\"sw\", s.on).checked_children(\"开启\").unchecked_children(\"关闭\").on_change(...).build(&theme)", d1)],
-        vec![
-            ApiRow::new("small", "小号开关 (28×16)", "bool", "false (44×22)"),
-            ApiRow::new("checked_children / unchecked_children", "开启与关闭状态内嵌文案", "Option<String>", "None"),
-            ApiRow::new("loading / disabled", "加载锁定态 / 禁用态", "bool", "false"),
-        ],
-        vec![
-            TokenRow::new("track_height / handle_size", "轨道高度与圆形把手直径", "f32", "22.0 / 18.0"),
-            TokenRow::new("color_text_quaternary", "未选中开关轨道默认色", "Color", "rgba(0,0,0,0.25)"),
-        ],
-    )
-}
-
-fn doc_time_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let demo = row()
-        .flex_wrap()
-        .gap(16.0)
-        .center_y()
-        .child(
-            el_w(
-                180.0,
-                TimePicker::new("tp-doc-main", s.time_val)
-                    .open(s.time_open)
-                    .on_toggle(|st: &mut GalleryState| st.time_open = !st.time_open)
-                    .on_close(|st: &mut GalleryState, _| st.time_open = false)
-                    .on_change(|st: &mut GalleryState, t, _| st.time_val = Some(t))
-                    .on_clear(|st: &mut GalleryState, _| st.time_val = None)
-                    .build(theme, layer),
-            ),
-        )
-        .child(
-            el_w(
-                156.0,
-                TimePicker::new("tp-doc-hm", Some(TimeValue::new(9, 30, 0)))
-                    .show_seconds(false)
-                    .variant(Variant::Filled)
-                    .build(theme, layer),
-            ),
         );
 
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("tp-basic", "时 / 分 / 秒三列时间选择", "点击弹出 HH : mm : ss 滚动列面板，底部附带 Now 当前时间快捷项与 OK 确认按钮。", "TimePicker::new(\"tp\", s.time_val).open(s.time_open).on_change(...).build(&theme, &mut layer)", demo)],
-        vec![
-            ApiRow::new("TimeValue::new(h, m, s)", "24 小时制时间结构", "(u8, u8, u8)", "00:00:00"),
-            ApiRow::new("on_change", "点选时/分/秒数值回调", "Fn(&mut S, TimeValue, &mut Tx)", "-"),
-        ],
-        vec![TokenRow::new("time_column_width", "单列数字选择宽度", "f32", "56.0")],
-    )
-}
-
-fn el_w(w: f32, child: El) -> El {
-    rune::el().w(w).child(child)
-}
-
-fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let demo = Transfer::new(
-        "tr-doc-main",
-        vec![
-            TransferItem::new("k1", "content1 · Button"),
-            TransferItem::new("k2", "content2 · Select"),
-            TransferItem::new("k3", "content3 · Table"),
-            TransferItem::new("k4", "content4 · Modal"),
-            TransferItem::new("k5", "content5 · Tree").disabled(true),
-        ],
-    )
-    .titles("Source 源列表", "Target 目标列表")
-    .on_toggle_item(|st: &mut GalleryState, right, k, _| {
-        if right { st.transfer.toggle_right(k); } else { st.transfer.toggle_left(k); }
-    })
-    .on_move(|st: &mut GalleryState, to_right, _| {
-        if to_right { st.transfer.move_to_right(); } else { st.transfer.move_to_left(); }
-    })
-    .build(&s.transfer, theme);
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("tr-basic", "双栏穿梭框与头部三态全选", "40px 头部含三态全选与条目计数，选中行呈现主色浅底高亮，中间提供 Small 主色 `>` / `<` 穿梭按钮。", "Transfer::new(\"tr\", items).titles(\"Source\", \"Target\").on_toggle_item(...).on_move(...).build(&s.transfer, &theme)", demo)],
-        vec![
-            ApiRow::new("titles / disabled", "左右双栏标题与整体禁用开关", "(&str, &str) / bool", "(\"Source\", \"Target\") / false"),
-            ApiRow::new("TransferState", "管理 target_keys / left_checked / right_checked", "TransferState", "-"),
-        ],
-        vec![
-            TokenRow::new("header_height / item_height", "面板头部与列表行高度", "f32", "40.0 / 32.0"),
-            TokenRow::new("list_width / list_height", "穿梭框单栏宽高与 8px 圆角", "f32", "212.0 / 240.0"),
-        ],
-    )
-}
-
-fn doc_tree_select(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let demo = el_w(
-        280.0,
-        TreeSelect::new(
-            "ts-doc-main",
-            vec![TreeNode::new("root", "parent 1").children(vec![
-                TreeNode::new("parent-1-0", "parent 1-0").children(vec![
-                    TreeNode::new("leaf-tokens", "leaf1 · Token Engine"),
-                    TreeNode::new("leaf-grid", "leaf2 · 24-Col Grid"),
-                ]),
-                TreeNode::new("leaf-overlay", "parent 1-1 · OverlayLayer"),
-            ])],
-        )
-        .value(s.tree_sel_val.as_deref())
-        .expanded(s.tree_sel_expanded.clone())
-        .open(s.tree_sel_open)
-        .on_toggle(|st: &mut GalleryState| st.tree_sel_open = !st.tree_sel_open)
-        .on_close(|st: &mut GalleryState, _| st.tree_sel_open = false)
-        .on_select(|st: &mut GalleryState, k, _| st.tree_sel_val = Some(k.to_owned()))
-        .on_expand(|st: &mut GalleryState, k, _| {
-            if let Some(p) = st.tree_sel_expanded.iter().position(|x| x == k) {
-                st.tree_sel_expanded.remove(p);
-            } else {
-                st.tree_sel_expanded.push(k.to_owned());
-            }
-        })
-        .build(theme, layer),
-    );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("ts-basic", "树型层级下拉选择", "在下拉浮层中内嵌可展开/折叠的树结构，点击任意节点完成选值。", "TreeSelect::new(\"ts\", tree).value(s.val.as_deref()).expanded(s.exp.clone()).open(s.open).build(&theme, &mut layer)", demo)],
-        vec![
-            ApiRow::new("expanded", "当前展开的树节点 key 列表", "Vec<String>", "[]"),
-            ApiRow::new("on_select / on_expand", "节点选中与折叠箭头点击回调", "Fn(&mut S, &str, &mut Tx)", "-"),
-        ],
-        vec![TokenRow::new("node_selected_bg", "树节点选中背景色", "Color", "#E6F4FF")],
-    )
-}
-
-fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let mut demo_files = s.upload_files.clone();
-    if !demo_files.iter().any(|f| f.status == UploadStatus::Error) {
-        demo_files.push(UploadFile {
-            uid: "err-sample".into(),
-            name: "corrupted-archive.bin".into(),
-            status: UploadStatus::Error,
-        });
-    }
-
-    let d1 = Upload::new("up-doc-btn", demo_files)
-        .on_trigger(|st: &mut GalleryState, _| {
-            let n = st.upload_files.len() + 1;
-            st.upload_files.push(UploadFile {
-                uid: format!("f{n}"),
-                name: format!("release-asset-{n}.tar.gz"),
-                status: UploadStatus::Done,
-            });
-        })
-        .on_remove(|st: &mut GalleryState, uid, _| st.upload_files.retain(|f| f.uid != uid))
-        .build(theme);
-
-    let d2 = Upload::new("up-doc-drag", s.upload_files.clone())
-        .dragger(true)
-        .on_trigger(|st: &mut GalleryState, _| {
-            let n = st.upload_files.len() + 1;
-            st.upload_files.push(UploadFile {
-                uid: format!("f{n}"),
-                name: format!("dragger-bundle-{n}.wasm"),
-                status: UploadStatus::Done,
-            });
-        })
-        .on_remove(|st: &mut GalleryState, uid, _| st.upload_files.retain(|f| f.uid != uid))
-        .build(theme);
+    let d_loading = col()
+        .gap(5.0)
+        .items_start()
+        .child(Switch::new("sw-doc-load", true).loading(true).build(theme))
+        .child(Switch::new("sw-doc-load-sm", false).small(true).loading(true).build(theme));
 
     render_doc_page(
         meta,
@@ -478,17 +469,30 @@ fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         theme,
         true,
         vec![
-            CodeBoxSpec::new("up-click", "点击上传与多态文件列表", "支持 Done 附件图标、Uploading 旋转加载图标 + 2px 进度条、Error 红色错误态及悬停显现删除图标。", "Upload::new(\"up\", s.files.clone()).on_trigger(...).on_remove(...).build(&theme)", d1),
-            CodeBoxSpec::new("up-dragger", "拖拽上传区域 (Upload.Dragger)", "开启 .dragger(true) 渲染虚线边框与 48px 主色 INBOX 图标区域，悬停边框高亮为主色。", "Upload::new(\"up-drag\", s.files.clone()).dragger(true).build(&theme)", d2),
+            CodeBoxSpec::new("sw-basic", "基本", "最简单的用法，0.2s ease-in-out 平滑过渡把手与点击弥散 <Wave /> 波纹。", "Switch::new(\"sw\", s.on).on_change(|st| st.on = !st.on).build(&theme)", d_basic),
+            CodeBoxSpec::new("sw-disabled", "不可用", "Switch 失效状态（禁用后隐藏把手阴影并屏蔽交互与波纹）。", "Switch::new(\"sw\", true).disabled(true).build(&theme)", d_disabled),
+            CodeBoxSpec::new("sw-text", "文字和图标", "带有文字和图标，轨道宽度由左右最长文案与官方 SVG 图标自然撑开并平滑滑移切换。", "Switch::new(\"sw\", true).checked_icon(&icons::CHECK).unchecked_icon(&icons::CLOSE).build(&theme)", d_text),
+            CodeBoxSpec::new("sw-size", "两种大小", "size=\"small\" 表示小号开关（28×16），默认为标准 44×22 尺寸。", "Switch::new(\"sw-sm\", s.on).small(true).on_change(...).build(&theme)", d_size),
+            CodeBoxSpec::new("sw-loading", "加载中", "标识开关操作仍在执行中，把手内嵌官方 SPINNING LoadingOutlined 图标并屏蔽交互与阴影。", "Switch::new(\"sw\", true).loading(true).build(&theme)", d_loading),
         ],
         vec![
-            ApiRow::new("dragger / disabled", "拖拽大面板形态与禁用态", "bool", "false"),
-            ApiRow::new("title / hint", "拖拽区主提示与副说明文案", "Option<String>", "官方默认文案"),
-            ApiRow::new("UploadStatus", "Done | Uploading(u8) | Error", "UploadStatus", "Done"),
+            ApiRow::new("checked", "指定当前是否选中", "bool", "false"),
+            ApiRow::new("size / small", "开关大小 (Middle 44×22 / Small 28×16)", "ComponentSize / bool", "Middle / false"),
+            ApiRow::new("disabled", "是否禁用", "bool", "false"),
+            ApiRow::new("loading", "加载中的开关", "bool", "false"),
+            ApiRow::new("wave", "是否开启点击弥散 <Wave /> 波纹效果", "bool", "true"),
+            ApiRow::new("checked_children / unchecked_children", "开启与关闭状态内嵌文字", "Option<String>", "None"),
+            ApiRow::new("checked_icon / unchecked_icon", "开启与关闭状态内嵌官方 SVG 图标", "Option<&'static Icon>", "None"),
+            ApiRow::new("on_change", "变化时的回调函数（受控模式）", "Fn(&mut S)", "-"),
+            ApiRow::new("on_click", "点击时的回调函数（兼容非受控点击监听）", "Fn(&mut S)", "-"),
         ],
         vec![
-            TokenRow::new("color_fill_alter", "拖拽区默认背景色", "Color", "#FAFAFA / #1D1D1D"),
-            TokenRow::new("upload_thumbnail_size", "拖拽区 INBOX 主图标尺寸", "f32", "48.0"),
+            TokenRow::new("trackHeight / trackHeightSM", "标准 / 小号开关轨道高度", "f32", "22.0 / 16.0"),
+            TokenRow::new("trackMinWidth / SM", "标准 / 小号开关最小宽度", "f32", "44.0 / 28.0"),
+            TokenRow::new("handleSize / handleSizeSM", "标准 / 小号圆形把手直径", "f32", "18.0 / 12.0"),
+            TokenRow::new("trackPadding", "把手与轨道内边距", "f32", "2.0"),
+            TokenRow::new("innerMinMargin / MaxMargin", "内容区域最小/最大水平留白", "f32", "9.0 / 24.0"),
+            TokenRow::new("handleShadow", "开关把手底部柔和投影", "Shadow", "0 2px 4px rgba(0,35,11,0.2)"),
         ],
     )
 }

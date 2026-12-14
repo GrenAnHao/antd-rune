@@ -1,0 +1,8 @@
+splitter/size:
+  - name: drag_bar_and_cancel
+    steps:
+      - capture: before
+      - drag: { target: { web_selector: ".ant-splitter-bar-dragger", rune_key: "split-basic/bar" }, dx: 60, dy: 0, dur_ms: 160 }
+      - capture: after_drag
+      - drag: { target: { web_selector: ".ant-splitter-bar-dragger", rune_key: "split-basic/bar" }, dx: 60, dy: 0, dur_ms: 160, cancel_escape: true }
+      - capture: after_escape

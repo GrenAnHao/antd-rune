@@ -1,0 +1,17 @@
+{
+  "component": "tooltip",
+  "mapped_demos": 4,
+  "missing_demos": 5,
+  "passed_scenarios": 0,
+  "total_scenarios": 11,
+  "total_findings": 892,
+  "findings_by_category": {
+    "extra-element": 78,
+    "interaction-broken": 1,
+    "missing-demo": 5,
+    "layout-major": 544,
+    "layout-minor": 232,
+    "color": 3,
+    "missing-element": 29
+  }
+}

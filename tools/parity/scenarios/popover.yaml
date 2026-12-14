@@ -1,0 +1,6 @@
+popover/basic:
+  - name: hover_popover
+    steps:
+      - capture: before
+      - hover: { role: button, text: "Hover me" }
+      - capture: opened

@@ -1,9 +1,18 @@
 //! Ant Design `Layout` page structure (`Layout`, `Header`, `Sider`, `Content`, `Footer`).
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use rune::{Color, Cursor, El, Spring, col, el, row};
 
+use super::grid::Breakpoint;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
+
+thread_local! {
+    /// Uncontrolled collapse state for `Sider` instances that omit `.collapsed(...)`.
+    static SIDER_COLLAPSED: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SiderTheme {
@@ -16,6 +25,8 @@ pub enum SiderTheme {
 pub struct Layout {
     key: Option<String>,
     has_sider: bool,
+    transparent: bool,
+    bg: Option<Color>,
     children: Vec<El>,
 }
 
@@ -24,6 +35,8 @@ impl Layout {
         Self {
             key: None,
             has_sider: false,
+            transparent: false,
+            bg: None,
             children: Vec::new(),
         }
     }
@@ -35,6 +48,19 @@ impl Layout {
 
     pub fn has_sider(mut self, has_sider: bool) -> Self {
         self.has_sider = has_sider;
+        self
+    }
+
+    /// Omits the default `color_bg_layout` background fill when children already tile 100% of the box.
+    pub fn transparent(mut self) -> Self {
+        self.transparent = true;
+        self
+    }
+
+    /// Overrides the background fill color (`theme.color_bg_layout` by default).
+    pub fn bg(mut self, color: Color) -> Self {
+        self.bg = Some(color);
+        self.transparent = false;
         self
     }
 
@@ -55,8 +81,10 @@ impl Layout {
             col().grow(1.0)
         }
         .min_h(0.0)
-        .min_w(0.0)
-        .fill(theme.color_bg_layout);
+        .min_w(0.0);
+        if !self.transparent {
+            container = container.fill(self.bg.unwrap_or(theme.color_bg_layout));
+        }
         if let Some(key) = self.key {
             container = container.key(key);
         }
@@ -136,13 +164,18 @@ impl Default for Header {
     }
 }
 
-/// Collapsible `Layout.Sider` (`200pt` expanded ↔ `64pt` collapsed) with built-in trigger footer.
+/// Collapsible `Layout.Sider` (`200pt` expanded ↔ `64pt` collapsed) with optional built-in trigger,
+/// `reverse_arrow`, responsive `breakpoint`, and uncontrolled fallback.
 pub struct Sider {
     key: String,
     width: f32,
     collapsed_width: f32,
-    collapsed: bool,
+    collapsed: Option<bool>,
+    default_collapsed: bool,
     collapsible: bool,
+    hide_trigger: bool,
+    reverse_arrow: bool,
+    breakpoint: Option<Breakpoint>,
     sider_theme: SiderTheme,
     children: Vec<El>,
     on_collapse: Option<rune::TxHandler>,
@@ -154,8 +187,12 @@ impl Sider {
             key: key.into(),
             width: 200.0,
             collapsed_width: 64.0,
-            collapsed: false,
+            collapsed: None,
+            default_collapsed: false,
             collapsible: false,
+            hide_trigger: false,
+            reverse_arrow: false,
+            breakpoint: None,
             sider_theme: SiderTheme::Dark,
             children: Vec::new(),
             on_collapse: None,
@@ -173,12 +210,35 @@ impl Sider {
     }
 
     pub fn collapsed(mut self, collapsed: bool) -> Self {
-        self.collapsed = collapsed;
+        self.collapsed = Some(collapsed);
+        self
+    }
+
+    pub fn default_collapsed(mut self, collapsed: bool) -> Self {
+        self.default_collapsed = collapsed;
         self
     }
 
     pub fn collapsible(mut self, collapsible: bool) -> Self {
         self.collapsible = collapsible;
+        self
+    }
+
+    /// Hides the built-in bottom trigger bar (matching Ant Design `trigger={null}` for custom triggers).
+    pub fn hide_trigger(mut self, hide: bool) -> Self {
+        self.hide_trigger = hide;
+        self
+    }
+
+    /// Reverses the collapse arrow direction (for right-side `Sider`).
+    pub fn reverse_arrow(mut self, reverse: bool) -> Self {
+        self.reverse_arrow = reverse;
+        self
+    }
+
+    /// Automatically collapses the `Sider` when the viewport is narrower than `bp`.
+    pub fn breakpoint(mut self, bp: Breakpoint) -> Self {
+        self.breakpoint = Some(bp);
         self
     }
 
@@ -203,7 +263,16 @@ impl Sider {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
-        let w = if self.collapsed { self.collapsed_width } else { self.width };
+        let bp_collapsed = self.breakpoint.is_some_and(|bp| theme.breakpoint() < bp);
+        let is_collapsed = self.collapsed.unwrap_or_else(|| {
+            SIDER_COLLAPSED.with(|m| {
+                m.borrow()
+                    .get(&self.key)
+                    .copied()
+                    .unwrap_or(self.default_collapsed || bp_collapsed)
+            })
+        });
+        let w = if is_collapsed { self.collapsed_width } else { self.width };
         let (bg, trigger_bg, trigger_fg) = match self.sider_theme {
             SiderTheme::Dark => (
                 theme.components.layout_sider_bg,
@@ -238,16 +307,21 @@ impl Sider {
 
         root = root.child(body);
 
-        if self.collapsible {
-            let icon_glyph = if self.collapsed {
+        if self.collapsible && !self.hide_trigger {
+            let show_right = is_collapsed ^ self.reverse_arrow;
+            let icon_glyph = if show_right {
                 &crate::icons::RIGHT
             } else {
                 &crate::icons::LEFT
             };
+            let key_for_toggle = self.key.clone();
+            let controlled = self.collapsed.is_some();
+            let def_col = self.default_collapsed || bp_collapsed;
+            let user_h = self.on_collapse;
             let mut trigger = el()
                 .key(format!("{}/trigger", self.key))
                 .role("button")
-                .label(if self.collapsed { "Expand sidebar" } else { "Collapse sidebar" })
+                .label(if is_collapsed { "Expand sidebar" } else { "Collapse sidebar" })
                 .w_full()
                 .h(48.0)
                 .center()
@@ -260,12 +334,21 @@ impl Sider {
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .keyboard_focus_only()
-                .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(theme));
+                .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(theme))
+                .on_press(rune::TxHandler::from_erased(move |s, tx| {
+                    if !controlled {
+                        SIDER_COLLAPSED.with(|m| {
+                            let mut map = m.borrow_mut();
+                            let cur = map.get(&key_for_toggle).copied().unwrap_or(def_col);
+                            map.insert(key_for_toggle.clone(), !cur);
+                        });
+                    }
+                    if let Some(h) = &user_h {
+                        h.call(s, tx);
+                    }
+                }));
             if self.sider_theme == SiderTheme::Light {
                 trigger = trigger.border_sides([1.0, 0.0, 0.0, 0.0], theme.color_border_secondary);
-            }
-            if let Some(h) = self.on_collapse {
-                trigger = trigger.on_press(h);
             }
             root = root.child(trigger);
         }
@@ -278,6 +361,7 @@ impl Sider {
 pub struct Content {
     key: Option<String>,
     padding: Option<f32>,
+    bg: Option<Color>,
     children: Vec<El>,
 }
 
@@ -286,6 +370,7 @@ impl Content {
         Self {
             key: None,
             padding: None,
+            bg: None,
             children: Vec::new(),
         }
     }
@@ -297,6 +382,11 @@ impl Content {
 
     pub fn padding(mut self, p: f32) -> Self {
         self.padding = Some(p);
+        self
+    }
+
+    pub fn bg(mut self, bg: Color) -> Self {
+        self.bg = Some(bg);
         self
     }
 
@@ -317,6 +407,9 @@ impl Content {
             .min_w(0.0)
             .padding(self.padding.unwrap_or(theme.padding_lg))
             .children(self.children);
+        if let Some(bg) = self.bg {
+            c = c.fill(bg);
+        }
         if let Some(key) = self.key {
             c = c.key(key);
         }
@@ -333,6 +426,7 @@ impl Default for Content {
 /// Page `Layout.Footer`.
 pub struct Footer {
     key: Option<String>,
+    bg: Option<Color>,
     children: Vec<El>,
 }
 
@@ -340,6 +434,7 @@ impl Footer {
     pub fn new() -> Self {
         Self {
             key: None,
+            bg: None,
             children: Vec::new(),
         }
     }
@@ -349,8 +444,18 @@ impl Footer {
         self
     }
 
+    pub fn bg(mut self, bg: Color) -> Self {
+        self.bg = Some(bg);
+        self
+    }
+
     pub fn child(mut self, child: El) -> Self {
         self.children.push(child);
+        self
+    }
+
+    pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
+        self.children.extend(children);
         self
     }
 
@@ -360,7 +465,7 @@ impl Footer {
             .px(theme.padding_lg)
             .py(theme.padding)
             .items_center()
-            .fill(theme.color_bg_layout)
+            .fill(self.bg.unwrap_or(theme.color_bg_layout))
             .children(self.children);
         if let Some(key) = self.key {
             f = f.key(key);

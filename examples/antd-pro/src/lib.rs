@@ -356,6 +356,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                                 ],
                             )
                             .open(s.user_menu_open)
+                            .trigger(DropdownTrigger::Click)
                             .on_close(|st: &mut ProState, _| st.user_menu_open = false)
                             .on_select(|st: &mut ProState, k, _| st.messages.info(format!("Account action: {k}")))
                             .build(&theme, &mut layer),

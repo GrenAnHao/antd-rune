@@ -279,6 +279,7 @@ fn mini_feedback_b(slug: &str, theme: &AntTheme) -> El {
         theme.color_fill_tertiary,
         theme.color_border_secondary,
     );
+    let static_theme = AntTheme { motion: false, ..theme.clone() };
     match slug {
         "result" => col()
             .center()
@@ -292,7 +293,7 @@ fn mini_feedback_b(slug: &str, theme: &AntTheme) -> El {
             .items_start()
             .child(el().w(26.0).h(26.0).radius(13.0).fill(fill2))
             .child(col().grow(1.0).gap(6.0).child(bar(42.0, 5.0, fill2)).child(bar(68.0, 4.0, fill2)).child(bar(54.0, 4.0, fill2))),
-        "spin" => Spin::new().size(ComponentSize::Large).build(theme),
+        "spin" => Spin::new().size(ComponentSize::Large).build(&static_theme),
         "watermark" => col()
             .w(108.0)
             .h(62.0)
@@ -316,7 +317,7 @@ fn mini_feedback_b(slug: &str, theme: &AntTheme) -> El {
         "app" => BorderBeam::new(
             col().w(104.0).padding(10.0).gap(5.0).center().child(text("AntApp").font(theme.font_strong()).color(pri)).child(bar(58.0, 4.0, fill2)),
         )
-        .build(theme),
+        .build(&static_theme),
         _ => col()
             .w(108.0)
             .padding(8.0)

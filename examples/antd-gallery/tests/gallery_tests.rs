@@ -222,3 +222,221 @@ fn responsive_breakpoints_reflow_layout_without_overflow_and_drawer_works() {
     assert!(c0[2] >= 420.0 && c1[1] > c0[1] + c0[3], "Overview cards must stack 1-col at 480px: c0={c0:?} c1={c1:?}");
     assert!(rt.duplicate_keys().is_empty());
 }
+
+#[test]
+fn gallery_doc_anchor_two_way_and_sticky_toc() {
+    antd_rune::Anchor::clear_cache();
+    let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
+    rt.state.open_doc("button");
+    rt.frame(0.0);
+    for _ in 0..4 {
+        rt.frame(0.05);
+    }
+
+    let rect_of = |rt: &rune::Runtime<antd_gallery::state::GalleryState>, key: &str| -> [f32; 4] {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("expected `{key}`"))
+            .rect
+    };
+
+    assert_eq!(rt.state.active_anchor, "when-to-use");
+    let vp = rect_of(&rt, "gal-scroll");
+
+    // 1. Click right-side TOC "API" -> smoothly glides page down, activates "api", and keeps TOC sticky
+    let api_y0 = rect_of(&rt, "sec-api")[1];
+    rt.click("doc-anchor-button/api");
+    rt.frame(0.016);
+    rt.frame(0.05);
+    let api_mid = rect_of(&rt, "sec-api")[1];
+    assert!(
+        api_mid < api_y0 - 20.0,
+        "clicking TOC API must start gliding smoothly: before={api_y0}, mid={api_mid}"
+    );
+    for _ in 0..28 {
+        rt.frame(0.05);
+    }
+    assert_eq!(rt.state.active_anchor, "api");
+    let api_rect = rect_of(&rt, "sec-api");
+    assert!(
+        api_rect[1] <= vp[1] + vp[3] * 0.5,
+        "clicking TOC API must scroll sec-api into upper viewport: api={api_rect:?} vp={vp:?}"
+    );
+    let toc_rect = rect_of(&rt, "doc-toc-button");
+    assert!(
+        toc_rect[1] >= vp[1] && toc_rect[1] <= vp[1] + 40.0,
+        "right-side TOC must remain sticky near viewport top while scrolled: toc={toc_rect:?} vp={vp:?}"
+    );
+
+    // 2. BackTop smoothly glides back to y=0 -> scroll-spy automatically syncs active_anchor back to "when-to-use"
+    rt.click("gal-back-top");
+    for _ in 0..30 {
+        rt.frame(0.05);
+    }
+    assert_eq!(
+        rt.state.active_anchor, "when-to-use",
+        "BackTop must auto-sync active_anchor back to when-to-use"
+    );
+
+    // 3. Wheel-scroll down through Button doc page -> active_anchor advances automatically
+    let mid_x = vp[0] + vp[2] * 0.4;
+    let mid_y = vp[1] + vp[3] * 0.5;
+    for _ in 0..8 {
+        rt.wheel(mid_x, mid_y, -300.0);
+        for _ in 0..4 {
+            rt.frame(0.05);
+        }
+    }
+    assert_ne!(
+        rt.state.active_anchor, "when-to-use",
+        "wheel-scrolling down long doc page must automatically sync right-side TOC active anchor"
+    );
+
+    // 4. Open Anchor doc page -> verify embedded scrollable demo two-way smooth binding
+    rt.state.open_doc("anchor");
+    rt.frame(0.016);
+    rt.click("gal-back-top");
+    for _ in 0..30 {
+        rt.frame(0.05);
+    }
+    assert_eq!(antd_rune::Anchor::active_key("anc-demo-vert").as_deref(), Some("part-1"));
+    rt.click("anc-demo-vert/part-2");
+    for _ in 0..24 {
+        rt.frame(0.05);
+    }
+    assert_eq!(antd_rune::Anchor::active_key("anc-demo-vert").as_deref(), Some("part-2"));
+
+    let dvp = rect_of(&rt, "anc-demo-vert-scroll");
+    rt.wheel(dvp[0] + dvp[2] * 0.5, dvp[1] + dvp[3] * 0.5, 220.0);
+    for _ in 0..10 {
+        rt.frame(0.05);
+    }
+    assert_eq!(
+        antd_rune::Anchor::active_key("anc-demo-vert").as_deref(),
+        Some("part-1"),
+        "wheel-scrolling embedded Anchor basic demo back up must sync highlight to part-1"
+    );
+    assert!(rt.duplicate_keys().is_empty());
+}
+
+#[test]
+fn navbar_global_fps_meter_updates_and_toggles_cleanly() {
+    let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+    assert!(rt.find("gal-fps-pill").is_some(), "navbar must render global FPS pill");
+    assert!(
+        !rt.state.fps.continuous && !rt.state.fps.has_sample,
+        "FPS meter must start in on-demand 0-FPS idle mode"
+    );
+    assert_eq!(rt.state.fps.live_text.get().as_ref(), "0 FPS · 按需");
+
+    // Static pages (overview, menu) must produce zero continuous FPS wakes or samples when stepped.
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(
+        !rt.state.fps.has_sample,
+        "static page in default on-demand mode must not trigger continuous FpsMeter sampling"
+    );
+    rt.click("gal-menu/item-button");
+    rt.frame(0.016);
+    assert_eq!(rt.state.active_doc, "button");
+    assert_eq!(rt.state.fps.live_text.get().as_ref(), "0 FPS · 按需");
+
+    // Clicking FPS pill toggles explicit continuous benchmark sampling.
+    rt.click("gal-fps-pill");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.fps.continuous, "clicking FPS pill must enable continuous FPS mode");
+
+    for _ in 0..20 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.state.fps.has_sample, "20 frames at 60Hz (~0.33s >= 0.25s) must produce an FPS sample");
+    assert!(
+        (rt.state.fps.fps - 60.0).abs() <= 5.0,
+        "expected ~60 FPS, got {} FPS",
+        rt.state.fps.fps
+    );
+    assert!(
+        (rt.state.fps.frame_ms - 16.67).abs() <= 2.5,
+        "expected ~16.7ms frame time, got {}ms",
+        rt.state.fps.frame_ms
+    );
+    let live_readout = rt.state.fps.live_text.get();
+    assert!(
+        live_readout.contains("60 FPS") && live_readout.contains("ms"),
+        "XL navbar FPS live text should include FPS and ms readout, got `{live_readout}`"
+    );
+
+    rt.click("gal-fps-pill");
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.fps.continuous, "clicking FPS pill again must return to on-demand mode");
+    assert_eq!(rt.state.fps.live_text.get().as_ref(), "0 FPS · 按需");
+    assert!(rt.duplicate_keys().is_empty());
+
+    // Parity isolate mode must not collect continuous FPS wakes or alter state even if continuous is on.
+    let mut iso_rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
+    iso_rt.state.isolate_demo = Some("spin/basic".into());
+    iso_rt.state.fps.continuous = true;
+    iso_rt.frame(0.0);
+    for _ in 0..25 {
+        iso_rt.frame(1.0 / 60.0);
+    }
+    assert!(
+        !iso_rt.state.fps.has_sample,
+        "isolate_demo mode must bypass FpsMeter sampling"
+    );
+}
+
+#[test]
+fn branding_uses_ant_design_rune_and_crate_version() {
+    let ver = env!("CARGO_PKG_VERSION");
+    let vtag = concat!("v", env!("CARGO_PKG_VERSION"));
+    let collect_text = |rt: &rune::Runtime<antd_gallery::state::GalleryState>| -> String {
+        rt.elements()
+            .into_iter()
+            .filter_map(|e| e.text.or(e.label))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    };
+
+    let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+
+    assert_eq!(rt.state.version, ver, "gallery version must match CARGO_PKG_VERSION");
+    let brand_label = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("nav-brand-home"))
+        .and_then(|e| e.label)
+        .unwrap_or_default();
+    assert_eq!(brand_label, "Ant Design Rune 首页");
+
+    let overview_text = collect_text(&rt);
+    assert!(overview_text.contains("Ant Design Rune"), "navbar must show Ant Design Rune brand");
+    assert!(overview_text.contains(vtag), "navbar/sidebar must show crate version tag `{vtag}`");
+    assert!(!overview_text.contains("6.7.3"), "official 6.7.3 version must not appear on overview");
+
+    // Version dropdown lists our crate version, not official 6.7.3 / 6.7.0 / 5.24.0.
+    rt.click("nav-version-btn");
+    rt.frame(0.016);
+    assert!(rt.state.version_open, "clicking nav-version-btn must open version dropdown");
+    let dd_text = collect_text(&rt);
+    assert!(dd_text.contains(vtag) && dd_text.contains("当前版本"), "version dropdown must list current crate version `{vtag}`: {dd_text}");
+    assert!(!dd_text.contains("6.7.3") && !dd_text.contains("5.24.0"), "version dropdown must not list official antd versions");
+
+    // Changelog page uses cl-card-current and crate version instead of v6.7.0.
+    rt.click("nav-version-dd/item-1");
+    rt.frame(0.016);
+    assert!(!rt.state.version_open, "selecting changelog item must close version dropdown");
+    assert_eq!(rt.state.active_doc, "changelog", "selecting changelog item must navigate to changelog");
+    assert!(
+        rt.elements().into_iter().any(|e| e.key.as_deref() == Some("cl-card-current")),
+        "changelog card must use `cl-card-current`"
+    );
+    let changelog_text = collect_text(&rt);
+    assert!(changelog_text.contains(vtag), "changelog must show `{vtag}`");
+    assert!(!changelog_text.contains("v6.7.0") && !changelog_text.contains("6.7.3"), "changelog must not show official antd version numbers");
+    assert!(rt.duplicate_keys().is_empty());
+}

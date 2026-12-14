@@ -1,0 +1,20 @@
+dropdown/basic:
+  - name: hover_menu
+    steps:
+      - capture: closed
+      - hover: { role: link, text: "Hover me", web_selector: ".ant-dropdown-trigger", rune_key: "dd-basic-tr" }
+      - capture: opened
+
+dropdown/extra:
+  - name: hover_extra
+    steps:
+      - capture: closed
+      - hover: { role: link, text: "Hover me", web_selector: ".ant-dropdown-trigger", rune_key: "dd-extra-tr" }
+      - capture: opened
+
+dropdown/trigger:
+  - name: click_trigger
+    steps:
+      - capture: closed
+      - click: { role: link, text: "Click me", web_selector: ".ant-dropdown-trigger", rune_key: "dd-trigger-tr" }
+      - capture: opened

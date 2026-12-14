@@ -1,0 +1,8 @@
+modal/basic:
+  - name: open_and_escape
+    steps:
+      - capture: closed
+      - click: { role: button, text: "Open Modal" }
+      - capture: opened
+      - key: Escape
+      - capture: after_escape

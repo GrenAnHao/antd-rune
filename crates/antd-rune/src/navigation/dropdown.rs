@@ -1,23 +1,50 @@
 //! Ant Design `Dropdown` and `DropdownButton` (`Navigation`).
 
-use rune::{Color, Cursor, El, ScrollSpec, Side, Transition, Tx, col, el, row, text};
+use std::rc::Rc;
+
+use rune::{El, StateAccess, Tx, el, row};
 use rune_headless::{Acts, StrHandler};
 
+use super::dropdown_menu::{
+    DropdownRenderSpec, OpenChangeHandler, dropdown_open_state, render_dropdown,
+    set_dropdown_open_state,
+};
 use crate::general::{Button, ButtonType};
-use crate::icons::AntIcon;
 use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement};
 
-/// An entry in a `Dropdown` menu.
+/// Interaction mode that opens a [`Dropdown`] or [`DropdownButton`] menu
+/// (aligned 1:1 with Ant Design `trigger?: ('click' | 'hover' | 'contextMenu')[]`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DropdownTrigger {
+    #[default]
+    Hover,
+    Click,
+    ContextMenu,
+}
+
+/// Reason a [`Dropdown`] open state change was requested
+/// (aligned with Ant Design `onOpenChange(open, { source: 'trigger' | 'menu' })`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DropdownOpenSource {
+    Trigger,
+    Menu,
+}
+
+/// An entry, group, or submenu in a `Dropdown` menu.
 #[derive(Clone)]
 pub struct DropdownItem {
     pub key: String,
     pub label: String,
     pub icon: Option<&'static rune::Icon>,
+    pub extra: Option<String>,
+    pub selected: bool,
     pub disabled: bool,
     pub danger: bool,
     pub divider_before: bool,
+    pub is_group: bool,
+    pub children: Vec<DropdownItem>,
 }
 
 impl DropdownItem {
@@ -26,14 +53,55 @@ impl DropdownItem {
             key: key.into(),
             label: label.into(),
             icon: None,
+            extra: None,
+            selected: false,
             disabled: false,
             danger: false,
             divider_before: false,
+            is_group: false,
+            children: Vec::new(),
+        }
+    }
+
+    /// Creates a non-clickable section header with grouped child items (`type: 'group'`).
+    pub fn group(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        children: Vec<DropdownItem>,
+    ) -> Self {
+        Self {
+            is_group: true,
+            children,
+            ..Self::new(key, label)
+        }
+    }
+
+    /// Creates a cascading submenu entry whose child list opens on hover/press (`children`).
+    pub fn submenu(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        children: Vec<DropdownItem>,
+    ) -> Self {
+        Self {
+            children,
+            ..Self::new(key, label)
         }
     }
 
     pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Right-aligned shortcut hint or metadata (Ant Design v5.21 `extra`).
+    pub fn extra(mut self, extra: impl Into<String>) -> Self {
+        self.extra = Some(extra.into());
+        self
+    }
+
+    /// Marks this item as selected (Ant Design `selectable` menu highlight).
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
         self
     }
 
@@ -53,15 +121,25 @@ impl DropdownItem {
     }
 }
 
-/// Anchored `Dropdown` menu mounted into `OverlayLayer::popups`.
+/// Anchored `Dropdown` menu mounted into `OverlayLayer::popups` with `Hover` default trigger,
+/// `Click`, `ContextMenu`, cascading submenus, item groups, and centered/corner arrow support.
 pub struct Dropdown {
     key: String,
     trigger: El,
     items: Vec<DropdownItem>,
-    open: bool,
+    open: Option<bool>,
     placement: Placement,
     arrow: bool,
+    arrow_point_at_center: bool,
+    disabled: bool,
+    auto_close: bool,
+    block: bool,
+    triggers: Vec<DropdownTrigger>,
+    mouse_enter_delay: f32,
+    mouse_leave_delay: f32,
+    popup_footer: Option<El>,
     on_close: Option<rune::TxHandler>,
+    on_open_change: Option<OpenChangeHandler>,
     on_select: Option<StrHandler>,
 }
 
@@ -71,16 +149,25 @@ impl Dropdown {
             key: key.into(),
             trigger,
             items,
-            open: false,
+            open: None,
             placement: Placement::BottomLeft,
             arrow: false,
+            arrow_point_at_center: false,
+            disabled: false,
+            auto_close: true,
+            block: false,
+            triggers: vec![DropdownTrigger::Hover],
+            mouse_enter_delay: 0.15,
+            mouse_leave_delay: 0.10,
+            popup_footer: None,
             on_close: None,
+            on_open_change: None,
             on_select: None,
         }
     }
 
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
         self
     }
 
@@ -94,164 +181,113 @@ impl Dropdown {
         self
     }
 
+    /// Shows the arrow and aligns it with the trigger's center (`arrow={{ pointAtCenter }}`).
+    pub fn arrow_point_at_center(mut self, point_at_center: bool) -> Self {
+        self.arrow = true;
+        self.arrow_point_at_center = point_at_center;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Controls whether selecting an item automatically closes the menu (default `true`).
+    pub fn auto_close(mut self, auto_close: bool) -> Self {
+        self.auto_close = auto_close;
+        self
+    }
+
+    /// Stretches the trigger wrapper to fill container width (`w_full` instead of `w_fit`),
+    /// ideal for full-width right-click `ContextMenu` regions.
+    pub fn block(mut self, block: bool) -> Self {
+        self.block = block;
+        self
+    }
+
+    /// Sets a single interaction trigger mode (`Hover`, `Click`, or `ContextMenu`).
+    pub fn trigger(mut self, mode: DropdownTrigger) -> Self {
+        self.triggers = vec![mode];
+        self
+    }
+
+    /// Sets multiple interaction trigger modes (e.g. `[DropdownTrigger::Hover, DropdownTrigger::Click]`).
+    pub fn triggers(mut self, modes: impl IntoIterator<Item = DropdownTrigger>) -> Self {
+        let collected: Vec<DropdownTrigger> = modes.into_iter().collect();
+        self.triggers = collected;
+        self
+    }
+
+    /// Delay in seconds before opening on hover (Ant Design default `0.15`).
+    pub fn mouse_enter_delay(mut self, secs: f32) -> Self {
+        self.mouse_enter_delay = secs.max(0.0);
+        self
+    }
+
+    /// Delay in seconds before closing after pointer leaves trigger and menu (Ant Design default `0.10`).
+    pub fn mouse_leave_delay(mut self, secs: f32) -> Self {
+        self.mouse_leave_delay = secs.max(0.0);
+        self
+    }
+
+    /// Appends a custom footer block beneath the menu items (matching Ant Design `popupRender`).
+    pub fn popup_footer(mut self, footer: El) -> Self {
+        self.popup_footer = Some(footer);
+        self
+    }
+
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_close = Some(rune::TxHandler::new(f));
         self
     }
 
+    pub fn on_open_change<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, bool, DropdownOpenSource, &mut Tx) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Rc::new(move |s: StateAccess<'_>, open, source, tx| {
+            f(s.downcast::<S>(), open, source, tx);
+        }));
+        self
+    }
+
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
-        self.on_select = Some(std::rc::Rc::new(move |s: rune::StateAccess<'_>, val, tx| {
+        self.on_select = Some(Rc::new(move |s: StateAccess<'_>, val, tx| {
             f(s.downcast::<S>(), val, tx);
         }));
         self
     }
 
+    pub(crate) fn on_select_raw(mut self, h: StrHandler) -> Self {
+        self.on_select = Some(h);
+        self
+    }
+
     pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-        let trigger_key = format!("{}/trigger", self.key);
-        // Critical: `.w_fit().h_fit()` hugs trigger bounds so anchored popups never drift horizontally.
-        let trigger = el().key(trigger_key.clone()).w_fit().h_fit().child(self.trigger);
-
-        if self.open {
-            if let Some(close_h) = self.on_close.clone() {
-                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_h));
-            }
-
-            let item_h = theme.control_height;
-            let item_px = theme.padding_sm;
-            let icon_sz = if theme.compact { 12.0 } else { 14.0 };
-
-            let mut list = col().w_full().min_w(140.0).gap(2.0);
-
-            for (idx, item) in self.items.into_iter().enumerate() {
-                if item.divider_before {
-                    list = list.child(el().w_full().h(1.0).my(theme.margin_xxs).fill(theme.color_split));
-                }
-                let fg = if item.disabled {
-                    theme.color_text_disabled
-                } else if item.danger {
-                    theme.error.base
-                } else {
-                    theme.color_text
-                };
-                // Official Ant Design v6 `dropdown/style/status.ts`:
-                // danger hover fills solid `colorError` with `colorTextLightSolid` foreground.
-                let (hover_bg, press_bg, hover_fg) = if item.disabled {
-                    (Color::TRANSPARENT, Color::TRANSPARENT, None)
-                } else if item.danger {
-                    (theme.error.base, theme.error.active, Some(theme.color_text_light_solid))
-                } else {
-                    (theme.color_fill_tertiary, theme.color_fill_secondary, None)
-                };
-
-                let a11y_label = if item.label.trim().is_empty() {
-                    item.key.clone()
-                } else {
-                    item.label.clone()
-                };
-                let mut row_el = row()
-                    .key(format!("{}/item-{idx}", self.key))
-                    .role("menuitem")
-                    .label(a11y_label)
-                    .w_full()
-                    .h(item_h)
-                    .px(item_px)
-                    .gap(theme.margin_xs)
-                    .center_y()
-                    .radius(theme.border_radius_sm)
-                    .focusable(!item.disabled)
-                    .keyboard_focus_only();
-
-                if !item.disabled {
-                    row_el = row_el
-                        .hover_group_pointer()
-                        .hover_fill(hover_bg)
-                        .press_fill(press_bg)
-                        .cursor(Cursor::Pointer)
-                        .focus_ring(2.0, 1.0, theme.primary.border);
-                } else {
-                    row_el = row_el.disabled(true).cursor(Cursor::NotAllowed);
-                }
-
-                if let Some(ic) = item.icon {
-                    let mut ic_b = AntIcon::new(ic).size(icon_sz).color(fg);
-                    if let Some(hfg) = hover_fg {
-                        ic_b = ic_b.group_color(hfg);
-                    }
-                    row_el = row_el.child(ic_b.build(theme));
-                }
-                let mut lbl = text(item.label).font(theme.font_base()).color(fg);
-                if let Some(hfg) = hover_fg {
-                    lbl = lbl.group_color(hfg);
-                }
-                row_el = row_el.child(lbl);
-
-                if !item.disabled {
-                    let item_key = item.key.clone();
-                    let on_select = self.on_select.clone();
-                    let on_close = self.on_close.clone();
-                    row_el = row_el.on_press(
-                        rune::TxHandler::from_erased(move |mut s: rune::StateAccess<'_>, tx: &mut Tx| {
-                            if let Some(sel) = &on_select {
-                                sel(s.reborrow(), &item_key, tx);
-                            }
-                            if let Some(close) = &on_close {
-                                close.call(s, tx);
-                            }
-                        }),
-                    );
-                }
-                list = list.child(row_el);
-            }
-
-            let (side, align) = self.placement.to_side_align();
-            let offset_px = if self.arrow { 8.0 } else { 4.0 };
-            let scrolled_list = list.max_h(312.0).scroll(ScrollSpec { stick_bottom: false });
-            let mut card = col()
-                .key(format!("{}/menu", self.key))
-                .role("menu")
-                .padding(theme.padding_xxs)
-                .radius(theme.border_radius_lg)
-                .fill(theme.color_bg_elevated)
-                .child(scrolled_list)
-                .anchored_fit(trigger_key, side, align, offset_px);
-            if self.arrow {
-                let mut diamond = el()
-                    .w(8.0)
-                    .h(8.0)
-                    .radius(1.5)
-                    .fill(theme.color_bg_elevated)
-                    .rotate(std::f32::consts::FRAC_PI_4);
-                if theme.dark {
-                    diamond = diamond.border(1.0, theme.color_border_secondary);
-                }
-                let arrow_wrap = match side {
-                    Side::Bottom => el().pin(Some(0.0), Some(-4.0), Some(0.0), None).h(8.0).center().child(diamond),
-                    Side::Top => el().pin(Some(0.0), None, Some(0.0), Some(-4.0)).h(8.0).center().child(diamond),
-                    Side::Right => el().pin(Some(-4.0), Some(0.0), None, Some(0.0)).w(8.0).center().child(diamond),
-                    Side::Left => el().pin(None, Some(0.0), Some(-4.0), Some(0.0)).w(8.0).center().child(diamond),
-                };
-                card = card.child(arrow_wrap);
-            }
-            if theme.motion {
-                let (ox, oy) = match side {
-                    Side::Bottom => (0.0, -4.0),
-                    Side::Top => (0.0, 4.0),
-                    Side::Right => (-4.0, 0.0),
-                    Side::Left => (4.0, 0.0),
-                };
-                card = card.transition(Transition::offset(ox, oy).combined(Transition::opacity()));
-            }
-            if theme.dark {
-                card = card.border(1.0, theme.color_border_secondary);
-            }
-            card = theme.apply_shadow(card, &theme.box_shadow_secondary);
-            if let Some(close_h) = self.on_close {
-                card = card.on_escape_handler(close_h);
-            }
-            layer.push_popup(card);
-        }
-
-        trigger
+        render_dropdown(
+            DropdownRenderSpec {
+                key: self.key,
+                trigger: self.trigger,
+                items: self.items,
+                open: self.open,
+                placement: self.placement,
+                arrow: self.arrow,
+                arrow_point_at_center: self.arrow_point_at_center,
+                disabled: self.disabled,
+                auto_close: self.auto_close,
+                block: self.block,
+                triggers: self.triggers,
+                mouse_enter_delay: self.mouse_enter_delay,
+                mouse_leave_delay: self.mouse_leave_delay,
+                popup_footer: self.popup_footer,
+                on_close: self.on_close,
+                on_open_change: self.on_open_change,
+                on_select: self.on_select,
+            },
+            theme,
+            layer,
+        )
     }
 }
 
@@ -263,11 +299,19 @@ pub struct DropdownButton {
     size: Option<ComponentSize>,
     danger: bool,
     disabled: bool,
-    open: bool,
+    loading: bool,
+    icon: &'static rune::Icon,
+    placement: Placement,
+    arrow: bool,
+    open: Option<bool>,
     items: Vec<DropdownItem>,
+    triggers: Option<Vec<DropdownTrigger>>,
+    mouse_enter_delay: f32,
+    mouse_leave_delay: f32,
     acts: Acts,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
+    on_open_change: Option<OpenChangeHandler>,
     on_select: Option<StrHandler>,
 }
 
@@ -280,11 +324,19 @@ impl DropdownButton {
             size: None,
             danger: false,
             disabled: false,
-            open: false,
+            loading: false,
+            icon: &crate::icons::DOWN,
+            placement: Placement::BottomRight,
+            arrow: false,
+            open: None,
             items,
+            triggers: None,
+            mouse_enter_delay: 0.15,
+            mouse_leave_delay: 0.10,
             acts: Acts::new(),
             on_toggle: None,
             on_close: None,
+            on_open_change: None,
             on_select: None,
         }
     }
@@ -314,8 +366,48 @@ impl DropdownButton {
         self
     }
 
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    pub fn placement(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    pub fn arrow(mut self, arrow: bool) -> Self {
+        self.arrow = arrow;
+        self
+    }
+
     pub fn open(mut self, open: bool) -> Self {
-        self.open = open;
+        self.open = Some(open);
+        self
+    }
+
+    pub fn trigger(mut self, mode: DropdownTrigger) -> Self {
+        self.triggers = Some(vec![mode]);
+        self
+    }
+
+    pub fn triggers(mut self, modes: impl IntoIterator<Item = DropdownTrigger>) -> Self {
+        self.triggers = Some(modes.into_iter().collect());
+        self
+    }
+
+    pub fn mouse_enter_delay(mut self, secs: f32) -> Self {
+        self.mouse_enter_delay = secs.max(0.0);
+        self
+    }
+
+    pub fn mouse_leave_delay(mut self, secs: f32) -> Self {
+        self.mouse_leave_delay = secs.max(0.0);
         self
     }
 
@@ -334,8 +426,18 @@ impl DropdownButton {
         self
     }
 
+    pub fn on_open_change<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, bool, DropdownOpenSource, &mut Tx) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Rc::new(move |s: StateAccess<'_>, open, source, tx| {
+            f(s.downcast::<S>(), open, source, tx);
+        }));
+        self
+    }
+
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
-        self.on_select = Some(std::rc::Rc::new(move |s: rune::StateAccess<'_>, val, tx| {
+        self.on_select = Some(Rc::new(move |s: StateAccess<'_>, val, tx| {
             f(s.downcast::<S>(), val, tx);
         }));
         self
@@ -349,18 +451,20 @@ impl DropdownButton {
             ComponentSize::Large => theme.border_radius_lg,
         };
         let h = theme.size_height(sz);
+        let controlled = self.open.is_some();
 
         let left_btn = Button::new(self.label)
             .key(format!("{}/action", self.key))
             .button_type(self.button_type)
             .size(sz)
             .danger(self.danger)
+            .loading(self.loading)
             .disabled(self.disabled)
             .corners([r, 0.0, 0.0, r]);
         let mut left = left_btn.build(theme);
-        left = self.acts.apply(left, !self.disabled);
+        left = self.acts.apply(left, !self.disabled && !self.loading);
 
-        let mut right_btn = Button::icon_only(&crate::icons::DOWN)
+        let mut right_btn = Button::icon_only(self.icon)
             .key(format!("{}/more", self.key))
             .tooltip("More actions")
             .button_type(self.button_type)
@@ -371,30 +475,76 @@ impl DropdownButton {
         if matches!(self.button_type, ButtonType::Default | ButtonType::Dashed) {
             right_btn = right_btn.border_sides([1.0, 1.0, 1.0, 0.0]);
         }
+
+        let has_on_toggle = self.on_toggle.is_some();
         if let Some(t) = self.on_toggle {
             right_btn = right_btn.on_press_handler(t);
         }
 
-        let mut trigger = row().gap(0.0).center_y().child(left);
+        let triggers = self.triggers.unwrap_or_else(|| {
+            if has_on_toggle {
+                vec![DropdownTrigger::Click]
+            } else {
+                vec![DropdownTrigger::Hover, DropdownTrigger::Click]
+            }
+        });
+
+        let effective_open = if controlled {
+            self.open
+        } else {
+            Some(dropdown_open_state(&self.key))
+        };
+        let effective_close = if controlled {
+            self.on_close
+        } else {
+            let k_cl = self.key.clone();
+            Some(rune::TxHandler::any(move |_| {
+                set_dropdown_open_state(&k_cl, false);
+            }))
+        };
+        let effective_open_change = self.on_open_change.or_else(|| {
+            if controlled {
+                None
+            } else {
+                let k_oc = self.key.clone();
+                Some(Rc::new(move |_: StateAccess<'_>, next, _, _| {
+                    set_dropdown_open_state(&k_oc, next);
+                }))
+            }
+        });
+
+        // Wrap only the right icon button in `Dropdown` (matching official `Dropdown.Button` ->
+        // `Space.Compact` + `<Dropdown>{rightButton}</Dropdown>`), so hovering/clicking the left
+        // action button only triggers its own `on_press` action without opening the dropdown.
+        let right_dd = Dropdown {
+            key: self.key,
+            trigger: right_btn.build(theme),
+            items: self.items,
+            open: effective_open,
+            placement: self.placement,
+            arrow: self.arrow,
+            arrow_point_at_center: false,
+            disabled: self.disabled,
+            auto_close: true,
+            block: false,
+            triggers,
+            mouse_enter_delay: self.mouse_enter_delay,
+            mouse_leave_delay: self.mouse_leave_delay,
+            popup_footer: None,
+            on_close: effective_close,
+            on_open_change: effective_open_change,
+            on_select: self.on_select,
+        }
+        .build(theme, layer);
+
+        let mut wrap = row().gap(0.0).center_y().child(left);
         if self.button_type == ButtonType::Primary && !self.disabled {
-            trigger = trigger.child(
+            wrap = wrap.child(
                 el().w(1.0)
                     .h(h)
                     .fill(theme.components.button_primary_color.alpha(0.25)),
             );
         }
-        trigger = trigger.child(right_btn.build(theme));
-
-        Dropdown {
-            key: self.key,
-            trigger,
-            items: self.items,
-            open: self.open,
-            placement: Placement::BottomRight,
-            arrow: false,
-            on_close: self.on_close,
-            on_select: self.on_select,
-        }
-        .build(theme, layer)
+        wrap.child(right_dd)
     }
 }

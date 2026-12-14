@@ -1,4 +1,6 @@
-//! Dedicated 1:1 Official Ant Design v6 `Button 按钮` documentation page (Screenshot 2).
+//! Dedicated 1:1 Official Ant Design v6 `Button 按钮` documentation page.
+
+use std::cell::RefCell;
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
@@ -8,8 +10,16 @@ use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
 
+thread_local! {
+    static BTN_LOCAL_LOADING_ICON: RefCell<bool> = const { RefCell::new(false) };
+    static BTN_LOCAL_MULTI_OPEN: RefCell<bool> = const { RefCell::new(false) };
+}
+
 pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    // ── Demo 0 (Left #1): 语法糖 (1:1 components/button/demo/basic.tsx, official 15px paddingInline) ──
+    let custom_loading = BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow());
+    let multi_open = BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow());
+
+    // ── Demo 0 (Left #1): 语法糖 (components/button/demo/basic.tsx) ──────────
     let demo_sugar = row()
         .w_full()
         .flex_wrap()
@@ -24,7 +34,14 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 })
                 .build(theme),
         )
-        .child(Button::new("Default Button").key("btn-sugar-def").build(theme))
+        .child(
+            Button::new("Default Button")
+                .key("btn-sugar-def")
+                .on_press_tx(|st: &mut GalleryState, tx| {
+                    st.messages.push_timed(NoticeKind::Info, "Default Button clicked", tx);
+                })
+                .build(theme),
+        )
         .child(Button::new("Dashed Button").key("btn-sugar-dsh").dashed().build(theme))
         .child(Button::new("Text Button").key("btn-sugar-txt").text_btn().build(theme))
         .child(Button::new("Link Button").key("btn-sugar-lnk").link_btn().build(theme));
@@ -46,27 +63,24 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         (ButtonVariant::Text, "Text"),
         (ButtonVariant::Link, "Link"),
     ];
-    let col_widths: [f32; 6] = [52.0, 68.0, 62.0, 52.0, 44.0, 44.0];
+    let col_widths: [f32; 6] = [44.0, 60.0, 54.0, 44.0, 38.0, 36.0];
     let demo_matrix = col().gap(8.0).children(color_rows.into_iter().map(|(bc, ck)| {
-        row().flex_wrap().gap(6.0).center_y().children(
-            variants
-                .into_iter()
-                .zip(col_widths)
-                .map(|((bv, vname), cw)| {
-                    el().w(cw).child(
-                        Button::new(vname)
-                            .key(format!("btn-mat-{ck}-{vname}"))
-                            .color(bc)
-                            .variant(bv)
-                            .size(ComponentSize::Small)
-                            .block(true)
-                            .build(theme),
-                    )
-                }),
+        row().flex_wrap().gap(4.0).center_y().children(
+            variants.into_iter().zip(col_widths).map(|((bv, vname), cw)| {
+                el().w(cw).child(
+                    Button::new(vname)
+                        .key(format!("btn-mat-{ck}-{vname}"))
+                        .color(bc)
+                        .variant(bv)
+                        .size(ComponentSize::Small)
+                        .block(true)
+                        .build(theme),
+                )
+            }),
         )
     }));
 
-    // ── Demo 2 (Left #2): 按钮图标 ────────────────────────────────────────────
+    // ── Demo 2 (Left #2): 按钮图标 (components/button/demo/icon.tsx) ─────────
     let demo_icons = col()
         .gap(10.0)
         .child(
@@ -92,7 +106,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .child(Button::icon_only(&icons::SEARCH).key("btn-ic-10").tooltip("search").build(theme)),
         );
 
-    // ── Demo 3 (Right #2): 按钮图标位置 (start | end, 5.17.0 Ribbon) ──────────
+    // ── Demo 3 (Right #2): 按钮图标位置 (5.17.0 Ribbon) ──────────────────────
     let is_end = s.btn_icon_pos == "end";
     let demo_icon_pos = col()
         .gap(12.0)
@@ -109,7 +123,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             .on_change(|st: &mut GalleryState, v, _| st.btn_icon_pos = v.to_owned())
             .build(theme),
         )
-        .child(Divider::new().orientation(DividerOrientation::Left).text("Preview").build(theme))
+        .child(Divider::new().orientation(DividerOrientation::Left).text("Preview").plain(true).build(theme))
         .child(
             row()
                 .flex_wrap()
@@ -181,7 +195,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .child(Button::new("Download").key("btn-sz-dl3").primary().shape(ButtonShape::Round).icon(&icons::DOWNLOAD).size(sz).build(theme)),
         );
 
-    // ── Demo 5 (Right #3): 不可用状态 ─────────────────────────────────────────
+    // ── Demo 5 (Right #3): 不可用状态 (components/button/demo/disabled.tsx) ──
     let dis = s.btn_disabled_demo;
     let demo_disabled = col()
         .gap(10.0)
@@ -218,50 +232,137 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .gap(8.0)
                 .child(Button::new("Dashed").key("btn-dis-5").dashed().build(theme))
                 .child(Button::new("Dashed(disabled)").key("btn-dis-6").dashed().disabled(dis).build(theme)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(Button::new("Text").key("btn-dis-7").text_btn().build(theme))
+                .child(Button::new("Text(disabled)").key("btn-dis-8").text_btn().disabled(dis).build(theme))
+                .child(Button::new("Link").key("btn-dis-9").link_btn().build(theme))
+                .child(Button::new("Link(disabled)").key("btn-dis-10").link_btn().disabled(dis).build(theme)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(Button::new("Danger Default").key("btn-dis-11").danger(true).build(theme))
+                .child(Button::new("Danger(disabled)").key("btn-dis-12").danger(true).disabled(dis).build(theme)),
         );
 
-    // ── Demo 6 (Left #4): 加载中状态 & 组合按钮 ───────────────────────────────
+    // ── Demo 6 (Left #4): 加载中状态 (components/button/demo/loading.tsx) ────
     let demo_loading = col()
-        .gap(12.0)
+        .gap(10.0)
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
                 .child(Button::new("Loading").key("btn-ld-static").primary().loading(true).build(theme))
+                .child(Button::new("Loading").key("btn-ld-sm").primary().size(ComponentSize::Small).loading(true).build(theme))
+                .child(Button::icon_only(&icons::POWEROFF).key("btn-ld-ic").primary().loading(true).tooltip("Loading").build(theme))
                 .child(
-                    Button::new(if s.button_loading { "Submitting..." } else { "Click me!" })
+                    Button::new("Custom Icon")
+                        .key("btn-ld-custom")
+                        .primary()
+                        .loading(true)
+                        .loading_icon(&icons::SYNC)
+                        .build(theme),
+                ),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .center_y()
+                .child(
+                    Button::new(if s.button_loading { "Submitting..." } else { "Icon Start" })
                         .key("btn-ld-toggle")
                         .primary()
-                        .icon(&icons::RELOAD)
+                        .icon(&icons::POWEROFF)
                         .loading(s.button_loading)
                         .on_press(|st: &mut GalleryState| st.button_loading = !st.button_loading)
+                        .build(theme),
+                )
+                .child(
+                    Button::new(if custom_loading { "Syncing..." } else { "Sync Loading" })
+                        .key("btn-ld-sync")
+                        .icon(&icons::SYNC)
+                        .loading(custom_loading)
+                        .loading_icon(&icons::SYNC)
+                        .on_press(|_st: &mut GalleryState| {
+                            BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow_mut() = true);
+                        })
                         .build(theme),
                 )
                 .child(
                     Button::new("Reset")
                         .key("btn-ld-reset")
                         .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| st.button_loading = false)
+                        .on_press(|st: &mut GalleryState| {
+                            st.button_loading = false;
+                            BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow_mut() = false);
+                        })
                         .build(theme),
                 ),
-        )
+        );
+
+    // ── Demo 7 (Right #4): 多个按钮组合 (components/button/demo/multiple.tsx) ─
+    let demo_multiple = col()
+        .gap(10.0)
         .child(
             row()
-                .gap(10.0)
+                .flex_wrap()
+                .gap(8.0)
                 .center_y()
                 .child(
-                    ButtonGroup::new()
-                        .key("btn-grp-demo")
-                        .child(Button::new("Left").key("btn-grp-left").icon(&icons::LEFT).build(theme))
-                        .child(Button::new("Middle").key("btn-grp-mid").build(theme))
-                        .child(Button::new("Right").key("btn-grp-right").icon(&icons::RIGHT).icon_end(true).build(theme))
+                    Button::new("primary")
+                        .key("btn-mul-pri")
+                        .primary()
+                        .on_press(|st: &mut GalleryState| st.messages.info("主操作 primary 已执行"))
+                        .build(theme),
+                )
+                .child(
+                    Button::new("secondary")
+                        .key("btn-mul-sec")
+                        .on_press(|st: &mut GalleryState| st.messages.info("次操作 secondary 已执行"))
+                        .build(theme),
+                )
+                .child(
+                    Button::new("Actions")
+                        .key("btn-mul-more")
+                        .icon(&icons::DOWN)
+                        .icon_end(true)
+                        .on_press(|_st: &mut GalleryState| {
+                            BTN_LOCAL_MULTI_OPEN.with(|c| {
+                                let mut b = c.borrow_mut();
+                                *b = !*b;
+                            });
+                        })
                         .build(theme),
                 ),
         )
-        .child(Button::new("Block Primary Button").key("btn-blk-pri").primary().block(true).build(theme));
+        .children(multi_open.then(|| {
+            row()
+                .gap(6.0)
+                .padding(8.0)
+                .radius(theme.border_radius)
+                .fill(theme.color_fill_quaternary)
+                .border(1.0, theme.color_border_secondary)
+                .child(Button::new("1st item").key("btn-mul-it1").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 1st item"); }).build(theme))
+                .child(Button::new("2nd item").key("btn-mul-it2").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 2nd item"); }).build(theme))
+                .child(Button::new("3rd item").key("btn-mul-it3").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 3rd item"); }).build(theme))
+        }))
+        .child(
+            ButtonGroup::new()
+                .key("btn-grp-demo")
+                .child(Button::new("Left").key("btn-grp-left").icon(&icons::LEFT).corners([theme.border_radius, 0.0, 0.0, theme.border_radius]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
+                .child(Button::new("Middle").key("btn-grp-mid").corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
+                .child(Button::new("Right").key("btn-grp-right").icon(&icons::RIGHT).icon_end(true).corners([0.0, theme.border_radius, theme.border_radius, 0.0]).build(theme))
+                .build(theme),
+        );
 
-    // ── Demo 7 (Right #4): 危险按钮与幽灵按钮 ─────────────────────────────────
+    // ── Demo 8 (Left #5): 危险与幽灵按钮 (danger.tsx + ghost.tsx) ─────────────
     let demo_danger_ghost = col()
         .gap(12.0)
         .child(
@@ -278,7 +379,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             el().w_full()
                 .padding(14.0)
                 .radius(theme.border_radius)
-                .fill(hex(0x8C9AA6))
+                .fill(hex(0xBEC8C8))
                 .child(
                     row()
                         .flex_wrap()
@@ -290,7 +391,18 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 ),
         );
 
-    // ── Demo 8 (Left #5): 渐变按钮 (1:1 components/button/demo/linear-gradient.tsx) ──
+    // ── Demo 9 (Right #5): Block 按钮 (components/button/demo/block.tsx) ─────
+    let demo_block = col()
+        .w_full()
+        .gap(8.0)
+        .child(Button::new("Primary").key("btn-blk-pri").primary().block(true).build(theme))
+        .child(Button::new("Default").key("btn-blk-def").block(true).build(theme))
+        .child(Button::new("Dashed").key("btn-blk-dsh").dashed().block(true).build(theme))
+        .child(Button::new("disabled").key("btn-blk-dis").disabled(true).block(true).build(theme))
+        .child(Button::new("text").key("btn-blk-txt").text_btn().block(true).build(theme))
+        .child(Button::new("Link").key("btn-blk-lnk").link_btn().block(true).build(theme));
+
+    // ── Demo 10 (Left #6): 渐变按钮 (linear-gradient.tsx) ────────────────────
     let demo_gradient = row()
         .w_full()
         .flex_wrap()
@@ -312,7 +424,28 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .build(theme),
         );
 
-    // ── Demo 9 (Right #5): 自定义按钮波纹 (Wave 开关与多色弥散对比) ───────────────
+    // ── Demo 11 (Right #6): 移除两个汉字之间的空格 (5.17.0, chinese-space.tsx) ─
+    let demo_chinese_space = row()
+        .w_full()
+        .flex_wrap()
+        .gap(8.0)
+        .center_y()
+        .child(
+            Button::new("确定")
+                .key("btn-cjk-nospace")
+                .primary()
+                .auto_insert_space(false)
+                .build(theme),
+        )
+        .child(
+            Button::new("确定")
+                .key("btn-cjk-space")
+                .primary()
+                .auto_insert_space(true)
+                .build(theme),
+        );
+
+    // ── Demo 12 (Left #7): 自定义按钮波纹 (wave.tsx) ─────────────────────────
     let demo_wave = row()
         .w_full()
         .flex_wrap()
@@ -370,16 +503,23 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         CodeBoxSpec::new(
             "button-disabled",
             "不可用状态",
-            "添加 disabled(true) 属性即可让按钮处于不可用状态，同时自动屏蔽点击与回车事件。",
+            "添加 disabled(true) 属性即可让按钮处于不可用状态，覆盖 Primary / Default / Dashed / Text / Link / Danger 并自动屏蔽点击与回车事件。",
             "Button::new(\"Primary(disabled)\").primary().disabled(true).build(&theme)",
             demo_disabled,
         ),
         CodeBoxSpec::new(
             "button-loading",
             "加载中状态",
-            "添加 loading(true) 即可让按钮处于加载状态并阻止重复触发；配合 ButtonGroup 或 block(true) 适配工具栏与通栏布局。",
-            "Button::new(\"Click me!\").primary().loading(s.button_loading)\n    .on_press(|st: &mut State| st.button_loading = true).build(&theme)",
+            "添加 loading(true) 即可让按钮处于加载状态并阻止重复触发；支持通过 loading_icon 自定义旋转图标。",
+            "Button::new(\"Custom Icon\").primary().loading(true).loading_icon(&icons::SYNC).build(&theme)",
             demo_loading,
+        ),
+        CodeBoxSpec::new(
+            "button-multiple",
+            "多个按钮组合",
+            "按钮组合使用时，推荐使用 1 个主操作 + n 个次操作，更多次要操作收纳在下拉操作区或 ButtonGroup 中。",
+            "ButtonGroup::new().child(btn_left).child(btn_mid).child(btn_right).build(&theme)",
+            demo_multiple,
         ),
         CodeBoxSpec::new(
             "button-danger-ghost",
@@ -389,12 +529,27 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             demo_danger_ghost,
         ),
         CodeBoxSpec::new(
+            "button-block",
+            "Block 按钮",
+            "block(true) 属性将使按钮宽度自动撑满其父容器宽度，适用于移动端通栏操作与表单提交区。",
+            "Button::new(\"Primary\").primary().block(true).build(&theme)",
+            demo_block,
+        ),
+        CodeBoxSpec::new(
             "button-linear-gradient",
             "渐变按钮",
             "自定义为渐变背景按钮（1:1 复刻官方 linear-gradient(135deg, #6253e1, #04befe)，悬停 0.3s 平滑过渡至主色并支持点击弥散波纹）。",
-            "Button::new(\"Gradient Button\")\n    .primary()\n    .size(ComponentSize::Large)\n    .icon(&icons::ANT_DESIGN)\n    .gradient(135.0, hex(0x6253E1), hex(0x04BEFE))\n    .build(&theme)\nButton::new(\"Button\").size(ComponentSize::Large).build(&theme)",
+            "Button::new(\"Gradient Button\")\n    .primary()\n    .size(ComponentSize::Large)\n    .icon(&icons::ANT_DESIGN)\n    .gradient(135.0, hex(0x6253E1), hex(0x04BEFE))\n    .build(&theme)",
             demo_gradient,
         ),
+        CodeBoxSpec::new(
+            "button-chinese-space",
+            "移除两个汉字之间的空格",
+            "根据 Ant Design 设计规范，我们默认在两个汉字之间插入一个空格（确定 → 确 定），可设置 auto_insert_space(false) 关闭。",
+            "Button::new(\"确定\").primary().auto_insert_space(false).build(&theme)\nButton::new(\"确定\").primary().auto_insert_space(true).build(&theme)",
+            demo_chinese_space,
+        )
+        .ribbon("5.17.0"),
         CodeBoxSpec::new(
             "button-wave",
             "自定义按钮波纹",
@@ -405,25 +560,29 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     ];
 
     let api = vec![
+        ApiRow::new("auto_insert_space", "默认在两个汉字之间插入空格，设为 false 关闭", "bool", "true"),
+        ApiRow::new("block", "将按钮宽度调整为其父宽度的选项", "bool", "false"),
         ApiRow::new("button_type", "设置按钮语法糖类型", "ButtonType (Default | Primary | Dashed | Text | Link)", "Default"),
         ApiRow::new("color", "设置按钮语义/预设颜色", "ButtonColor (Default | Primary | Danger | Preset(PresetColor))", "Default"),
         ApiRow::new("variant", "设置按钮视觉形态变体", "ButtonVariant (Solid | Outlined | Dashed | Filled | Text | Link)", "Outlined"),
         ApiRow::new("shape", "设置按钮圆角形状", "ButtonShape (Default | Circle | Round)", "Default"),
         ApiRow::new("size", "设置按钮尺寸", "ComponentSize (Large | Middle | Small)", "Middle"),
         ApiRow::new("icon / icon_end", "设置按钮矢量图标及前/后位置", "&'static Icon / bool", "None / false"),
-        ApiRow::new("gradient / gradient_stops", "设置 CSS 角度线性渐变背景（悬停平滑淡出至主色）", "(f32, Color, Color) / (f32, Vec<(f32, Color)>)", "None"),
-        ApiRow::new("loading", "设置按钮载入状态并拦截重复点击", "bool", "false"),
+        ApiRow::new("loading / loading_icon", "设置按钮载入状态与自定义加载旋转图标", "bool / Option<&'static Icon>", "false / LOADING"),
         ApiRow::new("disabled", "按钮失效状态", "bool", "false"),
-        ApiRow::new("danger / ghost / block", "危险态、透明幽灵态、100% 宽度通栏态", "bool", "false"),
-        ApiRow::new("wave", "点击外扩波纹动效开关（仿 Ant Design Wave）", "bool", "true"),
-        ApiRow::new("on_press", "点击或键盘聚焦回车回调", "Fn(&mut S) + 'static", "-"),
+        ApiRow::new("danger / ghost", "危险态 / 透明幽灵态", "bool", "false"),
+        ApiRow::new("gradient / gradient_stops", "CSS 角度线性渐变背景（悬停 0.3s 平滑过渡）", "(f32, Color, Color)", "None"),
+        ApiRow::new("wave", "点击外扩弥散波纹动效开关", "bool", "true"),
+        ApiRow::new("on_press / on_press_tx", "点击或键盘聚焦回车回调", "Fn(&mut S) + 'static", "-"),
     ];
 
     let tokens = vec![
-        TokenRow::new("button_font_weight", "按钮文字字重", "f32", "400.0"),
-        TokenRow::new("button_primary_color", "主按钮与实心色按钮前景文字颜色", "Color", "#FFFFFF"),
-        TokenRow::new("control_height", "Middle 标准按钮高度（LG=40, SM=24）", "f32", "32.0"),
-        TokenRow::new("border_radius", "默认圆角半径（LG=8, SM=4）", "f32", "6.0"),
+        TokenRow::new("button_font_weight", "按钮文字字重 (fontWeight)", "f32", "400.0"),
+        TokenRow::new("button_primary_color", "主按钮与实心色按钮前景文字颜色 (primaryColor)", "Color", "#FFFFFF"),
+        TokenRow::new("control_height", "标准按钮高度（LG=40, MD=32, SM=24）", "f32", "32.0"),
+        TokenRow::new("border_radius", "默认圆角半径（LG=8, MD=6, SM=4）", "f32", "6.0"),
+        TokenRow::new("color_primary", "主按钮填充与描边主色", "Color", "#1677FF"),
+        TokenRow::new("color_error", "危险按钮语义红", "Color", "#FF4D4F"),
     ];
 
     render_doc_page(meta, s, theme, true, demos, api, tokens)

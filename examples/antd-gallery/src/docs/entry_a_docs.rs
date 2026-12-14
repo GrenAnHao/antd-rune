@@ -1,12 +1,64 @@
-//! Dedicated doc pages for Data Entry Part A (`auto-complete`, `cascader`, `checkbox`, `color-picker`, `date-picker`, `form`, `input`, `input-number`, `mentions`).
+//! Dedicated doc pages for Data Entry Part A (`auto-complete`, `cascader`, `checkbox`,
+//! `color-picker`, `date-picker`, `form`, `input`, `input-number`, `mentions`).
+//! Split cleanly into focused submodules so every `.rs` file stays strictly `< 800` lines.
+
+use std::cell::RefCell;
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{El, TextEdit, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
+
+#[path = "entry_a_pickers.rs"]
+mod entry_a_pickers;
+#[path = "entry_a_form.rs"]
+mod entry_a_form;
+#[path = "entry_a_inputs.rs"]
+mod entry_a_inputs;
+
+struct EntryADemoState {
+    cas_cos_path: Vec<String>,
+    cas_multi_paths: Vec<Vec<String>>,
+    cb_ctrl_checked: bool,
+    cb_ctrl_disabled: bool,
+    cb_grp_plain: Vec<String>,
+    cb_grp_mixed: Vec<String>,
+    cb_grp_vert: Vec<String>,
+    cb_grid_vals: Vec<String>,
+}
+
+impl Default for EntryADemoState {
+    fn default() -> Self {
+        Self {
+            cas_cos_path: vec!["zhejiang".into()],
+            cas_multi_paths: vec![
+                vec!["bamboo".into(), "little".into(), "cards".into()],
+                vec!["light".into(), "n1".into()],
+            ],
+            cb_ctrl_checked: true,
+            cb_ctrl_disabled: false,
+            cb_grp_plain: vec!["Apple".into()],
+            cb_grp_mixed: vec!["Pear".into()],
+            cb_grp_vert: vec!["Orange".into()],
+            cb_grid_vals: vec!["A".into(), "C".into()],
+        }
+    }
+}
+
+thread_local! {
+    static DEMO_A: RefCell<EntryADemoState> = RefCell::new(EntryADemoState::default());
+}
+
+fn toggle_vec_item(list: &mut Vec<String>, val: &str) {
+    if let Some(pos) = list.iter().position(|x| x == val) {
+        list.remove(pos);
+    } else {
+        list.push(val.to_owned());
+    }
+}
 
 pub fn render(
     meta: &ComponentMeta,
@@ -18,53 +70,131 @@ pub fn render(
         "auto-complete" => doc_auto_complete(meta, s, theme, layer),
         "cascader" => doc_cascader(meta, s, theme, layer),
         "checkbox" => doc_checkbox(meta, s, theme),
-        "color-picker" => doc_color_picker(meta, s, theme, layer),
-        "date-picker" => doc_date_picker(meta, s, theme, layer),
-        "form" => doc_form(meta, s, theme),
-        "input" => doc_input(meta, s, theme),
-        "input-number" => doc_input_number(meta, s, theme),
-        _ => doc_mentions(meta, s, theme, layer),
+        "color-picker" => entry_a_pickers::doc_color_picker(meta, s, theme, layer),
+        "date-picker" => entry_a_pickers::doc_date_picker(meta, s, theme, layer),
+        "form" => entry_a_form::doc_form(meta, s, theme, layer),
+        "input" => entry_a_inputs::doc_input(meta, s, theme),
+        "input-number" => entry_a_inputs::doc_input_number(meta, s, theme),
+        _ => entry_a_form::doc_mentions(meta, s, theme, layer),
     }
 }
 
 fn doc_auto_complete(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let demo = col()
-        .w(280.0)
-        .gap(10.0)
+    let emails: Vec<String> = vec![
+        "ant-design@antgroup.com".into(),
+        "antd-rune@anomaly.co".into(),
+        "wgpu-native@rust-lang.org".into(),
+        "design-tokens@ant.design".into(),
+    ];
+    let streets: Vec<String> = vec![
+        "Burns Bay Road".into(),
+        "Downing Street".into(),
+        "Wall Street".into(),
+    ];
+    let empty_edit = TextEdit::default();
+    let prefilled_clear = TextEdit::new("Downing Street");
+
+    let d_basic = col()
+        .w_full().max_w(280.0).gap(10.0)
         .child(
-            AutoComplete::new(
-                "ac-doc-1",
-                &s.auto_edit,
-                vec![
-                    "ant-design@antgroup.com".into(),
-                    "antd-rune@anomaly.co".into(),
-                    "wgpu-native@rust-lang.org".into(),
-                ],
-            )
-            .placeholder("输入关键字匹配邮箱后缀...")
-            .open(s.auto_open)
-            .on_edit(|st: &mut GalleryState| &mut st.auto_edit)
-            .on_change(|st: &mut GalleryState, _| st.auto_open = true)
-            .on_select(|st: &mut GalleryState, val, _| {
-                st.auto_edit = rune::TextEdit::new(val);
-            })
-            .on_close(|st: &mut GalleryState, _| st.auto_open = false)
-            .build(theme, layer),
+            AutoComplete::new("ac-doc-1", &s.auto_edit, emails.clone())
+                .placeholder("输入关键字匹配邮箱后缀...")
+                .allow_clear(true)
+                .open(s.auto_open)
+                .on_edit(|st: &mut GalleryState| &mut st.auto_edit)
+                .on_change(|st: &mut GalleryState, _| st.auto_open = true)
+                .on_select(|st: &mut GalleryState, val, _| {
+                    st.auto_edit = TextEdit::new(val);
+                })
+                .on_clear(|st: &mut GalleryState, _| {
+                    st.auto_edit = TextEdit::default();
+                    st.auto_open = false;
+                })
+                .on_close(|st: &mut GalleryState, _| st.auto_open = false)
+                .build(theme, layer),
         )
         .child(Text::new(format!("当前输入值: \"{}\"", s.auto_edit.text)).secondary().build(theme));
+
+    let d_variants = col()
+        .w_full().max_w(280.0).gap(10.0)
+        .child(AutoComplete::new("ac-doc-v-out", &empty_edit, emails.clone()).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(theme, layer))
+        .child(AutoComplete::new("ac-doc-v-fill", &empty_edit, emails.clone()).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(theme, layer))
+        .child(AutoComplete::new("ac-doc-v-none", &empty_edit, emails.clone()).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(theme, layer))
+        .child(AutoComplete::new("ac-doc-v-under", &empty_edit, emails.clone()).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(theme, layer));
+
+    let d_status = col()
+        .w_full().max_w(280.0).gap(10.0)
+        .child(AutoComplete::new("ac-doc-err", &empty_edit, emails.clone()).status(ValidateStatus::Error).placeholder("Error status").build(theme, layer))
+        .child(AutoComplete::new("ac-doc-warn", &empty_edit, emails.clone()).status(ValidateStatus::Warning).placeholder("Warning status").build(theme, layer));
+
+    let d_clear_case = col()
+        .w_full().max_w(280.0).gap(10.0)
+        .child(
+            AutoComplete::new("ac-doc-nocase", &prefilled_clear, streets.clone())
+                .placeholder("try to type `b` (不区分大小写)")
+                .case_sensitive(false)
+                .allow_clear(true)
+                .build(theme, layer),
+        )
+        .child(
+            AutoComplete::new("ac-doc-case", &empty_edit, streets)
+                .placeholder("区分大小写 (输入 `Wall`)")
+                .case_sensitive(true)
+                .not_found_content("无匹配项")
+                .allow_clear(true)
+                .build(theme, layer),
+        );
+
+    let d_category = col()
+        .w_full().max_w(300.0).gap(10.0)
+        .child(
+            AutoComplete::new("ac-doc-cat", &empty_edit, Vec::new())
+                .placeholder("input here (按类目分组补全)")
+                .prefix_icon(&icons::SEARCH)
+                .allow_clear(true)
+                .groups(vec![
+                    ("话题".into(), vec!["AntDesign".into(), "AntDesign UI".into()]),
+                    ("问题".into(), vec!["AntDesign UI FAQ".into(), "AntDesign FAQ".into()]),
+                    ("文章".into(), vec!["AntDesign design language".into()]),
+                ])
+                .build(theme, layer),
+        );
+
+    let d_size = col()
+        .w_full().max_w(280.0).gap(10.0)
+        .child(AutoComplete::new("ac-doc-lg", &empty_edit, emails.clone()).size(ComponentSize::Large).placeholder("Large (40px)").build(theme, layer))
+        .child(AutoComplete::new("ac-doc-sm", &empty_edit, emails.clone()).size(ComponentSize::Small).placeholder("Small (24px)").build(theme, layer))
+        .child(AutoComplete::new("ac-doc-dis", &prefilled_clear, emails).disabled(true).placeholder("Disabled").build(theme, layer));
 
     render_doc_page(
         meta,
         s,
         theme,
-        false,
-        vec![CodeBoxSpec::new("ac-basic", "基本自动完成", "通过候选列表为自由文本输入提供即时补全建议，点击候选项写回 TextEdit。", "AutoComplete::new(\"ac\", &s.auto_edit, options).open(s.auto_open).on_edit(...).on_select(...).build(&theme, &mut layer)", demo)],
+        true,
         vec![
-            ApiRow::new("options", "自动补全候选字符串集合", "Vec<String>", "[]"),
-            ApiRow::new("open", "候选下拉浮层显隐状态", "bool", "false"),
-            ApiRow::new("on_select", "选中某条补全项回调", "Fn(&mut S, &str, &mut Tx)", "-"),
+            CodeBoxSpec::new("ac-basic", "基本使用", "为自由文本输入提供实时过滤补全建议，支持键盘上下键选择、回车确认与一键清除。", "AutoComplete::new(\"ac\", &s.auto_edit, options).allow_clear(true).open(s.auto_open).on_edit(...).on_select(...).build(&theme, &mut layer)", d_basic),
+            CodeBoxSpec::new("ac-variants", "多种形态", "支持 Outlined / Filled / Borderless / Underlined 四种 Ant Design v6 形态变体。", "AutoComplete::new(\"ac\", &edit, options).variant(Variant::Filled).build(&theme, &mut layer)", d_variants).ribbon("5.13+"),
+            CodeBoxSpec::new("ac-status", "自定义状态", "使用 status 为 AutoComplete 添加 Error / Warning 校验状态边框与焦点光晕。", "AutoComplete::new(\"ac\", &edit, options).status(ValidateStatus::Error).build(&theme, &mut layer)", d_status),
+            CodeBoxSpec::new("ac-clear", "清除按钮与大小写筛选", "内置 allow_clear 清除按钮，支持 case_sensitive 控制大小写敏感筛选及 not_found_content 空态提示。", "AutoComplete::new(\"ac\", &edit, streets).case_sensitive(false).allow_clear(true).build(&theme, &mut layer)", d_clear_case),
+            CodeBoxSpec::new("ac-category", "查询模式 - 确定类目", "通过 groups(...) 将建议候选项按类目标题分组呈现，支持前缀图标与实时过滤。", "AutoComplete::new(\"ac\", &edit, vec![]).groups(vec![(\"话题\".into(), vec![...])]).build(&theme, &mut layer)", d_category),
+            CodeBoxSpec::new("ac-size", "尺寸规格与禁用态", "支持 Large (40px) / Middle (32px) / Small (24px) 及 disabled 禁用态。", "AutoComplete::new(\"ac\", &edit, options).size(ComponentSize::Large).build(&theme, &mut layer)", d_size),
         ],
-        vec![TokenRow::new("control_height", "输入框标准高度", "f32", "32.0")],
+        vec![
+            ApiRow::new("options / groups", "扁平或按类目分组的补全候选列表", "Vec<String> / Vec<(String, Vec<String>)>", "[]"),
+            ApiRow::new("open", "受控下拉浮层显隐（省略时走非受控模式）", "Option<bool>", "None"),
+            ApiRow::new("variant / size / status", "形态变体 / 控件尺寸 / 校验状态", "Variant / ComponentSize / ValidateStatus", "Outlined / Middle / None"),
+            ApiRow::new("allow_clear / disabled", "一键清除按钮 / 禁用态", "bool", "false"),
+            ApiRow::new("case_sensitive / not_found_content", "区分大小写匹配 / 无匹配提示", "bool / Option<String>", "false / None"),
+            ApiRow::new("prefix / suffix", "自定义前缀与后缀节点或图标", "Option<El>", "None"),
+            ApiRow::new("on_select / on_clear / on_close", "选中候选项 / 清除 / 关闭浮层回调", "Fn(&mut S, ..., &mut Tx)", "-"),
+        ],
+        vec![
+            TokenRow::new("controlHeight", "输入框标准高度", "f32", "32.0 (SM: 24.0 / LG: 40.0)"),
+            TokenRow::new("optionSelectedBg", "选中候选项背景色", "Color", "#E6F4FF"),
+            TokenRow::new("optionActiveBg", "悬浮 / 键盘高亮选项背景色", "Color", "rgba(0,0,0,0.04)"),
+            TokenRow::new("optionSelectedFontWeight", "选中项字重", "f32", "600.0"),
+            TokenRow::new("zIndexPopup", "下拉浮层层级", "i32", "1050"),
+        ],
     )
 }
 
@@ -79,14 +209,47 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 CascaderNode::new("ningbo", "Ningbo 宁波"),
             ]),
             CascaderNode::new("jiangsu", "Jiangsu 江苏").children(vec![
-                CascaderNode::new("nanjing", "Nanjing 南京").children(vec![CascaderNode::new("zhonghuamen", "Zhong Hua Men 中华门")]),
+                CascaderNode::new("nanjing", "Nanjing 南京").children(vec![
+                    CascaderNode::new("zhonghuamen", "Zhong Hua Men 中华门"),
+                ]),
+            ]),
+        ]
+    };
+    let make_disabled_nodes = || {
+        vec![
+            CascaderNode::new("zhejiang", "Zhejiang").children(vec![
+                CascaderNode::new("hangzhou", "Hangzhou").children(vec![CascaderNode::new("xihu", "West Lake")]),
+                CascaderNode::new("ningbo", "Ningbo (disabled)").disabled(true),
+            ]),
+            CascaderNode::new("jiangsu", "Jiangsu (disabled)").disabled(true).children(vec![
+                CascaderNode::new("nanjing", "Nanjing"),
+            ]),
+        ]
+    };
+    let make_multi_nodes = || {
+        vec![
+            CascaderNode::new("light", "Light").children(vec![
+                CascaderNode::new("n1", "Number 1"),
+                CascaderNode::new("n2", "Number 2"),
+                CascaderNode::new("n3", "Number 3"),
+            ]),
+            CascaderNode::new("bamboo", "Bamboo").children(vec![
+                CascaderNode::new("little", "Little").children(vec![
+                    CascaderNode::new("fish", "Toy Fish").disabled(true),
+                    CascaderNode::new("cards", "Toy Cards"),
+                    CascaderNode::new("bird", "Toy Bird"),
+                ]),
             ]),
         ]
     };
 
-    let d1 = col()
-        .w(300.0)
-        .gap(10.0)
+    let (cos_path, multi_paths) = DEMO_A.with(|d| {
+        let st = d.borrow();
+        (st.cas_cos_path.clone(), st.cas_multi_paths.clone())
+    });
+
+    let d_basic = col()
+        .w_full().max_w(300.0).gap(10.0)
         .child(
             Cascader::new("cas-doc-main", make_nodes(), s.cascader_path.clone())
                 .open(s.cascader_open)
@@ -98,17 +261,38 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
         )
         .child(Text::new(format!("已选路径: {}", s.cascader_path.join(" / "))).secondary().build(theme));
 
-    let d2 = col()
-        .w(300.0)
-        .gap(10.0)
+    let d_cos = col()
+        .w_full().max_w(300.0).gap(10.0)
         .child(
-            Cascader::new("cas-doc-filled", make_nodes(), s.cascader_path.clone())
-                .variant(Variant::Filled)
+            Cascader::new("cas-doc-cos", make_nodes(), cos_path.clone())
+                .change_on_select(true)
+                .allow_clear(true)
+                .on_change(|_: &mut GalleryState, path, _| {
+                    DEMO_A.with(|d| d.borrow_mut().cas_cos_path = path);
+                })
                 .build(theme, layer),
         )
+        .child(Text::new(format!("即时路径: {}", cos_path.join(" / "))).secondary().build(theme));
+
+    let d_multi = col()
+        .w_full().max_w(320.0).gap(10.0)
         .child(
-            Cascader::new("cas-doc-under", make_nodes(), s.cascader_path.clone())
-                .variant(Variant::Underlined)
+            Cascader::new("cas-doc-multi", make_multi_nodes(), Vec::new())
+                .values(multi_paths.clone())
+                .allow_clear(true)
+                .on_change_multiple(|_: &mut GalleryState, paths, _| {
+                    DEMO_A.with(|d| d.borrow_mut().cas_multi_paths = paths);
+                })
+                .build(theme, layer),
+        )
+        .child(Text::new(format!("已选 {} 项（支持父级半选/全选及标签删除）", multi_paths.len())).secondary().build(theme));
+
+    let d_dis_opt = col()
+        .w_full().max_w(300.0).gap(10.0)
+        .child(
+            Cascader::new("cas-doc-dis-opt", make_disabled_nodes(), vec![])
+                .placeholder("Jiangsu / Ningbo 选项已禁用")
+                .allow_clear(true)
                 .build(theme, layer),
         )
         .child(
@@ -117,44 +301,150 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .build(theme, layer),
         );
 
+    let d_variants = col()
+        .w_full().max_w(300.0).gap(10.0)
+        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(theme, layer))
+        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(theme, layer))
+        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(theme, layer))
+        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(theme, layer));
+
+    let d_status_size = col()
+        .w_full().max_w(300.0).gap(10.0)
+        .child(Cascader::new("cas-doc-lg", make_nodes(), vec![]).size(ComponentSize::Large).placeholder("Large (40px)").build(theme, layer))
+        .child(Cascader::new("cas-doc-sm", make_nodes(), vec![]).size(ComponentSize::Small).placeholder("Small (24px)").build(theme, layer))
+        .child(Cascader::new("cas-doc-err", make_nodes(), vec![]).status(ValidateStatus::Error).placeholder("Error status").build(theme, layer))
+        .child(Cascader::new("cas-doc-warn", make_nodes(), vec![]).status(ValidateStatus::Warning).placeholder("Warning status").build(theme, layer));
+
     render_doc_page(
         meta,
         s,
         theme,
         true,
         vec![
-            CodeBoxSpec::new("cas-basic", "省市区多级级联钻取", "点击输入框展开多栏级联菜单（支持 Escape 关闭、一键清除与右箭头下钻）。", "Cascader::new(\"cas\", nodes, s.path.clone()).open(s.open).allow_clear(true).on_change(|st, p, _| st.path = p).build(&theme, &mut layer)", d1),
-            CodeBoxSpec::new("cas-variants", "多种形态变体与禁用态", "支持 Filled、Underlined 形态与 disabled 禁用态。", "Cascader::new(\"cas\", nodes, path).variant(Variant::Filled).build(&theme, &mut layer)", d2),
+            CodeBoxSpec::new("cas-basic", "省市区多级级联钻取", "点击输入框展开多栏级联菜单，选中叶子节点提交并关闭（支持 Escape 关闭与一键清除）。", "Cascader::new(\"cas\", nodes, s.path.clone()).open(s.open).allow_clear(true).on_change(|st, p, _| st.path = p).build(&theme, &mut layer)", d_basic),
+            CodeBoxSpec::new("cas-cos", "选择即改变 (changeOnSelect)", "开启 change_on_select(true) 后，点选任意中间层级即立即更新已选路径并保持浮层展开。", "Cascader::new(\"cas\", nodes, path).change_on_select(true).on_change(...).build(&theme, &mut layer)", d_cos),
+            CodeBoxSpec::new("cas-multiple", "多选级联 (multiple)", "勾选复选框一次性选择多条路径，支持父节点全选/半选、可删除 Tag 回填与禁用叶节点。", "Cascader::new(\"cas\", nodes, vec![]).values(paths).allow_clear(true).on_change_multiple(...).build(&theme, &mut layer)", d_multi),
+            CodeBoxSpec::new("cas-disabled", "禁用选项与整体禁用", "通过 CascaderNode::disabled(true) 禁用特定节点，或通过 Cascader::disabled(true) 禁用整个选择器。", "CascaderNode::new(\"jiangsu\", \"Jiangsu\").disabled(true)", d_dis_opt),
+            CodeBoxSpec::new("cas-variants", "形态变体", "支持 Outlined / Filled / Borderless / Underlined 四种 Ant Design v6 形态。", "Cascader::new(\"cas\", nodes, path).variant(Variant::Filled).build(&theme, &mut layer)", d_variants).ribbon("5.13+"),
+            CodeBoxSpec::new("cas-status", "三种尺寸与自定义状态", "支持 Large / Middle / Small 三档高度以及 Error / Warning 校验状态。", "Cascader::new(\"cas\", nodes, path).status(ValidateStatus::Error).build(&theme, &mut layer)", d_status_size),
         ],
         vec![
-            ApiRow::new("CascaderNode::children", "定义下级子节点列表", "Vec<CascaderNode>", "[]"),
-            ApiRow::new("allow_clear / variant / status", "一键清除 / 形态变体 / 校验状态", "bool / Variant / ValidateStatus", "false / Outlined / None"),
-            ApiRow::new("on_change", "选择完整路径后的回调", "Fn(&mut S, Vec<String>, &mut Tx)", "-"),
+            ApiRow::new("CascaderNode::children / disabled", "定义下级子节点列表 / 禁用单个节点", "Vec<CascaderNode> / bool", "[] / false"),
+            ApiRow::new("change_on_select", "单选时点选每级父节点即刻触发 on_change", "bool", "false"),
+            ApiRow::new("multiple / values / on_change_multiple", "开启多选复选框与 Tag 回填", "bool / Vec<Vec<String>>", "false / []"),
+            ApiRow::new("allow_clear / variant / status / size", "清除 / 形态 / 校验状态 / 尺寸", "bool / Variant / ValidateStatus / ComponentSize", "false / Outlined / None / Middle"),
+            ApiRow::new("placement / prefix / disabled", "浮层弹出方向 / 前缀节点 / 整体禁用", "Side / Option<El> / bool", "Bottom / None / false"),
+            ApiRow::new("on_change", "选择路径后的回调", "Fn(&mut S, Vec<String>, &mut Tx)", "-"),
         ],
         vec![
-            TokenRow::new("controlItemWidth", "级联单列最小宽度", "f32", "136.0"),
+            TokenRow::new("controlWidth", "选择器默认宽度", "f32", "184.0"),
+            TokenRow::new("controlItemWidth", "级联单列最小宽度", "f32", "111.0 (min 136.0)"),
+            TokenRow::new("dropdownHeight", "级联下拉菜单最大高度", "f32", "180.0 (220.0)"),
             TokenRow::new("optionSelectedBg", "级联选中项高亮背景色", "Color", "#E6F4FF"),
+            TokenRow::new("optionSelectedFontWeight", "级联选中项字重", "f32", "600.0"),
+            TokenRow::new("menuPadding", "级联列内边距", "f32", "4.0"),
         ],
     )
 }
 
 fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = row()
-        .gap(16.0)
-        .center_y()
+    let (ctrl_chk, ctrl_dis, grp_plain, grp_mixed, grp_vert, grid_vals) = DEMO_A.with(|d| {
+        let st = d.borrow();
+        (
+            st.cb_ctrl_checked,
+            st.cb_ctrl_disabled,
+            st.cb_grp_plain.clone(),
+            st.cb_grp_mixed.clone(),
+            st.cb_grp_vert.clone(),
+            st.cb_grid_vals.clone(),
+        )
+    });
+
+    let d_basic = Checkbox::new("cb-doc-single", s.single_checked)
+        .label("Checkbox")
+        .on_change(|st: &mut GalleryState| st.single_checked = !st.single_checked)
+        .build(theme);
+
+    let d_disabled = col()
+        .gap(10.0)
+        .child(Checkbox::new("cb-doc-dis1", false).label("Disabled").disabled(true).build(theme))
+        .child(Checkbox::new("cb-doc-dis-ind", false).indeterminate(true).label("Indeterminate Disabled").disabled(true).build(theme))
+        .child(Checkbox::new("cb-doc-dis2", true).label("Checked Disabled").disabled(true).build(theme));
+
+    let ctrl_lbl = format!(
+        "{}-{}",
+        if ctrl_chk { "Checked" } else { "Unchecked" },
+        if ctrl_dis { "Disabled" } else { "Enabled" }
+    );
+    let d_controller = col()
+        .gap(12.0)
         .child(
-            Checkbox::new("cb-doc-single", s.single_checked)
-                .label("Checkbox")
-                .on_change(|st: &mut GalleryState| st.single_checked = !st.single_checked)
+            Checkbox::new("cb-doc-ctrl", ctrl_chk)
+                .label(ctrl_lbl)
+                .disabled(ctrl_dis)
+                .on_change(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_checked = !st.cb_ctrl_checked; }))
                 .build(theme),
         )
-        .child(Checkbox::new("cb-doc-dis1", false).label("Disabled").disabled(true).build(theme))
-        .child(Checkbox::new("cb-doc-dis2", true).label("Checked Disabled").disabled(true).build(theme));
+        .child(
+            row()
+                .gap(8.0)
+                .child(
+                    Button::new(if ctrl_chk { "Uncheck" } else { "Check" })
+                        .key("cb-doc-ctrl-chk-btn")
+                        .primary()
+                        .size(ComponentSize::Small)
+                        .on_press(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_checked = !st.cb_ctrl_checked; }))
+                        .build(theme),
+                )
+                .child(
+                    Button::new(if ctrl_dis { "Enable" } else { "Disable" })
+                        .key("cb-doc-ctrl-dis-btn")
+                        .primary()
+                        .size(ComponentSize::Small)
+                        .on_press(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_disabled = !st.cb_ctrl_disabled; }))
+                        .build(theme),
+                ),
+        );
+
+    let d_group = col()
+        .gap(12.0)
+        .child(
+            CheckboxGroup::new(
+                "cb-doc-grp-1",
+                vec![ChoiceOption::new("Apple", "Apple"), ChoiceOption::new("Pear", "Pear"), ChoiceOption::new("Orange", "Orange")],
+                grp_plain,
+            )
+            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_plain, val)))
+            .build(theme),
+        )
+        .child(
+            CheckboxGroup::new(
+                "cb-doc-grp-2",
+                vec![
+                    ChoiceOption::new("Apple", "Apple"),
+                    ChoiceOption::new("Pear", "Pear"),
+                    ChoiceOption::new("Orange", "Orange (Disabled)").disabled(true),
+                ],
+                grp_mixed,
+            )
+            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_mixed, val)))
+            .build(theme),
+        )
+        .child(
+            CheckboxGroup::new(
+                "cb-doc-grp-vert",
+                vec![ChoiceOption::new("Apple", "Apple"), ChoiceOption::new("Pear", "Pear"), ChoiceOption::new("Orange", "Orange")],
+                grp_vert,
+            )
+            .vertical(true)
+            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_vert, val)))
+            .build(theme),
+        );
 
     let all_opts = ["Apple", "Pear", "Orange"];
     let all_checked = s.checked_list.len() == all_opts.len();
     let indet = !s.checked_list.is_empty() && !all_checked;
-    let d2 = col()
+    let d_all = col()
         .gap(12.0)
         .child(
             Checkbox::new("cb-doc-all", all_checked)
@@ -173,22 +463,33 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
         .child(
             CheckboxGroup::new(
                 "cb-doc-grp",
-                vec![
-                    ChoiceOption::new("Apple", "Apple"),
-                    ChoiceOption::new("Pear", "Pear"),
-                    ChoiceOption::new("Orange", "Orange"),
-                ],
+                vec![ChoiceOption::new("Apple", "Apple"), ChoiceOption::new("Pear", "Pear"), ChoiceOption::new("Orange", "Orange")],
                 s.checked_list.clone(),
             )
-            .on_toggle(|st: &mut GalleryState, val, _| {
-                if let Some(p) = st.checked_list.iter().position(|x| x == val) {
-                    st.checked_list.remove(p);
-                } else {
-                    st.checked_list.push(val.to_owned());
-                }
-            })
+            .on_toggle(|st: &mut GalleryState, val, _| toggle_vec_item(&mut st.checked_list, val))
             .build(theme),
         );
+
+    let grid_item = |v: &'static str| {
+        let on = grid_vals.iter().any(|x| x == v);
+        Col::new(
+            8,
+            Checkbox::new(format!("cb-doc-grid-{v}"), on)
+                .label(v)
+                .on_change(move |_: &mut GalleryState| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grid_vals, v)))
+                .build(theme),
+        )
+    };
+    let d_layout = col()
+        .gap(10.0)
+        .child(
+            Row::new()
+                .gutter(8.0, 10.0)
+                .col(grid_item("A")).col(grid_item("B")).col(grid_item("C"))
+                .col(grid_item("D")).col(grid_item("E"))
+                .build(theme),
+        )
+        .child(Text::new(format!("已勾选: [{}]", grid_vals.join(", "))).secondary().build(theme));
 
     render_doc_page(
         meta,
@@ -196,587 +497,28 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
         theme,
         true,
         vec![
-            CodeBoxSpec::new("chk-basic", "基本用法与禁用态", "单独使用表示开关勾选状态，支持聚焦空格/点击切换与禁用态。", "Checkbox::new(\"chk\", s.checked).label(\"Checkbox\").on_change(...).build(&theme)", d1),
-            CodeBoxSpec::new("chk-all", "全选与半选 (indeterminate)", "在实现全选效果时，indeterminate 属性负责表现部分选中的方块态。", "Checkbox::new(\"all\", all_checked).indeterminate(indet).build(&theme)", d2),
+            CodeBoxSpec::new("chk-basic", "基本用法", "简单的 checkbox，支持点击及键盘空格切换。", "Checkbox::new(\"chk\", s.checked).label(\"Checkbox\").on_change(...).build(&theme)", d_basic),
+            CodeBoxSpec::new("chk-disabled", "不可用", "checkbox 不可用状态（未选禁用、半选禁用、已选禁用）。", "Checkbox::new(\"d\", false).indeterminate(true).disabled(true).build(&theme)", d_disabled),
+            CodeBoxSpec::new("chk-controller", "受控的 Checkbox", "联动外部按钮实时控制 Checkbox 的选中与禁用状态。", "Checkbox::new(\"c\", checked).disabled(disabled).on_change(...).build(&theme)", d_controller),
+            CodeBoxSpec::new("chk-group", "Checkbox 组", "方便的从选项数组生成多选框组，支持单项禁用与纵向布局。", "CheckboxGroup::new(\"grp\", options, selected).vertical(false).on_toggle(...).build(&theme)", d_group),
+            CodeBoxSpec::new("chk-all", "全选与半选 (indeterminate)", "在实现全选效果时，indeterminate 属性负责表现部分选中的方块态。", "Checkbox::new(\"all\", all_checked).indeterminate(indet).build(&theme)", d_all),
+            CodeBoxSpec::new("chk-layout", "栅格布局", "Checkbox 与 Grid Row/Col 组合使用，可实现灵活的多列网格排布。", "Row::new().gutter(8.0, 10.0).col(Col::new(8, Checkbox::new(...).build(&theme))).build(&theme)", d_layout),
         ],
         vec![
             ApiRow::new("checked", "指定当前是否选中", "bool", "false"),
-            ApiRow::new("indeterminate", "设置半选状态样式", "bool", "false"),
+            ApiRow::new("indeterminate", "设置半选状态样式，只负责视觉呈现", "bool", "false"),
+            ApiRow::new("disabled", "失效状态", "bool", "false"),
+            ApiRow::new("label / aria_label", "文本标签 / 无障碍朗读名称", "Option<String>", "None"),
+            ApiRow::new("on_change", "勾选变化时的回调函数", "Fn(&mut S)", "-"),
+            ApiRow::new("CheckboxGroup::options", "指定可选项及单项 disabled 配置", "Vec<ChoiceOption>", "[]"),
             ApiRow::new("CheckboxGroup::vertical", "是否纵向排列多选组", "bool", "false"),
-        ],
-        vec![TokenRow::new("control_interactive_size", "复选方框尺寸", "f32", "16.0")],
-    )
-}
-
-fn sync_picked_color(st: &mut GalleryState, c: rune::Color) {
-    st.picked_color = c;
-    let next_hex = if c.a <= 0.001 {
-        String::new()
-    } else {
-        antd_rune::to_hex(c)
-    };
-    let typed_matches = antd_rune::parse_hex(st.color_hex_edit.text.trim())
-        .map(antd_rune::to_hex)
-        .as_deref()
-        == Some(next_hex.as_str());
-    if !typed_matches {
-        st.color_hex_edit = rune::TextEdit::new(next_hex);
-    }
-}
-
-fn doc_color_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let hex_badge = if s.picked_color.a <= 0.001 {
-        "transparent".to_owned()
-    } else if s.picked_color.a < 0.995 {
-        format!("{} ({:.0}%)", antd_rune::to_hex(s.picked_color), s.picked_color.a * 100.0)
-    } else {
-        antd_rune::to_hex(s.picked_color)
-    };
-    let d1 = row()
-        .flex_wrap()
-        .gap(16.0)
-        .center_y()
-        .child(
-            ColorPicker::new("cp-doc-main", s.picked_color)
-                .open(s.color_open)
-                .show_text(true)
-                .allow_clear(true)
-                .hex_input(&s.color_hex_edit, |st: &mut GalleryState| &mut st.color_hex_edit)
-                .on_toggle(|st: &mut GalleryState| st.color_open = !st.color_open)
-                .on_close(|st: &mut GalleryState, _| st.color_open = false)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        )
-        .child(
-            Tag::new(hex_badge)
-                .color(if s.picked_color.a <= 0.001 {
-                    TagColor::Default
-                } else {
-                    TagColor::Custom(s.picked_color)
-                })
-                .build(theme),
-        );
-
-    let d2 = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(
-            ColorPicker::new("cp-doc-sm", s.picked_color)
-                .size(ComponentSize::Small)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        )
-        .child(
-            ColorPicker::new("cp-doc-md", s.picked_color)
-                .size(ComponentSize::Middle)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        )
-        .child(
-            ColorPicker::new("cp-doc-lg", s.picked_color)
-                .size(ComponentSize::Large)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        )
-        .child(
-            ColorPicker::new("cp-doc-dis", s.picked_color)
-                .show_text(true)
-                .disabled(true)
-                .build(theme, layer),
-        );
-
-    let d3 = row()
-        .flex_wrap()
-        .gap(16.0)
-        .center_y()
-        .child(
-            ColorPicker::new("cp-doc-no-alpha", s.picked_color)
-                .show_text(true)
-                .disabled_alpha(true)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        )
-        .child(
-            ColorPicker::new("cp-doc-clear", s.picked_color)
-                .show_text(true)
-                .allow_clear(true)
-                .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new(
-                "cp-basic",
-                "基本使用（2D 调色板 · 色相 · 透明度 · HEX 输入）",
-                "支持 2D 饱和度/明度画板 1:1 拖拽、平滑彩虹色相滑块、透明度滑块与步进、HEX/RGB/HSB 格式切换与输入、清除以及 16 色推荐预设（Esc 或点击外部关闭）。",
-                "ColorPicker::new(\"cp\", s.picked_color)\n    .open(s.color_open)\n    .show_text(true)\n    .allow_clear(true)\n    .hex_input(&s.hex_edit, |st| &mut st.hex_edit)\n    .on_change(|st, c, _| st.picked_color = c)\n    .build(&theme, &mut layer)",
-                d1,
-            ),
-            CodeBoxSpec::new(
-                "cp-size",
-                "触发器尺寸与禁用态",
-                "支持 Small (24px) / Middle (32px) / Large (40px) 三档可交互触发器及禁用态（未显式传 open 时亦支持非受控弹窗开关）。",
-                "ColorPicker::new(\"cp\", color).size(ComponentSize::Large).build(&theme, &mut layer)",
-                d2,
-            ),
-            CodeBoxSpec::new(
-                "cp-alpha-clear",
-                "禁用透明度与清除颜色",
-                "通过 disabled_alpha(true) 隐藏透明度通道，通过 allow_clear(true) 在面板右上角提供清除按钮。",
-                "ColorPicker::new(\"cp\", color).disabled_alpha(true).build(&theme, &mut layer)\nColorPicker::new(\"cp\", color).allow_clear(true).build(&theme, &mut layer)",
-                d3,
-            ),
+            ApiRow::new("CheckboxGroup::on_toggle", "切换某项选中状态回调", "Fn(&mut S, &str, &mut Tx)", "-"),
         ],
         vec![
-            ApiRow::new("open / on_toggle / on_close", "受控开关态（省略时自动走非受控弹窗）", "bool / Fn", "Uncontrolled"),
-            ApiRow::new("show_text", "是否在触发框内显示当前格式色值", "bool", "false"),
-            ApiRow::new("disabled_alpha / allow_clear", "禁用透明度通道 / 允许清除为透明", "bool", "false"),
-            ApiRow::new("hex_input", "绑定可编辑 HEX 文本框", "(&TextEdit, Fn)", "None"),
-            ApiRow::new("size / disabled", "触发器尺寸 / 禁用态", "ComponentSize / bool", "Middle / false"),
-            ApiRow::new("on_change", "拖拽画板、色相、透明度或点选预设回调", "Fn(&mut S, Color, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("colorPickerWidth", "调色板主体内容宽度", "f32", "234.0"),
-            TokenRow::new("colorPickerPaletteHeight", "2D 饱和度/明度画板高度", "f32", "160.0"),
-            TokenRow::new("colorPickerPresetColorSize", "预设色块尺寸", "f32", "22.0"),
-        ],
-    )
-}
-
-fn doc_date_picker(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let d1 = col()
-        .w(240.0)
-        .gap(10.0)
-        .child(
-            DatePicker::new("dp-doc-single", s.date_val, s.date_view)
-                .open(s.date_open)
-                .allow_clear(true)
-                .on_toggle(|st: &mut GalleryState| st.date_open = !st.date_open)
-                .on_close(|st: &mut GalleryState, _| st.date_open = false)
-                .on_change(|st: &mut GalleryState, d, _| st.date_val = d)
-                .on_view_change(|st: &mut GalleryState, m, _| st.date_view = m)
-                .build(theme, layer),
-        )
-        .child(
-            DatePicker::new("dp-doc-filled", s.date_val, s.date_view)
-                .variant(Variant::Filled)
-                .size(ComponentSize::Small)
-                .build(theme, layer),
-        )
-        .child(
-            DatePicker::new("dp-doc-err", s.date_val, s.date_view)
-                .status(ValidateStatus::Error)
-                .build(theme, layer),
-        );
-
-    let d2 = col()
-        .w(280.0)
-        .gap(10.0)
-        .child(
-            RangePicker::new("dp-doc-range", s.range_start, s.range_end, s.range_view)
-                .open(s.range_open)
-                .on_toggle(|st: &mut GalleryState| st.range_open = !st.range_open)
-                .on_close(|st: &mut GalleryState, _| st.range_open = false)
-                .on_pick(|st: &mut GalleryState, d, _| {
-                    if st.range_start.is_none() || st.range_end.is_some() {
-                        st.range_start = Some(d);
-                        st.range_end = None;
-                    } else {
-                        st.range_end = Some(d);
-                    }
-                })
-                .on_view_change(|st: &mut GalleryState, m, _| st.range_view = m)
-                .on_clear(|st: &mut GalleryState, _| {
-                    st.range_start = None;
-                    st.range_end = None;
-                })
-                .build(theme, layer),
-        )
-        .child(
-            RangePicker::new("dp-doc-range-dis", s.range_start, s.range_end, s.range_view)
-                .disabled(true)
-                .build(theme, layer),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("dp-basic", "日期选择框 (DatePicker)", "点击展开标准 24×24 日期徽章与今日边框指示器，支持年份/月份翻页、Today 快捷项、多种形态与校验状态。", "DatePicker::new(\"date\", s.date_val, s.date_view).open(s.date_open).allow_clear(true).build(&theme, &mut layer)", d1),
-            CodeBoxSpec::new("dp-range", "范围选择器 (RangePicker)", "双月并排选择起始与结束日期，区间连续淡蓝底带高亮，支持 Escape 关闭。", "RangePicker::new(\"range\", s.start, s.end, s.view).open(s.range_open).on_pick(...).build(&theme, &mut layer)", d2),
-        ],
-        vec![
-            ApiRow::new("allow_clear / size / variant", "一键清除 / 尺寸 / 四种形态", "bool / ComponentSize / Variant", "true / Middle / Outlined"),
-            ApiRow::new("status / disabled", "校验状态 / 禁用态", "Option<ValidateStatus> / bool", "None / false"),
-            ApiRow::new("on_view_change", "翻阅年份或月份时的面板回调", "Fn(&mut S, CalendarDate, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("cellWidth / cellHeight", "日历格宽与选中徽章高", "f32", "36.0 / 24.0"),
-            TokenRow::new("cellActiveWithRangeBg", "RangePicker 区间底带色", "Color", "#E6F4FF"),
-        ],
-    )
-}
-
-fn doc_form(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let lay_key = match s.form_layout {
-        FormLayout::Horizontal => "Horizontal",
-        FormLayout::Vertical => "Vertical",
-        FormLayout::Inline => "Inline",
-    };
-    let lay = s.form_layout;
-
-    let form_demo = col()
-        .gap(14.0)
-        .child(
-            RadioGroup::new(
-                "form-doc-lay",
-                vec![
-                    ChoiceOption::new("Horizontal", "Horizontal"),
-                    ChoiceOption::new("Vertical", "Vertical"),
-                    ChoiceOption::new("Inline", "Inline"),
-                ],
-                lay_key,
-            )
-            .option_type(RadioOptionType::Button)
-            .on_change(|st: &mut GalleryState, v, _| {
-                st.form_layout = match v {
-                    "Vertical" => FormLayout::Vertical,
-                    "Inline" => FormLayout::Inline,
-                    _ => FormLayout::Horizontal,
-                };
-            })
-            .build(theme),
-        )
-        .child(
-            Form::new()
-                .key("form-doc-inst")
-                .layout(lay)
-                .item(
-                    FormItem::new(
-                        "fi-doc-name",
-                        Input::new("form-doc-name-in", &s.form_name)
-                            .placeholder("请输入服务名称")
-                            .status_opt(s.form_error.as_ref().map(|_| ValidateStatus::Error))
-                            .on_edit(|st: &mut GalleryState| &mut st.form_name)
-                            .on_change(|st: &mut GalleryState, _| {
-                                if !st.form_name.text.trim().is_empty() {
-                                    st.form_error = None;
-                                }
-                            })
-                            .build(theme),
-                    )
-                    .label("Service Name")
-                    .required(true)
-                    .layout(lay)
-                    .error(s.form_error.as_deref())
-                    .build(theme),
-                )
-                .item(
-                    FormItem::new(
-                        "fi-doc-desc",
-                        Input::new("form-doc-desc-in", &s.form_desc)
-                            .placeholder("服务描述")
-                            .on_edit(|st: &mut GalleryState| &mut st.form_desc)
-                            .build(theme),
-                    )
-                    .label("Description")
-                    .layout(lay)
-                    .extra("选填：展示在控件下方的辅助提示文案")
-                    .build(theme),
-                )
-                .build(theme),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .child(
-                    Button::new("Submit 校验提交")
-                        .key("form-doc-submit")
-                        .primary()
-                        .on_press(|st: &mut GalleryState| {
-                            if st.form_name.text.trim().is_empty() {
-                                st.form_error = Some("请输入必填的 Service Name！".into());
-                            } else {
-                                st.form_error = None;
-                                st.messages.success(format!("表单校验通过: {}", st.form_name.text.trim()));
-                            }
-                        })
-                        .build(theme),
-                )
-                .child(
-                    Button::new("清空触发校验")
-                        .key("form-doc-clear-err")
-                        .danger(true)
-                        .on_press(|st: &mut GalleryState| {
-                            st.form_name = rune::TextEdit::default();
-                            st.form_error = Some("Service Name 不能为空 (role=\"alert\")".into());
-                        })
-                        .build(theme),
-                ),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("form-layout", "表单布局与实时校验播报", "支持 Horizontal / Vertical / Inline 三种排列模式，遵循官方必填红星、冒号间距与 24px 项底距；校验错误自动挂载 role=\"alert\" 无障碍断言区。", "Form::new().layout(s.form_layout).item(\n    FormItem::new(\"name\", input).label(\"Service Name\").required(true).error(s.err.as_deref()).build(&theme)\n).build(&theme)", form_demo)],
-        vec![
-            ApiRow::new("Form::layout", "表单整体布局模式", "FormLayout (Horizontal | Vertical | Inline)", "Vertical"),
-            ApiRow::new("FormItem::required / colon", "必填红星标识 / 标签冒号", "bool", "false / true"),
-            ApiRow::new("FormItem::error / warning / extra", "校验错误、警告与辅助文案", "Option<&str>", "None"),
-        ],
-        vec![
-            TokenRow::new("labelRequiredMarkColor", "必填星号颜色", "Color", "#FF4D4F"),
-            TokenRow::new("itemMarginBottom", "表单项底部外边距", "f32", "24.0 (Compact: 16.0)"),
-        ],
-    )
-}
-
-fn doc_input(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = col()
-        .gap(10.0)
-        .child(
-            Input::new("inp-doc-basic", &s.text_input)
-                .placeholder("Outlined 默认描边输入框")
-                .prefix_icon(&icons::USER)
-                .allow_clear(true)
-                .on_edit(|st: &mut GalleryState| &mut st.text_input)
-                .on_clear(|st: &mut GalleryState, _| st.text_input = rune::TextEdit::default())
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-addon", &s.text_input)
-                .addon_before("https://")
-                .addon_after(".ant.design")
-                .on_edit(|st: &mut GalleryState| &mut st.text_input)
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-filled", &s.variant_input)
-                .variant(Variant::Filled)
-                .placeholder("Filled 填充变体")
-                .on_edit(|st: &mut GalleryState| &mut st.variant_input)
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-borderless", &s.variant_input)
-                .variant(Variant::Borderless)
-                .placeholder("Borderless 无边框变体")
-                .on_edit(|st: &mut GalleryState| &mut st.variant_input)
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-under", &s.variant_input)
-                .variant(Variant::Underlined)
-                .placeholder("Underlined 下划线变体")
-                .on_edit(|st: &mut GalleryState| &mut st.variant_input)
-                .build(theme),
-        );
-
-    let d2 = col()
-        .gap(10.0)
-        .child(
-            SearchInput::new("inp-doc-srch", &s.search_input)
-                .placeholder("input search text")
-                .enter_button("Search")
-                .on_edit(|st: &mut GalleryState| &mut st.search_input)
-                .on_search(|st: &mut GalleryState, _| {
-                    st.search_query_count += 1;
-                    st.messages.info(format!("触发搜索 #{}", st.search_query_count));
-                })
-                .build(theme),
-        )
-        .child(
-            PasswordInput::new("inp-doc-pwd", &s.password_input, s.password_visible)
-                .placeholder("input password")
-                .on_edit(|st: &mut GalleryState| &mut st.password_input)
-                .on_toggle_visible(|st: &mut GalleryState| st.password_visible = !st.password_visible)
-                .build(theme),
-        )
-        .child(
-            TextArea::new("inp-doc-ta", &s.textarea)
-                .auto_size(2, 4)
-                .show_count(true)
-                .max_length(120)
-                .on_edit(|st: &mut GalleryState| &mut st.textarea)
-                .build(theme),
-        )
-        .child(
-            row()
-                .gap(10.0)
-                .center_y()
-                .child(text("OTP:").font(theme.font_sm()).color(theme.color_text_secondary))
-                .child(OtpInput::new("inp-doc-otp", &s.otp).length(6).on_edit(|st: &mut GalleryState| &mut st.otp).build(theme)),
-        );
-
-    let d3 = col()
-        .gap(10.0)
-        .child(
-            Input::new("inp-doc-lg", &s.text_input)
-                .size(ComponentSize::Large)
-                .prefix_icon(&icons::USER)
-                .placeholder("Large size (40px)")
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-sm", &s.text_input)
-                .size(ComponentSize::Small)
-                .prefix_icon(&icons::USER)
-                .placeholder("Small size (24px)")
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-err", &s.text_input)
-                .status(ValidateStatus::Error)
-                .prefix_icon(&icons::CLOCK_CIRCLE)
-                .placeholder("Error status")
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-warn", &s.text_input)
-                .status(ValidateStatus::Warning)
-                .prefix_icon(&icons::CLOCK_CIRCLE)
-                .placeholder("Warning status")
-                .build(theme),
-        )
-        .child(
-            Input::new("inp-doc-dis", &s.text_input)
-                .disabled(true)
-                .placeholder("Disabled")
-                .build(theme),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("inp-variants", "基础输入、前后置标签与四种形态变体", "支持 Outlined / Filled / Borderless / Underlined 四种 v6 形态及无缝 addon 拼接，Underlined 仅渲染底边。", "Input::new(\"in\", &s.text).variant(Variant::Filled).allow_clear(true).on_edit(...).build(&theme)", d1).ribbon("5.13+"),
-            CodeBoxSpec::new("inp-compound", "搜索框、密码框、多行文本域与 OTP 验证码", "无缝拼接 SearchInput、官方眼睛 SVG 切换 PasswordInput、自动增高计数 TextArea 与六位分段 OtpInput。", "SearchInput::new(\"s\", &s.q).enter_button(\"Search\").build(&theme)\nPasswordInput::new(\"p\", &s.pwd, s.vis).build(&theme)", d2),
-            CodeBoxSpec::new("inp-status-size", "尺寸规格与自定义状态", "支持 Large (40px) / Middle (32px) / Small (24px) 三档高度以及 Error / Warning / Disabled 状态。", "Input::new(\"err\", &s.text).status(ValidateStatus::Error).build(&theme)", d3),
-        ],
-        vec![
-            ApiRow::new("variant", "输入框形态变体", "Variant (Outlined | Filled | Borderless | Underlined)", "Outlined"),
-            ApiRow::new("size / status", "控件尺寸 / 校验状态", "ComponentSize / ValidateStatus", "Middle / None"),
-            ApiRow::new("allow_clear / show_count", "一键清除按钮 / 字数统计", "bool", "false"),
-            ApiRow::new("addon_before / addon_after", "前置与后置拼接标签", "Option<String>", "None"),
-        ],
-        vec![
-            TokenRow::new("paddingInline / paddingInlineSM", "输入框水平内边距", "f32", "11.0 / 7.0"),
-            TokenRow::new("input_bg / addonBg", "容器背景与前后置标签底色", "Color", "#FFFFFF / #FAFAFA"),
-        ],
-    )
-}
-
-fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d1 = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(
-            InputNumber::new("num-doc-sm", s.number_val)
-                .min(0.0)
-                .max(1000.0)
-                .step(1.0)
-                .size(ComponentSize::Small)
-                .on_change(|st: &mut GalleryState, v, _| st.number_val = v)
-                .build(theme),
-        )
-        .child(
-            InputNumber::new("num-doc-1", s.number_val)
-                .min(0.0)
-                .max(1000.0)
-                .step(1.0)
-                .on_change(|st: &mut GalleryState, v, _| st.number_val = v)
-                .build(theme),
-        )
-        .child(
-            InputNumber::new("num-doc-2", s.number_val)
-                .prefix("￥")
-                .step(5.0)
-                .size(ComponentSize::Large)
-                .on_change(|st: &mut GalleryState, v, _| st.number_val = v)
-                .build(theme),
-        );
-
-    let d2 = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(InputNumber::new("num-doc-filled", s.number_val).variant(Variant::Filled).build(theme))
-        .child(InputNumber::new("num-doc-err", s.number_val).status(ValidateStatus::Error).build(theme))
-        .child(InputNumber::new("num-doc-warn", s.number_val).status(ValidateStatus::Warning).build(theme))
-        .child(InputNumber::new("num-doc-dis", s.number_val).disabled(true).build(theme));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        true,
-        vec![
-            CodeBoxSpec::new("num-basic", "数字键直输、上下步进与三种尺寸", "聚焦后可直接键入数字 0-9、Backspace 删除、Up/Down 或右侧 1px 分栏步进器按 step 步进并自动钳制在 [min, max]。", "InputNumber::new(\"num\", s.val).min(0.0).max(1000.0).step(1.0).prefix(\"￥\").on_change(...).build(&theme)", d1),
-            CodeBoxSpec::new("num-variants", "变体、状态与禁用态", "支持 Filled / Underlined / Borderless 形态、Error / Warning 校验状态与 disabled 禁用态。", "InputNumber::new(\"num\", s.val).status(ValidateStatus::Error).build(&theme)", d2),
-        ],
-        vec![
-            ApiRow::new("min / max / step / precision", "上下限、单步增量与小数精度", "f64 / usize", "-INF / +INF / 1.0 / 0"),
-            ApiRow::new("size / variant / status / controls", "尺寸、形态、校验态与步进器开关", "ComponentSize / Variant / bool", "Middle / Outlined / true"),
-            ApiRow::new("prefix", "数值前置货币或单位符号", "Option<String>", "None"),
-        ],
-        vec![
-            TokenRow::new("handleWidth", "右侧上下步进器宽度", "f32", "22.0 (Compact: 18.0)"),
-            TokenRow::new("controlWidth", "默认最小输入宽度", "f32", "104.0"),
-        ],
-    )
-}
-
-fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let demo = col()
-        .w(360.0)
-        .gap(10.0)
-        .child(
-            Mentions::new(
-                "men-doc-main",
-                &s.mentions_edit,
-                vec!["afc163".into(), "zombieJ".into(), "antgroup".into(), "rune-gpu".into()],
-            )
-            .on_edit(|st: &mut GalleryState| &mut st.mentions_edit)
-            .on_pick(|st: &mut GalleryState, user, _| {
-                st.mentions_edit = rune::TextEdit::new(format!("Hello @{user} "));
-            })
-            .build(theme, layer),
-        )
-        .child(
-            Mentions::new("men-doc-filled", &s.mentions_edit, vec![])
-                .variant(Variant::Filled)
-                .placeholder("Filled 变体提及框")
-                .build(theme, layer),
-        )
-        .child(Text::new("提示：在输入框末尾键入 `@` 即可呼出成员候选浮层").secondary().build(theme));
-
-    render_doc_page(
-        meta,
-        s,
-        theme,
-        false,
-        vec![CodeBoxSpec::new("men-basic", "@ 成员提及建议", "自动检测光标处 `@` 前缀并过滤匹配用户名列表，候选下拉与输入框左边界对齐。", "Mentions::new(\"men\", &s.edit, users).on_edit(...).on_pick(...).build(&theme, &mut layer)", demo)],
-        vec![
-            ApiRow::new("suggestions", "可被 @ 提及的候选成员列表", "Vec<String>", "[]"),
-            ApiRow::new("variant / status / disabled", "输入框形态、校验态与禁用态", "Variant / ValidateStatus / bool", "Outlined / None / false"),
-            ApiRow::new("on_pick", "点选成员后的替换回调", "Fn(&mut S, &str, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("dropdownHeight", "提及候选面板最大高度", "f32", "250.0"),
-            TokenRow::new("controlItemWidth", "候选面板最小宽度", "f32", "180.0"),
+            TokenRow::new("controlInteractiveSize", "复选方框尺寸", "f32", "16.0"),
+            TokenRow::new("borderRadiusSM", "复选方框圆角", "f32", "4.0"),
+            TokenRow::new("colorPrimary", "选中填充及悬浮边框色", "Color", "#1677FF"),
+            TokenRow::new("colorBgContainerDisabled", "禁用态背景色", "Color", "rgba(0,0,0,0.04)"),
         ],
     )
 }

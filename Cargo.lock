@@ -131,6 +131,7 @@ dependencies = [
  "antd-rune",
  "rune",
  "rune-headless",
+ "rune-knobs",
  "serde_json",
 ]
 
@@ -2836,6 +2837,14 @@ dependencies = [
 name = "rune-justify"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=ad96031c446920414335fa83d6bab767a2e0927b#ad96031c446920414335fa83d6bab767a2e0927b"
+
+[[package]]
+name = "rune-knobs"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=ad96031c446920414335fa83d6bab767a2e0927b#ad96031c446920414335fa83d6bab767a2e0927b"
+dependencies = [
+ "rune",
+]
 
 [[package]]
 name = "rune-media"

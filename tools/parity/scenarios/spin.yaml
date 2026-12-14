@@ -1,0 +1,18 @@
+spin/basic:
+  - name: spin_motion
+    steps:
+      - capture: { name: spin_rotate, at_ms: [0, 100, 200, 300, 400, 600, 900, 1200] }
+
+spin/custom-indicator:
+  - name: custom_spin_motion
+    steps:
+      - capture: { name: custom_rotate, at_ms: [0, 100, 200, 300, 500, 1000] }
+
+spin/nested:
+  - name: nested_toggle
+    steps:
+      - capture: before
+      - click: { role: switch, index: 0 }
+      - capture: { name: loading_on, at_ms: [0, 100, 200, 350] }
+      - click: { role: switch, index: 0 }
+      - capture: { name: loading_off, at_ms: [0, 100, 200, 350] }

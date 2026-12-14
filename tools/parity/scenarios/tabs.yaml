@@ -1,0 +1,12 @@
+tabs/basic:
+  - name: tab_switch_ink
+    steps:
+      - capture: before
+      - click: { role: tab, text: "Tab 2" }
+      - capture: { name: switch, at_ms: [0, 100, 250] }
+
+tabs/card:
+  - name: card_switch
+    steps:
+      - click: { role: tab, text: "Tab 2" }
+      - capture: active_tab2

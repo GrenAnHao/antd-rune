@@ -21,7 +21,7 @@ pub const CATEGORY_GROUPS: [CategoryMeta; 7] = [
 
 /// Design specification sidebar pages (`设计` mode).
 pub const SPEC_PAGES: [(&str, &str, &str); 5] = [
-    ("introduce", "介绍", "Ant Design 企业级设计体系"),
+    ("introduce", "介绍", "Ant Design Rune 企业级设计体系"),
     ("values", "设计价值观", "确定性 · 意义感 · 生长性 · 自然"),
     ("colors", "全局样式 - 色彩", "10 级 HSV 动态调色板与中性色梯度"),
     ("typography", "字体与排版", "字阶与行高律动系统"),
@@ -179,7 +179,7 @@ const PART_A: [ComponentMeta; 36] = [
         en: "Masonry",
         zh: "瀑布流",
         category: "layout",
-        version_tag: Some("6.0.0"),
+        version_tag: None,
         summary: "用于展示高度不均的多列卡片瀑布流布局。",
         when_to_use: &[
             "Ant Design v6 新增组件：展示不等高卡片、图片画廊或指标看板，最大化利用垂直空间。",

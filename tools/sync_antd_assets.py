@@ -118,6 +118,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("VERTICAL_ALIGN_TOP", "VerticalAlignTopOutlined", "outlined", "vertical-align-top"),
     ("ELLIPSIS", "EllipsisOutlined", "outlined", "ellipsis"),
     ("SMILE", "SmileOutlined", "outlined", "smile"),
+    ("FROWN", "FrownOutlined", "outlined", "frown"),
     ("CLOUD_UPLOAD", "CloudUploadOutlined", "outlined", "cloud-upload"),
     ("CLOUD_DOWNLOAD", "CloudDownloadOutlined", "outlined", "cloud-download"),
     ("CUSTOMER_SERVICE", "CustomerServiceOutlined", "outlined", "customer-service"),
@@ -128,6 +129,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("PAUSE_CIRCLE", "PauseCircleOutlined", "outlined", "pause-circle"),
     ("CAMERA", "CameraOutlined", "outlined", "camera"),
     ("COMPASS", "CompassOutlined", "outlined", "compass"),
+    ("CONTAINER", "ContainerOutlined", "outlined", "container"),
     ("ENVIRONMENT", "EnvironmentOutlined", "outlined", "environment"),
     ("PHONE", "PhoneOutlined", "outlined", "phone"),
     ("SHOPPING_CART", "ShoppingCartOutlined", "outlined", "shopping-cart"),
@@ -726,6 +728,8 @@ def main() -> None:
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
     write_icon_module(ICONS_DIR / "outlined.rs", "Official Ant Design Outlined SVG icons (`@ant-design/icons-svg`).", OUTLINED_SPECS)
     write_icon_module(ICONS_DIR / "filled.rs", "Official Ant Design Filled SVG icons (`@ant-design/icons-svg`).", FILLED_SPECS)
+    if "--icons-only" in sys.argv[1:]:
+        return
     sync_illustrations()
     sync_overview_covers()
 

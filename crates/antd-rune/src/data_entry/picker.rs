@@ -1,11 +1,12 @@
 //! Ant Design `DatePicker`, `RangePicker`, `TimePicker`, and pure-Rust `CalendarDate` math (`Data Entry`),
-//! with uncontrolled fallback state, `allow_clear`, keyboard Escape dismiss, and `focus_return`.
+//! with presets sidebar, `min_date`/`max_date`, `need_confirm`, `extra_footer`, uncontrolled fallback,
+//! `allow_clear`, keyboard Escape dismiss, and `focus_return`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Transition, Tx, col, el, row, text};
+use rune::{Cursor, El, Side, Transition, Tx, el, row, text};
 
 use crate::data_entry::input::{
     field_affix_color, field_colors, field_hover_border, field_pad_x, field_radius, field_text_color,
@@ -16,10 +17,17 @@ use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
+#[path = "picker_panel.rs"]
+mod picker_panel;
+use picker_panel::{
+    CalendarPanelOpts, build_calendar_panel, build_date_presets_rail, build_range_presets_rail,
+};
+
 #[derive(Clone, Copy, Debug, Default)]
 struct DateUiState {
     open: bool,
     value: Option<Option<CalendarDate>>,
+    pending: Option<CalendarDate>,
     view_month: Option<CalendarDate>,
 }
 
@@ -82,6 +90,29 @@ impl CalendarDate {
         Self { year, month, day }
     }
 
+    /// Adds signed `delta` days using exact proleptic Gregorian civil-day arithmetic.
+    pub fn add_days(self, delta: i32) -> Self {
+        let y = self.year as i64 - if self.month <= 2 { 1 } else { 0 };
+        let era = y.div_euclid(400);
+        let yoe = (y - era * 400) as u64;
+        let m = self.month as u64;
+        let d = self.day as u64;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let z = era * 146_097 + doe as i64 - 719_468 + delta as i64;
+        let z2 = z + 719_468;
+        let era2 = z2.div_euclid(146_097);
+        let doe2 = (z2 - era2 * 146_097) as u64;
+        let yoe2 = (doe2 - doe2 / 1460 + doe2 / 36_524 - doe2 / 146_096) / 365;
+        let y2 = yoe2 as i64 + era2 * 400;
+        let doy2 = doe2 - (365 * yoe2 + yoe2 / 4 - yoe2 / 100);
+        let mp = (5 * doy2 + 2) / 153;
+        let day = (doy2 - (153 * mp + 2) / 5 + 1) as u8;
+        let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8;
+        let year = (y2 + if month <= 2 { 1 } else { 0 }) as i32;
+        Self { year, month, day }
+    }
+
     pub fn month_name(month: u8) -> &'static str {
         const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
         NAMES.get((month.saturating_sub(1) as usize).min(11)).copied().unwrap_or("Dec")
@@ -137,24 +168,41 @@ pub(crate) fn style_picker_trigger(
     }
 }
 
-pub(crate) fn finish_picker_popup(
+pub(crate) fn finish_picker_popup_at(
     mut popup: El,
     trigger_key: String,
+    side: Side,
     theme: &AntTheme,
     on_close: Option<rune::TxHandler>,
 ) -> El {
     popup = popup
+        .hit()
+        .on_press(rune::TxHandler::any(|tx: &mut Tx| tx.live_only()))
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)
         .transition(Transition::scale(0.96).combined(Transition::opacity()))
-        .anchored_fit(trigger_key.clone(), rune::Side::Bottom, rune::Align::Start, 4.0)
+        .anchored_fit(trigger_key.clone(), side, rune::Align::Start, 4.0)
         .focus_return(trigger_key);
     if theme.dark { popup = popup.border(1.0, theme.color_border_secondary); }
     if let Some(cl) = on_close { popup = popup.on_escape_handler(cl); }
     theme.apply_shadow(popup, &theme.box_shadow_secondary)
 }
 
-/// Interactive `DatePicker` with month/year navigation, floating calendar grid, and uncontrolled fallback.
+pub(crate) fn finish_picker_popup(
+    popup: El,
+    trigger_key: String,
+    theme: &AntTheme,
+    on_close: Option<rune::TxHandler>,
+) -> El {
+    finish_picker_popup_at(popup, trigger_key, Side::Bottom, theme, on_close)
+}
+
+type DateChangeCb = Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)>;
+type DateViewCb = Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>;
+type RangeChangeCb = Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, Option<CalendarDate>, &mut Tx)>;
+
+/// Interactive `DatePicker` with month/year navigation, presets sidebar, `min_date`/`max_date`,
+/// `need_confirm`, `extra_footer`, and uncontrolled fallback.
 pub struct DatePicker {
     key: String,
     value: Option<CalendarDate>,
@@ -165,12 +213,19 @@ pub struct DatePicker {
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
+    placement: Side,
     disabled: bool,
     allow_clear: bool,
+    show_today: bool,
+    need_confirm: bool,
+    min_date: Option<CalendarDate>,
+    max_date: Option<CalendarDate>,
+    presets: Vec<(String, CalendarDate)>,
+    extra_footer: Option<El>,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
-    on_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)>>,
-    on_view_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
+    on_change: Option<DateChangeCb>,
+    on_view_change: Option<DateViewCb>,
 }
 
 impl DatePicker {
@@ -178,7 +233,9 @@ impl DatePicker {
         Self {
             key: key.into(), value, view_month, today: CalendarDate::new(2026, 12, 12),
             open: None, placeholder: "Select date".into(), size: None, variant: Variant::Outlined,
-            status: None, disabled: false, allow_clear: true, on_toggle: None, on_close: None,
+            status: None, placement: Side::Bottom, disabled: false, allow_clear: true,
+            show_today: true, need_confirm: false, min_date: None, max_date: None,
+            presets: Vec::new(), extra_footer: None, on_toggle: None, on_close: None,
             on_change: None, on_view_change: None,
         }
     }
@@ -189,8 +246,16 @@ impl DatePicker {
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
+    pub fn status_opt(mut self, status: Option<ValidateStatus>) -> Self { self.status = status; self }
+    pub fn placement(mut self, side: Side) -> Self { self.placement = side; self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
     pub fn allow_clear(mut self, allow: bool) -> Self { self.allow_clear = allow; self }
+    pub fn show_today(mut self, show: bool) -> Self { self.show_today = show; self }
+    pub fn need_confirm(mut self, confirm: bool) -> Self { self.need_confirm = confirm; self }
+    pub fn min_date(mut self, min: CalendarDate) -> Self { self.min_date = Some(min); self }
+    pub fn max_date(mut self, max: CalendarDate) -> Self { self.max_date = Some(max); self }
+    pub fn presets(mut self, presets: Vec<(String, CalendarDate)>) -> Self { self.presets = presets; self }
+    pub fn extra_footer(mut self, footer: El) -> Self { self.extra_footer = Some(footer); self }
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s))); self
     }
@@ -217,13 +282,19 @@ impl DatePicker {
         let snap = DATE_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
         let cur_val = if self.on_change.is_some() { self.value } else { snap.value.unwrap_or(self.value) };
+        let shown_sel = if self.need_confirm && is_open { snap.pending.or(cur_val) } else { cur_val };
         let cur_view = if self.on_view_change.is_some() { self.view_month } else { snap.view_month.unwrap_or(self.view_month) };
         let label = cur_val.map(|d| d.format_iso());
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            DATE_UI.with(|m| { m.borrow_mut().entry(k_cl.clone()).or_default().open = false; });
+            DATE_UI.with(|m| {
+                let mut map = m.borrow_mut();
+                let st = map.entry(k_cl.clone()).or_default();
+                st.open = false;
+                st.pending = None;
+            });
             if let Some(cl) = &user_close { cl.call(s, tx); }
         });
 
@@ -236,6 +307,7 @@ impl DatePicker {
                     let mut map = m.borrow_mut();
                     let st = map.entry(k_tog.clone()).or_default();
                     st.open = !st.open;
+                    if !st.open { st.pending = None; }
                 });
             }))
         } else {
@@ -244,7 +316,7 @@ impl DatePicker {
 
         let k_chg = self.key.clone();
         let user_change = self.on_change.clone();
-        let emit_change: Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)> = Rc::new(move |s, d, tx| {
+        let emit_change: DateChangeCb = Rc::new(move |s, d, tx| {
             if let Some(cb) = &user_change {
                 cb(s, d, tx);
             } else {
@@ -254,7 +326,7 @@ impl DatePicker {
 
         let k_vw = self.key.clone();
         let user_view = self.on_view_change.clone();
-        let emit_view: Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)> = Rc::new(move |s, d, tx| {
+        let emit_view: DateViewCb = Rc::new(move |s, d, tx| {
             if let Some(cb) = &user_view {
                 cb(s, d, tx);
             } else {
@@ -284,34 +356,87 @@ impl DatePicker {
 
         if is_open {
             layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
-            let panel = build_calendar_panel(
-                &self.key, cur_view, cur_view, cur_val, None, self.today,
-                true, theme, Some(emit_view), Some(emit_change), Some(close_handler.clone()),
-            );
-            layer.push_popup(finish_picker_popup(panel, trigger_key, theme, Some(close_handler)));
+            let day_pick: DateChangeCb = if self.need_confirm {
+                let k_p = self.key.clone();
+                Rc::new(move |_, d, _| {
+                    DATE_UI.with(|m| { m.borrow_mut().entry(k_p.clone()).or_default().pending = d; });
+                })
+            } else {
+                emit_change.clone()
+            };
+            let confirm_handler = self.need_confirm.then(|| {
+                let chg = emit_change.clone();
+                let cl = close_handler.clone();
+                let k_ok = self.key.clone();
+                let fallback = shown_sel;
+                rune::TxHandler::from_erased(move |mut s, tx| {
+                    let chosen = DATE_UI.with(|m| m.borrow().get(&k_ok).and_then(|st| st.pending)).or(fallback);
+                    chg(s.reborrow(), chosen, tx);
+                    cl.call(s, tx);
+                })
+            });
+
+            let panel = build_calendar_panel(CalendarPanelOpts {
+                key: &self.key,
+                view_month: cur_view,
+                nav_base_month: cur_view,
+                selected_start: shown_sel,
+                selected_end: None,
+                today: self.today,
+                min_date: self.min_date,
+                max_date: self.max_date,
+                show_today: self.show_today,
+                need_confirm: self.need_confirm,
+                extra_footer: self.extra_footer,
+                theme,
+                on_view_change: Some(emit_view.clone()),
+                on_pick: Some(day_pick),
+                on_today_pick: Some(emit_change.clone()),
+                on_confirm: confirm_handler,
+                on_close: (!self.need_confirm).then(|| close_handler.clone()),
+                on_today_close: Some(close_handler.clone()),
+            });
+
+            let popup_body = if self.presets.is_empty() {
+                panel
+            } else {
+                let rail = build_date_presets_rail(
+                    &self.key, &self.presets, emit_change, emit_view, close_handler.clone(), theme,
+                );
+                row().key(format!("{}/popup", self.key)).gap(0.0).child(rail).child(panel)
+            };
+            layer.push_popup(finish_picker_popup_at(popup_body, trigger_key, self.placement, theme, Some(close_handler)));
         }
         trigger
     }
 }
 
-/// Dual-date `RangePicker` (`Start Date → End Date`) with 2-month side-by-side popup, `allow_clear`,
-/// and uncontrolled fallback.
+/// Dual-date `RangePicker` (`Start Date → End Date`) with 2-month side-by-side popup, presets sidebar,
+/// `min_date`/`max_date`, `allow_clear`, and uncontrolled fallback.
 pub struct RangePicker {
     key: String,
     start: Option<CalendarDate>,
     end: Option<CalendarDate>,
     view_month: CalendarDate,
     open: Option<bool>,
+    placeholder_start: String,
+    placeholder_end: String,
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
+    placement: Side,
     disabled: bool,
     allow_clear: bool,
+    min_date: Option<CalendarDate>,
+    max_date: Option<CalendarDate>,
+    presets: Vec<(String, CalendarDate, CalendarDate)>,
+    extra_footer: Option<El>,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
     on_pick: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
+    on_range_change: Option<RangeChangeCb>,
     on_clear: Option<rune::TxHandler>,
-    on_view_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
+    on_view_change: Option<DateViewCb>,
 }
 
 impl RangePicker {
@@ -322,18 +447,35 @@ impl RangePicker {
         view_month: CalendarDate,
     ) -> Self {
         Self {
-            key: key.into(), start, end, view_month, open: None, size: None, variant: Variant::Outlined,
-            status: None, disabled: false, allow_clear: true, on_toggle: None, on_close: None,
-            on_pick: None, on_clear: None, on_view_change: None,
+            key: key.into(), start, end, view_month, open: None,
+            placeholder_start: "Start date".into(), placeholder_end: "End date".into(),
+            size: None, variant: Variant::Outlined, status: None, placement: Side::Bottom,
+            disabled: false, allow_clear: true, min_date: None, max_date: None,
+            presets: Vec::new(), extra_footer: None, on_toggle: None, on_close: None,
+            on_pick: None, on_range_change: None, on_clear: None, on_view_change: None,
         }
     }
 
     pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
+    pub fn placeholders(mut self, start: impl Into<String>, end: impl Into<String>) -> Self {
+        self.placeholder_start = start.into();
+        self.placeholder_end = end.into();
+        self
+    }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
+    pub fn status_opt(mut self, status: Option<ValidateStatus>) -> Self { self.status = status; self }
+    pub fn placement(mut self, side: Side) -> Self { self.placement = side; self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
     pub fn allow_clear(mut self, allow: bool) -> Self { self.allow_clear = allow; self }
+    pub fn min_date(mut self, min: CalendarDate) -> Self { self.min_date = Some(min); self }
+    pub fn max_date(mut self, max: CalendarDate) -> Self { self.max_date = Some(max); self }
+    pub fn presets(mut self, presets: Vec<(String, CalendarDate, CalendarDate)>) -> Self {
+        self.presets = presets;
+        self
+    }
+    pub fn extra_footer(mut self, footer: El) -> Self { self.extra_footer = Some(footer); self }
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s))); self
     }
@@ -342,6 +484,15 @@ impl RangePicker {
     }
     pub fn on_pick<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_pick = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx))); self
+    }
+    pub fn on_range_change<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, Option<CalendarDate>, Option<CalendarDate>, &mut Tx) + 'static,
+    ) -> Self {
+        self.on_range_change = Some(Rc::new(move |s: rune::StateAccess<'_>, a, b, tx| {
+            f(s.downcast::<S>(), a, b, tx);
+        }));
+        self
     }
     pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_clear = Some(rune::TxHandler::new(f)); self
@@ -360,16 +511,17 @@ impl RangePicker {
         let trigger_key = format!("{}/trigger", self.key);
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
+        let controlled_val = self.on_pick.is_some() || self.on_range_change.is_some();
         let snap = RANGE_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
-        let (cur_start, cur_end) = if self.on_pick.is_some() {
+        let (cur_start, cur_end) = if controlled_val {
             (self.start, self.end)
         } else {
             snap.range.unwrap_or((self.start, self.end))
         };
         let cur_view = if self.on_view_change.is_some() { self.view_month } else { snap.view_month.unwrap_or(self.view_month) };
-        let s_txt = cur_start.map_or_else(|| "Start date".into(), |d| d.format_iso());
-        let e_txt = cur_end.map_or_else(|| "End date".into(), |d| d.format_iso());
+        let s_txt = cur_start.map_or_else(|| self.placeholder_start.clone(), |d| d.format_iso());
+        let e_txt = cur_end.map_or_else(|| self.placeholder_end.clone(), |d| d.format_iso());
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
@@ -393,6 +545,20 @@ impl RangePicker {
             None
         };
 
+        let k_rc = self.key.clone();
+        let user_rc = self.on_range_change.clone();
+        let user_pk = self.on_pick.clone();
+        let emit_range: RangeChangeCb = Rc::new(move |mut s, a, b, tx| {
+            if let Some(cb) = &user_rc {
+                cb(s, a, b, tx);
+            } else if let Some(pk) = &user_pk {
+                if let Some(da) = a { pk(s.reborrow(), da, tx); }
+                if let Some(db) = b { pk(s, db, tx); }
+            } else {
+                RANGE_UI.with(|m| { m.borrow_mut().entry(k_rc.clone()).or_default().range = Some((a, b)); });
+            }
+        });
+
         let mut trigger = row()
             .key(trigger_key.clone()).role("combobox").label("Select date range").expanded(is_open)
             .w_full().min_w(216.0).shrink().h(h).px(field_pad_x(size)).gap(8.0).center_y().radius(radius)
@@ -402,7 +568,9 @@ impl RangePicker {
         if self.allow_clear && !self.disabled && (cur_start.is_some() || cur_end.is_some()) {
             let clear_h = if let Some(cb) = self.on_clear.take() {
                 Some(cb)
-            } else if self.on_pick.is_none() {
+            } else if let Some(rc) = self.on_range_change.clone() {
+                Some(rune::TxHandler::from_erased(move |s, tx| rc(s, None, None, tx)))
+            } else if !controlled_val {
                 let k_clr = self.key.clone();
                 Some(rune::TxHandler::from_erased(move |_, _| {
                     RANGE_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().range = Some((None, None)); });
@@ -422,10 +590,20 @@ impl RangePicker {
             let next_month = cur_view.add_months(1);
             let k_pk = self.key.clone();
             let user_pick = self.on_pick.clone();
-            let emit_pick: Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)> = Rc::new(move |s, d, tx| {
+            let user_rc_pk = self.on_range_change.clone();
+            let emit_pick: DateChangeCb = Rc::new(move |s, d, tx| {
                 let Some(date) = d else { return; };
                 if let Some(p) = &user_pick {
                     p(s, date, tx);
+                } else if let Some(rc) = &user_rc_pk {
+                    let (na, nb) = if cur_start.is_none() || cur_end.is_some() {
+                        (Some(date), None)
+                    } else if let Some(start) = cur_start && date < start {
+                        (Some(date), Some(start))
+                    } else {
+                        (cur_start, Some(date))
+                    };
+                    rc(s, na, nb, tx);
                 } else {
                     RANGE_UI.with(|m| {
                         let mut map = m.borrow_mut();
@@ -444,7 +622,7 @@ impl RangePicker {
 
             let k_vw = self.key.clone();
             let user_view = self.on_view_change.clone();
-            let emit_view: Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)> = Rc::new(move |s, d, tx| {
+            let emit_view: DateViewCb = Rc::new(move |s, d, tx| {
                 if let Some(cb) = &user_view {
                     cb(s, d, tx);
                 } else {
@@ -454,143 +632,69 @@ impl RangePicker {
 
             let close_after_second = (cur_start.is_some() && cur_end.is_none()).then(|| close_handler.clone());
             let today = CalendarDate::new(2026, 12, 12);
-            let left_p = build_calendar_panel(
-                &format!("{}-l", self.key), cur_view, cur_view, cur_start, cur_end,
-                today, false, theme, Some(emit_view.clone()), Some(emit_pick.clone()), close_after_second.clone(),
-            );
-            let right_p = build_calendar_panel(
-                &format!("{}-r", self.key), next_month, cur_view, cur_start, cur_end,
-                today, false, theme, Some(emit_view), Some(emit_pick), close_after_second,
-            );
-            let popup = row()
-                .key(format!("{}/popup", self.key)).gap(0.0)
-                .child(left_p).child(el().w(1.0).h_full().fill(theme.color_split)).child(right_p);
-            layer.push_popup(finish_picker_popup(popup, trigger_key, theme, Some(close_handler)));
+            let left_p = build_calendar_panel(CalendarPanelOpts {
+                key: &format!("{}-l", self.key),
+                view_month: cur_view,
+                nav_base_month: cur_view,
+                selected_start: cur_start,
+                selected_end: cur_end,
+                today,
+                min_date: self.min_date,
+                max_date: self.max_date,
+                show_today: false,
+                need_confirm: false,
+                extra_footer: None,
+                theme,
+                on_view_change: Some(emit_view.clone()),
+                on_pick: Some(emit_pick.clone()),
+                on_today_pick: None,
+                on_confirm: None,
+                on_close: close_after_second.clone(),
+                on_today_close: None,
+            });
+            let right_p = build_calendar_panel(CalendarPanelOpts {
+                key: &format!("{}-r", self.key),
+                view_month: next_month,
+                nav_base_month: cur_view,
+                selected_start: cur_start,
+                selected_end: cur_end,
+                today,
+                min_date: self.min_date,
+                max_date: self.max_date,
+                show_today: false,
+                need_confirm: false,
+                extra_footer: None,
+                theme,
+                on_view_change: Some(emit_view.clone()),
+                on_pick: Some(emit_pick),
+                on_today_pick: None,
+                on_confirm: None,
+                on_close: close_after_second,
+                on_today_close: None,
+            });
+            let mut panels = row().gap(0.0).child(left_p).child(el().w(1.0).h_full().fill(theme.color_split)).child(right_p);
+            if !self.presets.is_empty() {
+                let rail = build_range_presets_rail(
+                    &self.key, &self.presets, emit_range, emit_view, close_handler.clone(), theme,
+                );
+                panels = row().gap(0.0).child(rail).child(panels);
+            }
+            let popup = if let Some(extra) = self.extra_footer {
+                rune::col()
+                    .key(format!("{}/popup", self.key))
+                    .child(panels)
+                    .child(
+                        row().w_full().px(12.0).py(8.0)
+                            .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split).border_layout()
+                            .child(extra),
+                    )
+            } else {
+                panels.key(format!("{}/popup", self.key))
+            };
+            layer.push_popup(finish_picker_popup_at(popup, trigger_key, self.placement, theme, Some(close_handler)));
         }
         trigger
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn build_calendar_panel(
-    key: &str,
-    view_month: CalendarDate,
-    nav_base_month: CalendarDate,
-    selected_start: Option<CalendarDate>,
-    selected_end: Option<CalendarDate>,
-    today: CalendarDate,
-    show_today: bool,
-    theme: &AntTheme,
-    on_view_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
-    on_pick: Option<Rc<dyn Fn(rune::StateAccess<'_>, Option<CalendarDate>, &mut Tx)>>,
-    on_close: Option<rune::TxHandler>,
-) -> El {
-    let nav_btn = |sub: &str, lbl: &str, glyph: &'static rune::Icon, delta_months: i32| {
-        let mut b = el()
-            .key(format!("{key}/{sub}")).role("button").label(lbl.to_owned())
-            .w(24.0).h(24.0).center().radius(theme.border_radius_sm)
-            .hover_group_pointer().hover_fill(theme.color_fill_tertiary).cursor(Cursor::Pointer).keyboard_focus_only()
-            .child(AntIcon::new(glyph).size(11.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme));
-        if let Some(vh) = on_view_change.clone() {
-            let target = nav_base_month.add_months(delta_months);
-            b = b.on_press(rune::TxHandler::from_erased(move |s, tx| vh(s, target, tx)));
-        }
-        b
-    };
-
-    let header = row()
-        .w_full().h(40.0).px(8.0).center_y().justify_between()
-        .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split).border_layout()
-        .child(row().gap(2.0).child(nav_btn("py", "Previous year", &crate::icons::DOUBLE_LEFT, -12)).child(nav_btn("pm", "Previous month", &crate::icons::LEFT, -1)))
-        .child(text(format!("{} {}", CalendarDate::month_name(view_month.month), view_month.year)).font(theme.font_strong()).color(theme.color_text))
-        .child(row().gap(2.0).child(nav_btn("nm", "Next month", &crate::icons::RIGHT, 1)).child(nav_btn("ny", "Next year", &crate::icons::DOUBLE_RIGHT, 12)));
-
-    let week_hdr = row().w_full().children(
-        ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-            .into_iter()
-            .map(|d| el().w(36.0).h(28.0).center().child(text(d).font(theme.font_sm()).color(theme.color_text))),
-    );
-    let range_bounds = match (selected_start, selected_end) {
-        (Some(a), Some(b)) => Some(if a <= b { (a, b) } else { (b, a) }),
-        _ => None,
-    };
-
-    let first_wd = CalendarDate::new(view_month.year, view_month.month, 1).weekday() as usize;
-    let dim = CalendarDate::days_in_month(view_month.year, view_month.month) as usize;
-    let prev_m = view_month.add_months(-1);
-    let prev_dim = CalendarDate::days_in_month(prev_m.year, prev_m.month) as usize;
-    let mut grid = col().w_full().gap(0.0);
-
-    for wk in 0..6 {
-        let mut wk_row = row().w_full().gap(0.0);
-        for wd in 0..7 {
-            let cell_idx = wk * 7 + wd;
-            if cell_idx < first_wd || cell_idx - first_wd >= dim {
-                let d_num = if cell_idx < first_wd { prev_dim - (first_wd - 1 - cell_idx) } else { (cell_idx - first_wd - dim) + 1 };
-                wk_row = wk_row.child(
-                    el().w(36.0).h(30.0).center().child(text(d_num.to_string()).font(theme.font_base()).color(theme.color_text_disabled)),
-                );
-            } else {
-                let day = (cell_idx - first_wd + 1) as u8;
-                let d = CalendarDate::new(view_month.year, view_month.month, day);
-                let is_sel = selected_start == Some(d) || selected_end == Some(d);
-                let in_range = range_bounds.is_some_and(|(lo, hi)| lo < d && d < hi);
-                let is_today = d == today;
-
-                let mut badge = el()
-                    .w(24.0).h(24.0).center().radius(theme.border_radius_sm)
-                    .fill(if is_sel { theme.primary.base } else { Color::TRANSPARENT })
-                    .hover_fill(if is_sel { theme.primary.hover } else if in_range { theme.primary.bg_hover } else { theme.color_fill_tertiary })
-                    .child(text(day.to_string()).font(theme.font_base()).color(
-                        if is_sel { theme.color_text_light_solid } else if is_today { theme.primary.base } else { theme.color_text },
-                    ));
-                if is_today && !is_sel { badge = badge.border(1.0, theme.primary.base).border_layout(); }
-
-                let mut cell = el()
-                    .key(format!("{key}/d-{day}")).role("button").label(d.format_iso())
-                    .w(36.0).h(30.0).center().cursor(Cursor::Pointer).keyboard_focus_only();
-                if in_range {
-                    cell = cell.child(el().pin(Some(0.0), Some(3.0), Some(0.0), Some(3.0)).fill(theme.primary.bg));
-                } else if let Some((lo, hi)) = range_bounds {
-                    if lo < hi && d == lo {
-                        cell = cell.child(el().pin(Some(18.0), Some(3.0), Some(0.0), Some(3.0)).fill(theme.primary.bg));
-                    } else if lo < hi && d == hi {
-                        cell = cell.child(el().pin(Some(0.0), Some(3.0), Some(18.0), Some(3.0)).fill(theme.primary.bg));
-                    }
-                }
-                cell = cell.child(badge);
-                if let Some(pick) = on_pick.clone() {
-                    let cl = on_close.clone();
-                    cell = cell.on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                        pick(s.reborrow(), Some(d), tx);
-                        if let Some(c) = &cl { c.call(s, tx); }
-                    }));
-                }
-                wk_row = wk_row.child(cell);
-            }
-        }
-        grid = grid.child(wk_row);
-    }
-
-    let body = col().w_full().px(14.0).py(8.0).gap(2.0).child(week_hdr).child(grid);
-    let mut panel = col().key(format!("{key}/panel")).w(280.0).child(header).child(body);
-    if show_today {
-        let mut today_btn = el()
-            .key(format!("{key}/today")).role("button").label("Today").py(4.0).px(8.0)
-            .radius(theme.border_radius_sm).hover_group_pointer().cursor(Cursor::Pointer).keyboard_focus_only()
-            .child(text("Today").font(theme.font_base()).color(theme.primary.base).group_color(theme.primary.hover));
-        if on_pick.is_some() || on_view_change.is_some() || on_close.is_some() {
-            today_btn = today_btn.on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                if let Some(vh) = &on_view_change { vh(s.reborrow(), today, tx); }
-                if let Some(pick) = &on_pick { pick(s.reborrow(), Some(today), tx); }
-                if let Some(c) = &on_close { c.call(s, tx); }
-            }));
-        }
-        panel = panel.child(
-            row().w_full().h(38.0).center().border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split).border_layout().child(today_btn),
-        );
-    }
-    panel
 }
 
 #[cfg(test)]
@@ -598,7 +702,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn calendar_date_leap_years_and_weekdays() {
+    fn calendar_date_leap_years_weekdays_and_add_days() {
         assert!(CalendarDate::is_leap_year(2024));
         assert!(!CalendarDate::is_leap_year(2026));
         assert_eq!(CalendarDate::days_in_month(2024, 2), 29);
@@ -606,5 +710,9 @@ mod tests {
         assert_eq!(CalendarDate::new(2026, 12, 12).weekday(), 6);
         assert_eq!(CalendarDate::new(2026, 12, 12).add_months(1), CalendarDate::new(2027, 1, 12));
         assert_eq!(CalendarDate::new(2026, 12, 12).add_months(12), CalendarDate::new(2027, 12, 12));
+        assert_eq!(CalendarDate::new(2026, 12, 12).add_days(-7), CalendarDate::new(2026, 12, 5));
+        assert_eq!(CalendarDate::new(2026, 12, 12).add_days(-12), CalendarDate::new(2026, 11, 30));
+        assert_eq!(CalendarDate::new(2024, 2, 28).add_days(1), CalendarDate::new(2024, 2, 29));
+        assert_eq!(CalendarDate::new(2024, 2, 28).add_days(2), CalendarDate::new(2024, 3, 1));
     }
 }

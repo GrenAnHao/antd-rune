@@ -11,6 +11,16 @@ description: >-
 
 Follow this end-to-end procedure whenever creating, refactoring, or fixing any component in `crates/antd-rune` or documentation page in `examples/antd-gallery`.
 
+## Step 0: Run Parity Baseline & Read Backlog
+Before editing a component `<component>`:
+
+```powershell
+cargo build -p antd-gallery --profile test-quick
+if ($LASTEXITCODE -eq 0) { uv run --project tools/parity parity run --component <component> }
+```
+
+Inspect `reports/parity/<latest>/backlog.json`, `summary.md`, and `index.html` for missing demos, broken interactions, structural/style deltas, and motion mismatches before planning fixes.
+
 ## Step 1: Audit Official Ant Design Reference
 1. Inspect the official React component source, styles, and demos under `.ref/ant-design/components/<component>/`.
 2. Confirm exact Design Tokens, spacing, hover/active/disabled states, keyboard behavior (especially `Escape` and focus return), and uncontrolled defaults.
@@ -54,11 +64,16 @@ Run the full PowerShell 5.1 verification gate before reporting completion:
 
 ```powershell
 Get-ChildItem -Path "crates","examples" -Recurse -Filter "*.rs" | ForEach-Object { $c = (Get-Content $_.FullName).Count; if ($c -ge 800) { "{0}: {1}" -f $_.FullName, $c } }
-cargo check --workspace --all-targets
-if ($LASTEXITCODE -eq 0) { cargo test --workspace }
+cargo check --workspace --all-targets; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+cargo test --workspace; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+cargo build -p antd-gallery --profile test-quick; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+uv run --project tools/parity pytest tools/parity/tests -q; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+uv run --project tools/parity parity run --component <component>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+uv run --project tools/parity parity check
 ```
 
 Confirm:
 - Zero `.rs` files `>= 800` lines.
 - Zero compiler warnings or errors.
-- 100% workspace tests passing.
+- 100% workspace & parity unit tests passing.
+- `parity check` exits `0` (update `tools/parity/baselines/<component>.json` with `parity baseline --component <component>` once improvements pass).

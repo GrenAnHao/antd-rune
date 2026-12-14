@@ -1,0 +1,15 @@
+{
+  "component": "anchor",
+  "mapped_demos": 5,
+  "missing_demos": 3,
+  "passed_scenarios": 0,
+  "total_scenarios": 9,
+  "total_findings": 276,
+  "findings_by_category": {
+    "layout-major": 101,
+    "missing-element": 31,
+    "extra-element": 138,
+    "motion": 3,
+    "missing-demo": 3
+  }
+}

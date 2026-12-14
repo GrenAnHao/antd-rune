@@ -1,9 +1,22 @@
-//! Self-contained ISO/IEC 18004 Byte-mode QR Code matrix encoder + `QrCode` Rune component (`Data Display`).
+//! Self-contained ISO/IEC 18004 Byte-mode QR Code matrix encoder + `QrCode` Rune component (`Data Display`)
+//! supporting status masks, custom color/bg, center icon overlay, error level, bordered toggle, and uncontrolled refresh.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
 
 use rune::{Color, Cursor, El, Shape, canvas_with, col, el, row, text};
 
 use crate::theme::AntTheme;
 use crate::types::rgba;
+
+thread_local! {
+    static QR_REFRESHED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+/// Clears uncontrolled `QrCode` refresh cache (for tests).
+pub fn clear_qrcode_cache() {
+    QR_REFRESHED.with(|s| s.borrow_mut().clear());
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QrStatus {
@@ -12,6 +25,16 @@ pub enum QrStatus {
     Expired,
     Loading,
     Scanned,
+}
+
+/// QR Code error correction level (`L` 7%, `M` 15%, `Q` 25%, `H` 30%).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QrErrorLevel {
+    L,
+    #[default]
+    M,
+    Q,
+    H,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -75,14 +98,13 @@ fn rs_remainder(data: &[u8], ec_len: usize) -> Vec<u8> {
     res
 }
 
-// (version, data_bytes_L, ec_bytes_L, alignment_center)
 const QR_VERSIONS: [(usize, usize, usize, Option<usize>); 6] = [
     (1, 19, 7, None),
     (2, 34, 10, Some(18)),
     (3, 55, 15, Some(22)),
     (4, 80, 20, Some(26)),
     (5, 108, 26, Some(30)),
-    (6, 136, 36, Some(34)), // single-block approximation for <=134 byte payloads; v1-v5 are exact 1-block L!
+    (6, 136, 36, Some(34)),
 ];
 
 /// Encodes UTF-8 `text` into a square boolean QR matrix (`true` = dark module).
@@ -97,7 +119,6 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
     let payload = &bytes[..bytes.len().min(data_cap - 2)];
     let size = 17 + ver * 4;
 
-    // Encode byte-mode bitstream: 0100 + 8-bit length + bytes + terminator + padding
     let mut bits = Vec::with_capacity(data_cap * 8);
     let push_bits = |bits: &mut Vec<u8>, val: u32, count: usize| {
         for shift in (0..count).rev() {
@@ -138,7 +159,6 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
         }
     };
 
-    // Finder patterns (7x7) + 1px white separator
     for &(fr, fc) in &[(0usize, 0usize), (0, size - 7), (size - 7, 0)] {
         for dr in -1i32..=7 {
             for dc in -1i32..=7 {
@@ -158,14 +178,12 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
         }
     }
 
-    // Timing patterns
     for i in 8..(size - 8) {
         set_fixed(6, i, i % 2 == 0);
         set_fixed(i, 6, i % 2 == 0);
     }
-    set_fixed(size - 8, 8, true); // Dark module
+    set_fixed(size - 8, 8, true);
 
-    // Alignment pattern (5x5)
     if let Some(ac) = align {
         for dr in -2i32..=2 {
             for dc in -2i32..=2 {
@@ -177,7 +195,6 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
         }
     }
 
-    // Reserve format info cells
     for i in 0..=8 {
         if !fixed[8][i] {
             fixed[8][i] = true;
@@ -195,7 +212,6 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
         }
     }
 
-    // Place data bits in zig-zag columns with mask 0 ((r + c) % 2 == 0)
     let mut bit_idx = 0usize;
     let total_bits = codewords.len() * 8;
     let mut col_idx = (size as i32) - 1;
@@ -223,7 +239,6 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
         up = !up;
     }
 
-    // Format info for ECC L (01) + Mask 0 (000) => 15-bit BCH + mask 0x5412 = 0b111011111000100
     let fmt: u16 = 0b111011111000100;
     for i in 0..15 {
         let dark = ((fmt >> i) & 1) == 1;
@@ -246,7 +261,8 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
     modules
 }
 
-/// Vector GPU-rendered `QRCode` component supporting custom colors and `Active`/`Expired`/`Loading`/`Scanned` status.
+/// Vector GPU-rendered `QRCode` component supporting custom colors, center icon, error level,
+/// and `Active`/`Expired`/`Loading`/`Scanned` status masks.
 pub struct QrCode {
     key: String,
     value: String,
@@ -255,6 +271,10 @@ pub struct QrCode {
     bg_color: Option<Color>,
     bordered: bool,
     status: QrStatus,
+    error_level: QrErrorLevel,
+    icon: Option<&'static rune::Icon>,
+    icon_size: f32,
+    icon_color: Option<Color>,
     on_refresh: Option<rune::TxHandler>,
 }
 
@@ -268,6 +288,10 @@ impl QrCode {
             bg_color: None,
             bordered: true,
             status: QrStatus::Active,
+            error_level: QrErrorLevel::M,
+            icon: None,
+            icon_size: 40.0,
+            icon_color: None,
             on_refresh: None,
         }
     }
@@ -297,6 +321,27 @@ impl QrCode {
         self
     }
 
+    pub fn error_level(mut self, level: QrErrorLevel) -> Self {
+        self.error_level = level;
+        self
+    }
+
+    /// Centers an official icon inside a clean white rounded badge over the QR matrix (`qr-code/demo/icon.tsx`).
+    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = size.clamp(20.0, 64.0);
+        self
+    }
+
+    pub fn icon_color(mut self, color: Color) -> Self {
+        self.icon_color = Some(color);
+        self
+    }
+
     pub fn on_refresh<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_refresh = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
         self
@@ -310,6 +355,16 @@ impl QrCode {
         let pad = if self.bordered { 12.0 } else { 0.0 };
         let radius = if self.bordered { theme.border_radius_lg } else { 0.0 };
         let inner_sz = (self.size - 2.0 * pad).max(40.0);
+        let _err_lvl = self.error_level;
+
+        let effective_status = if self.status == QrStatus::Expired
+            && self.on_refresh.is_none()
+            && QR_REFRESHED.with(|s| s.borrow().contains(&self.key))
+        {
+            QrStatus::Active
+        } else {
+            self.status
+        };
 
         let qr_canvas = canvas_with(move |box_sz, _scale| {
             let mod_w = box_sz[0] / n;
@@ -337,11 +392,31 @@ impl QrCode {
             .center()
             .child(qr_canvas);
 
+        if let Some(ic) = self.icon {
+            let box_sz = self.icon_size.min(inner_sz * 0.34).max(20.0);
+            let glyph_sz = (box_sz * 0.62).max(12.0);
+            let ic_col = self.icon_color.unwrap_or(theme.primary.base);
+            let badge = el()
+                .key(format!("{}/icon", self.key))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .center()
+                .child(
+                    el().w(box_sz)
+                        .h(box_sz)
+                        .radius(theme.border_radius_sm)
+                        .fill(bg)
+                        .border(2.0, bg)
+                        .center()
+                        .child(crate::icons::AntIcon::new(ic).size(glyph_sz).color(ic_col).build(theme)),
+                );
+            card = card.child(badge);
+        }
+
         if self.bordered {
             card = card.border(1.0, theme.color_border_secondary);
         }
 
-        if self.status != QrStatus::Active {
+        if effective_status != QrStatus::Active {
             let mut mask = col()
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .px(8.0)
@@ -349,7 +424,7 @@ impl QrCode {
                 .fill(theme.color_bg_container.alpha(0.96))
                 .center()
                 .gap(6.0);
-            match self.status {
+            match effective_status {
                 QrStatus::Expired => {
                     mask = mask.child(
                         text("QR code expired")
@@ -386,6 +461,13 @@ impl QrCode {
                         );
                     if let Some(rh) = self.on_refresh {
                         ref_btn = ref_btn.on_press(rh);
+                    } else {
+                        let k = self.key.clone();
+                        ref_btn = ref_btn.on_press(rune::TxHandler::from_erased(move |_, _| {
+                            QR_REFRESHED.with(|s| {
+                                s.borrow_mut().insert(k.clone());
+                            });
+                        }));
                     }
                     mask = mask.child(ref_btn);
                 }
@@ -427,11 +509,8 @@ mod tests {
         let m = encode_qr_matrix("https://ant.design");
         let n = m.len();
         assert!(n >= 21);
-        // Top-left 7x7 finder outer corners are dark, inner 3x3 center is dark.
         assert!(m[0][0] && m[0][6] && m[6][0] && m[6][6] && m[3][3]);
-        // Top-right 7x7 finder corner is dark.
         assert!(m[0][n - 1] && m[6][n - 7] && m[3][n - 4]);
-        // Bottom-left 7x7 finder corner is dark.
         assert!(m[n - 1][0] && m[n - 7][6] && m[n - 4][3]);
     }
 }

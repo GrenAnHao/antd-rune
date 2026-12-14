@@ -1,0 +1,8 @@
+color-picker/base:
+  - name: open_palette
+    steps:
+      - capture: closed
+      - click: { web_selector: ".ant-color-picker-trigger", rune_key: "cp-basic-trig" }
+      - capture: opened
+      - key: Escape
+      - capture: after_escape

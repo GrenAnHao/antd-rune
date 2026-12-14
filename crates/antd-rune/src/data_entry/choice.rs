@@ -1,5 +1,12 @@
 //! Ant Design `Checkbox`, `Radio`, and `Switch` (`Data Entry`).
 
+#[path = "choice_switch.rs"]
+mod choice_switch;
+
+pub use choice_switch::{Switch, clear_switch_cache};
+
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Cursor, El, Tx, col, el, row, text};
@@ -7,13 +14,29 @@ use rune_headless::{Acts, StrHandler};
 
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
-use crate::types::{ComponentSize, rgba};
+use crate::types::ComponentSize;
+
+thread_local! {
+    static CHECKBOX_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+    static CHECKBOX_GROUP_UI: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
+    static RADIO_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+    static RADIO_GROUP_UI: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+}
+
+/// Clears uncontrolled `Checkbox`/`Radio`/`Switch` caches (useful for isolated tests).
+pub fn clear_choice_cache() {
+    CHECKBOX_UI.with(|m| m.borrow_mut().clear());
+    CHECKBOX_GROUP_UI.with(|m| m.borrow_mut().clear());
+    RADIO_UI.with(|m| m.borrow_mut().clear());
+    RADIO_GROUP_UI.with(|m| m.borrow_mut().clear());
+    clear_switch_cache();
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Checkbox & CheckboxGroup
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Ant Design `Checkbox` supporting `checked`, `indeterminate`, `disabled`, and label.
+/// Ant Design `Checkbox` supporting `checked`, `indeterminate`, `disabled`, label, and uncontrolled fallback.
 pub struct Checkbox {
     key: String,
     label: Option<String>,
@@ -21,6 +44,7 @@ pub struct Checkbox {
     checked: bool,
     indeterminate: bool,
     disabled: bool,
+    has_handler: bool,
     acts: Acts,
 }
 
@@ -33,6 +57,7 @@ impl Checkbox {
             checked,
             indeterminate: false,
             disabled: false,
+            has_handler: false,
             acts: Acts::new(),
         }
     }
@@ -48,6 +73,7 @@ impl Checkbox {
     }
 
     pub(crate) fn on_press_handler(mut self, handler: rune::TxHandler) -> Self {
+        self.has_handler = true;
         self.acts.press_handler(handler);
         self
     }
@@ -63,17 +89,24 @@ impl Checkbox {
     }
 
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.has_handler = true;
         self.acts.press(f);
         self
     }
 
     pub fn on_change_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.has_handler = true;
         self.acts.press_tx(f);
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        let active = self.checked && !self.indeterminate;
+    pub fn build(mut self, theme: &AntTheme) -> El {
+        let cur_checked = if self.has_handler {
+            self.checked
+        } else {
+            CHECKBOX_UI.with(|m| m.borrow().get(&self.key).copied()).unwrap_or(self.checked)
+        };
+        let active = cur_checked && !self.indeterminate;
         let (box_bg, box_border) = if self.disabled {
             (theme.color_bg_container_disabled, theme.color_border)
         } else if active {
@@ -125,9 +158,9 @@ impl Checkbox {
         }
 
         let mut root = row()
-            .key(self.key)
+            .key(self.key.clone())
             .role("checkbox")
-            .checked(self.checked)
+            .checked(cur_checked)
             .w_fit()
             .center_y()
             .gap(8.0)
@@ -151,6 +184,15 @@ impl Checkbox {
 
         if !self.disabled {
             root = root.hover_group_pointer().cursor(Cursor::Pointer);
+            if !self.has_handler {
+                let k = self.key;
+                let next_val = !cur_checked;
+                self.acts.press_handler(rune::TxHandler::from_erased(move |_, _| {
+                    CHECKBOX_UI.with(|m| {
+                        m.borrow_mut().insert(k.clone(), next_val);
+                    });
+                }));
+            }
         } else {
             root = root.disabled(true).cursor(Cursor::NotAllowed);
         }
@@ -187,6 +229,7 @@ pub struct CheckboxGroup {
     options: Vec<ChoiceOption>,
     selected: Vec<String>,
     vertical: bool,
+    disabled: bool,
     on_toggle: Option<StrHandler>,
 }
 
@@ -197,12 +240,18 @@ impl CheckboxGroup {
             options,
             selected,
             vertical: false,
+            disabled: false,
             on_toggle: None,
         }
     }
 
     pub fn vertical(mut self, vertical: bool) -> Self {
         self.vertical = vertical;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -214,6 +263,13 @@ impl CheckboxGroup {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
+        let cur_selected = if self.on_toggle.is_some() {
+            self.selected
+        } else {
+            CHECKBOX_GROUP_UI
+                .with(|m| m.borrow().get(&self.key).cloned())
+                .unwrap_or(self.selected)
+        };
         let mut group = if self.vertical {
             col().gap(8.0)
         } else {
@@ -223,14 +279,30 @@ impl CheckboxGroup {
         .role("group");
 
         for opt in self.options {
-            let checked = self.selected.iter().any(|v| v == &opt.value);
+            let dis = self.disabled || opt.disabled;
+            let checked = cur_selected.iter().any(|v| v == &opt.value);
             let mut cb = Checkbox::new(format!("{}/{}", self.key, opt.value), checked)
                 .label(opt.label)
-                .disabled(opt.disabled);
-            if !opt.disabled {
+                .disabled(dis);
+            if !dis {
                 if let Some(h) = self.on_toggle.clone() {
                     let val = opt.value.clone();
-                    cb.acts.press_handler(rune::TxHandler::from_erased(move |s, tx| h(s, &val, tx)));
+                    cb = cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| h(s, &val, tx)));
+                } else {
+                    let g_key = self.key.clone();
+                    let val = opt.value.clone();
+                    let init = cur_selected.clone();
+                    cb = cb.on_press_handler(rune::TxHandler::from_erased(move |_, _| {
+                        CHECKBOX_GROUP_UI.with(|m| {
+                            let mut map = m.borrow_mut();
+                            let list = map.entry(g_key.clone()).or_insert_with(|| init.clone());
+                            if let Some(pos) = list.iter().position(|x| x == &val) {
+                                list.remove(pos);
+                            } else {
+                                list.push(val.clone());
+                            }
+                        });
+                    }));
                 }
             }
             group = group.child(cb.build(theme));
@@ -257,12 +329,13 @@ pub enum RadioButtonStyle {
     Solid,
 }
 
-/// Single `Radio` button.
+/// Single `Radio` button with uncontrolled fallback.
 pub struct Radio {
     key: String,
     label: String,
     checked: bool,
     disabled: bool,
+    has_handler: bool,
     acts: Acts,
 }
 
@@ -273,6 +346,7 @@ impl Radio {
             label: label.into(),
             checked,
             disabled: false,
+            has_handler: false,
             acts: Acts::new(),
         }
     }
@@ -283,21 +357,33 @@ impl Radio {
     }
 
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.has_handler = true;
         self.acts.press(f);
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub(crate) fn on_press_handler(mut self, handler: rune::TxHandler) -> Self {
+        self.has_handler = true;
+        self.acts.press_handler(handler);
+        self
+    }
+
+    pub fn build(mut self, theme: &AntTheme) -> El {
+        let cur_checked = if self.has_handler {
+            self.checked
+        } else {
+            RADIO_UI.with(|m| m.borrow().get(&self.key).copied()).unwrap_or(self.checked)
+        };
         let border_c = if self.disabled {
             theme.color_border
-        } else if self.checked {
+        } else if cur_checked {
             theme.primary.base
         } else {
             theme.color_border
         };
         let bg = if self.disabled {
             theme.color_bg_container_disabled
-        } else if self.checked {
+        } else if cur_checked {
             theme.primary.base
         } else {
             theme.color_bg_container
@@ -312,7 +398,7 @@ impl Radio {
             .border_layout()
             .center();
         if !self.disabled {
-            if self.checked {
+            if cur_checked {
                 dot = dot
                     .group_fill(theme.primary.hover)
                     .group_border(theme.primary.hover);
@@ -320,7 +406,7 @@ impl Radio {
                 dot = dot.group_border(theme.primary.base);
             }
         }
-        if self.checked {
+        if cur_checked {
             dot = dot.child(
                 el().w(6.0).h(6.0).radius(3.0).fill(if self.disabled {
                     theme.color_text_disabled
@@ -331,10 +417,10 @@ impl Radio {
         }
 
         let mut root = row()
-            .key(self.key)
+            .key(self.key.clone())
             .role("radio")
             .label(self.label.clone())
-            .checked(self.checked)
+            .checked(cur_checked)
             .w_fit()
             .center_y()
             .gap(8.0)
@@ -352,6 +438,14 @@ impl Radio {
             );
         if !self.disabled {
             root = root.hover_group_pointer().cursor(Cursor::Pointer);
+            if !self.has_handler {
+                let k = self.key;
+                self.acts.press_handler(rune::TxHandler::from_erased(move |_, _| {
+                    RADIO_UI.with(|m| {
+                        m.borrow_mut().insert(k.clone(), true);
+                    });
+                }));
+            }
         } else {
             root = root.disabled(true).cursor(Cursor::NotAllowed);
         }
@@ -359,7 +453,8 @@ impl Radio {
     }
 }
 
-/// `Radio.Group` supporting classic radio circles and `Radio.Button` (`Outline` / `Solid`).
+/// `Radio.Group` supporting classic radio circles and `Radio.Button` (`Outline` / `Solid`),
+/// `block` full-width distribution, `vertical` stacking, `disabled`, sizes, and uncontrolled fallback.
 pub struct RadioGroup {
     key: String,
     options: Vec<ChoiceOption>,
@@ -368,6 +463,8 @@ pub struct RadioGroup {
     button_style: RadioButtonStyle,
     size: Option<ComponentSize>,
     vertical: bool,
+    block: bool,
+    disabled: bool,
     on_change: Option<StrHandler>,
 }
 
@@ -381,6 +478,8 @@ impl RadioGroup {
             button_style: RadioButtonStyle::Outline,
             size: None,
             vertical: false,
+            block: false,
+            disabled: false,
             on_change: None,
         }
     }
@@ -405,6 +504,16 @@ impl RadioGroup {
         self
     }
 
+    pub fn block(mut self, block: bool) -> Self {
+        self.block = block;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| {
             f(s.downcast::<S>(), v, tx);
@@ -413,25 +522,51 @@ impl RadioGroup {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
+        let cur_value = if self.on_change.is_some() {
+            self.value
+        } else {
+            RADIO_GROUP_UI
+                .with(|m| m.borrow().get(&self.key).cloned())
+                .unwrap_or(self.value)
+        };
+
+        let make_pick_handler = |val: String| -> rune::TxHandler {
+            if let Some(h) = self.on_change.clone() {
+                rune::TxHandler::from_erased(move |s, tx| h(s, &val, tx))
+            } else {
+                let g_key = self.key.clone();
+                rune::TxHandler::from_erased(move |_, _| {
+                    RADIO_GROUP_UI.with(|m| {
+                        m.borrow_mut().insert(g_key.clone(), val.clone());
+                    });
+                })
+            }
+        };
+
         if self.option_type == RadioOptionType::Default {
             let mut g = if self.vertical {
                 col().gap(8.0)
+            } else if self.block {
+                row().w_full().gap(16.0).justify_between()
             } else {
                 row().gap(16.0).flex_wrap()
             }
             .key(self.key.clone())
             .role("radiogroup");
             for opt in self.options {
-                let checked = opt.value == self.value;
+                let dis = self.disabled || opt.disabled;
+                let checked = opt.value == cur_value;
                 let mut r = Radio::new(format!("{}/{}", self.key, opt.value), opt.label, checked)
-                    .disabled(opt.disabled);
-                if !opt.disabled {
-                    if let Some(h) = self.on_change.clone() {
-                        let val = opt.value.clone();
-                        r.acts.press_handler(rune::TxHandler::from_erased(move |s, tx| h(s, &val, tx)));
-                    }
+                    .disabled(dis);
+                if !dis {
+                    r = r.on_press_handler(make_pick_handler(opt.value));
                 }
-                g = g.child(r.build(theme));
+                let built = r.build(theme);
+                g = g.child(if self.block && !self.vertical {
+                    el().w(0.0).grow(1.0).child(built)
+                } else {
+                    built
+                });
             }
             return g;
         }
@@ -445,10 +580,12 @@ impl RadioGroup {
             ComponentSize::Large => theme.border_radius_lg,
         };
         let len = self.options.len();
-        let active_idx = self.options.iter().position(|o| o.value == self.value);
+        let active_idx = self.options.iter().position(|o| o.value == cur_value);
         let pad_x = if size == ComponentSize::Small { 7.0 } else { 15.0 };
         let mut group = if self.vertical {
-            col().gap(0.0).w_fit()
+            if self.block { col().gap(0.0).w_full() } else { col().gap(0.0).w_fit() }
+        } else if self.block {
+            row().gap(0.0).w_full().center_y()
         } else {
             row().gap(0.0).w_fit().center_y()
         }
@@ -456,7 +593,8 @@ impl RadioGroup {
         .role("radiogroup");
 
         for (i, opt) in self.options.into_iter().enumerate() {
-            let active = opt.value == self.value;
+            let dis = self.disabled || opt.disabled;
+            let active = opt.value == cur_value;
             let corners = if len == 1 {
                 [r, r, r, r]
             } else if self.vertical {
@@ -475,7 +613,7 @@ impl RadioGroup {
                 [0.0; 4]
             };
 
-            let (bg, fg, border_c) = if opt.disabled {
+            let (bg, fg, border_c) = if dis {
                 let dis_bg = if active {
                     theme.color_fill
                 } else {
@@ -507,7 +645,7 @@ impl RadioGroup {
             };
 
             let mut label_el = text(opt.label.clone()).font(font).color(fg);
-            if !opt.disabled {
+            if !dis {
                 if active && self.button_style == RadioButtonStyle::Outline {
                     label_el = label_el.group_color(theme.primary.hover);
                 } else if !active {
@@ -527,14 +665,16 @@ impl RadioGroup {
                 .fill(bg)
                 .border_sides(sides, border_c)
                 .border_layout()
-                .focusable(!opt.disabled)
+                .focusable(!dis)
                 .keyboard_focus_only()
                 .child(label_el);
             if self.vertical {
                 item = item.w_full();
+            } else if self.block {
+                item = item.w(0.0).grow(1.0);
             }
 
-            if !opt.disabled {
+            if !dis {
                 item = item.hover_group_pointer().cursor(Cursor::Pointer);
                 if active {
                     match self.button_style {
@@ -552,219 +692,12 @@ impl RadioGroup {
                         }
                     }
                 }
-                if let Some(h_cb) = self.on_change.clone() {
-                    let val = opt.value.clone();
-                    item = item.on_press(rune::TxHandler::from_erased(move |s, tx| h_cb(s, &val, tx)));
-                }
+                item = item.on_press(make_pick_handler(opt.value));
             } else {
                 item = item.disabled(true).cursor(Cursor::NotAllowed);
             }
             group = group.child(item);
         }
         group
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Switch
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Ant Design `Switch` toggle with smooth spring handle, labels, loading, and sizes.
-pub struct Switch {
-    key: String,
-    checked: bool,
-    disabled: bool,
-    loading: bool,
-    small: bool,
-    checked_text: Option<String>,
-    unchecked_text: Option<String>,
-    label: Option<String>,
-    acts: Acts,
-}
-
-impl Switch {
-    pub fn new(key: impl Into<String>, checked: bool) -> Self {
-        Self {
-            key: key.into(),
-            checked,
-            disabled: false,
-            loading: false,
-            small: false,
-            checked_text: None,
-            unchecked_text: None,
-            label: None,
-            acts: Acts::new(),
-        }
-    }
-
-    pub fn small(mut self, small: bool) -> Self {
-        self.small = small;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    pub fn loading(mut self, loading: bool) -> Self {
-        self.loading = loading;
-        self
-    }
-
-    pub fn checked_children(mut self, label: impl Into<String>) -> Self {
-        self.checked_text = Some(label.into());
-        self
-    }
-
-    pub fn unchecked_children(mut self, label: impl Into<String>) -> Self {
-        self.unchecked_text = Some(label.into());
-        self
-    }
-
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
-        self
-    }
-
-    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
-        self.acts.press(f);
-        self
-    }
-
-    pub fn on_change_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.acts.press_tx(f);
-        self
-    }
-
-    pub fn build(self, theme: &AntTheme) -> El {
-        let (base_w, h, knob_sz, inner_min, inner_max): (f32, f32, f32, f32, f32) = if self.small {
-            (28.0, 16.0, 12.0, 6.0, 18.0)
-        } else {
-            (44.0, 22.0, 18.0, 9.0, 24.0)
-        };
-        let label_px = |s: &str| -> f32 {
-            let scale = if self.small { 0.85 } else { 1.0 };
-            s.chars()
-                .map(|c| if c.is_ascii() { 7.2 } else { 12.5 })
-                .sum::<f32>()
-                * scale
-        };
-        let max_lbl_w = self
-            .checked_text
-            .as_deref()
-            .map_or(0.0_f32, label_px)
-            .max(self.unchecked_text.as_deref().map_or(0.0_f32, label_px));
-        let label_extra = if max_lbl_w > 0.0 {
-            (max_lbl_w + inner_min + inner_max).ceil()
-        } else {
-            0.0
-        };
-        let w = base_w.max(label_extra);
-        let pad = 2.0;
-        let knob_x = if self.checked { w - knob_sz - pad } else { pad };
-
-        let track_bg = if self.checked {
-            theme.primary.base
-        } else {
-            theme.color_text_quaternary
-        };
-        let hover_bg = if self.checked {
-            theme.primary.hover
-        } else {
-            theme.color_text_tertiary
-        };
-
-        let mut knob = el()
-            .key(format!("{}/knob", self.key))
-            .w(knob_sz)
-            .h(knob_sz)
-            .radius(knob_sz * 0.5)
-            .fill(theme.color_text_light_solid)
-            .center()
-            .box_shadow(rune::Shadow {
-                y: 2.0,
-                blur: 4.0,
-                color: rgba(0, 35, 11, 0.20),
-                ..rune::Shadow::default()
-            })
-            .absolute(knob_x, pad)
-            .motion(rune::tok::motion::SNAPPY);
-
-        if self.loading {
-            let ic_sz = if self.small { 9.0 } else { 12.0 };
-            let ring_c = if self.checked {
-                theme.primary.base
-            } else {
-                rgba(0, 0, 0, 0.65)
-            };
-            knob = knob.child(
-                AntIcon::new(&crate::icons::LOADING)
-                    .size(ic_sz)
-                    .color(ring_c)
-                    .spin(true)
-                    .build(theme),
-            );
-        }
-
-        let interactive = !self.disabled && !self.loading;
-        let a11y_lbl = self
-            .label
-            .or_else(|| self.checked_text.clone())
-            .or_else(|| self.unchecked_text.clone())
-            .unwrap_or_else(|| "Switch".into());
-
-        let mut track = el()
-            .key(self.key.clone())
-            .role("switch")
-            .label(a11y_lbl)
-            .checked(self.checked)
-            .w(w)
-            .h(h)
-            .radius(h * 0.5)
-            .fill(track_bg)
-            .motion(rune::tok::motion::SNAPPY)
-            .focusable(interactive)
-            .keyboard_focus_only();
-
-        let inner_font = if self.small {
-            rune::TextStyle::new(10.0, 400.0).lh(14.0)
-        } else {
-            rune::TextStyle::new(theme.font_size_sm, 400.0).lh(16.0)
-        };
-        if self.checked {
-            if let Some(ct) = self.checked_text {
-                track = track.child(
-                    row()
-                        .w(w)
-                        .h(h)
-                        .pl(inner_min)
-                        .pr(inner_max)
-                        .center()
-                        .child(text(ct).font(inner_font).color(theme.color_text_light_solid)),
-                );
-            }
-        } else if let Some(ut) = self.unchecked_text {
-            track = track.child(
-                row()
-                    .w(w)
-                    .h(h)
-                    .pl(inner_max)
-                    .pr(inner_min)
-                    .center()
-                    .child(text(ut).font(inner_font).color(theme.color_text_light_solid)),
-            );
-        }
-
-        track = track.child(knob);
-        if interactive {
-            track = track.hover_fill(hover_bg).cursor(Cursor::Pointer);
-        } else {
-            track = track.opacity(0.65).cursor(Cursor::NotAllowed);
-            if self.disabled {
-                track = track.disabled(true);
-            }
-        }
-        self.acts.apply(track, interactive)
     }
 }
