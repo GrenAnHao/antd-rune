@@ -181,11 +181,15 @@ impl Collapse {
             let arrow_fg = if item.disabled { theme.color_text_disabled } else { theme.color_text_tertiary };
 
             let arrow_el = item.show_arrow.then(|| {
-                AntIcon::new(&crate::icons::RIGHT)
+                let mut ic = AntIcon::new(&crate::icons::RIGHT)
                     .size(12.0)
                     .color(arrow_fg)
                     .rotate(if expanded { 90.0 } else { 0.0 })
-                    .build(theme)
+                    .build(theme);
+                if theme.motion {
+                    ic = ic.animated_changes();
+                }
+                ic
             });
 
             let mut hdr = row()

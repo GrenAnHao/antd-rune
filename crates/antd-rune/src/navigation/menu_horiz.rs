@@ -29,7 +29,9 @@ pub(crate) struct HorizBuildCfg<'a> {
     pub(crate) selected_keys: &'a [String],
     pub(crate) popup_path: &'a [String],
     pub(crate) horiz_width: Option<f32>,
+    pub(crate) horiz_bar_x: Option<f32>,
     pub(crate) item_widths: &'a HashMap<String, f32>,
+    pub(crate) item_xs: &'a HashMap<String, f32>,
     pub(crate) on_select: &'a Option<StrHandler>,
     pub(crate) on_click: &'a Option<StrHandler>,
     pub(crate) on_open_change: &'a Option<StrHandler>,
@@ -48,6 +50,36 @@ pub(crate) fn build_horizontal(
     let overflowed: Vec<MenuItem> = top_items[visible_count..].iter().map(|&it| it.clone()).collect();
     let overflow_item = (!overflowed.is_empty()).then(|| MenuItem::submenu(OVERFLOW_SUBMENU_KEY, "", overflowed));
 
+    let visible_items = &top_items[..visible_count];
+    let has_visible_sel = visible_items.iter().any(|it| {
+        cfg.selected_keys.iter().any(|k| k == &it.key)
+            || (!it.children.is_empty() && it.contains_selected(cfg.selected_keys))
+    });
+    let active_dark_key: Option<&str> = if cfg.dark_sider && !cfg.multiple {
+        visible_items
+            .iter()
+            .find(|it| {
+                cfg.selected_keys.iter().any(|k| k == &it.key)
+                    || (!it.children.is_empty() && it.contains_selected(cfg.selected_keys))
+            })
+            .map(|it| it.key.as_str())
+            .or_else(|| {
+                overflow_item
+                    .as_ref()
+                    .filter(|ov| ov.contains_selected(cfg.selected_keys))
+                    .map(|_| OVERFLOW_SUBMENU_KEY)
+            })
+    } else {
+        None
+    };
+    let dark_pill_geom = active_dark_key.and_then(|ak| {
+        let bx = cfg.horiz_bar_x?;
+        let ix = *cfg.item_xs.get(ak)?;
+        let iw = *cfg.item_widths.get(ak)?;
+        (iw > 0.0).then_some(((ix - bx).max(0.0), iw))
+    });
+    let has_dark_pill = dark_pill_geom.is_some();
+
     let k_lay = cfg.key.to_owned();
     let ease = menu_hover_anim(theme);
     let mut r = row()
@@ -65,11 +97,15 @@ pub(crate) fn build_horizontal(
             let changed = MENU_UI.with(|m| {
                 let mut map = m.borrow_mut();
                 let st = map.entry(k_lay.clone()).or_default();
-                let diff = st.horiz_width.is_none_or(|prev| (prev - rect[2]).abs() > 1.0);
-                if diff {
+                let w_diff = st.horiz_width.is_none_or(|prev| (prev - rect[2]).abs() > 0.5);
+                let x_diff = st.horiz_bar_x.is_none_or(|prev| (prev - rect[0]).abs() > 0.5);
+                if w_diff {
                     st.horiz_width = Some(rect[2]);
                 }
-                diff
+                if x_diff {
+                    st.horiz_bar_x = Some(rect[0]);
+                }
+                w_diff || x_diff
             });
             if changed {
                 tx.instant();
@@ -80,12 +116,33 @@ pub(crate) fn build_horizontal(
     if !cfg.dark_sider {
         r = r.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split);
     }
+    if let Some((px, pw)) = dark_pill_geom {
+        let mut pill = el()
+            .key(format!("{}/dark-pill", cfg.key))
+            .absolute(px, 0.0)
+            .w(pw)
+            .h(h_bar)
+            .fill(theme.primary.base)
+            .frame_motion(crate::motion::slide_anim(theme))
+            .inert();
+        if theme.motion {
+            pill = pill.animated_changes();
+        }
+        r = r.child(pill);
+    }
 
-    for item in &top_items[..visible_count] {
-        r = r.child(build_horiz_item(cfg, item, h_bar, layer.is_some(), theme));
+    for item in visible_items {
+        r = r.child(build_horiz_item(cfg, item, h_bar, layer.is_some(), has_dark_pill, theme));
     }
     if let Some(ov) = &overflow_item {
-        r = r.child(build_horiz_overflow_item(cfg, ov, h_bar, theme));
+        r = r.child(build_horiz_overflow_item(
+            cfg,
+            ov,
+            h_bar,
+            !has_visible_sel,
+            has_dark_pill,
+            theme,
+        ));
     }
 
     if let (Some(layer), Some(ctx)) = (layer, cfg.ctx.as_ref()) {
@@ -99,6 +156,7 @@ fn build_horiz_item(
     item: &MenuItem,
     h_bar: f32,
     has_layer: bool,
+    has_dark_pill: bool,
     theme: &AntTheme,
 ) -> El {
     let is_sel = cfg.selected_keys.iter().any(|k| k == &item.key);
@@ -128,12 +186,15 @@ fn build_horiz_item(
             let changed = MENU_UI.with(|m| {
                 let mut map = m.borrow_mut();
                 let st = map.entry(ik_lay.clone()).or_default();
-                let prev = st.horiz_item_widths.get(&it_key).copied();
-                let diff = prev.is_none_or(|p| (p - rect[2]).abs() > 1.0);
-                if diff {
+                let w_diff = st.horiz_item_widths.get(&it_key).copied().is_none_or(|p| (p - rect[2]).abs() > 0.5);
+                let x_diff = st.horiz_item_x.get(&it_key).copied().is_none_or(|p| (p - rect[0]).abs() > 0.5);
+                if w_diff {
                     st.horiz_item_widths.insert(it_key.clone(), rect[2]);
                 }
-                diff
+                if x_diff {
+                    st.horiz_item_x.insert(it_key.clone(), rect[0]);
+                }
+                w_diff || x_diff
             });
             if changed {
                 tx.instant();
@@ -142,19 +203,18 @@ fn build_horiz_item(
             }
         });
 
-    if cfg.dark_sider && selected {
+    if cfg.dark_sider && selected && !has_dark_pill {
         tab = tab.fill(accent);
     } else if !cfg.dark_sider {
-        let bar_c = if highlighted { accent } else { Color::TRANSPARENT };
-        let mut bar = el()
-            .inert()
-            .h(2.0)
-            .pin(Some(theme.padding), None, Some(theme.padding), Some(0.0))
-            .fill(bar_c);
-        if !item.disabled && !highlighted {
-            bar = bar.group_fill(accent);
-        }
-        tab = tab.child(bar);
+        tab = tab.child(build_light_ink_bar(
+            cfg.key,
+            &item.key,
+            selected && !cfg.multiple,
+            is_open || (selected && cfg.multiple),
+            !item.disabled && !highlighted,
+            accent,
+            theme,
+        ));
     }
 
     if let Some(ic) = item.icon {
@@ -234,16 +294,53 @@ fn build_horiz_item(
     }
 }
 
+fn build_light_ink_bar(
+    menu_key: &str,
+    item_key: &str,
+    matched_sel: bool,
+    highlighted: bool,
+    hover_reveal: bool,
+    accent: Color,
+    theme: &AntTheme,
+) -> El {
+    if matched_sel {
+        let mut bar = el()
+            .key(format!("{menu_key}/ink-{item_key}"))
+            .matched(format!("menu-h-ink:{menu_key}"))
+            .matched_motion(crate::motion::slide_anim(theme))
+            .inert()
+            .h(2.0)
+            .pin(Some(theme.padding), None, Some(theme.padding), Some(0.0))
+            .fill(accent);
+        if theme.motion {
+            bar = bar.animated_changes();
+        }
+        return bar;
+    }
+    let mut bar = el()
+        .inert()
+        .h(2.0)
+        .pin(Some(theme.padding), None, Some(theme.padding), Some(0.0))
+        .fill(if highlighted { accent } else { Color::TRANSPARENT });
+    if hover_reveal {
+        bar = bar.group_fill(accent);
+    }
+    bar
+}
+
 fn build_horiz_overflow_item(
     cfg: &HorizBuildCfg<'_>,
     ov: &MenuItem,
     h_bar: f32,
+    claim_matched: bool,
+    has_dark_pill: bool,
     theme: &AntTheme,
 ) -> El {
     let is_open = cfg.popup_path.first().map(String::as_str) == Some(OVERFLOW_SUBMENU_KEY);
     let child_sel = ov.contains_selected(cfg.selected_keys);
     let highlighted = is_open || child_sel;
     let (fg, hover_fg, accent) = horiz_item_colors(ov, child_sel, is_open, cfg.dark_sider, theme);
+    let ov_menu_key = cfg.key.to_owned();
 
     let mut tab = row()
         .key(format!("{}/overflow", cfg.key))
@@ -257,20 +354,48 @@ fn build_horiz_overflow_item(
         .cursor(Cursor::Pointer)
         .focusable(true)
         .keyboard_focus_only()
-        .focus_ring(3.0, 1.0, theme.primary.border);
+        .focus_ring(3.0, 1.0, theme.primary.border)
+        .on_layout_any(move |rect, tx| {
+            let changed = MENU_UI.with(|m| {
+                let mut map = m.borrow_mut();
+                let st = map.entry(ov_menu_key.clone()).or_default();
+                let w_diff = st
+                    .horiz_item_widths
+                    .get(OVERFLOW_SUBMENU_KEY)
+                    .copied()
+                    .is_none_or(|p| (p - rect[2]).abs() > 0.5);
+                let x_diff = st
+                    .horiz_item_x
+                    .get(OVERFLOW_SUBMENU_KEY)
+                    .copied()
+                    .is_none_or(|p| (p - rect[0]).abs() > 0.5);
+                if w_diff {
+                    st.horiz_item_widths.insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[2]);
+                }
+                if x_diff {
+                    st.horiz_item_x.insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[0]);
+                }
+                w_diff || x_diff
+            });
+            if changed {
+                tx.instant();
+            } else {
+                tx.live_only();
+            }
+        });
 
-    if cfg.dark_sider && child_sel {
+    if cfg.dark_sider && child_sel && !has_dark_pill {
         tab = tab.fill(accent);
     } else if !cfg.dark_sider {
-        let mut bar = el()
-            .inert()
-            .h(2.0)
-            .pin(Some(theme.padding), None, Some(theme.padding), Some(0.0))
-            .fill(if highlighted { accent } else { Color::TRANSPARENT });
-        if !highlighted {
-            bar = bar.group_fill(accent);
-        }
-        tab = tab.child(bar);
+        tab = tab.child(build_light_ink_bar(
+            cfg.key,
+            OVERFLOW_SUBMENU_KEY,
+            claim_matched && child_sel && !cfg.multiple,
+            is_open || (child_sel && cfg.multiple),
+            !highlighted,
+            accent,
+            theme,
+        ));
     }
     let mut ic_b = AntIcon::new(&crate::icons::ELLIPSIS).size(theme.font_size).color(fg);
     if let Some(hc) = hover_fg {

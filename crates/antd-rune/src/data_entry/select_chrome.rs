@@ -23,11 +23,16 @@ pub(crate) fn record_trigger_width(trigger_key: String, width: f32) -> bool {
     })
 }
 
-pub(crate) fn measured_trigger_width(trigger_key: &str) -> f32 {
+pub(crate) fn measured_or_width(trigger_key: &str, explicit: Option<f32>) -> f32 {
     SELECT_TRIGGER_WIDTHS
         .with(|m| m.borrow().get(trigger_key).copied())
         .filter(|&w| w > 40.0)
+        .or(explicit)
         .unwrap_or(200.0)
+}
+
+pub(crate) fn measured_trigger_width(trigger_key: &str) -> f32 {
+    measured_or_width(trigger_key, None)
 }
 
 pub(crate) fn size_radius(theme: &AntTheme, size: ComponentSize, variant: Variant) -> f32 {
@@ -46,7 +51,6 @@ pub(crate) struct SelectPalette {
     pub(crate) hover_bg: Color,
     pub(crate) border: Option<Color>,
     pub(crate) hover_border: Color,
-    pub(crate) active_border: Color,
     pub(crate) outline: Option<Color>,
 }
 
@@ -74,7 +78,6 @@ pub(crate) fn select_palette(
             hover_bg: bg,
             border,
             hover_border: theme.color_border,
-            active_border: theme.color_border,
             outline: None,
         };
     }
@@ -89,7 +92,6 @@ pub(crate) fn select_palette(
             hover_bg: theme.components.input_bg,
             border: Some(if open { active_border } else { status_border }),
             hover_border,
-            active_border,
             outline,
         },
         Variant::Filled => {
@@ -103,7 +105,6 @@ pub(crate) fn select_palette(
                 hover_bg: if open { theme.color_bg_container } else { h_bg },
                 border: Some(if open { active_border } else { Color::TRANSPARENT }),
                 hover_border: if open { active_border } else { Color::TRANSPARENT },
-                active_border,
                 outline: None,
             }
         }
@@ -112,7 +113,6 @@ pub(crate) fn select_palette(
             hover_bg: Color::TRANSPARENT,
             border: None,
             hover_border: Color::TRANSPARENT,
-            active_border: Color::TRANSPARENT,
             outline: None,
         },
         Variant::Underlined => SelectPalette {
@@ -120,7 +120,6 @@ pub(crate) fn select_palette(
             hover_bg: theme.components.input_bg,
             border: Some(if open { active_border } else { status_border }),
             hover_border,
-            active_border,
             outline: None,
         },
     }
@@ -147,7 +146,11 @@ pub(crate) fn apply_field_frame(
             if !disabled {
                 box_el = box_el.hover_border(pal.hover_border).hover_fill(pal.hover_bg);
                 if open && let Some(oc) = pal.outline {
-                    box_el = box_el.box_shadow(theme.focus_ring(oc));
+                    box_el = box_el.box_shadow(rune::Shadow {
+                        spread: 2.0,
+                        color: oc.alpha(if theme.dark { 0.24 } else { 0.10 }),
+                        ..rune::Shadow::default()
+                    });
                 }
             }
         }
@@ -162,6 +165,24 @@ pub(crate) fn clear_button(
     on_clear: Option<rune::TxHandler>,
     theme: &AntTheme,
 ) -> El {
+    clear_button_with_icon(
+        key,
+        label,
+        &crate::icons::CLOSE_CIRCLE_FILLED,
+        true,
+        on_clear,
+        theme,
+    )
+}
+
+pub(crate) fn clear_button_with_icon(
+    key: String,
+    label: &'static str,
+    icon_glyph: &'static rune::Icon,
+    focusable: bool,
+    on_clear: Option<rune::TxHandler>,
+    theme: &AntTheme,
+) -> El {
     let mut clr = el()
         .key(key)
         .role("button")
@@ -171,10 +192,11 @@ pub(crate) fn clear_button(
         .center()
         .hover_group_pointer()
         .cursor(Cursor::Pointer)
-        .focusable(true)
+        .focusable(focusable)
+        .preserve_focus_on_press(true)
         .keyboard_focus_only()
         .child(
-            AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED)
+            AntIcon::new(icon_glyph)
                 .size(12.0)
                 .color(theme.color_text_quaternary)
                 .group_color(theme.color_text_tertiary)

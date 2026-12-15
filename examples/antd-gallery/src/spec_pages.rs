@@ -82,17 +82,38 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                                 .child(
                                     row().flex_wrap().gap(6.0).children(PresetColor::ALL.iter().map(|&(p, name)| {
                                         let active = s.preset == p;
-                                        el().key(format!("spec-seed-{name}"))
+                                        let seed = p.seed();
+                                        let chk_c = if antd_rune::relative_luminance(seed) > 0.55 {
+                                            theme.color_text
+                                        } else {
+                                            theme.color_text_light_solid
+                                        };
+                                        let mut chip = el()
+                                            .key(format!("spec-seed-{name}"))
                                             .role("button")
                                             .label(format!("选择主色 {name}"))
                                             .w(22.0)
                                             .h(22.0)
+                                            .center()
                                             .radius(4.0)
-                                            .fill(p.seed())
-                                            .border(if active { 2.0 } else { 1.0 }, if active { theme.color_text } else { theme.color_border_secondary })
+                                            .fill(seed)
+                                            .border(
+                                                1.0,
+                                                if active { seed } else { theme.color_border_secondary },
+                                            )
                                             .cursor(Cursor::Pointer)
                                             .focusable(true)
-                                            .on_press(move |st: &mut GalleryState| st.preset = p)
+                                            .keyboard_focus_only()
+                                            .on_press(move |st: &mut GalleryState| st.preset = p);
+                                        if active {
+                                            chip = chip.child(
+                                                AntIcon::new(&antd_rune::icons::CHECK)
+                                                    .size(11.0)
+                                                    .color(chk_c)
+                                                    .build(theme),
+                                            );
+                                        }
+                                        chip
                                     })),
                                 ),
                         ).xs(24).lg(8))

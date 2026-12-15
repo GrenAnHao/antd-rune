@@ -240,8 +240,29 @@ impl FloatButton {
         }
 
         if let Some(ratio) = self.progress {
-            let ring_c = if ratio > 0.01 { theme.primary.base } else { theme.color_border_secondary };
-            btn = btn.border(2.0, ring_c);
+            if self.shape == FloatButtonShape::Circle {
+                let arc = crate::feedback::circular_arc::build_circular_arc(
+                    crate::feedback::circular_arc::CircularArcSpec {
+                        size,
+                        stroke_width: 2.0,
+                        start_rad: -std::f32::consts::FRAC_PI_2,
+                        sweep_rad: std::f32::consts::TAU,
+                        frac: ratio,
+                        success_frac: None,
+                        cap: crate::feedback::circular_arc::ArcCap::Round,
+                        steps: None,
+                        trail_color: theme.color_border_secondary,
+                        active_color: theme.primary.base,
+                        success_color: theme.success.base,
+                        gradient_stops: None,
+                    },
+                )
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+                btn = btn.child(arc);
+            } else {
+                let ring_c = if ratio > 0.01 { theme.primary.base } else { theme.color_border_secondary };
+                btn = btn.border(2.0, ring_c);
+            }
         } else if !self.flat && (self.button_type == FloatButtonType::Default || self.disabled) {
             btn = btn.border(1.0, theme.color_border_secondary);
         }

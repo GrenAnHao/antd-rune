@@ -461,12 +461,12 @@ fn gate2_general_layout_and_navigation_real_headless_interactions() {
     rt.click("nav-pager/jump-next");
     rt.frame(0.016);
     assert_eq!(rt.state.page, 6, "jump-next must advance +5 pages");
-    rt.click("nav-pager/page-8");
+    rt.click("nav-pager/page-7");
     rt.frame(0.016);
-    assert_eq!(rt.state.page, 8);
+    assert_eq!(rt.state.page, 7);
     rt.click("nav-pager/jump-prev");
     rt.frame(0.016);
-    assert_eq!(rt.state.page, 3, "jump-prev must step back -5 pages");
+    assert_eq!(rt.state.page, 2, "jump-prev must step back -5 pages");
 
     rt.click("nav-steps/step-2");
     rt.frame(0.016);

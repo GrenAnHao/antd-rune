@@ -273,7 +273,9 @@ impl Menu {
                 selected_keys: &active_selected_keys,
                 popup_path: &active_popup_path,
                 horiz_width: ui_snap.horiz_width,
+                horiz_bar_x: ui_snap.horiz_bar_x,
                 item_widths: &ui_snap.horiz_item_widths,
+                item_xs: &ui_snap.horiz_item_x,
                 on_select: &self.on_select,
                 on_click: &self.on_click,
                 on_open_change: &self.on_open_change,
@@ -332,6 +334,9 @@ impl Menu {
             .frame_motion(width_anim);
         if self.mode == MenuMode::Inline {
             list = list.clip_x().clip_y();
+            if theme.motion {
+                list = list.animated_changes();
+            }
         }
 
         list = if collapsed {
@@ -347,7 +352,7 @@ impl Menu {
         }
 
         for item in &self.items {
-            list = list.child(self.render_item(
+            let mut item_el = self.render_item(
                 item,
                 0,
                 false,
@@ -358,7 +363,11 @@ impl Menu {
                 open_controlled,
                 use_popup,
                 theme,
-            ));
+            );
+            if self.mode == MenuMode::Inline && theme.motion {
+                item_el = item_el.instant_changes();
+            }
+            list = list.child(item_el);
         }
 
         if let Some(layer) = layer {
@@ -694,6 +703,9 @@ impl Menu {
             if self.mode == MenuMode::Inline {
                 let sp = if theme.motion { rune::tok::motion::SNAPPY } else { Spring::NONE };
                 arr_el = arr_el.motion(sp).icon_rotation(if is_open { std::f32::consts::PI } else { 0.0 });
+                if theme.motion {
+                    arr_el = arr_el.animated_changes();
+                }
             }
             r = r.child(
                 el().inert()

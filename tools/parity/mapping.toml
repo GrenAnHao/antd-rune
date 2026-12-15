@@ -40,15 +40,15 @@
 
 [auto-complete]
 "basic" = "ac-basic"
-"options" = { missing = true }
-"custom" = { missing = true }
-"non-case-sensitive" = { missing = true }
-"certain-category" = { skip = "no-css-class-model" }
-"uncertain-category" = "ac-category"
+"options" = "ac-options"
+"custom" = "ac-custom"
+"non-case-sensitive" = "ac-non-case-sensitive"
+"certain-category" = "ac-certain-category"
+"uncertain-category" = "ac-uncertain-category"
 "status" = "ac-status"
 "variant" = "ac-variants"
-"allowClear" = "ac-clear"
-"style-class" = { skip = "no-css-class-model" }
+"allowClear" = "ac-allow-clear"
+"style-class" = "ac-style-class"
 "_semantic" = { skip = "no-css-class-model" }
 
 [avatar]
@@ -227,30 +227,30 @@
 
 [date-picker]
 "basic" = "dp-basic"
-"range-picker" = { missing = true }
-"multiple" = { missing = true }
-"needConfirm" = { missing = true }
-"switchable" = { missing = true }
-"format" = { missing = true }
-"time" = { missing = true }
-"mask" = { missing = true }
-"date-range" = "dp-range"
-"disabled" = { missing = true }
-"disabled-date" = { missing = true }
-"allow-empty" = { missing = true }
-"select-in-range" = { missing = true }
+"range-picker" = "dp-range-picker"
+"multiple" = "dp-multiple"
+"needConfirm" = "dp-need-confirm"
+"switchable" = "dp-switchable"
+"format" = "dp-format"
+"time" = "dp-time"
+"mask" = "dp-mask"
+"date-range" = "dp-date-range"
+"disabled" = "dp-disabled"
+"disabled-date" = "dp-disabled-date"
+"allow-empty" = "dp-allow-empty"
+"select-in-range" = "dp-select-in-range"
 "preset-ranges" = "dp-presets"
-"extra-footer" = { missing = true }
+"extra-footer" = "dp-extra-footer"
 "size" = "dp-size"
-"cell-render" = { missing = true }
-"components" = { missing = true }
-"external-panel" = { missing = true }
-"buddhist-era" = { missing = true }
+"cell-render" = "dp-cell-render"
+"components" = "dp-components"
+"external-panel" = "dp-external-panel"
+"buddhist-era" = "dp-buddhist-era"
 "status" = "dp-status"
 "variant" = "dp-variants"
-"style-class" = { skip = "no-css-class-model" }
-"placement" = { missing = true }
-"suffix" = { missing = true }
+"style-class" = "dp-style-class"
+"placement" = "dp-placement"
+"suffix" = "dp-suffix"
 "_semantic" = { skip = "no-css-class-model" }
 
 [descriptions]
@@ -425,21 +425,21 @@
 "basic" = "inp-basic"
 "size" = "inp-size"
 "variant" = "inp-variants"
-"compact-style" = { missing = true }
+"compact-style" = "inp-compact"
 "search-input" = "inp-search"
-"search-input-loading" = "inp-search"
-"textarea" = "inp-ta-count"
-"autosize-textarea" = "inp-ta-count"
+"search-input-loading" = "inp-search-loading"
+"textarea" = "inp-textarea"
+"autosize-textarea" = "inp-autosize"
 "otp" = "inp-otp"
-"tooltip" = { skip = "no-css-class-model" }
-"presuffix" = "inp-basic"
+"tooltip" = "inp-tooltip"
+"presuffix" = "inp-presuffix"
 "password-input" = "inp-password"
-"allowClear" = "inp-basic"
-"show-count" = "inp-ta-count"
-"advance-count" = "inp-ta-count"
+"allowClear" = "inp-allow-clear"
+"show-count" = "inp-show-count"
+"advance-count" = "inp-advance-count"
 "status" = "inp-status"
-"focus" = { missing = true }
-"style-class" = { skip = "no-css-class-model" }
+"focus" = "inp-focus"
+"style-class" = "inp-style-class"
 "_semantic_input" = { skip = "no-css-class-model" }
 "_semantic_textarea" = { skip = "no-css-class-model" }
 "_semantic_search" = { skip = "no-css-class-model" }
@@ -590,18 +590,18 @@
 "_semantic" = { skip = "no-css-class-model" }
 
 [pagination]
-"basic" = { missing = true }
+"basic" = "pg-basic"
 "align" = "pg-align"
 "more" = "pg-more"
 "changer" = "pg-changer"
-"jump" = { missing = true }
-"mini" = { missing = true }
+"jump" = "pg-jump"
+"mini" = "pg-mini"
 "simple" = "pg-simple"
-"controlled" = { missing = true }
-"total" = { missing = true }
-"all" = { missing = true }
-"itemRender" = { missing = true }
-"components" = { missing = true }
+"controlled" = "pg-controlled"
+"total" = "pg-total"
+"all" = "pg-all"
+"itemRender" = "pg-item-render"
+"components" = "pg-components"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -821,19 +821,19 @@
 "_semantic" = { skip = "no-css-class-model" }
 
 [steps]
-"simple" = { missing = true }
-"error" = { missing = true }
-"vertical" = { missing = true }
-"clickable" = { missing = true }
-"panel" = "steps-panel-nav"
+"simple" = "steps-simple"
+"error" = "steps-error"
+"vertical" = "steps-vertical"
+"clickable" = "steps-clickable"
+"panel" = "steps-panel"
 "icon" = "steps-icon"
-"title-placement" = "steps-placement"
-"max-count" = { missing = true }
-"progress-dot" = { missing = true }
-"nav" = { missing = true }
-"inline" = "steps-dot-inline"
-"inline-variant" = { missing = true }
-"style-class" = { skip = "no-css-class-model" }
+"title-placement" = "steps-title-placement"
+"max-count" = "steps-max-count"
+"progress-dot" = "steps-progress-dot"
+"nav" = "steps-nav"
+"inline" = "steps-inline"
+"inline-variant" = "steps-inline-variant"
+"style-class" = "steps-style-class"
 "_semantic" = { skip = "no-css-class-model" }
 "_semantic_items" = { skip = "no-css-class-model" }
 

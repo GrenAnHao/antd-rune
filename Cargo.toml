@@ -13,18 +13,18 @@ license = "MIT"
 
 [workspace.dependencies]
 antd-rune = { path = "crates/antd-rune" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-rune-headless = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+rune-headless = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+rune-knobs = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "ad96031c446920414335fa83d6bab767a2e0927b" }
+wgpu = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
 
 # Prevent multi-GB debug info link spikes on Windows debug/test builds.
 [profile.dev]

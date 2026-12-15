@@ -15,7 +15,9 @@ pub(crate) struct MenuUiState {
     pub(crate) hovered_popups: HashSet<String>,
     pub(crate) hovered_tooltip: Option<String>,
     pub(crate) horiz_width: Option<f32>,
+    pub(crate) horiz_bar_x: Option<f32>,
     pub(crate) horiz_item_widths: HashMap<String, f32>,
+    pub(crate) horiz_item_x: HashMap<String, f32>,
 }
 
 thread_local! {

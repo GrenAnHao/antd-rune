@@ -223,6 +223,32 @@ pub fn mix(fg: Color, bg: Color, weight: f32) -> Color {
     }
 }
 
+/// Alpha-composites `fg` over `bg` in straight-sRGB space (Porter-Duff `src_over`), returning linear `Color`.
+///
+/// Useful for flattening translucent fills inside concentric borderless rings so outer rims never bleed through.
+#[inline]
+pub fn alpha_over(fg: Color, bg: Color) -> Color {
+    let a_fg = fg.a.clamp(0.0, 1.0);
+    let a_bg = bg.a.clamp(0.0, 1.0);
+    let out_a = a_fg + a_bg * (1.0 - a_fg);
+    if out_a <= 1e-6 {
+        return Color::TRANSPARENT;
+    }
+    let fg_r = linear_to_srgb(fg.r);
+    let fg_g = linear_to_srgb(fg.g);
+    let fg_b = linear_to_srgb(fg.b);
+    let bg_r = linear_to_srgb(bg.r);
+    let bg_g = linear_to_srgb(bg.g);
+    let bg_b = linear_to_srgb(bg.b);
+    let inv = a_bg * (1.0 - a_fg);
+    Color {
+        r: srgb_to_linear((fg_r * a_fg + bg_r * inv) / out_a),
+        g: srgb_to_linear((fg_g * a_fg + bg_g * inv) / out_a),
+        b: srgb_to_linear((fg_b * a_fg + bg_b * inv) / out_a),
+        a: out_a,
+    }
+}
+
 /// Formats a linear-sRGB `Color` into `#RRGGBB` uppercase sRGB hex.
 pub fn to_hex(c: Color) -> String {
     let r = (linear_to_srgb(c.r).clamp(0.0, 1.0) * 255.0).round() as u8;

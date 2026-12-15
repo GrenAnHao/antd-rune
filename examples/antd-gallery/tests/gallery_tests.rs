@@ -111,6 +111,33 @@ fn overview_card_navigation_button_demos_search_and_theme_toggles_work() {
     rt.frame(0.0);
     assert_eq!(rt.state.active_doc, "overview");
 
+    // Switch top Navbar from `组件` to `设计` and verify `gal-nav-top-ink` slides smoothly, then switch back.
+    let comp_ink_x = rt.presented("nav-link-components-ink").expect("components ink").0[0];
+    let design_tab_x = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("nav-link-design"))
+        .expect("nav-link-design")
+        .rect[0];
+    rt.click("nav-link-design");
+    rt.frame(0.04);
+    assert_eq!(rt.state.top_mode, TopNavMode::Design);
+    let design_mid_x = rt.presented("nav-link-design-ink").expect("design ink mid").0[0];
+    assert!(
+        design_mid_x > design_tab_x + 2.0 && design_mid_x < comp_ink_x - 2.0,
+        "navbar top ink must slide smoothly: start={comp_ink_x}, mid={design_mid_x}, dest={design_tab_x}"
+    );
+    for _ in 0..16 {
+        rt.frame(0.02);
+    }
+    let design_end_x = rt.presented("nav-link-design-ink").expect("design ink end").0[0];
+    assert!((design_end_x - design_tab_x).abs() <= 1.0);
+    rt.click("nav-link-components");
+    for _ in 0..16 {
+        rt.frame(0.02);
+    }
+    assert_eq!(rt.state.top_mode, TopNavMode::Components);
+
     // Toggle Dark and Compact mode switches in navbar.
     rt.click("gal-dark-sw");
     rt.frame(0.016);
@@ -438,5 +465,120 @@ fn branding_uses_ant_design_rune_and_crate_version() {
     let changelog_text = collect_text(&rt);
     assert!(changelog_text.contains(vtag), "changelog must show `{vtag}`");
     assert!(!changelog_text.contains("v6.7.0") && !changelog_text.contains("6.7.3"), "changelog must not show official antd version numbers");
+    assert!(rt.duplicate_keys().is_empty());
+}
+
+#[test]
+fn navbar_brand_swatch_transition_keeps_fixed_concentric_layers() {
+    let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
+    rt.frame(0.0);
+
+    let elem_of = |rt: &rune::Runtime<antd_gallery::state::GalleryState>, key: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("expected `{key}`"))
+    };
+    let center_of = |r: [f32; 4]| -> (f32, f32) { (r[0] + r[2] * 0.5, r[1] + r[3] * 0.5) };
+    let swatch_node_count = |rt: &rune::Runtime<antd_gallery::state::GalleryState>| -> usize {
+        rt.elements()
+            .into_iter()
+            .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("gal-preset-")))
+            .count()
+    };
+    let assert_concentric = |rt: &rune::Runtime<antd_gallery::state::GalleryState>, prefix: &str, name: &str| {
+        let btn = elem_of(rt, &format!("{prefix}-{name}"));
+        let ring = elem_of(rt, &format!("{prefix}-{name}-ring"));
+        let core = elem_of(rt, &format!("{prefix}-{name}-core"));
+        let bc = center_of(btn.rect);
+        let rc = center_of(ring.rect);
+        let cc = center_of(core.rect);
+        assert!(
+            (rc.0 - bc.0).abs() < 0.1 && (rc.1 - bc.1).abs() < 0.1,
+            "{prefix}-{name}-ring center drift: btn={bc:?} ring={rc:?}"
+        );
+        assert!(
+            (cc.0 - bc.0).abs() < 0.1 && (cc.1 - bc.1).abs() < 0.1,
+            "{prefix}-{name}-core center drift: btn={bc:?} core={cc:?}"
+        );
+    };
+
+    let presets = ["Blue", "Purple", "Cyan", "Green", "Pink", "Orange"];
+    for name in presets {
+        assert_concentric(&rt, "gal-preset", name);
+    }
+    assert!((elem_of(&rt, "gal-preset-Blue-ring").opacity - 1.0).abs() < 1e-4);
+    assert!(elem_of(&rt, "gal-preset-Purple-ring").opacity.abs() < 1e-4);
+    let baseline_count = swatch_node_count(&rt);
+    assert_eq!(baseline_count, presets.len() * 3);
+
+    // Click Purple swatch and verify smooth, ghost-free, concentric mid-transition frames.
+    rt.click("gal-preset-Purple");
+    rt.frame(0.03);
+    assert_eq!(rt.state.preset, antd_rune::PresetColor::Purple);
+    assert_eq!(
+        swatch_node_count(&rt),
+        baseline_count,
+        "swatch transition must not mount/retain exiting ghost elements"
+    );
+    let blue_op_30 = elem_of(&rt, "gal-preset-Blue-ring").opacity;
+    let purple_op_30 = elem_of(&rt, "gal-preset-Purple-ring").opacity;
+
+    rt.frame(0.03);
+    rt.frame(0.03); // ~0.09s mid-transition
+    assert_eq!(swatch_node_count(&rt), baseline_count);
+    for name in presets {
+        assert_concentric(&rt, "gal-preset", name);
+    }
+    let blue_op_90 = elem_of(&rt, "gal-preset-Blue-ring").opacity;
+    let purple_op_90 = elem_of(&rt, "gal-preset-Purple-ring").opacity;
+    assert!(
+        blue_op_90 > 0.0 && blue_op_90 < 1.0 && blue_op_90 < blue_op_30,
+        "Blue ring should smoothly fade out: op30={blue_op_30}, op90={blue_op_90}"
+    );
+    assert!(
+        purple_op_90 > 0.0 && purple_op_90 < 1.0 && purple_op_90 > purple_op_30,
+        "Purple ring should smoothly fade in: op30={purple_op_30}, op90={purple_op_90}"
+    );
+
+    // Step past 0.25s to settle cleanly and return to 0 FPS idle.
+    for _ in 0..8 {
+        rt.frame(0.03);
+    }
+    assert!(elem_of(&rt, "gal-preset-Blue-ring").opacity.abs() < 1e-4);
+    assert!((elem_of(&rt, "gal-preset-Purple-ring").opacity - 1.0).abs() < 1e-4);
+    assert_eq!(swatch_node_count(&rt), baseline_count);
+    assert_eq!(rt.state.fps.live_text.get().as_ref(), "0 FPS · 按需");
+    assert!(rt.duplicate_keys().is_empty());
+
+    // Rapid mid-flight switching (Purple -> Green -> Pink) must settle cleanly on Pink.
+    rt.click("gal-preset-Green");
+    rt.frame(0.04);
+    assert_eq!(rt.state.preset, antd_rune::PresetColor::Green);
+    rt.click("gal-preset-Pink");
+    rt.frame(0.04);
+    assert_eq!(rt.state.preset, antd_rune::PresetColor::Pink);
+    for _ in 0..10 {
+        rt.frame(0.03);
+    }
+    assert!((elem_of(&rt, "gal-preset-Pink-ring").opacity - 1.0).abs() < 1e-4);
+    assert!(elem_of(&rt, "gal-preset-Purple-ring").opacity.abs() < 1e-4);
+    assert!(elem_of(&rt, "gal-preset-Green-ring").opacity.abs() < 1e-4);
+    assert_eq!(swatch_node_count(&rt), baseline_count);
+    assert!(rt.duplicate_keys().is_empty());
+
+    // Mobile drawer swatch parity check at 480px.
+    rt.set_viewport((480.0, 900.0), 1.0);
+    rt.frame(0.016);
+    rt.click("nav-mobile-menu-btn");
+    rt.frame(0.016);
+    assert!(rt.state.mobile_nav_open);
+    rt.click("gal-drawer-preset-Green");
+    assert_eq!(rt.state.preset, antd_rune::PresetColor::Green);
+    for _ in 0..10 {
+        rt.frame(0.03);
+    }
+    assert_concentric(&rt, "gal-drawer-preset", "Green");
+    assert!((elem_of(&rt, "gal-drawer-preset-Green-ring").opacity - 1.0).abs() < 1e-4);
     assert!(rt.duplicate_keys().is_empty());
 }

@@ -1,0 +1,14 @@
+{
+  "component": "auto-complete",
+  "mapped_demos": 10,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 10,
+  "total_findings": 34,
+  "findings_by_category": {
+    "layout-major": 24,
+    "extra-element": 7,
+    "missing-element": 2,
+    "color": 1
+  }
+}

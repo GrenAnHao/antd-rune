@@ -255,7 +255,18 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                     .group_color(theme.primary.hover),
             );
         if active {
-            item = item.border_sides([0.0, 0.0, 2.0, 0.0], theme.primary.base);
+            let mut ink = el()
+                .key(format!("{key}-ink"))
+                .matched("gal-nav-top-ink")
+                .matched_motion(slide_anim(theme))
+                .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                .h(2.0)
+                .fill(theme.primary.base)
+                .inert();
+            if theme.motion {
+                ink = ink.animated_changes();
+            }
+            item = item.child(ink);
         }
         item
     };
@@ -307,22 +318,15 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         (PresetColor::Pink, "Pink"),
         (PresetColor::Orange, "Orange"),
     ];
-    let swatch_row = row().gap(5.0).center_y().children(presets.into_iter().map(|(preset, name)| {
-        let active = s.preset == preset;
-        el().key(format!("gal-preset-{name}"))
-            .role("button")
-            .label(format!("Brand color {name}"))
-            .w(16.0)
-            .h(16.0)
-            .radius(8.0)
-            .fill(preset.seed())
-            .border(
-                if active { 2.0 } else { 1.0 },
-                if active { theme.color_text } else { theme.color_border_secondary },
-            )
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .on_press(move |st: &mut GalleryState| st.preset = preset)
+    let swatch_row = row().gap(3.0).center_y().children(presets.into_iter().map(|(preset, name)| {
+        render_brand_swatch(
+            format!("gal-preset-{name}"),
+            preset,
+            name,
+            s.preset == preset,
+            theme.color_bg_container,
+            theme,
+        )
     }));
 
     let compact_ctrl = row()
@@ -467,22 +471,15 @@ pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
         (PresetColor::Pink, "Pink"),
         (PresetColor::Orange, "Orange"),
     ];
-    let swatch_row = row().gap(8.0).center_y().children(presets.into_iter().map(|(preset, name)| {
-        let active = s.preset == preset;
-        el().key(format!("gal-drawer-preset-{name}"))
-            .role("button")
-            .label(format!("Brand color {name}"))
-            .w(18.0)
-            .h(18.0)
-            .radius(9.0)
-            .fill(preset.seed())
-            .border(
-                if active { 2.0 } else { 1.0 },
-                if active { theme.color_text } else { theme.color_border_secondary },
-            )
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .on_press(move |st: &mut GalleryState| st.preset = preset)
+    let swatch_row = row().gap(6.0).center_y().children(presets.into_iter().map(|(preset, name)| {
+        render_brand_swatch(
+            format!("gal-drawer-preset-{name}"),
+            preset,
+            name,
+            s.preset == preset,
+            theme.color_bg_elevated,
+            theme,
+        )
     }));
 
     col()
@@ -545,4 +542,66 @@ impl TagHelper for Tag {
     fn size_hint(self, theme: &AntTheme) -> El {
         self.bordered(false).build(theme)
     }
+}
+
+/// Renders a circular brand color swatch using a fixed concentric 2-layer structure
+/// (`ring` + `core`) so toggling active presets never swaps tree depth or leaves ghosted exit nodes.
+fn render_brand_swatch(
+    key: String,
+    preset: PresetColor,
+    name: &'static str,
+    active: bool,
+    gap_bg: rune::Color,
+    theme: &AntTheme,
+) -> El {
+    let seed = preset.seed();
+    let anim = if theme.motion {
+        rune::Anim::from(rune::Curve::tween(0.18, rune::Easing::EASE_OUT))
+    } else {
+        rune::Anim::INSTANT
+    };
+
+    let mut ring = el()
+        .key(format!("{key}-ring"))
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(10.0)
+        .fill(seed)
+        .center()
+        .scale(if active { 1.0 } else { 0.72 })
+        .scale_motion(anim.clone())
+        .opacity(if active { 1.0 } else { 0.0 })
+        .opacity_motion(anim.clone())
+        .inert()
+        .child(el().w(16.0).h(16.0).radius(8.0).fill(gap_bg).inert());
+
+    let mut core = el()
+        .key(format!("{key}-core"))
+        .w(14.0)
+        .h(14.0)
+        .radius(7.0)
+        .fill(seed)
+        .scale(if active { 12.0 / 14.0 } else { 1.0 })
+        .scale_motion(anim)
+        .inert();
+    if theme.motion {
+        ring = ring.animated_changes();
+        core = core.animated_changes();
+    }
+
+    el().key(key)
+        .role("button")
+        .label(format!("Brand color {name}"))
+        .a11y_selected(active)
+        .w(20.0)
+        .h(20.0)
+        .radius(10.0)
+        .center()
+        .hover_scale(1.08)
+        .press_scale(0.92)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .keyboard_focus_only()
+        .on_press(move |st: &mut GalleryState| st.preset = preset)
+        .child(ring)
+        .child(core)
 }

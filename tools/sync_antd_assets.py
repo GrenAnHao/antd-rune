@@ -44,6 +44,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("MENU_UNFOLD", "MenuUnfoldOutlined", "outlined", "menu-unfold"),
     ("MENU", "MenuOutlined", "outlined", "menu"),
     ("SWAP", "SwapOutlined", "outlined", "swap"),
+    ("SWAP_RIGHT", "SwapRightOutlined", "outlined", "swap-right"),
     ("FULLSCREEN", "FullscreenOutlined", "outlined", "fullscreen"),
     ("FULLSCREEN_EXIT", "FullscreenExitOutlined", "outlined", "fullscreen-exit"),
     # Actions & Feedback
@@ -84,6 +85,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("DASHBOARD", "DashboardOutlined", "outlined", "dashboard"),
     ("SETTING", "SettingOutlined", "outlined", "setting"),
     ("USER", "UserOutlined", "outlined", "user"),
+    ("SOLUTION", "SolutionOutlined", "outlined", "solution"),
     ("TEAM", "TeamOutlined", "outlined", "team"),
     ("BELL", "BellOutlined", "outlined", "bell"),
     ("MAIL", "MailOutlined", "outlined", "mail"),
@@ -122,6 +124,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("CLOUD_UPLOAD", "CloudUploadOutlined", "outlined", "cloud-upload"),
     ("CLOUD_DOWNLOAD", "CloudDownloadOutlined", "outlined", "cloud-download"),
     ("CUSTOMER_SERVICE", "CustomerServiceOutlined", "outlined", "customer-service"),
+    ("AUDIO", "AudioOutlined", "outlined", "audio"),
     ("COMMENT", "CommentOutlined", "outlined", "comment"),
     ("MESSAGE", "MessageOutlined", "outlined", "message"),
     ("NOTIFICATION", "NotificationOutlined", "outlined", "notification"),
@@ -196,6 +199,7 @@ FILLED_SPECS: list[tuple[str, str, str, str]] = [
     ("CARET_RIGHT", "CaretRightFilled", "filled", "caret-right"),
     ("CARET_LEFT", "CaretLeftFilled", "filled", "caret-left"),
     ("CLOSE_CIRCLE_FILLED", "CloseCircleFilled", "filled", "close-circle"),
+    ("CLOSE_SQUARE_FILLED", "CloseSquareFilled", "filled", "close-square"),
     ("CHECK_CIRCLE_FILLED", "CheckCircleFilled", "filled", "check-circle"),
     ("INFO_CIRCLE_FILLED", "InfoCircleFilled", "filled", "info-circle"),
     ("EXCLAMATION_CIRCLE_FILLED", "ExclamationCircleFilled", "filled", "exclamation-circle"),
@@ -229,6 +233,20 @@ FILLED_SPECS: list[tuple[str, str, str, str]] = [
 ]
 
 
+TWO_TONE_SPECS: list[tuple[str, str, str, str, str, str]] = [
+    ("EYE_TWO_TONE", "EyeTwoTone", "twotone", "eye", "#E6F4FF", "#1677FF"),
+]
+
+
+def extract_twotone_svg(svg_path: Path, secondary_hex: str, primary_hex: str) -> str:
+    raw = svg_path.read_text(encoding="utf-8")
+    raw = re.sub(r"<\?xml[^>]*\?>", "", raw).strip()
+    raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S).strip()
+    raw = raw.replace('fill="#D9D9D9"', f'fill="{secondary_hex}"')
+    raw = re.sub(r"<path(?=\s+d=)", f'<path fill="{primary_hex}"', raw)
+    return re.sub(r"\s+", " ", raw).replace("> <", "><")
+
+
 def rust_raw_str(s: str) -> str:
     hashes = "#"
     while f'"{hashes}' in s:
@@ -254,7 +272,12 @@ def extract_icon_svg(svg_path: Path) -> tuple[float, str]:
     return 0.0, f'<svg viewBox="{vb}">{inner}</svg>'
 
 
-def write_icon_module(out_path: Path, header_doc: str, specs: list[tuple[str, str, str, str]]) -> None:
+def write_icon_module(
+    out_path: Path,
+    header_doc: str,
+    specs: list[tuple[str, str, str, str]],
+    two_tone_specs: list[tuple[str, str, str, str, str, str]] | None = None,
+) -> None:
     lines = [
         f"//! {header_doc}",
         "//!",
@@ -272,6 +295,16 @@ def write_icon_module(out_path: Path, header_doc: str, specs: list[tuple[str, st
         lines.append(
             f"pub static {const_name}: Icon = Icon {{ name: {rust_raw_str(icon_id)}, view: {view:.1f}, body: {rust_raw_str(body)} }};"
         )
+    if two_tone_specs:
+        for const_name, _, theme_dir, stem, secondary_hex, primary_hex in two_tone_specs:
+            svg_file = REF_ICONS / theme_dir / f"{stem}.svg"
+            if not svg_file.exists():
+                raise FileNotFoundError(f"Missing official Ant Design icon SVG: {svg_file}")
+            svg_str = extract_twotone_svg(svg_file, secondary_hex, primary_hex)
+            icon_id = f"antd-{theme_dir}-{stem}"
+            lines.append(
+                f"pub static {const_name}: Icon = Icon::svg({rust_raw_str(icon_id)}, {rust_raw_str(svg_str)});"
+            )
     lines.append("")
     lines.append("pub const LIST: &[(&str, &Icon)] = &[")
     for const_name, display_name, _, _ in specs:
@@ -727,7 +760,7 @@ def main() -> None:
         sys.exit("ERROR: .ref/ant-design or .ref/ant-design-icons missing. Run git clone first.")
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
     write_icon_module(ICONS_DIR / "outlined.rs", "Official Ant Design Outlined SVG icons (`@ant-design/icons-svg`).", OUTLINED_SPECS)
-    write_icon_module(ICONS_DIR / "filled.rs", "Official Ant Design Filled SVG icons (`@ant-design/icons-svg`).", FILLED_SPECS)
+    write_icon_module(ICONS_DIR / "filled.rs", "Official Ant Design Filled SVG icons (`@ant-design/icons-svg`).", FILLED_SPECS, TWO_TONE_SPECS)
     if "--icons-only" in sys.argv[1:]:
         return
     sync_illustrations()

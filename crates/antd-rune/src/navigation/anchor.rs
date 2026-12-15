@@ -15,8 +15,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use rune::{
-    Curve, Cursor, Easing, El, Live, ScrollGlide, ScrollPos, ScrollSource, Spring, Tx, col, el,
-    row, text,
+    Anim, Curve, Cursor, Easing, El, Live, ScrollGlide, ScrollPos, ScrollSource, Spring, Tx, col,
+    el, row, text,
 };
 use rune_headless::StrHandler;
 
@@ -522,15 +522,23 @@ impl Anchor {
                     .child(label_el);
 
                 if active && show_ink {
-                    link = link.child(
-                        el().key(format!("{}/{}/ink", self.key, item.key))
-                            .matched(format!("anchor-ink:{}", self.key))
-                            .matched_motion(Curve::tween(ANCHOR_INK_DURATION, Easing::EASE_IN_OUT))
-                            .pin(Some(0.0), None, Some(0.0), Some(0.0))
-                            .h(2.0)
-                            .fill(theme.primary.base)
-                            .inert(),
-                    );
+                    let ink_anim = if theme.motion {
+                        Curve::tween(ANCHOR_INK_DURATION, Easing::EASE_IN_OUT).into()
+                    } else {
+                        Anim::INSTANT
+                    };
+                    let mut ink = el()
+                        .key(format!("{}/{}/ink", self.key, item.key))
+                        .matched(format!("anchor-ink:{}", self.key))
+                        .matched_motion(ink_anim)
+                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                        .h(2.0)
+                        .fill(theme.primary.base)
+                        .inert();
+                    if theme.motion {
+                        ink = ink.animated_changes();
+                    }
+                    link = link.child(ink);
                 }
                 r = r.child(link);
             }
@@ -692,15 +700,23 @@ impl Anchor {
             .child(label_el);
 
         if active && show_ink {
-            link = link.child(
-                el().key(format!("{}/{}/ink", self.key, item.key))
-                    .matched(format!("anchor-ink:{}", self.key))
-                    .matched_motion(Curve::tween(ANCHOR_INK_DURATION, Easing::EASE_IN_OUT))
-                    .pin(Some(0.0), Some(pad_block), None, Some(pad_block))
-                    .w(2.0)
-                    .fill(theme.primary.base)
-                    .inert(),
-            );
+            let ink_anim = if theme.motion {
+                Curve::tween(ANCHOR_INK_DURATION, Easing::EASE_IN_OUT).into()
+            } else {
+                Anim::INSTANT
+            };
+            let mut ink = el()
+                .key(format!("{}/{}/ink", self.key, item.key))
+                .matched(format!("anchor-ink:{}", self.key))
+                .matched_motion(ink_anim)
+                .pin(Some(0.0), Some(pad_block), None, Some(pad_block))
+                .w(2.0)
+                .fill(theme.primary.base)
+                .inert();
+            if theme.motion {
+                ink = ink.animated_changes();
+            }
+            link = link.child(ink);
         }
 
         if item.children.is_empty() {

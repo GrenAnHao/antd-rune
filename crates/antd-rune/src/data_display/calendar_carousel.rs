@@ -617,8 +617,9 @@ impl Carousel {
             el().key(format!("{}/slide-{cur}", self.key))
                 .w_full()
                 .h_full()
+                .animated_changes()
                 .transition(Transition::opacity())
-                .child(active_el)
+                .child(active_el.instant_changes())
         } else {
             active_el
         };
@@ -714,7 +715,7 @@ impl Carousel {
                 } else {
                     (if is_cur { 24.0 } else { 16.0 }, 3.0)
                 };
-                let dot = el()
+                let mut dot = el()
                     .key(format!("{}/dot-{i}", self.key))
                     .role("button")
                     .label(format!("Slide {}", i + 1))
@@ -736,6 +737,9 @@ impl Carousel {
                     .focusable(true)
                     .keyboard_focus_only()
                     .on_press(rune::TxHandler::from_erased(move |s, tx| ec(s, i, tx)));
+                if theme.motion {
+                    dot = dot.animated_changes();
+                }
                 dots_box = dots_box.child(dot);
             }
 

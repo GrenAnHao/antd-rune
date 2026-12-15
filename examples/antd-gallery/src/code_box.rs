@@ -84,7 +84,8 @@ fn render_code_box_bound(
         .w_full()
         .min_w(0.0)
         .px(pad_x)
-        .py(if narrow { 20.0 } else { 34.0 })
+        .pt(if narrow { 20.0 } else { 42.0 })
+        .pb(if narrow { 24.0 } else { 50.0 })
         .gap(12.0)
         .clip_x()
         .child(spec.demo);

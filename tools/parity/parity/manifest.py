@@ -195,6 +195,35 @@ CURATED_P0_MAPPINGS: dict[str, dict[str, str]] = {
         "percent": "spin-percent",
         "fullscreen": "spin-percent",
     },
+    "pagination": {
+        "basic": "pg-basic",
+        "align": "pg-align",
+        "more": "pg-more",
+        "changer": "pg-changer",
+        "jump": "pg-jump",
+        "mini": "pg-mini",
+        "simple": "pg-simple",
+        "controlled": "pg-controlled",
+        "total": "pg-total",
+        "all": "pg-all",
+        "itemRender": "pg-item-render",
+        "components": "pg-components",
+    },
+    "steps": {
+        "simple": "steps-simple",
+        "error": "steps-error",
+        "vertical": "steps-vertical",
+        "clickable": "steps-clickable",
+        "panel": "steps-panel",
+        "icon": "steps-icon",
+        "title-placement": "steps-title-placement",
+        "max-count": "steps-max-count",
+        "progress-dot": "steps-progress-dot",
+        "nav": "steps-nav",
+        "inline": "steps-inline",
+        "inline-variant": "steps-inline-variant",
+        "style-class": "steps-style-class",
+    },
 }
 
 
@@ -262,12 +291,12 @@ def fetch_rune_demos(exe: Path | None = None) -> list[RuneDemo]:
 
 def classify_default_skip(component: str, demo_name: str, ref_dir: Path = REF_COMPONENTS_DIR) -> str | None:
     """Returns a canonical skip reason for demos without a native Rune counterpart."""
+    # Never auto-skip curated mapped demos like button/linear-gradient or steps/style-class.
+    if demo_name in CURATED_P0_MAPPINGS.get(component, {}):
+        return None
     for pat in SKIP_SUFFIXES:
         if pat in demo_name:
             return "no-css-class-model"
-    # Never auto-skip curated mapped demos like button/linear-gradient.
-    if demo_name in CURATED_P0_MAPPINGS.get(component, {}):
-        return None
     tsx_path = ref_dir / component / "demo" / f"{demo_name}.tsx"
     if tsx_path.exists():
         txt = tsx_path.read_text(encoding="utf-8", errors="ignore")

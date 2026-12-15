@@ -286,12 +286,15 @@ impl Sider {
             ),
         };
 
-        let body = col()
+        let mut body = col()
             .key(format!("{}/body", self.key))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
             .children(self.children);
+        if theme.motion {
+            body = body.instant_changes();
+        }
 
         let mut root = col()
             .key(self.key.clone())
@@ -300,6 +303,9 @@ impl Sider {
             .min_h(0.0)
             .fill(bg)
             .motion(Spring::snappy(0.28, 0.0));
+        if theme.motion {
+            root = root.animated_changes();
+        }
 
         if self.sider_theme == SiderTheme::Light {
             root = root.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);

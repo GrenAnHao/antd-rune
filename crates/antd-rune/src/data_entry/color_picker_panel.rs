@@ -20,12 +20,17 @@ const SLIDER_W: f32 = 194.0;
 const THUMB_SZ: f32 = 12.0;
 
 fn slider_thumb(key: String, x: f32, fill: Color) -> El {
+    let inner = (THUMB_SZ - 4.0).max(4.0);
     el().key(key)
         .pin(Some(x), Some(0.0), None, None)
-        .w(THUMB_SZ).h(THUMB_SZ).radius(THUMB_SZ * 0.5)
-        .fill(fill).border(2.0, Color::WHITE)
+        .w(THUMB_SZ)
+        .h(THUMB_SZ)
+        .radius(THUMB_SZ * 0.5)
+        .fill(Color::WHITE)
         .box_shadow(Shadow { blur: 2.0, color: Color::BLACK.alpha(0.40), ..Shadow::default() })
+        .center()
         .inert()
+        .child(el().w(inner).h(inner).radius(inner * 0.5).fill(fill))
 }
 
 fn alpha_step_btn(
@@ -117,9 +122,11 @@ pub(super) fn build_popup(
             el().key(format!("{}/sv-handle", picker.key))
                 .pin(Some(sv_x), Some(sv_y), None, None)
                 .w(16.0).h(16.0).radius(8.0)
-                .fill(solid_cur).border(2.0, Color::WHITE)
+                .fill(Color::WHITE)
                 .box_shadow(Shadow { blur: 3.0, color: Color::BLACK.alpha(0.45), ..Shadow::default() })
-                .inert(),
+                .center()
+                .inert()
+                .child(el().w(12.0).h(12.0).radius(6.0).fill(solid_cur)),
         )
         .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
             let w = if d.w > 1.0 { d.w } else { PANEL_W };

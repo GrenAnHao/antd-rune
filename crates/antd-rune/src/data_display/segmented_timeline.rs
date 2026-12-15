@@ -12,8 +12,15 @@ use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
+#[derive(Default)]
+struct SegmentedUiState {
+    value: Option<String>,
+    track_origin: Option<[f32; 2]>,
+    item_rects: HashMap<String, [f32; 4]>,
+}
+
 thread_local! {
-    static SEGMENTED_UI: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    static SEGMENTED_UI: RefCell<HashMap<String, SegmentedUiState>> = RefCell::new(HashMap::new());
 }
 
 /// Clears uncontrolled `Segmented` state cache (for tests).
@@ -137,11 +144,25 @@ impl Segmented {
     }
 
     pub fn build(self, theme: &AntTheme) -> El {
-        let cur_val = if self.on_change.is_some() {
-            self.value.clone()
-        } else {
-            SEGMENTED_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_else(|| self.value.clone()))
-        };
+        let (cur_val, thumb_rect) = SEGMENTED_UI.with(|m| {
+            let map = m.borrow();
+            let ui = map.get(&self.key);
+            let val = if self.on_change.is_some() {
+                self.value.clone()
+            } else {
+                ui.and_then(|s| s.value.clone()).unwrap_or_else(|| self.value.clone())
+            };
+            let thumb = ui.and_then(|s| {
+                let [tx, ty] = s.track_origin?;
+                let [ix, iy, iw, ih] = *s.item_rects.get(&val)?;
+                if iw > 0.0 && ih > 0.0 {
+                    Some([(ix - tx).max(0.0), (iy - ty).max(0.0), iw, ih])
+                } else {
+                    None
+                }
+            });
+            (val, thumb)
+        });
 
         let size = self.size.unwrap_or(theme.component_size);
         let h = (theme.size_height(size) - 4.0).max(20.0);
@@ -156,6 +177,7 @@ impl Segmented {
             _ => (base_track_r, base_item_r),
         };
 
+        let k_track = self.key.clone();
         let mut track = if self.vertical { col() } else { row() }
             .key(self.key.clone())
             .role("radiogroup")
@@ -163,11 +185,45 @@ impl Segmented {
             .padding(2.0)
             .gap(2.0)
             .radius(track_r)
-            .fill(theme.color_fill_tertiary);
+            .fill(theme.color_fill_tertiary)
+            .on_layout_any(move |rect, tx| {
+                let changed = SEGMENTED_UI.with(|m| {
+                    let mut map = m.borrow_mut();
+                    let st = map.entry(k_track.clone()).or_default();
+                    let diff = st
+                        .track_origin
+                        .is_none_or(|[ox, oy]| (ox - rect[0]).abs() > 0.5 || (oy - rect[1]).abs() > 0.5);
+                    if diff {
+                        st.track_origin = Some([rect[0], rect[1]]);
+                    }
+                    diff
+                });
+                if changed {
+                    tx.instant();
+                } else {
+                    tx.live_only();
+                }
+            });
         if self.block && !self.vertical {
             track = track.w_full();
         } else {
             track = track.w_fit();
+        }
+        if let Some([lx, ly, lw, lh]) = thumb_rect {
+            let mut thumb = el()
+                .key(format!("{}/thumb", self.key))
+                .absolute(lx, ly)
+                .w(lw)
+                .h(lh)
+                .radius(item_r)
+                .fill(theme.color_bg_elevated)
+                .frame_motion(crate::motion::slide_anim(theme))
+                .inert();
+            thumb = theme.apply_shadow(thumb, &theme.box_shadow_tertiary);
+            if theme.motion {
+                thumb = thumb.animated_changes();
+            }
+            track = track.child(thumb);
         }
 
         for opt in self.options {
@@ -182,6 +238,8 @@ impl Segmented {
             };
             let is_icon_only = opt.label.is_empty() && opt.icon.is_some();
 
+            let k_seg_item = self.key.clone();
+            let v_seg_item = opt.value.clone();
             let mut item = row()
                 .key(format!("{}/{}", self.key, opt.value))
                 .role("radio")
@@ -192,17 +250,43 @@ impl Segmented {
                 .gap(if is_icon_only { 0.0 } else { 6.0 })
                 .center()
                 .radius(item_r)
-                .fill(if active { theme.color_bg_elevated } else { Color::TRANSPARENT })
+                .fill(if active && thumb_rect.is_none() {
+                    theme.color_bg_elevated
+                } else {
+                    Color::TRANSPARENT
+                })
                 .focusable(!item_disabled)
-                .keyboard_focus_only();
+                .keyboard_focus_only()
+                .on_layout_any(move |rect, tx| {
+                    let changed = SEGMENTED_UI.with(|m| {
+                        let mut map = m.borrow_mut();
+                        let st = map.entry(k_seg_item.clone()).or_default();
+                        let prev = st.item_rects.get(&v_seg_item).copied();
+                        let diff = prev.is_none_or(|p| {
+                            (p[0] - rect[0]).abs() > 0.5
+                                || (p[1] - rect[1]).abs() > 0.5
+                                || (p[2] - rect[2]).abs() > 0.5
+                                || (p[3] - rect[3]).abs() > 0.5
+                        });
+                        if diff {
+                            st.item_rects.insert(v_seg_item.clone(), rect);
+                        }
+                        diff
+                    });
+                    if changed {
+                        tx.instant();
+                    } else {
+                        tx.live_only();
+                    }
+                });
             if self.block && !self.vertical {
                 item = item.grow(1.0).min_w(0.0);
             } else if self.vertical {
                 item = item.w_full();
             }
-            if active {
+            if active && thumb_rect.is_none() {
                 item = theme.apply_shadow(item, &theme.box_shadow_tertiary);
-            } else if !item_disabled {
+            } else if !active && !item_disabled {
                 item = item.hover_group_pointer().hover_fill(theme.color_fill_secondary);
             }
             if let Some(ic) = opt.icon {
@@ -234,7 +318,7 @@ impl Segmented {
                     let seg_k = self.key.clone();
                     item = item.on_press(rune::TxHandler::from_erased(move |_, _| {
                         SEGMENTED_UI.with(|m| {
-                            m.borrow_mut().insert(seg_k.clone(), val.clone());
+                            m.borrow_mut().entry(seg_k.clone()).or_default().value = Some(val.clone());
                         });
                     }));
                 }
@@ -386,9 +470,9 @@ impl Timeline {
                 el().w(10.0)
                     .h(10.0)
                     .radius(5.0)
-                    .fill(theme.color_bg_container)
-                    .border(2.0, dot_c)
-                    .border_layout()
+                    .fill(dot_c)
+                    .center()
+                    .child(el().w(6.0).h(6.0).radius(3.0).fill(theme.color_bg_container))
             });
 
             let top_seg = if i > 0 {

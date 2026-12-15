@@ -218,6 +218,8 @@ impl Default for SpaceCompact {
 pub struct SpaceAddon {
     key: Option<String>,
     label: String,
+    icon: Option<&'static rune::Icon>,
+    content: Option<El>,
     size: Option<ComponentSize>,
     corners: Option<[f32; 4]>,
     border_sides: [f32; 4],
@@ -228,9 +230,25 @@ impl SpaceAddon {
         Self {
             key: None,
             label: label.into(),
+            icon: None,
+            content: None,
             size: None,
             corners: None,
             border_sides: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+
+    pub fn icon(icon: &'static rune::Icon) -> Self {
+        Self {
+            icon: Some(icon),
+            ..Self::new("")
+        }
+    }
+
+    pub fn child(content: El) -> Self {
+        Self {
+            content: Some(content),
+            ..Self::new("")
         }
     }
 
@@ -262,6 +280,13 @@ impl SpaceAddon {
             ComponentSize::Middle => theme.border_radius,
             ComponentSize::Large => theme.border_radius_lg,
         };
+        let inner = if let Some(custom) = self.content {
+            custom
+        } else if let Some(ic) = self.icon {
+            rune::icon(ic, 14.0).color(theme.color_text)
+        } else {
+            text(self.label).font(theme.size_font(sz)).color(theme.color_text)
+        };
         let mut cell = row()
             .h(h)
             .px(theme.padding_sm)
@@ -270,7 +295,7 @@ impl SpaceAddon {
             .border_sides(self.border_sides, theme.color_border)
             .border_layout()
             .corners(self.corners.unwrap_or([r; 4]))
-            .child(text(self.label).font(theme.size_font(sz)).color(theme.color_text));
+            .child(inner);
         if let Some(key) = self.key {
             cell = cell.key(key);
         }

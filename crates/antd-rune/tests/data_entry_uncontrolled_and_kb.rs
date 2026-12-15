@@ -117,7 +117,8 @@ fn uncontrolled_date_range_and_time_pickers_with_clear() {
     rt.frame(0.35);
     assert!(has_key(&rt, "u-dp/panel"));
     click_key(&mut rt, "u-dp/nm");
-    assert!(all_text(&rt).contains("Jan 2027"), "uncontrolled DatePicker must flip month");
+    let hdr_txt = all_text(&rt);
+    assert!(hdr_txt.contains("Jan") && hdr_txt.contains("2027"), "uncontrolled DatePicker must flip month: {hdr_txt}");
     click_key(&mut rt, "u-dp/today");
     rt.frame(0.4);
     assert!(!has_key(&rt, "u-dp/panel"));

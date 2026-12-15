@@ -395,11 +395,15 @@ impl Tree {
                     .center()
                     .child(AntIcon::new(box_ic).size(9.0).color(theme.color_text_secondary).build(theme))
             } else if let Some(custom_sw) = self.switcher_icon {
-                AntIcon::new(custom_sw)
+                let mut ic = AntIcon::new(custom_sw)
                     .size(12.0)
                     .color(sw_fg)
                     .rotate(if is_expanded { 0.0 } else { -90.0 })
-                    .build(theme)
+                    .build(theme);
+                if theme.motion {
+                    ic = ic.animated_changes();
+                }
+                ic
             } else {
                 let caret = if is_expanded {
                     &crate::icons::CARET_DOWN

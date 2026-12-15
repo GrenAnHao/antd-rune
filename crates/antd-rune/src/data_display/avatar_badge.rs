@@ -425,8 +425,7 @@ impl Badge {
                     .w(12.0)
                     .h(12.0)
                     .radius(6.0)
-                    .fill(dot_c.alpha(0.18))
-                    .border(1.0, dot_c)
+                    .fill(dot_c.alpha(0.28))
                     .pin(Some(-3.0), Some(-3.0), None, None);
                 if theme.motion {
                     ring = ring.looping(LoopSpec::opacity(1.2, 0.0, 0.05, 0.8));

@@ -216,14 +216,16 @@ fn render_preview_card(comp: &'static ComponentMeta, theme: &AntTheme) -> El {
     }
 
     let preview_visual = if let Some(cover_svg) = official_cover(comp.slug, theme.dark) {
-        rune::icon(cover_svg, 144.0)
+        let icon_sz = cover_svg.view_box().map_or(144.0, |[_, _, vw, vh]| vw.max(vh));
+        rune::icon(cover_svg, icon_sz)
     } else {
         render_miniature(comp.slug, theme)
     };
 
+    // 1:1 `ComponentOverview/index.tsx`: Card size="small" body padding (12px) + `.componentsOverviewImg` (152px) = 176px
     let body = el()
         .w_full()
-        .h(152.0)
+        .h(176.0)
         .padding(12.0)
         .center()
         .clip_soft(0.0)

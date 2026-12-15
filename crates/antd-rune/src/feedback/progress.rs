@@ -1,13 +1,15 @@
 //! Ant Design `Progress` (`Line`, `Circle`, `Dashboard`, stepped bricks/arcs, gradient stops,
 //! success segments, custom `format`, `strokeLinecap`, `gapPlacement`, `percentPosition`).
 
+use std::f32::consts::{FRAC_PI_2, TAU};
 use std::rc::Rc;
 
-use rune::{Color, Easing, El, LineCap, LoopSpec, Shape, canvas_with, col, el, row, text};
+use rune::{Color, Easing, El, LoopSpec, col, el, row, text};
 
+use super::circular_arc::{ArcCap, CircularArcSpec, build_circular_arc};
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
-use crate::types::{ComponentSize, mix};
+use crate::types::ComponentSize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProgressType {
@@ -36,11 +38,11 @@ pub enum ProgressLineCap {
 }
 
 impl ProgressLineCap {
-    fn to_rune(self) -> LineCap {
+    fn to_arc_cap(self) -> ArcCap {
         match self {
-            Self::Round => LineCap::Round,
-            Self::Butt => LineCap::Butt,
-            Self::Square => LineCap::Square,
+            Self::Round => ArcCap::Round,
+            Self::Butt => ArcCap::Butt,
+            Self::Square => ArcCap::Square,
         }
     }
 }
@@ -356,83 +358,33 @@ impl Progress {
         let frac = (self.percent / 100.0).clamp(0.0, 1.0);
         let succ_frac = self.success_percent.map(|s| (s / 100.0).clamp(0.0, 1.0));
         let gap = if is_dash { self.gap_degree } else { 0.0 };
-        let start_deg: f32 = if is_dash {
+        let start_rad: f32 = if is_dash {
             let center_gap = match self.gap_placement {
-                ProgressGapPlacement::Bottom => 90.0,
-                ProgressGapPlacement::Top => -90.0,
-                ProgressGapPlacement::Start => 180.0,
+                ProgressGapPlacement::Bottom => FRAC_PI_2,
+                ProgressGapPlacement::Top => -FRAC_PI_2,
+                ProgressGapPlacement::Start => std::f32::consts::PI,
                 ProgressGapPlacement::End => 0.0,
             };
-            center_gap + gap * 0.5
+            center_gap + gap.to_radians() * 0.5
         } else {
-            -90.0
+            -FRAC_PI_2
         };
-        let sweep_deg: f32 = 360.0 - gap;
-        let cap = self.linecap.to_rune();
-        let grad_stops = self.stroke_gradient;
-        let steps_opt = self.steps;
+        let sweep_rad: f32 = TAU - gap.to_radians();
 
-        let arc_canvas = canvas_with(move |box_sz, _| {
-            let cx = box_sz[0] * 0.5;
-            let cy = box_sz[1] * 0.5;
-            let rad = (cx.min(cy) - sw * 0.5 - 1.0).max(4.0);
-            let arc_range = |f0: f32, f1: f32, segs: usize| -> Vec<[f32; 2]> {
-                let n = segs.max(2);
-                (0..=n)
-                    .map(|i| {
-                        let t = f0 + (f1 - f0) * (i as f32 / n as f32);
-                        let a = (start_deg + sweep_deg * t).to_radians();
-                        [cx + rad * a.cos(), cy + rad * a.sin()]
-                    })
-                    .collect()
-            };
-
-            let mut shape = Shape::new();
-            if let Some(n_steps) = steps_opt {
-                let filled = ((frac * n_steps as f32).round() as usize).min(n_steps);
-                let gap_frac = (4.0 / sweep_deg).min(0.45 / n_steps as f32);
-                let step_span = 1.0 / n_steps as f32;
-                for i in 0..n_steps {
-                    let f0 = i as f32 * step_span + gap_frac * 0.5;
-                    let f1 = ((i + 1) as f32 * step_span - gap_frac * 0.5).max(f0 + 0.005);
-                    let c = if i < filled {
-                        grad_stops
-                            .as_ref()
-                            .map(|st| sample_stops(st, (i as f32 + 0.5) / n_steps as f32))
-                            .unwrap_or(active_c)
-                    } else {
-                        trail_c
-                    };
-                    shape = shape.stroke_with(arc_range(f0, f1, 8), false, sw, LineCap::Butt, c);
-                }
-                return shape;
-            }
-
-            shape = shape.stroke_with(arc_range(0.0, 1.0, 56), false, sw, cap, trail_c);
-            if frac > 0.005 {
-                if let Some(ref stops) = grad_stops {
-                    let sub = ((frac * 36.0).ceil() as usize).max(6);
-                    for i in 0..sub {
-                        let f0 = frac * (i as f32 / sub as f32);
-                        let f1 = frac * ((i + 1) as f32 / sub as f32);
-                        let c = sample_stops(stops, (f0 + f1) * 0.5 / frac.max(0.001));
-                        let seg_cap = if i == 0 || i + 1 == sub { cap } else { LineCap::Butt };
-                        shape = shape.stroke_with(arc_range(f0, f1, 3), false, sw, seg_cap, c);
-                    }
-                } else {
-                    let n = ((56.0 * frac).ceil() as usize).max(2);
-                    shape = shape.stroke_with(arc_range(0.0, frac, n), false, sw, cap, active_c);
-                }
-            }
-            if let Some(sf) = succ_frac {
-                if sf > 0.005 {
-                    let n = ((56.0 * sf).ceil() as usize).max(2);
-                    shape = shape.stroke_with(arc_range(0.0, sf, n), false, sw, cap, success_c);
-                }
-            }
-            shape
-        })
-        .size(sz, sz);
+        let arc_canvas = build_circular_arc(CircularArcSpec {
+            size: sz,
+            stroke_width: sw,
+            start_rad,
+            sweep_rad,
+            frac,
+            success_frac: succ_frac,
+            cap: self.linecap.to_arc_cap(),
+            steps: self.steps,
+            trail_color: trail_c,
+            active_color: active_c,
+            success_color: success_c,
+            gradient_stops: self.stroke_gradient,
+        });
 
         let center_info = if let Some(lbl) = custom_label {
             text(lbl)
@@ -463,23 +415,4 @@ impl Progress {
         }
         wrap
     }
-}
-
-fn sample_stops(stops: &[(f32, Color)], t: f32) -> Color {
-    let t = t.clamp(0.0, 1.0);
-    if stops.is_empty() {
-        return Color::WHITE;
-    }
-    if t <= stops[0].0 {
-        return stops[0].1;
-    }
-    for win in stops.windows(2) {
-        let (p0, c0) = win[0];
-        let (p1, c1) = win[1];
-        if t <= p1 {
-            let local = if (p1 - p0).abs() < 1e-5 { 1.0 } else { (t - p0) / (p1 - p0) };
-            return mix(c1, c0, local);
-        }
-    }
-    stops.last().map_or(Color::WHITE, |s| s.1)
 }

@@ -110,6 +110,7 @@ pub struct Tooltip {
     color: Option<Color>,
     arrow: bool,
     click_toggle: bool,
+    mouse_enter_delay: Option<f64>,
     trigger: El,
     on_close: Option<rune::TxHandler>,
 }
@@ -124,6 +125,7 @@ impl Tooltip {
             color: None,
             arrow: true,
             click_toggle: false,
+            mouse_enter_delay: None,
             trigger,
             on_close: None,
         }
@@ -157,6 +159,12 @@ impl Tooltip {
         self
     }
 
+    /// Delay in seconds before showing on hover (`0.1` by default, matching Ant Design).
+    pub fn mouse_enter_delay(mut self, secs: f64) -> Self {
+        self.mouse_enter_delay = Some(secs.max(0.0));
+        self
+    }
+
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_close = Some(rune::TxHandler::new(f));
         self
@@ -172,11 +180,14 @@ impl Tooltip {
             false
         };
 
+        let (side, align) = self.placement.to_side_align();
         let mut trigger = el()
             .key(trigger_key.clone())
             .w_fit()
             .h_fit()
             .help(self.title.clone())
+            .help_side(side)
+            .help_delay(self.mouse_enter_delay.unwrap_or(0.1))
             .child(self.trigger);
 
         if self.open.is_none() && self.click_toggle {
@@ -211,7 +222,6 @@ impl Tooltip {
             } else {
                 theme.color_text_light_solid
             };
-            let (side, align) = self.placement.to_side_align();
             let radius = match side {
                 Side::Left | Side::Right => theme.border_radius.min(6.0),
                 _ => theme.border_radius,

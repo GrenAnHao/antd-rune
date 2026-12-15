@@ -6,7 +6,8 @@
 mod select_chrome;
 
 pub(crate) use select_chrome::{
-    apply_field_frame, clear_button, popup_frame, record_trigger_width, select_palette, size_radius,
+    apply_field_frame, clear_button, clear_button_with_icon, measured_or_width, popup_frame,
+    record_trigger_width, select_palette, size_radius,
 };
 
 use std::cell::RefCell;
@@ -111,6 +112,9 @@ pub struct Select<'a> {
     max_count: Option<usize>,
     max_tag_count: Option<usize>,
     prefix: Option<String>,
+    width: Option<f32>,
+    corners_override: Option<[f32; 4]>,
+    border_sides_override: Option<[f32; 4]>,
     search_edit: Option<&'a TextEdit>,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
@@ -138,6 +142,9 @@ impl<'a> Select<'a> {
             max_count: None,
             max_tag_count: None,
             prefix: None,
+            width: None,
+            corners_override: None,
+            border_sides_override: None,
             search_edit: None,
             on_toggle: None,
             on_close: None,
@@ -170,6 +177,9 @@ impl<'a> Select<'a> {
     pub fn max_tag_count(mut self, max: usize) -> Self { self.max_tag_count = Some(max); self }
     /// Prefix label inside the trigger (official 5.22+ `prefix`).
     pub fn prefix(mut self, prefix: impl Into<String>) -> Self { self.prefix = Some(prefix.into()); self }
+    pub fn width(mut self, w: f32) -> Self { self.width = Some(w); self }
+    pub fn corners(mut self, corners: [f32; 4]) -> Self { self.corners_override = Some(corners); self }
+    pub fn border_sides(mut self, sides: [f32; 4]) -> Self { self.border_sides_override = Some(sides); self }
 
     pub fn show_search<S: 'static>(
         mut self,
@@ -452,16 +462,17 @@ impl<'a> Select<'a> {
         let key_for_layout = trigger_key.clone();
         let mut trigger = row()
             .key(trigger_key.clone()).role("combobox").label(self.placeholder).expanded(is_open)
-            .w_full().min_h(h)
+            .min_h(h)
             .pl(if is_multi && !cur_selected.is_empty() && self.prefix.is_none() { 4.0 } else { pad_x }).pr(pad_x)
             .py(if is_multi && !cur_selected.is_empty() { multi_py } else { 0.0 })
-            .gap(6.0).center_y().radius(radius).focusable(!self.disabled).keyboard_focus_only()
+            .gap(6.0).center_y().corners(self.corners_override.unwrap_or([radius; 4])).focusable(!self.disabled).keyboard_focus_only()
             .on_layout_any(move |rect, tx| {
                 let changed = record_trigger_width(key_for_layout.clone(), rect[2]);
                 if !(is_open && changed) {
                     tx.live_only();
                 }
             });
+        trigger = if let Some(w) = self.width { trigger.w(w) } else { trigger.w_full() };
 
         if let Some(pre) = self.prefix {
             trigger = trigger.child(
@@ -506,6 +517,12 @@ impl<'a> Select<'a> {
         trigger = trigger.child(el().w(14.0).h(14.0).center().child(suffix_icon));
 
         trigger = apply_field_frame(trigger, theme, self.variant, &pal, self.disabled, is_open);
+        if let Some(sides) = self.border_sides_override
+            && self.variant != Variant::Underlined
+            && let Some(b) = pal.border
+        {
+            trigger = trigger.border_sides(sides, b).border_layout();
+        }
         if !self.disabled {
             trigger = trigger.cursor(Cursor::Pointer).on_key_handler(make_key_handler(is_open, has_builtin_search));
             if let Some(t) = toggle_handler {

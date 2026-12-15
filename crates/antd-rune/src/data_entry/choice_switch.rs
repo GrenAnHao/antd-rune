@@ -180,6 +180,9 @@ impl Switch {
             .keyboard_focus_only()
             .focus_ring(3.0, 1.0, theme.primary.border);
 
+        if theme.motion {
+            track = track.animated_changes();
+        }
         if let Some(lbl) = self.label {
             track = track.label(lbl);
         }

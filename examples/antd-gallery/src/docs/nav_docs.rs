@@ -8,6 +8,10 @@ mod menu_doc;
 mod nav_docs_a;
 #[path = "nav_docs_b.rs"]
 mod nav_docs_b;
+#[path = "pagination_doc.rs"]
+mod pagination_doc;
+#[path = "steps_doc.rs"]
+mod steps_doc;
 
 use antd_rune::prelude::*;
 use rune::El;
@@ -26,8 +30,8 @@ pub fn render(
         "breadcrumb" => nav_docs_a::doc_breadcrumb(meta, s, theme, layer),
         "dropdown" => dropdown_doc::doc_dropdown(meta, s, theme, layer),
         "menu" => menu_doc::doc_menu(meta, s, theme, layer),
-        "pagination" => nav_docs_b::doc_pagination(meta, s, theme),
-        "steps" => nav_docs_b::doc_steps(meta, s, theme),
+        "pagination" => pagination_doc::doc_pagination(meta, s, theme, layer),
+        "steps" => steps_doc::doc_steps(meta, s, theme, layer),
         _ => nav_docs_b::doc_tabs(meta, s, theme),
     }
 }

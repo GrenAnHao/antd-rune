@@ -18,14 +18,14 @@ pub const fn default_font_families() -> (&'static str, &'static str) {
     #[cfg(target_os = "windows")]
     {
         (
-            "Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif",
+            "Segoe UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Segoe UI Emoji, Segoe UI Symbol, sans-serif",
             "Consolas, Cascadia Code, ui-monospace",
         )
     }
     #[cfg(not(target_os = "windows"))]
     {
         (
-            "Inter, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif",
+            "Inter, PingFang SC, Noto Sans CJK SC, Microsoft YaHei, Apple Color Emoji, Noto Color Emoji, sans-serif",
             "ui-monospace",
         )
     }
@@ -72,7 +72,15 @@ pub fn configure_cx<S: 'static>(cx: &mut Cx<S>, theme: &AntTheme) {
             .padding(8.0, 6.0)
             .font(theme.font_base())
             .side(Side::Top)
-            .arrow(6.0),
+            .arrow(6.0)
+            .delay(0.1)
+            .skip_delay(0.15)
+            .fade(
+                if theme.motion { 0.1 } else { 0.0 },
+                if theme.motion { 0.1 } else { 0.0 },
+                0.92,
+            )
+            .on_focus(true),
     );
 }
 
@@ -183,6 +191,10 @@ impl AppFeedback {
 
 /// Root application wrapper that establishes the `colorBgLayout` canvas and mounts all
 /// `OverlayLayer` tiers (`popups`, `modals`, `notifications`, `messages`) above the main tree.
+///
+/// Body elements default to Ant Design's instant mount/unmount policy (`.instant_changes()`)
+/// while preserving smooth color/hover transitions, loops, `OverlayLayer` popup/modal transitions,
+/// and components that opt into motion via `.animated_changes()`.
 pub struct AntApp {
     key: String,
     body: El,
@@ -219,7 +231,7 @@ impl AntApp {
         if self.fill_layout_bg {
             root = root.fill(theme.color_bg_layout);
         }
-        root.child(self.body.w_full().h_full().min_h(0.0))
+        root.child(self.body.w_full().h_full().min_h(0.0).instant_changes())
             .children(self.overlays.into_elements())
     }
 }

@@ -202,7 +202,8 @@ impl TimePicker {
         trigger = trigger.child(
             text(formatted.unwrap_or_else(|| self.placeholder.clone()))
                 .grow(1.0).truncate().font(font)
-                .color(if cur_opt.is_some() { fg } else { theme.color_text_placeholder }),
+                .color(if cur_opt.is_some() { fg } else { theme.color_text_placeholder })
+                .motion(rune::Spring::NONE),
         );
         if self.allow_clear && !self.disabled && cur_opt.is_some() {
             let clear_h = if let Some(cb) = self.on_clear.take() {
@@ -221,6 +222,7 @@ impl TimePicker {
         }
         trigger = trigger.child(AntIcon::new(&crate::icons::CLOCK_CIRCLE).size(14.0).color(affix_c).build(theme));
         trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, is_open, toggle_handler);
+        let enter_tween = crate::motion::sync_picker_open_motion(&self.key, is_open, theme.motion);
 
         if is_open {
             layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
@@ -328,7 +330,13 @@ impl TimePicker {
                 }
                 popup = popup.child(footer);
             }
-            layer.push_popup(finish_picker_popup(popup, trigger_key, theme, Some(close_handler)));
+            layer.push_popup(finish_picker_popup(
+                popup,
+                trigger_key,
+                theme,
+                Some(close_handler),
+                enter_tween.as_ref(),
+            ));
         }
         trigger
     }

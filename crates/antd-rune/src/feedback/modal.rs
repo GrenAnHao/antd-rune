@@ -423,7 +423,7 @@ pub fn modal_with_typed_dismiss<S: 'static>(
                 .center_y()
                 .pb(8.0)
                 .child(
-                    text(title)
+                    text(title.into())
                         .key(format!("{key}/title"))
                         .role("heading")
                         .level(2)

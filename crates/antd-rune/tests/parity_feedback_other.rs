@@ -696,3 +696,56 @@ fn progress_result_skeleton_spin_watermark_affix_app_and_config_provider_parity(
     rt.frame(0.35);
     assert!(!has_key(&rt, "antd-app-modal"));
 }
+
+#[test]
+fn circular_progress_and_spin_emit_static_element_shaders_at_zero_fps() {
+    fn view(_: &(), cx: &mut Cx<()>) -> El {
+        let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
+        configure_cx(cx, &theme);
+        let body = col()
+            .w(600.0)
+            .padding(16.0)
+            .gap(12.0)
+            .child(Progress::new(70.0).progress_type(ProgressType::Circle).size(96.0).build(&theme))
+            .child(
+                Progress::new(75.0)
+                    .progress_type(ProgressType::Dashboard)
+                    .gap_degree(75.0)
+                    .size(96.0)
+                    .build(&theme),
+            )
+            .child(
+                Progress::new(90.0)
+                    .progress_type(ProgressType::Circle)
+                    .stroke_gradient(hex(0x108EE9), hex(0x87D068))
+                    .size(88.0)
+                    .build(&theme),
+            )
+            .child(
+                Progress::new(60.0)
+                    .progress_type(ProgressType::Circle)
+                    .steps(8)
+                    .size(84.0)
+                    .build(&theme),
+            )
+            .child(Spin::new().percent(65.0).size(ComponentSize::Large).build(&theme))
+            .child(FloatButton::back_top().progress(0.6).build(&theme));
+        AntApp::new(body, OverlayLayer::new()).build(&theme)
+    }
+
+    let mut rt = Runtime::new((), view, (640.0, 640.0), Env::new(true, 1.0));
+    rt.frame(0.0);
+    let shader_layers = rt
+        .instances
+        .iter()
+        .filter(|inst| inst.params[1] == 8.0 && inst.params[3] == 2.0)
+        .count();
+    assert_eq!(
+        shader_layers, 6,
+        "all 6 circular arcs should render via static WGSL ElementShader layers"
+    );
+    assert!(
+        !rt.frame(0.1),
+        "static circular ElementShaders must rest idle at 0 FPS when unchanged"
+    );
+}

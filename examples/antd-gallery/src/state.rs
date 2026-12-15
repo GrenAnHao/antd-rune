@@ -70,6 +70,14 @@ pub struct GalleryState {
     pub search_query_count: usize,
     pub textarea: TextEdit,
     pub otp: TextEdit,
+    pub inp_compact_sel: Option<String>,
+    pub inp_compact_sel_open: bool,
+    pub inp_autosize_edit: TextEdit,
+    pub inp_tooltip_edit: TextEdit,
+    pub inp_tooltip_focused: bool,
+    pub inp_pwd_visible: bool,
+    pub inp_focus_edit: TextEdit,
+    pub inp_focus_is_input: bool,
     pub number_val: f64,
     pub checked_list: Vec<String>,
     pub indeterminate: bool,
@@ -372,6 +380,14 @@ pub fn base_state() -> GalleryState {
         search_query_count: 0,
         textarea: TextEdit::new("Enterprise-class UI design language for native GPU interfaces."),
         otp: TextEdit::new("482910"),
+        inp_compact_sel: Some("zhejiang".into()),
+        inp_compact_sel_open: false,
+        inp_autosize_edit: TextEdit::default(),
+        inp_tooltip_edit: TextEdit::default(),
+        inp_tooltip_focused: false,
+        inp_pwd_visible: false,
+        inp_focus_edit: TextEdit::new("Ant Design love you!"),
+        inp_focus_is_input: true,
         number_val: 42.0,
         checked_list: vec!["Apple".into(), "Orange".into()],
         indeterminate: true,
@@ -393,7 +409,7 @@ pub fn base_state() -> GalleryState {
         tree_sel_open: false,
         tree_sel_val: Some("leaf-tokens".into()),
         tree_sel_expanded: vec!["root".into()],
-        date_val: Some(CalendarDate::new(2026, 12, 12)),
+        date_val: None,
         date_view: CalendarDate::new(2026, 12, 1),
         date_open: false,
         range_start: Some(CalendarDate::new(2026, 12, 10)),
@@ -554,6 +570,7 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
         s.dark = true;
         s.open_doc("button");
     }),
+    ("input", |s| s.open_doc("input")),
     ("compact", |s| {
         s.compact = true;
         s.open_doc("form");
@@ -564,6 +581,8 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
     ("masonry", |s| s.open_doc("masonry")),
     ("splitter", |s| s.open_doc("splitter")),
     ("anchor", |s| s.open_doc("anchor")),
+    ("pagination", |s| s.open_doc("pagination")),
+    ("steps", |s| s.open_doc("steps")),
     ("tabs", |s| {
         s.open_doc("tabs");
         s.active_tab = "tab-2".into();
@@ -585,6 +604,7 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
         s.open_doc("select");
         s.select_open = true;
     }),
+    ("date-picker", |s| s.open_doc("date-picker")),
     ("date-picker-open", |s| {
         s.open_doc("date-picker");
         s.date_open = true;

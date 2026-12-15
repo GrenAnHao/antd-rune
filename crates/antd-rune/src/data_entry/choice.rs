@@ -389,32 +389,30 @@ impl Radio {
             theme.color_bg_container
         };
 
-        let mut dot = el()
-            .w(16.0)
-            .h(16.0)
-            .radius(8.0)
-            .fill(bg)
-            .border(1.0, border_c)
-            .border_layout()
-            .center();
-        if !self.disabled {
+        let dot = if cur_checked && !self.disabled {
+            el().w(16.0)
+                .h(16.0)
+                .radius(8.0)
+                .fill(theme.primary.base)
+                .group_fill(theme.primary.hover)
+                .center()
+                .child(el().w(6.0).h(6.0).radius(3.0).fill(theme.color_text_light_solid))
+        } else {
+            let mut inner = el()
+                .w(14.0)
+                .h(14.0)
+                .radius(7.0)
+                .fill(crate::types::alpha_over(bg, theme.color_bg_container))
+                .center();
             if cur_checked {
-                dot = dot
-                    .group_fill(theme.primary.hover)
-                    .group_border(theme.primary.hover);
-            } else {
-                dot = dot.group_border(theme.primary.base);
+                inner = inner.child(el().w(6.0).h(6.0).radius(3.0).fill(theme.color_text_disabled));
             }
-        }
-        if cur_checked {
-            dot = dot.child(
-                el().w(6.0).h(6.0).radius(3.0).fill(if self.disabled {
-                    theme.color_text_disabled
-                } else {
-                    theme.color_text_light_solid
-                }),
-            );
-        }
+            let mut outer = el().w(16.0).h(16.0).radius(8.0).fill(border_c).center();
+            if !self.disabled {
+                outer = outer.group_fill(theme.primary.base);
+            }
+            outer.child(inner)
+        };
 
         let mut root = row()
             .key(self.key.clone())

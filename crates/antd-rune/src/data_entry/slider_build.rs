@@ -159,16 +159,22 @@ fn build_handle_slot(
     } else {
         theme.primary.base
     };
+    let inner_sz = (HANDLE_SZ - 4.0).max(4.0);
     let mut handle_circle = el()
         .key(handle_key)
         .w(HANDLE_SZ)
         .h(HANDLE_SZ)
         .radius(HANDLE_R)
-        .fill(theme.color_bg_elevated)
-        .border(2.0, handle_border)
-        .border_layout();
+        .fill(handle_border)
+        .center()
+        .child(
+            el().w(inner_sz)
+                .h(inner_sz)
+                .radius(inner_sz * 0.5)
+                .fill(theme.color_bg_elevated),
+        );
     if !spec.disabled {
-        handle_circle = handle_circle.group_border(theme.primary.base).group_scale(1.14);
+        handle_circle = handle_circle.group_fill(theme.primary.base).group_scale(1.14);
     }
 
     let mut slot = el().w(HANDLE_SZ).h(HANDLE_SZ).center();
@@ -355,15 +361,21 @@ pub(crate) fn build_slider(
         } else {
             theme.color_border_secondary
         };
+        let inner_dot = (DOT_SZ - 4.0).max(2.0);
         let mut dot = el()
             .w(DOT_SZ)
             .h(DOT_SZ)
             .radius(DOT_SZ * 0.5)
-            .fill(theme.color_bg_elevated)
-            .border(2.0, dot_c)
-            .border_layout();
+            .fill(dot_c)
+            .center()
+            .child(
+                el().w(inner_dot)
+                    .h(inner_dot)
+                    .radius(inner_dot * 0.5)
+                    .fill(theme.color_bg_elevated),
+            );
         if !spec.disabled {
-            dot = dot.group_border(if active {
+            dot = dot.group_fill(if active {
                 theme.primary.border_hover
             } else {
                 theme.color_border

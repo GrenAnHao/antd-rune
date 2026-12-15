@@ -450,6 +450,9 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
             .grow(s_frac)
             .shrink()
             .clip_soft(0.0);
+        if use_collapse_motion {
+            pane = pane.animated_changes();
+        }
         pane = if horizontal {
             pane.w(0.0).min_w(0.0).h_full()
         } else {
@@ -475,6 +478,9 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
         .paint_order(10)
         .hover_group()
         .child_exit(rune::Transition::none());
+        if use_collapse_motion {
+            bar_slot = bar_slot.animated_changes();
+        }
 
         if spec.lazy {
             if let Some((pv_idx, px_off)) = lazy_preview {

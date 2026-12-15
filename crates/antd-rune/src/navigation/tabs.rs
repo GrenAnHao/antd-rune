@@ -277,12 +277,6 @@ impl Tabs {
             TabPosition::Left => [1.0, 0.0, 1.0, 1.0],
             TabPosition::Right => [1.0, 1.0, 1.0, 0.0],
         };
-        let ink_sides = match self.position {
-            TabPosition::Top => [0.0, 0.0, 2.0, 0.0],
-            TabPosition::Bottom => [2.0, 0.0, 0.0, 0.0],
-            TabPosition::Left => [0.0, 2.0, 0.0, 0.0],
-            TabPosition::Right => [0.0, 0.0, 0.0, 2.0],
-        };
 
         let make_card_seam = || {
             if vertical {
@@ -389,11 +383,22 @@ impl Tabs {
 
             let mut tab = if custom_ind {
                 let ind_w = self.indicator_size.unwrap_or(20.0);
-                let ind_bar = el()
-                    .w(ind_w)
-                    .h(2.0)
-                    .radius(1.0)
-                    .fill(if is_active { theme.components.tabs_ink_bar_color } else { Color::TRANSPARENT });
+                let mut ind_bar = el().w(ind_w).h(2.0);
+                if is_active {
+                    let mut bar = el()
+                        .key(format!("{}/ink-{}", self.key, pane.key))
+                        .matched(format!("tabs-ink:{}", self.key))
+                        .matched_motion(crate::motion::slide_anim(theme))
+                        .w(ind_w)
+                        .h(2.0)
+                        .radius(1.0)
+                        .fill(theme.components.tabs_ink_bar_color)
+                        .inert();
+                    if theme.motion {
+                        bar = bar.animated_changes();
+                    }
+                    ind_bar = ind_bar.child(bar);
+                }
                 let mut c = col().py(line_py).gap(4.0);
                 c = match self.indicator_align {
                     TabIndicatorAlign::Start => c.items_start(),
@@ -424,10 +429,24 @@ impl Tabs {
                 } else {
                     tab_row.py(line_py)
                 };
-                c = c.border_sides(
-                    ink_sides,
-                    if is_active { theme.components.tabs_ink_bar_color } else { Color::TRANSPARENT },
-                );
+                if is_active {
+                    let mut ink = el()
+                        .key(format!("{}/ink-{}", self.key, pane.key))
+                        .matched(format!("tabs-ink:{}", self.key))
+                        .matched_motion(crate::motion::slide_anim(theme))
+                        .fill(theme.components.tabs_ink_bar_color)
+                        .inert();
+                    ink = match self.position {
+                        TabPosition::Top => ink.pin(Some(0.0), None, Some(0.0), Some(0.0)).h(2.0),
+                        TabPosition::Bottom => ink.pin(Some(0.0), Some(0.0), Some(0.0), None).h(2.0),
+                        TabPosition::Left => ink.pin(None, Some(0.0), Some(0.0), Some(0.0)).w(2.0),
+                        TabPosition::Right => ink.pin(Some(0.0), Some(0.0), None, Some(0.0)).w(2.0),
+                    };
+                    if theme.motion {
+                        ink = ink.animated_changes();
+                    }
+                    c = c.child(ink);
+                }
                 c
             };
 

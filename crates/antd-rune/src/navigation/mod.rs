@@ -16,6 +16,9 @@ pub use anchor::{Anchor, AnchorDirection, AnchorLink};
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use dropdown::{Dropdown, DropdownButton, DropdownItem, DropdownOpenSource, DropdownTrigger};
 pub use menu::{Menu, MenuItem, MenuMode, MenuTheme, MenuTooltip, MenuTriggerAction, clear_menu_cache};
-pub use pagination::{PageToken, Pagination, PaginationAlign, compute_page_tokens};
-pub use steps::{StepItem, StepStatus, Steps, StepsDirection, StepsStyle, StepsTitlePlacement};
+pub use pagination::{PageToken, Pagination, PaginationAlign, clear_pagination_cache, compute_page_tokens};
+pub use steps::{
+    DisplayStep, StepItem, StepStatus, Steps, StepsDirection, StepsStyle, StepsStyleInfo,
+    StepsStyles, StepsTitlePlacement, StepsVariant, clear_steps_cache, compute_display_steps,
+};
 pub use tabs::{TabIndicatorAlign, TabPane, TabPosition, Tabs, TabsType};

@@ -1,12 +1,19 @@
-//! Ant Design `Pagination` (`Navigation`).
+//! Ant Design v6 `Pagination` (`Navigation`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, TextStyle, Tx, el, row, text};
+use rune::{Color, Curve, Cursor, Easing, El, TextStyle, Tx, el, row, text};
+
+#[path = "pagination_parts.rs"]
+mod pagination_parts;
+
+pub use pagination_parts::clear_pagination_cache;
+use pagination_parts::{
+    PAGINATION_UI, build_quick_jumper, build_simple_pager, build_size_changer, ensure_ui_state,
+};
 
 use crate::icons::AntIcon;
+use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
@@ -16,16 +23,8 @@ pub type PageChangeHandler = Rc<dyn Fn(rune::StateAccess<'_>, usize, &mut Tx)>;
 /// Callback invoked when `page_size` changes: `(state, new_page, new_page_size, tx)`.
 pub type PageSizeChangeHandler = Rc<dyn Fn(rune::StateAccess<'_>, usize, usize, &mut Tx)>;
 
-#[derive(Clone, Copy, Debug)]
-struct PaginationUiState {
-    page: usize,
-    page_size: usize,
-}
-
-thread_local! {
-    /// Uncontrolled page / page_size fallback when callbacks are omitted.
-    static PAGINATION_UI: RefCell<HashMap<String, PaginationUiState>> = RefCell::new(HashMap::new());
-}
+/// Formatter invoked for `show_total`: `(total, (range_start, range_end)) -> String`.
+pub type TotalRenderFn = Rc<dyn Fn(usize, (usize, usize)) -> String>;
 
 /// Horizontal alignment of `Pagination` bar (Ant Design v5.19 `align`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -43,75 +42,104 @@ pub enum PageToken {
     JumpNext,
 }
 
-/// Computes Ant Design's classic pagination window (`1 ... p-2 p-1 [p] p+1 p+2 ... total`).
-pub fn compute_page_tokens(current: usize, total_pages: usize) -> Vec<PageToken> {
-    compute_page_tokens_window(current, total_pages, false)
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PageWindowEntry {
+    token: PageToken,
+    after_jump_prev: bool,
+    before_jump_next: bool,
 }
 
-fn compute_page_tokens_window(current: usize, total_pages: usize, less: bool) -> Vec<PageToken> {
+/// Computes Ant Design's constant-width `@rc-component/pagination` window (`1 ••• 5 [6] 7 ••• 50`).
+pub fn compute_page_tokens(current: usize, total_pages: usize) -> Vec<PageToken> {
+    compute_page_window(current, total_pages, false)
+        .into_iter()
+        .map(|entry| entry.token)
+        .collect()
+}
+
+fn compute_page_window(current: usize, total_pages: usize, less: bool) -> Vec<PageWindowEntry> {
     if total_pages <= 1 {
-        return vec![PageToken::Page(1)];
+        return vec![PageWindowEntry {
+            token: PageToken::Page(1),
+            after_jump_prev: false,
+            before_jump_next: false,
+        }];
     }
-    let threshold = if less { 5 } else { 7 };
-    if total_pages <= threshold {
-        return (1..=total_pages).map(PageToken::Page).collect();
+    let buffer = if less { 1 } else { 2 };
+    if total_pages <= 3 + buffer * 2 {
+        return (1..=total_pages)
+            .map(|p| PageWindowEntry {
+                token: PageToken::Page(p),
+                after_jump_prev: false,
+                before_jump_next: false,
+            })
+            .collect();
     }
-    let current = current.clamp(1, total_pages);
-    let radius = if less { 1 } else { 2 };
-    let mut out = vec![PageToken::Page(1)];
-    let mut left = current.saturating_sub(radius).max(2);
-    let mut right = (current + radius).min(total_pages - 1);
-    let edge = radius + 2;
-    if current <= edge {
-        left = 2;
-        right = (radius * 2 + 1).min(total_pages - 1);
-    } else if current + edge - 1 >= total_pages {
-        left = total_pages.saturating_sub(radius * 2).max(2);
-        right = total_pages - 1;
+
+    let cur = current.clamp(1, total_pages);
+    let mut left = cur.saturating_sub(buffer).max(1);
+    let mut right = (cur + buffer).min(total_pages);
+    if cur.saturating_sub(1) <= buffer {
+        right = (1 + buffer * 2).min(total_pages);
     }
-    if left > 2 {
-        out.push(PageToken::JumpPrev);
+    if total_pages.saturating_sub(cur) <= buffer {
+        left = total_pages.saturating_sub(buffer * 2).max(1);
+    }
+
+    let has_jump_prev = cur.saturating_sub(1) >= buffer * 2 && cur != 3;
+    let has_jump_next =
+        total_pages.saturating_sub(cur) >= buffer * 2 && cur != total_pages.saturating_sub(2);
+
+    if !less && has_jump_prev && right != total_pages {
+        left += 1;
+    }
+    if !less && has_jump_next && left != 1 {
+        right -= 1;
+    }
+
+    let mut out = Vec::new();
+    if left > 1 {
+        out.push(PageWindowEntry {
+            token: PageToken::Page(1),
+            after_jump_prev: false,
+            before_jump_next: false,
+        });
+    }
+    if has_jump_prev {
+        out.push(PageWindowEntry {
+            token: PageToken::JumpPrev,
+            after_jump_prev: false,
+            before_jump_next: false,
+        });
     }
     for p in left..=right {
-        out.push(PageToken::Page(p));
+        out.push(PageWindowEntry {
+            token: PageToken::Page(p),
+            after_jump_prev: has_jump_prev && p == left,
+            before_jump_next: has_jump_next && p == right,
+        });
     }
-    if right + 1 < total_pages {
-        out.push(PageToken::JumpNext);
+    if has_jump_next {
+        out.push(PageWindowEntry {
+            token: PageToken::JumpNext,
+            after_jump_prev: false,
+            before_jump_next: false,
+        });
     }
-    out.push(PageToken::Page(total_pages));
+    if right < total_pages {
+        out.push(PageWindowEntry {
+            token: PageToken::Page(total_pages),
+            after_jump_prev: false,
+            before_jump_next: false,
+        });
+    }
     out
 }
 
-fn apply_page_jump_key(current: usize, total_pages: usize, ev: &KeyEvent) -> Option<usize> {
-    match &ev.key {
-        Key::Up => Some((current + 1).min(total_pages)),
-        Key::Down => Some(current.saturating_sub(1).max(1)),
-        Key::Home => Some(1),
-        Key::End => Some(total_pages),
-        Key::Backspace | Key::Delete => Some((current / 10).max(1)),
-        Key::Text(txt) if !ev.mods.ctrl && !ev.mods.cmd && !ev.mods.alt => {
-            let mut val = current;
-            let mut handled = false;
-            for ch in txt.chars() {
-                if let Some(d) = ch.to_digit(10) {
-                    let appended = val.saturating_mul(10).saturating_add(d as usize);
-                    val = if appended <= total_pages {
-                        appended
-                    } else {
-                        (d as usize).clamp(1, total_pages)
-                    };
-                    handled = true;
-                }
-            }
-            handled.then_some(val.clamp(1, total_pages))
-        }
-        _ => None,
-    }
-}
-
-/// Ant Design `Pagination` supporting full ellipsis window, `align`, `simple`, `show_total`,
-/// `show_size_changer`, `show_quick_jumper`, `hide_on_single_page`, `show_less_items`,
-/// custom `prev_text`/`next_text`, and uncontrolled fallback.
+/// Ant Design v6 `Pagination` supporting 1:1 ellipsis windowing, `align`, `simple` (including
+/// `readOnly`), `show_total` / `show_total_fn`, `show_size_changer` (`Select` dropdown +
+/// `totalBoundaryShowSizeChanger`), `show_quick_jumper`, `hide_on_single_page`, `show_less_items`,
+/// `show_title`, `responsive`, custom `prev_next_text` / `custom_size_changer`, and uncontrolled fallback.
 pub struct Pagination {
     key: String,
     current: usize,
@@ -120,17 +148,24 @@ pub struct Pagination {
     size: Option<ComponentSize>,
     align: PaginationAlign,
     simple: bool,
+    simple_read_only: bool,
     disabled: bool,
     hide_on_single_page: bool,
     show_less_items: bool,
-    show_size_changer: bool,
+    show_title: bool,
+    responsive: bool,
+    show_size_changer: Option<bool>,
+    total_boundary_show_size_changer: usize,
     page_size_options: Vec<usize>,
     show_total: Option<String>,
+    show_total_fn: Option<TotalRenderFn>,
     show_quick_jumper: bool,
     quick_jumper_prefix: String,
     quick_jumper_suffix: String,
+    quick_jumper_go_button: Option<String>,
     prev_text: Option<String>,
     next_text: Option<String>,
+    custom_size_changer: Option<El>,
     on_change: Option<PageChangeHandler>,
     on_page_size_change: Option<PageSizeChangeHandler>,
 }
@@ -145,17 +180,24 @@ impl Pagination {
             size: None,
             align: PaginationAlign::Start,
             simple: false,
+            simple_read_only: false,
             disabled: false,
             hide_on_single_page: false,
             show_less_items: false,
-            show_size_changer: false,
+            show_title: true,
+            responsive: false,
+            show_size_changer: None,
+            total_boundary_show_size_changer: 50,
             page_size_options: vec![10, 20, 50, 100],
             show_total: None,
+            show_total_fn: None,
             show_quick_jumper: false,
-            quick_jumper_prefix: "Go to".into(),
-            quick_jumper_suffix: String::new(),
+            quick_jumper_prefix: "跳至".into(),
+            quick_jumper_suffix: "页".into(),
+            quick_jumper_go_button: None,
             prev_text: None,
             next_text: None,
+            custom_size_changer: None,
             on_change: None,
             on_page_size_change: None,
         }
@@ -179,6 +221,16 @@ impl Pagination {
 
     pub fn simple(mut self, simple: bool) -> Self {
         self.simple = simple;
+        if !simple {
+            self.simple_read_only = false;
+        }
+        self
+    }
+
+    /// Renders `simple` mode in read-only text style (`simple={{ readOnly: true }}`).
+    pub fn simple_read_only(mut self, read_only: bool) -> Self {
+        self.simple = true;
+        self.simple_read_only = read_only;
         self
     }
 
@@ -197,9 +249,27 @@ impl Pagination {
         self
     }
 
-    /// Displays an interactive `pageSize` changer cycling through `page_size_options`.
+    /// Controls whether native hover tooltip titles are attached to page items (default `true`).
+    pub fn show_title(mut self, show: bool) -> Self {
+        self.show_title = show;
+        self
+    }
+
+    /// Automatically switches to `ComponentSize::Small` below `sm` (`< 576px`) when `size` is unset.
+    pub fn responsive(mut self, responsive: bool) -> Self {
+        self.responsive = responsive;
+        self
+    }
+
+    /// Explicitly shows or hides the `pageSize` Select changer (defaults to `total > 50`).
     pub fn show_size_changer(mut self, show: bool) -> Self {
-        self.show_size_changer = show;
+        self.show_size_changer = Some(show);
+        self
+    }
+
+    /// Sets the `total` threshold above which `show_size_changer` automatically appears (default `50`).
+    pub fn total_boundary_show_size_changer(mut self, boundary: usize) -> Self {
+        self.total_boundary_show_size_changer = boundary;
         self
     }
 
@@ -215,6 +285,12 @@ impl Pagination {
         self
     }
 
+    /// Formats `show_total` dynamically with `(total, (range_start, range_end))`.
+    pub fn show_total_fn(mut self, f: impl Fn(usize, (usize, usize)) -> String + 'static) -> Self {
+        self.show_total_fn = Some(Rc::new(f));
+        self
+    }
+
     pub fn show_quick_jumper(mut self, show: bool) -> Self {
         self.show_quick_jumper = show;
         self
@@ -227,10 +303,23 @@ impl Pagination {
         self
     }
 
+    /// Renders an explicit confirmation button (`goButton`) beside the quick jumper input.
+    pub fn quick_jumper_go_button(mut self, label: impl Into<String>) -> Self {
+        self.show_quick_jumper = true;
+        self.quick_jumper_go_button = Some(label.into());
+        self
+    }
+
     /// Replaces `<` / `>` icons with text labels (matching Ant Design `itemRender` Previous/Next).
     pub fn prev_next_text(mut self, prev: impl Into<String>, next: impl Into<String>) -> Self {
         self.prev_text = Some(prev.into());
         self.next_text = Some(next.into());
+        self
+    }
+
+    /// Supplies a custom `sizeChanger` element (matching Ant Design v6.6.0 `components.sizeChanger`).
+    pub fn custom_size_changer(mut self, el: El) -> Self {
+        self.custom_size_changer = Some(el);
         self
     }
 
@@ -256,39 +345,57 @@ impl Pagination {
         self
     }
 
+    /// Builds `Pagination` using inline fallback mode for `show_size_changer` when no `OverlayLayer` is provided.
     pub fn build(self, theme: &AntTheme) -> El {
+        self.build_inner(theme, None)
+    }
+
+    /// Builds `Pagination` with full `OverlayLayer` support so `show_size_changer` opens a real Ant Design `Select` dropdown.
+    pub fn build_with_layer(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+        self.build_inner(theme, Some(layer))
+    }
+
+    fn build_inner(self, theme: &AntTheme, layer: Option<&mut OverlayLayer>) -> El {
         let page_controlled = self.on_change.is_some();
         let size_controlled = self.on_page_size_change.is_some();
-        let ui_snap = PAGINATION_UI.with(|m| m.borrow().get(&self.key).copied());
+        let ui_snap = PAGINATION_UI
+            .with(|m| m.borrow().get(&self.key).cloned())
+            .unwrap_or_default();
         let page_size = if size_controlled {
             self.page_size
+        } else if ui_snap.page_size > 0 {
+            ui_snap.page_size
         } else {
-            ui_snap.map(|u| u.page_size).unwrap_or(self.page_size)
+            self.page_size
         }
         .max(1);
-        let total_pages = self.total.div_ceil(page_size).max(1);
-        if self.hide_on_single_page && total_pages <= 1 {
+        let has_data = self.total > 0;
+        let total_pages = if has_data { self.total.div_ceil(page_size).max(1) } else { 1 };
+        if self.hide_on_single_page && self.total <= page_size {
             return el().key(self.key).w(0.0).h(0.0);
         }
         let current = if page_controlled {
             self.current
+        } else if ui_snap.page > 0 {
+            ui_snap.page
         } else {
-            ui_snap.map(|u| u.page).unwrap_or(self.current)
+            self.current
         }
         .clamp(1, total_pages);
 
-        let size = self.size.unwrap_or(theme.component_size);
+        let scr = theme.screens();
+        let size = match self.size {
+            Some(s) => s,
+            None if self.responsive && !scr.sm => ComponentSize::Small,
+            None => theme.component_size,
+        };
         let item_sz = theme.size_height(size);
         let item_gap = match size {
             ComponentSize::Small => theme.margin_xxs,
             ComponentSize::Middle => theme.margin_xs,
             ComponentSize::Large => theme.margin_sm,
         };
-        let font = match size {
-            ComponentSize::Small => theme.font_sm(),
-            ComponentSize::Middle => theme.font_base(),
-            ComponentSize::Large => theme.font_lg(),
-        };
+        let font = theme.font_base();
         let active_font = TextStyle::new(font.size, theme.font_weight_strong).lh(font.line_height);
         let nav_icon_sz = if size == ComponentSize::Small { 11.0 } else { 12.0 };
 
@@ -298,10 +405,7 @@ impl Pagination {
             if !page_controlled {
                 PAGINATION_UI.with(|m| {
                     let mut map = m.borrow_mut();
-                    let entry = map.entry(pg_key.clone()).or_insert(PaginationUiState {
-                        page: current,
-                        page_size,
-                    });
+                    let entry = ensure_ui_state(&mut map, &pg_key, current, page_size);
                     entry.page = next_p;
                 });
             }
@@ -324,42 +428,61 @@ impl Pagination {
             PaginationAlign::End => bar.justify_end(),
         };
 
-        if let Some(summary) = self.show_total {
+        let range_start = if has_data { (current - 1) * page_size + 1 } else { 0 };
+        let range_end = (current * page_size).min(self.total);
+        let total_summary = self
+            .show_total_fn
+            .as_ref()
+            .map(|f| f(self.total, (range_start, range_end)))
+            .or(self.show_total);
+        if let Some(summary) = total_summary {
             bar = bar.child(
                 text(summary)
                     .font(font)
                     .color(if self.disabled { theme.color_text_disabled } else { theme.color_text })
-                    .selectable(true)
-                    .mr(theme.margin_xxs),
+                    .selectable(true),
             );
         }
 
-        let prev_disabled = self.disabled || current <= 1;
-        let next_disabled = self.disabled || current >= total_pages;
+        let prev_disabled = self.disabled || !has_data || current <= 1;
+        let next_disabled = self.disabled || !has_data || current >= total_pages;
+        let show_title = self.show_title;
 
         let make_nav_btn = |sub_key: &str, glyph: &'static rune::Icon, custom_lbl: Option<&str>, target: usize, dis: bool, label: &str| {
-            let fg = if dis { theme.color_text_disabled } else { theme.color_text };
+            let is_link = custom_lbl.is_some();
+            let fg = if dis {
+                theme.color_text_disabled
+            } else if is_link {
+                theme.link.base
+            } else {
+                theme.color_text
+            };
             let mut b = el()
                 .key(format!("{}/{sub_key}", self.key))
                 .role("button")
                 .label(label.to_owned())
                 .min_w(item_sz)
                 .h(item_sz)
-                .px(if custom_lbl.is_some() { 8.0 } else { 0.0 })
                 .center()
                 .radius(theme.border_radius)
                 .focusable(!dis)
                 .keyboard_focus_only();
+            if show_title {
+                b = b.help(label.to_owned());
+            }
             b = if let Some(txt) = custom_lbl {
-                b.child(text(txt.to_owned()).font(font).color(fg))
+                let mut t = text(txt.to_owned()).font(font).color(fg);
+                if !dis {
+                    t = t.group_color(theme.link.hover);
+                }
+                b.child(t)
             } else {
                 b.child(AntIcon::new(glyph).size(nav_icon_sz).color(fg).build(theme))
             };
             if !dis {
                 let h = emit_page.clone();
+                b = if is_link { b.hover_group() } else { b.hover_fill(theme.color_bg_text_hover).press_fill(theme.color_bg_text_active) };
                 b = b
-                    .hover_fill(theme.color_bg_text_hover)
-                    .press_fill(theme.color_bg_text_active)
                     .cursor(Cursor::Pointer)
                     .focus_ring(2.0, 1.0, theme.primary.border)
                     .on_press(rune::TxHandler::from_erased(move |s, tx| h(s, target, tx)));
@@ -369,71 +492,65 @@ impl Pagination {
             b
         };
 
-        let make_page_input = |sub_key: &str, aria_label: &str, input_w: f32| {
-            let input_key = format!("{}/{sub_key}", self.key);
-            let mut box_el = el()
-                .key(input_key.clone())
-                .role("spinbutton")
-                .label(aria_label.to_owned())
-                .w(input_w)
-                .h(item_sz)
-                .px(6.0)
-                .center()
-                .radius(theme.border_radius)
-                .border(1.0, theme.color_border)
-                .border_layout()
-                .fill(if self.disabled { theme.color_bg_container_disabled } else { theme.color_bg_container })
-                .focusable(!self.disabled)
-                .child(text(format!("{current}")).font(font).color(if self.disabled {
-                    theme.color_text_disabled
-                } else {
-                    theme.color_text
-                }));
-            if !self.disabled {
-                let fk = input_key.clone();
-                let h = emit_page.clone();
-                box_el = box_el
-                    .cursor(Cursor::Text)
-                    .hover_border(theme.primary.hover)
-                    .focus_border(theme.primary.base)
-                    .focus_ring(2.0, 0.0, theme.primary.base.alpha(0.20))
-                    .on_press(rune::TxHandler::any(move |tx: &mut Tx| {
-                        tx.focus(&fk, false);
-                    }))
-                    .on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| {
-                        if let Some(next_page) = apply_page_jump_key(current, total_pages, ev) {
-                            h(s, next_page, tx);
-                            true
-                        } else {
-                            false
-                        }
-                    }));
-            } else {
-                box_el = box_el.disabled(true).cursor(Cursor::NotAllowed);
-            }
-            box_el
-        };
-
         bar = bar.child(make_nav_btn(
             "prev",
             &crate::icons::LEFT,
             self.prev_text.as_deref(),
             current.saturating_sub(1).max(1),
             prev_disabled,
-            "Previous page",
+            "上一页",
         ));
 
         if self.simple {
-            let box_w = if size == ComponentSize::Small { 40.0 } else { 50.0 };
-            let slash_c = if self.disabled { theme.color_text_disabled } else { theme.color_text };
-            bar = bar
-                .child(make_page_input("simple-input", "Current page", box_w))
-                .child(text("/").font(font).color(slash_c).mx(2.0))
-                .child(text(format!("{total_pages}")).font(font).color(slash_c));
+            bar = bar.child(build_simple_pager(
+                &self.key,
+                &ui_snap,
+                current,
+                page_size,
+                self.total,
+                total_pages,
+                size,
+                item_sz,
+                self.simple_read_only,
+                self.disabled,
+                emit_page.clone(),
+                theme,
+            ));
+        } else if !has_data {
+            let mut empty_cell = el()
+                .key(format!("{}/page-1", self.key))
+                .role("button")
+                .label("页 1")
+                .min_w(item_sz)
+                .h(item_sz)
+                .px(6.0)
+                .center()
+                .radius(theme.border_radius)
+                .border(1.0, Color::TRANSPARENT)
+                .border_layout()
+                .transition_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                .frame_motion(rune::Anim::INSTANT)
+                .disabled(true)
+                .cursor(Cursor::NotAllowed)
+                .child(text("1").font(font).color(theme.color_text_disabled));
+            if show_title {
+                empty_cell = empty_cell.help("1");
+            }
+            bar = bar.child(empty_cell);
         } else {
-            for token in compute_page_tokens_window(current, total_pages, self.show_less_items) {
-                match token {
+            let jump_step = if self.show_less_items { 3 } else { 5 };
+            let jump_anim: rune::Anim = if theme.motion {
+                Curve::tween(0.2, Easing::EASE_IN_OUT).into()
+            } else {
+                rune::Anim::INSTANT
+            };
+            let entries = compute_page_window(current, total_pages, self.show_less_items);
+            for entry in entries {
+                match entry.token {
                     PageToken::Page(p) => {
+                        if !scr.lg && (entry.after_jump_prev || entry.before_jump_next) && p != current {
+                            continue;
+                        }
                         let active = p == current;
                         let fg = if self.disabled {
                             theme.color_text_disabled
@@ -449,19 +566,23 @@ impl Pagination {
                         let mut cell = el()
                             .key(format!("{}/page-{p}", self.key))
                             .role("button")
-                            .label(format!("Page {p}"))
+                            .label(format!("页 {p}"))
                             .min_w(item_sz)
                             .h(item_sz)
                             .px(6.0)
                             .center()
                             .radius(theme.border_radius)
+                            .transition_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                            .frame_motion(rune::Anim::INSTANT)
                             .focusable(!self.disabled)
                             .keyboard_focus_only()
                             .child(lbl);
-
+                        if show_title {
+                            cell = cell.help(p.to_string());
+                        }
                         if active {
                             cell = cell
-                                .fill(if self.disabled { theme.color_bg_container_disabled } else { theme.color_bg_container })
+                                .fill(if self.disabled { theme.color_fill } else { theme.color_bg_container })
                                 .border(1.0, if self.disabled { theme.color_border } else { theme.primary.base })
                                 .border_layout();
                             if !self.disabled {
@@ -493,38 +614,75 @@ impl Pagination {
                         bar = bar.child(cell);
                     }
                     PageToken::JumpPrev | PageToken::JumpNext => {
-                        let is_prev = token == PageToken::JumpPrev;
+                        let is_prev = entry.token == PageToken::JumpPrev;
                         let target = if is_prev {
-                            current.saturating_sub(5).max(1)
+                            current.saturating_sub(jump_step).max(1)
                         } else {
-                            (current + 5).min(total_pages)
+                            (current + jump_step).min(total_pages)
                         };
-                        let mut icon_b = AntIcon::new(&crate::icons::ELLIPSIS).size(14.0).color(if self.disabled {
-                            theme.color_text_disabled
+                        let jump_lbl = match (is_prev, self.show_less_items) {
+                            (true, true) => "向前 3 页",
+                            (true, false) => "向前 5 页",
+                            (false, true) => "向后 3 页",
+                            (false, false) => "向后 5 页",
+                        };
+                        let arrow_glyph = if is_prev {
+                            &crate::icons::DOUBLE_LEFT
                         } else {
-                            theme.color_text_tertiary
-                        });
+                            &crate::icons::DOUBLE_RIGHT
+                        };
+                        let sub = if is_prev { "jump-prev" } else { "jump-next" };
+                        let mut ellipsis_el = el()
+                            .key(format!("{}/{sub}/ellipsis", self.key))
+                            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                            .center()
+                            .child(
+                                AntIcon::new(&crate::icons::ELLIPSIS)
+                                    .size(16.0)
+                                    .color(theme.color_text_disabled)
+                                    .build(theme),
+                            );
+                        let mut arrow_el = el()
+                            .key(format!("{}/{sub}/arrows", self.key))
+                            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                            .center()
+                            .child(
+                                AntIcon::new(arrow_glyph)
+                                    .size(12.0)
+                                    .color(theme.primary.base)
+                                    .build(theme),
+                            );
                         if !self.disabled {
-                            icon_b = icon_b.group_color(theme.primary.base);
+                            ellipsis_el = ellipsis_el
+                                .group_opacity(1.0, 0.0)
+                                .group_motion(jump_anim.clone(), jump_anim.clone());
+                            arrow_el = arrow_el
+                                .group_opacity(0.0, 1.0)
+                                .group_motion(jump_anim.clone(), jump_anim.clone());
+                        } else {
+                            arrow_el = arrow_el.opacity(0.0);
                         }
                         let mut cell = el()
-                            .key(format!("{}/{}", self.key, if is_prev { "jump-prev" } else { "jump-next" }))
+                            .key(format!("{}/{sub}", self.key))
                             .role("button")
-                            .label(if is_prev { "Previous 5 pages" } else { "Next 5 pages" })
-                            .help(if is_prev { "Previous 5 pages" } else { "Next 5 pages" })
+                            .label(jump_lbl)
                             .w(item_sz)
                             .h(item_sz)
                             .center()
                             .radius(theme.border_radius)
+                            .transition_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                            .frame_motion(rune::Anim::INSTANT)
                             .focusable(!self.disabled)
                             .keyboard_focus_only()
-                            .child(icon_b.build(theme));
+                            .child(ellipsis_el)
+                            .child(arrow_el);
+                        if show_title {
+                            cell = cell.help(jump_lbl);
+                        }
                         if !self.disabled {
                             let h = emit_page.clone();
                             cell = cell
-                                .hover_group_pointer()
-                                .hover_fill(theme.color_bg_text_hover)
-                                .press_fill(theme.color_bg_text_active)
+                                .hover_group()
                                 .cursor(Cursor::Pointer)
                                 .focus_ring(2.0, 1.0, theme.primary.border)
                                 .on_press(rune::TxHandler::from_erased(move |s, tx| h(s, target, tx)));
@@ -543,77 +701,69 @@ impl Pagination {
             self.next_text.as_deref(),
             (current + 1).min(total_pages),
             next_disabled,
-            "Next page",
+            "下一页",
         ));
 
-        if self.show_size_changer && !self.simple {
-            let cur_idx = self.page_size_options.iter().position(|&x| x == page_size).unwrap_or(0);
-            let next_size = self.page_size_options[(cur_idx + 1) % self.page_size_options.len()];
-            let rec_page = (((current - 1) * page_size) / next_size + 1).clamp(1, self.total.div_ceil(next_size).max(1));
-            let k_sz = self.key.clone();
-            let sz_h = self.on_page_size_change.clone();
-            let chg_h = self.on_change.clone();
-            let mut sz_btn = row()
-                .key(format!("{}/size-changer", self.key))
-                .role("button")
-                .label(format!("{page_size} 条/页，点击切换为 {next_size} 条/页"))
-                .help("点击切换每页条数")
-                .h(item_sz)
-                .px(theme.padding_xs)
-                .gap(4.0)
-                .center_y()
-                .radius(theme.border_radius)
-                .border(1.0, theme.color_border)
-                .border_layout()
-                .fill(if self.disabled { theme.color_bg_container_disabled } else { theme.color_bg_container })
-                .focusable(!self.disabled)
-                .keyboard_focus_only()
-                .child(text(format!("{page_size} 条/页")).font(font).color(if self.disabled {
-                    theme.color_text_disabled
-                } else {
-                    theme.color_text
-                }))
-                .child(AntIcon::new(&crate::icons::DOWN).size(10.0).color(theme.color_text_tertiary).build(theme));
-            if !self.disabled {
-                sz_btn = sz_btn
-                    .hover_border(theme.primary.hover)
-                    .cursor(Cursor::Pointer)
-                    .focus_ring(2.0, 1.0, theme.primary.border)
-                    .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                        if !size_controlled {
-                            PAGINATION_UI.with(|m| {
-                                m.borrow_mut().insert(
-                                    k_sz.clone(),
-                                    PaginationUiState { page: rec_page, page_size: next_size },
-                                );
-                            });
-                        }
-                        if let Some(h) = &sz_h {
-                            h(s.reborrow(), rec_page, next_size, tx);
-                        }
-                        if let Some(h) = &chg_h {
-                            h(s, rec_page, tx);
-                        }
-                    }));
+        let eff_size_changer = !self.simple
+            && self
+                .show_size_changer
+                .unwrap_or(self.total > self.total_boundary_show_size_changer);
+        let eff_quick_jumper = !self.simple && self.show_quick_jumper && self.total > page_size;
+        if scr.sm && (eff_size_changer || eff_quick_jumper) {
+            let opts_ml = if size == ComponentSize::Small {
+                0.0
             } else {
-                sz_btn = sz_btn.disabled(true).cursor(Cursor::NotAllowed);
-            }
-            bar = bar.child(sz_btn);
-        }
-
-        if self.show_quick_jumper && !self.simple {
-            let jumper_w = if size == ComponentSize::Small { 44.0 } else { 50.0 };
-            let txt_c = if self.disabled { theme.color_text_disabled } else { theme.color_text };
-            let mut jumper = row()
-                .ml(theme.margin_xs)
-                .gap(theme.margin_xs)
+                (theme.margin - item_gap).max(0.0)
+            };
+            let mut options_row = row()
                 .center_y()
-                .child(text(self.quick_jumper_prefix).font(font).color(txt_c))
-                .child(make_page_input("jumper-input", "Jump to page", jumper_w));
-            if !self.quick_jumper_suffix.is_empty() {
-                jumper = jumper.child(text(self.quick_jumper_suffix).font(font).color(txt_c));
+                .gap(theme.margin_xs)
+                .ml(opts_ml)
+                .transition_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
+                .frame_motion(rune::Anim::INSTANT);
+            if eff_size_changer {
+                let changer_el = match self.custom_size_changer {
+                    Some(custom) => custom,
+                    None => build_size_changer(
+                        &self.key,
+                        &ui_snap,
+                        current,
+                        page_size,
+                        self.total,
+                        &self.page_size_options,
+                        size,
+                        item_sz,
+                        self.disabled,
+                        size_controlled,
+                        page_controlled,
+                        self.on_page_size_change.clone(),
+                        self.on_change.clone(),
+                        theme,
+                        layer,
+                    ),
+                };
+                options_row = options_row.child(changer_el);
             }
-            bar = bar.child(jumper);
+            if eff_quick_jumper {
+                options_row = options_row.child(build_quick_jumper(
+                    &self.key,
+                    &ui_snap,
+                    current,
+                    page_size,
+                    self.total,
+                    total_pages,
+                    size,
+                    item_sz,
+                    item_gap,
+                    self.quick_jumper_prefix,
+                    self.quick_jumper_suffix,
+                    self.quick_jumper_go_button,
+                    self.disabled,
+                    emit_page,
+                    theme,
+                ));
+            }
+            bar = bar.child(options_row);
         }
 
         bar

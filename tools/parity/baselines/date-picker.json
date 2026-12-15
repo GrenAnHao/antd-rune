@@ -1,0 +1,15 @@
+{
+  "component": "date-picker",
+  "mapped_demos": 25,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 25,
+  "total_findings": 400,
+  "findings_by_category": {
+    "missing-element": 115,
+    "extra-element": 208,
+    "layout-major": 56,
+    "layout-minor": 19,
+    "color": 2
+  }
+}

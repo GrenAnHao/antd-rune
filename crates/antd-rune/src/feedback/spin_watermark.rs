@@ -1,11 +1,14 @@
 //! Ant Design `Spin` (4-petal GPU dot spinner, custom `indicator`, `percent` ring, `wrap_content`,
 //! `fullscreen` overlay) and `Watermark` (single/multi-line, custom `rotate`, `opacity`, `font_size`, `gap`).
 
+use std::f32::consts::{FRAC_PI_2, TAU};
+
 use rune::{
-    Anim, Color, Curve, Easing, El, Icon, LineCap, LoopSpec, Shape, Transition, Tx, canvas_with,
+    Anim, Color, Curve, Easing, El, Icon, LoopSpec, Transition, Tx,
     col, el, icon, row, text,
 };
 
+use super::circular_arc::{ArcCap, CircularArcSpec, build_circular_arc};
 use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
@@ -83,26 +86,20 @@ impl Spin {
         if let Some(pct) = percent {
             let sw = (box_sz * 0.14).clamp(2.0, 4.0);
             let frac = (pct / 100.0).clamp(0.0, 1.0);
-            return canvas_with(move |b, _| {
-                let cx = b[0] * 0.5;
-                let cy = b[1] * 0.5;
-                let rad = (cx.min(cy) - sw * 0.5 - 0.5).max(3.0);
-                let arc = |end_f: f32| -> Vec<[f32; 2]> {
-                    let n = ((40.0 * end_f).ceil() as usize).max(2);
-                    (0..=n)
-                        .map(|i| {
-                            let a = (-90.0 + 360.0 * end_f * (i as f32 / n as f32)).to_radians();
-                            [cx + rad * a.cos(), cy + rad * a.sin()]
-                        })
-                        .collect()
-                };
-                let mut shape = Shape::new().stroke_with(arc(1.0), false, sw, LineCap::Round, trail_color);
-                if frac > 0.005 {
-                    shape = shape.stroke_with(arc(frac), false, sw, LineCap::Round, fg_color);
-                }
-                shape
-            })
-            .size(box_sz, box_sz);
+            return build_circular_arc(CircularArcSpec {
+                size: box_sz,
+                stroke_width: sw,
+                start_rad: -FRAC_PI_2,
+                sweep_rad: TAU,
+                frac,
+                success_frac: None,
+                cap: ArcCap::Round,
+                steps: None,
+                trail_color,
+                active_color: fg_color,
+                success_color: fg_color,
+                gradient_stops: None,
+            });
         }
 
         let cell_sz = (box_sz - 2.0) * 0.5;
@@ -203,6 +200,9 @@ impl Spin {
             .opacity(if self.spinning { 0.65 } else { 0.0 })
             .opacity_motion(opacity_anim)
             .a11y_hidden();
+        if theme.motion {
+            backdrop = backdrop.animated_changes();
+        }
         if !self.spinning {
             backdrop = backdrop.inert();
         }
