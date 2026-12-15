@@ -258,7 +258,7 @@ let guarded_card = Spin::new()
 
 ### `IconSource`, `Slot`, and `PartModifiers`
 
-- **`IconSource`**: Buttons and menu items accept `impl Into<IconSource>` — pass `&icons::SETTING` directly, or use `IconSource::svg(...)`, `IconSource::from_restricted_svg(...)`, or `IconSource::custom(|cx| ...)`.
+- **`IconSource`**: Buttons and menu items accept `impl Into<IconSource>` — pass `&icons::SETTING` directly, or use `IconSource::svg(...)`, `IconSource::from_restricted_svg(...)`, or `IconSource::custom(|cx, size, color| ...)`.
 - **`Slot`**: Defer custom child rendering until evaluated under the local `UiCtx` (`Slot::render(|scx| ...)`), preserving custom search text via `.with_search_text(...)` and realizing with `.render_el(&local_cx)`.
 - **`PartModifiers`**: Customize semantic subparts without breaking built-in styles or tokens:
 
