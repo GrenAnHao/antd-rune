@@ -140,6 +140,7 @@ dependencies = [
  "antd-primitives",
  "antd-rune",
  "antd-tokens",
+ "antd-widgets",
  "rune",
  "rune-headless",
  "serde",
@@ -151,6 +152,16 @@ name = "antd-tokens"
 version = "0.1.0"
 dependencies = [
  "rune",
+]
+
+[[package]]
+name = "antd-widgets"
+version = "0.1.0"
+dependencies = [
+ "antd-primitives",
+ "antd-tokens",
+ "rune",
+ "rune-headless",
 ]
 
 [[package]]

@@ -11,17 +11,44 @@ import concurrent.futures
 import glob
 import os
 import re
+import subprocess
 import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REF_ANTD = ROOT / ".ref" / "ant-design"
-REF_ICONS = ROOT / ".ref" / "ant-design-icons" / "packages" / "icons-svg" / "svg"
 
-ICONS_DIR = ROOT / "crates" / "antd-rune" / "src" / "icons"
-CRATE_SVG_DIR = ROOT / "crates" / "antd-rune" / "assets" / "svg"
+
+def resolve_ref_root() -> Path:
+    local_ref = ROOT / ".ref"
+    if local_ref.exists():
+        return local_ref
+    try:
+        common = subprocess.check_output(
+            ["git", "-C", str(ROOT), "rev-parse", "--git-common-dir"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+        if common:
+            common_path = Path(common)
+            if not common_path.is_absolute():
+                common_path = (ROOT / common_path).resolve()
+            cand = common_path.parent / ".ref"
+            if cand.exists():
+                return cand
+    except Exception:
+        pass
+    return local_ref
+
+
+REF_ROOT = resolve_ref_root()
+REF_ANTD = REF_ROOT / "ant-design"
+REF_ICONS = REF_ROOT / "ant-design-icons" / "packages" / "icons-svg" / "svg"
+
+CORE_ICONS_RS = ROOT / "crates" / "antd-primitives" / "src" / "core_icons.rs"
+ICONS_DIR = ROOT / "crates" / "antd-widgets" / "src" / "icons"
+CRATE_SVG_DIR = ROOT / "crates" / "antd-widgets" / "assets" / "svg"
 GALLERY_COVERS_DIR = ROOT / "examples" / "antd-gallery" / "assets" / "covers"
 GALLERY_COVERS_RS = ROOT / "examples" / "antd-gallery" / "src" / "official_covers.rs"
 
@@ -98,6 +125,7 @@ OUTLINED_SPECS: list[tuple[str, str, str, str]] = [
     ("FILE_TEXT", "FileTextOutlined", "outlined", "file-text"),
     ("TABLE_ICON", "TableOutlined", "outlined", "table"),
     ("FORM_ICON", "FormOutlined", "outlined", "form"),
+    ("HOLDER_ICON", "HolderOutlined", "outlined", "holder"),
     ("APPSTORE", "AppstoreOutlined", "outlined", "appstore"),
     ("SUN", "SunOutlined", "outlined", "sun"),
     ("MOON", "MoonOutlined", "outlined", "moon"),
@@ -235,7 +263,57 @@ FILLED_SPECS: list[tuple[str, str, str, str]] = [
 
 TWO_TONE_SPECS: list[tuple[str, str, str, str, str, str]] = [
     ("EYE_TWO_TONE", "EyeTwoTone", "twotone", "eye", "#E6F4FF", "#1677FF"),
+    ("SMILE_TWO_TONE", "SmileTwoTone", "twotone", "smile", "#E6F4FF", "#1677FF"),
+    ("HEART_TWO_TONE", "HeartTwoTone", "twotone", "heart", "#FFF0F6", "#EB2F96"),
+    ("CHECK_CIRCLE_TWO_TONE", "CheckCircleTwoTone", "twotone", "check-circle", "#F6FFED", "#52C41A"),
 ]
+
+# Non-core icons required by internal widget chrome even when `full-icons` is disabled.
+WIDGET_CHROME_ICONS: set[str] = {
+    # Outlined chrome
+    "CALENDAR",
+    "CHECK_CIRCLE",
+    "CLOSE_CIRCLE",
+    "DOUBLE_LEFT",
+    "DOUBLE_RIGHT",
+    "DOWNLOAD",
+    "ELLIPSIS",
+    "EXCLAMATION_CIRCLE",
+    "EYE",
+    "EYE_INVISIBLE",
+    "FOLDER",
+    "HOLDER_ICON",
+    "INFO_CIRCLE",
+    "LOADING",
+    "MENU",
+    "MINUS_CIRCLE",
+    "MORE",
+    "PICTURE",
+    "QUESTION_CIRCLE",
+    "RELOAD",
+    "ROTATE_LEFT",
+    "ROTATE_RIGHT",
+    "SWAP",
+    "SWAP_RIGHT",
+    "UNDO",
+    "VERTICAL_ALIGN_TOP",
+    "ZOOM_IN",
+    "ZOOM_OUT",
+    # Filled chrome
+    "CARET_RIGHT",
+    "CHECK_CIRCLE_FILLED",
+    "EXCLAMATION_CIRCLE_FILLED",
+    "INFO_CIRCLE_FILLED",
+    "STAR_FILLED",
+    "WARNING_FILLED",
+}
+
+
+def load_core_icon_names() -> set[str]:
+    if not CORE_ICONS_RS.exists():
+        return set()
+    txt = CORE_ICONS_RS.read_text(encoding="utf-8")
+    return set(re.findall(r"^pub static ([A-Z0-9_]+):\s*Icon\b", txt, flags=re.M))
 
 
 def extract_twotone_svg(svg_path: Path, secondary_hex: str, primary_hex: str) -> str:
@@ -243,6 +321,8 @@ def extract_twotone_svg(svg_path: Path, secondary_hex: str, primary_hex: str) ->
     raw = re.sub(r"<\?xml[^>]*\?>", "", raw).strip()
     raw = re.sub(r"<!--.*?-->", "", raw, flags=re.S).strip()
     raw = raw.replace('fill="#D9D9D9"', f'fill="{secondary_hex}"')
+    raw = raw.replace('fill="#E6E6E6"', f'fill="{secondary_hex}"')
+    raw = raw.replace('fill="#333"', f'fill="{primary_hex}"')
     raw = re.sub(r"<path(?=\s+d=)", f'<path fill="{primary_hex}"', raw)
     return re.sub(r"\s+", " ", raw).replace("> <", "><")
 
@@ -272,12 +352,31 @@ def extract_icon_svg(svg_path: Path) -> tuple[float, str]:
     return 0.0, f'<svg viewBox="{vb}">{inner}</svg>'
 
 
+def write_or_check(out_path: Path, content: str, check: bool, label: str) -> bool:
+    if check:
+        if not out_path.exists():
+            print(f"OUT OF SYNC (missing): {out_path.relative_to(ROOT)}", file=sys.stderr)
+            return False
+        existing = out_path.read_text(encoding="utf-8")
+        if existing != content:
+            print(f"OUT OF SYNC (differs): {out_path.relative_to(ROOT)}", file=sys.stderr)
+            return False
+        print(f"OK {out_path.relative_to(ROOT)} ({label})")
+        return True
+    out_path.write_text(content, encoding="utf-8")
+    print(f"Wrote {out_path.relative_to(ROOT)} ({label})")
+    return True
+
+
 def write_icon_module(
     out_path: Path,
     header_doc: str,
     specs: list[tuple[str, str, str, str]],
     two_tone_specs: list[tuple[str, str, str, str, str, str]] | None = None,
-) -> None:
+    core_names: set[str] | None = None,
+    check: bool = False,
+) -> bool:
+    core = core_names or set()
     lines = [
         f"//! {header_doc}",
         "//!",
@@ -286,15 +385,37 @@ def write_icon_module(
         "use rune::Icon;",
         "",
     ]
-    for const_name, display_name, theme_dir, stem in specs:
+
+    reexported_core = sorted(const_name for const_name, _, _, _ in specs if const_name in core)
+    if reexported_core:
+        if len(reexported_core) <= 4:
+            lines.append(f"pub use antd_primitives::core_icons::{{{', '.join(reexported_core)}}};")
+        else:
+            lines.append("pub use antd_primitives::core_icons::{")
+            lines.append(f"    {', '.join(reexported_core)},")
+            lines.append("};")
+
+    def format_mono(const_name: str, theme_dir: str, stem: str) -> str:
         svg_file = REF_ICONS / theme_dir / f"{stem}.svg"
         if not svg_file.exists():
             raise FileNotFoundError(f"Missing official Ant Design icon SVG: {svg_file}")
         view, body = extract_icon_svg(svg_file)
         icon_id = f"antd-{theme_dir}-{stem}"
-        lines.append(
-            f"pub static {const_name}: Icon = Icon {{ name: {rust_raw_str(icon_id)}, view: {view:.1f}, body: {rust_raw_str(body)} }};"
-        )
+        return f"pub static {const_name}: Icon = Icon {{ name: {rust_raw_str(icon_id)}, view: {view:.1f}, body: {rust_raw_str(body)} }};"
+
+    chrome_specs = [s for s in specs if s[0] not in core and s[0] in WIDGET_CHROME_ICONS]
+    catalog_specs = [s for s in specs if s[0] not in core and s[0] not in WIDGET_CHROME_ICONS]
+
+    for const_name, _, theme_dir, stem in chrome_specs:
+        lines.append(format_mono(const_name, theme_dir, stem))
+
+    lines.append("")
+    lines.append('#[cfg(feature = "full-icons")]')
+    lines.append("mod full_catalog {")
+    lines.append("    use super::*;")
+    lines.append("")
+    for const_name, _, theme_dir, stem in catalog_specs:
+        lines.append(f"    {format_mono(const_name, theme_dir, stem)}")
     if two_tone_specs:
         for const_name, _, theme_dir, stem, secondary_hex, primary_hex in two_tone_specs:
             svg_file = REF_ICONS / theme_dir / f"{stem}.svg"
@@ -303,16 +424,20 @@ def write_icon_module(
             svg_str = extract_twotone_svg(svg_file, secondary_hex, primary_hex)
             icon_id = f"antd-{theme_dir}-{stem}"
             lines.append(
-                f"pub static {const_name}: Icon = Icon::svg({rust_raw_str(icon_id)}, {rust_raw_str(svg_str)});"
+                f"    pub static {const_name}: Icon = Icon::svg({rust_raw_str(icon_id)}, {rust_raw_str(svg_str)});"
             )
     lines.append("")
-    lines.append("pub const LIST: &[(&str, &Icon)] = &[")
+    lines.append("    pub const LIST: &[(&str, &Icon)] = &[")
     for const_name, display_name, _, _ in specs:
-        lines.append(f'    ("{display_name}", &{const_name}),')
-    lines.append("];")
+        lines.append(f'        ("{display_name}", &{const_name}),')
+    lines.append("    ];")
+    lines.append("}")
+    lines.append('#[cfg(feature = "full-icons")]')
+    lines.append("pub use full_catalog::*;")
     lines.append("")
-    out_path.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {out_path.relative_to(ROOT)} ({len(specs)} icons)")
+
+    content = "\n".join(lines)
+    return write_or_check(out_path, content, check, f"{len(specs)} icons")
 
 
 def jsx_to_svg(jsx_svg: str, replacements: dict[str, str] | None = None) -> str:
@@ -375,19 +500,30 @@ def blend_rgba(fg_rgb: tuple[int, int, int], alpha: float, bg_rgb: tuple[int, in
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
-def sync_illustrations() -> None:
-    CRATE_SVG_DIR.mkdir(parents=True, exist_ok=True)
+def sync_illustrations(check: bool = False) -> bool:
+    if not check:
+        CRATE_SVG_DIR.mkdir(parents=True, exist_ok=True)
+    ok = True
 
     # 1. Official Ant Design brand logo SVG
-    req = urllib.request.Request(ANT_LOGO_URL, headers={"User-Agent": "antd-rune-sync/1.0"})
-    logo_raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
-    logo_clean = re.sub(r"<\?xml[^>]*\?>", "", logo_raw).strip()
-    logo_clean = re.sub(r"<!--.*?-->", "", logo_clean, flags=re.S).strip()
-    logo_clean = re.sub(r"<title>.*?</title>", "", logo_clean, flags=re.S)
-    logo_clean = re.sub(r"<desc>.*?</desc>", "", logo_clean, flags=re.S)
-    ET.fromstring(logo_clean)
-    (CRATE_SVG_DIR / "ant-logo.svg").write_text(logo_clean, encoding="utf-8")
-    print(f"Synced official logo -> crates/antd-rune/assets/svg/ant-logo.svg ({len(logo_clean)} bytes)")
+    logo_path = CRATE_SVG_DIR / "ant-logo.svg"
+    if check:
+        if not logo_path.exists():
+            print(f"OUT OF SYNC (missing): {logo_path.relative_to(ROOT)}", file=sys.stderr)
+            ok = False
+        else:
+            ET.fromstring(logo_path.read_text(encoding="utf-8"))
+            print(f"OK {logo_path.relative_to(ROOT)}")
+    else:
+        req = urllib.request.Request(ANT_LOGO_URL, headers={"User-Agent": "antd-rune-sync/1.0"})
+        logo_raw = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+        logo_clean = re.sub(r"<\?xml[^>]*\?>", "", logo_raw).strip()
+        logo_clean = re.sub(r"<!--.*?-->", "", logo_clean, flags=re.S).strip()
+        logo_clean = re.sub(r"<title>.*?</title>", "", logo_clean, flags=re.S)
+        logo_clean = re.sub(r"<desc>.*?</desc>", "", logo_clean, flags=re.S)
+        ET.fromstring(logo_clean)
+        logo_path.write_text(logo_clean, encoding="utf-8")
+        print(f"Synced official logo -> crates/antd-widgets/assets/svg/ant-logo.svg ({len(logo_clean)} bytes)")
 
     # 2. Official Empty (Default + Simple, Light & Dark) from .ref/ant-design/components/empty/
     # Light: container=#FFFFFF, fill=rgba(0,0,0,0.15), fillSecondary=0.06, fillTertiary=0.04, fillQuaternary=0.02, textQuaternary=0.25
@@ -419,18 +555,14 @@ def sync_illustrations() -> None:
         "contentColor": blend_rgba((255, 255, 255), 0.04, (20, 20, 20)),
     }
 
-    (CRATE_SVG_DIR / "empty-default-light.svg").write_text(
-        extract_tsx_svg(REF_ANTD / "components" / "empty" / "empty.tsx", empty_light), encoding="utf-8"
-    )
-    (CRATE_SVG_DIR / "empty-default-dark.svg").write_text(
-        extract_tsx_svg(REF_ANTD / "components" / "empty" / "empty.tsx", empty_dark), encoding="utf-8"
-    )
-    (CRATE_SVG_DIR / "empty-simple-light.svg").write_text(
-        extract_tsx_svg(REF_ANTD / "components" / "empty" / "simple.tsx", simple_light), encoding="utf-8"
-    )
-    (CRATE_SVG_DIR / "empty-simple-dark.svg").write_text(
-        extract_tsx_svg(REF_ANTD / "components" / "empty" / "simple.tsx", simple_dark), encoding="utf-8"
-    )
+    for out_name, tsx_sub, palette in [
+        ("empty-default-light.svg", "empty.tsx", empty_light),
+        ("empty-default-dark.svg", "empty.tsx", empty_dark),
+        ("empty-simple-light.svg", "simple.tsx", simple_light),
+        ("empty-simple-dark.svg", "simple.tsx", simple_dark),
+    ]:
+        svg_str = extract_tsx_svg(REF_ANTD / "components" / "empty" / tsx_sub, palette)
+        ok &= write_or_check(CRATE_SVG_DIR / out_name, svg_str, check, f"{len(svg_str)} bytes")
 
     # 3. Official Result 403 / 404 / 500 illustrations
     for out_name, tsx_name in [
@@ -439,8 +571,8 @@ def sync_illustrations() -> None:
         ("result-500.svg", "serverError.tsx"),
     ]:
         svg_str = extract_tsx_svg(REF_ANTD / "components" / "result" / tsx_name)
-        (CRATE_SVG_DIR / out_name).write_text(svg_str, encoding="utf-8")
-        print(f"Extracted official illustration -> crates/antd-rune/assets/svg/{out_name} ({len(svg_str)} bytes)")
+        ok &= write_or_check(CRATE_SVG_DIR / out_name, svg_str, check, f"{len(svg_str)} bytes")
+    return ok
 
 
 def parse_gallery_slugs() -> list[str]:
@@ -756,15 +888,36 @@ def sync_overview_covers() -> None:
 
 
 def main() -> None:
+    args = sys.argv[1:]
+    check = "--check" in args
+    icons_only = "--icons-only" in args
     if not REF_ANTD.exists() or not REF_ICONS.exists():
         sys.exit("ERROR: .ref/ant-design or .ref/ant-design-icons missing. Run git clone first.")
-    ICONS_DIR.mkdir(parents=True, exist_ok=True)
-    write_icon_module(ICONS_DIR / "outlined.rs", "Official Ant Design Outlined SVG icons (`@ant-design/icons-svg`).", OUTLINED_SPECS)
-    write_icon_module(ICONS_DIR / "filled.rs", "Official Ant Design Filled SVG icons (`@ant-design/icons-svg`).", FILLED_SPECS, TWO_TONE_SPECS)
-    if "--icons-only" in sys.argv[1:]:
-        return
-    sync_illustrations()
-    sync_overview_covers()
+    if not check:
+        ICONS_DIR.mkdir(parents=True, exist_ok=True)
+    core_names = load_core_icon_names()
+    ok = True
+    ok &= write_icon_module(
+        ICONS_DIR / "outlined.rs",
+        "Official Ant Design Outlined SVG icons (`@ant-design/icons-svg`).",
+        OUTLINED_SPECS,
+        core_names=core_names,
+        check=check,
+    )
+    ok &= write_icon_module(
+        ICONS_DIR / "filled.rs",
+        "Official Ant Design Filled SVG icons (`@ant-design/icons-svg`).",
+        FILLED_SPECS,
+        TWO_TONE_SPECS,
+        core_names=core_names,
+        check=check,
+    )
+    if not icons_only:
+        ok &= sync_illustrations(check=check)
+        if not check:
+            sync_overview_covers()
+    if check and not ok:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

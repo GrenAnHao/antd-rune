@@ -39,13 +39,15 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// 1. Guard: zero erroneous `.hover(color)` calls in `crates/antd-rune/src` or `examples/`
+/// 1. Guard: zero erroneous `.hover(color)` calls in `crates/*/src` or `examples/`
 /// (in Rune `.hover(c)` paints an opaque overlay rect over text instead of changing ink color).
 #[test]
 fn static_guard_no_erroneous_hover_overlay_on_text() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     let mut files = Vec::new();
-    collect_rs_files(&root.join("crates/antd-rune/src"), &mut files);
+    for crate_name in ["antd-tokens", "antd-primitives", "antd-widgets", "antd-rune"] {
+        collect_rs_files(&root.join("crates").join(crate_name).join("src"), &mut files);
+    }
     collect_rs_files(&root.join("examples"), &mut files);
     assert!(!files.is_empty());
 

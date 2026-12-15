@@ -2,16 +2,33 @@
 
 #![forbid(unsafe_code)]
 
-pub mod app_root;
-pub mod data_display;
-pub mod data_entry;
+pub mod app_root {
+    //! `AntApp` re-export plus `AppFeedback` (under `feedback` feature).
+
+    pub use antd_primitives::app_root::{
+        AntApp, configure_cx, default_font_families, default_font_smoothing,
+    };
+    #[cfg(feature = "feedback")]
+    pub use antd_widgets::feedback::{AppFeedback, AppModalDialog};
+}
+
 pub mod desktop;
-pub mod feedback;
-pub mod general;
-pub mod icons;
-pub mod layout;
-pub mod navigation;
-pub mod other;
+
+#[cfg(feature = "data-display")]
+pub use antd_widgets::data_display;
+#[cfg(feature = "data-entry")]
+pub use antd_widgets::data_entry;
+#[cfg(feature = "feedback")]
+pub use antd_widgets::feedback;
+#[cfg(feature = "general")]
+pub use antd_widgets::general;
+pub use antd_widgets::icons;
+#[cfg(feature = "layout")]
+pub use antd_widgets::layout;
+#[cfg(feature = "navigation")]
+pub use antd_widgets::navigation;
+#[cfg(feature = "other")]
+pub use antd_widgets::other;
 
 pub use antd_primitives::{context, host, motion, overlay, primitives, store, wave};
 #[cfg(any(test, feature = "testing"))]
@@ -26,24 +43,31 @@ pub mod theme {
     pub use antd_tokens::theme::*;
 }
 
-pub use app_root::{
-    AntApp, AppFeedback, AppModalDialog, configure_cx, default_font_families, default_font_smoothing,
-};
+pub use app_root::{AntApp, configure_cx, default_font_families, default_font_smoothing};
+#[cfg(feature = "feedback")]
+pub use app_root::{AppFeedback, AppModalDialog};
 pub use context::{FieldScope, UiCtx};
+#[cfg(feature = "data-display")]
 pub use data_display::*;
+#[cfg(feature = "data-entry")]
 pub use data_entry::*;
 pub use desktop::*;
+#[cfg(feature = "feedback")]
 pub use feedback::*;
+#[cfg(feature = "general")]
 pub use general::*;
 pub use host::{
     ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
     HeadlessHost, NoopHost, WindowAction, WindowControlProvider,
 };
 pub use icons::AntIcon;
+#[cfg(feature = "layout")]
 pub use layout::*;
 pub use locale::{AntLocale, CustomLocale, LocaleExtensions};
 pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
+#[cfg(feature = "navigation")]
 pub use navigation::*;
+#[cfg(feature = "other")]
 pub use other::*;
 pub use overlay::{OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier};
 pub use primitives::{
@@ -66,23 +90,32 @@ pub use types::{
 
 pub mod prelude {
     pub use crate::app_root::{
-        AntApp, AppFeedback, configure_cx, default_font_families, default_font_smoothing,
+        AntApp, configure_cx, default_font_families, default_font_smoothing,
     };
+    #[cfg(feature = "feedback")]
+    pub use crate::app_root::AppFeedback;
     pub use crate::context::{FieldScope, UiCtx};
+    #[cfg(feature = "data-display")]
     pub use crate::data_display::*;
+    #[cfg(feature = "data-entry")]
     pub use crate::data_entry::*;
     pub use crate::desktop::*;
+    #[cfg(feature = "feedback")]
     pub use crate::feedback::*;
+    #[cfg(feature = "general")]
     pub use crate::general::*;
     pub use crate::host::{
         ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
         HeadlessHost, WindowAction, WindowControlProvider,
     };
     pub use crate::icons::{self, AntIcon};
+    #[cfg(feature = "layout")]
     pub use crate::layout::*;
     pub use crate::locale::{AntLocale, CustomLocale, LocaleExtensions};
     pub use crate::motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
+    #[cfg(feature = "navigation")]
     pub use crate::navigation::*;
+    #[cfg(feature = "other")]
     pub use crate::other::*;
     pub use crate::overlay::{
         OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier,
