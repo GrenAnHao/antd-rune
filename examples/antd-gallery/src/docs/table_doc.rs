@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use antd_rune::data_display::table::{
     ColumnWidth, SortOrder, Table, TableColumn, TableColumnDefaults, TableFilterDropdownCtx,
     TableFilterMode, TableFilterOption, TablePaginationConfig, TablePaginationPosition,
-    TableRowSelection, TableSelectionItem, TableSelectionType, TableSortState,
+    TableRowSelection, TableSelectionItem, TableSelectionType,
     reset_table_filters_in_store,
 };
 use antd_rune::icons;
@@ -49,7 +49,6 @@ struct TableCoreLocal {
     loading: bool,
     size: ComponentSize,
     bordered: bool,
-    multi_sorts: Vec<TableSortState>,
     reset_filters: HashMap<String, Vec<String>>,
     reset_sort: Option<(&'static str, SortOrder)>,
     custom_filter_text: String,
@@ -68,7 +67,6 @@ impl Default for TableCoreLocal {
             loading: false,
             size: ComponentSize::Middle,
             bordered: false,
-            multi_sorts: Vec::new(),
             reset_filters: HashMap::new(),
             reset_sort: None,
             custom_filter_text: String::new(),
@@ -361,7 +359,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             })
             .build(cx),
         );
-    let _ = (reset_table_filters_in_store, icons::SEARCH);
+    let _ = (reset_table_filters_in_store, &icons::SEARCH);
 
     // 7. custom-filter-panel
     let cfp_q = st.custom_filter_applied.trim().to_lowercase();
@@ -394,7 +392,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                                 .focusable(true)
                                 .child(text(if q_txt.is_empty() { "Search name".to_owned() } else { q_txt }).font(t.font_sm()).color(t.color_text))
                                 .on_press(TxHandler::from_erased(|_, tx| tx.focus("tbl-doc-cfp-input", true)))
-                                .on_key_handler(KeyHandler::from_erased(|mut s, ev, _| {
+                                .on_key_handler(KeyHandler::from_erased(|s, ev, _| {
                                     let g = s.downcast::<GalleryState>();
                                     match &ev.key {
                                         Key::Text(ch) => {
@@ -417,7 +415,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                                     Button::new("Search")
                                         .primary()
                                         .size(ComponentSize::Small)
-                                        .on_press_handler(TxHandler::from_erased(move |mut s, tx| {
+                                        .on_press_handler(TxHandler::from_erased(move |s, tx| {
                                             let g = s.downcast::<GalleryState>();
                                             mutate_doc::<TableCoreLocal>(g, "table", "state", |d| {
                                                 d.custom_filter_applied = d.custom_filter_text.clone();
@@ -461,7 +459,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             TableColumn::text("age", "Age", ColumnWidth::Fixed(80.0), |r: &PersonRow| r.age.to_string()),
             TableColumn::text("address", "Address", ColumnWidth::Flex(1.4), |r: &PersonRow| r.address.into()),
             TableColumn::custom("tag", "Tags", ColumnWidth::Fixed(100.0), |r: &PersonRow, _, c| {
-                Tag::new(r.tag).preset(PresetColor::GeekBlue).build(c)
+                Tag::new(r.tag).preset(PresetColor::Geekblue).build(c)
             }),
         ],
         &rows,

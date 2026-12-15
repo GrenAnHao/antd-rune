@@ -59,7 +59,11 @@ impl ComponentMeta {
 }
 
 pub fn find_component(slug: &str) -> Option<&'static ComponentMeta> {
-    ALL_COMPONENTS.iter().find(|c| c.slug == slug)
+    if slug == "border-beam" {
+        Some(&crate::catalog_more::BORDER_BEAM_META)
+    } else {
+        ALL_COMPONENTS.iter().find(|c| c.slug == slug)
+    }
 }
 
 /// Compile-time verified Part A (`36` components: General 4 + Layout 7 + Navigation 7 + Data Entry 18).

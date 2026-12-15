@@ -7,7 +7,7 @@ use antd_rune::data_display::table::{
     TableSummaryFixed, TableSummaryRow,
 };
 use antd_rune::prelude::*;
-use rune::{Align, El, ScrollSpec, col, el, row, text};
+use rune::{Align, El, ScrollSpec, col, el, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};

@@ -42,6 +42,8 @@ pub fn collect_all_demos() -> Vec<(String, String, String)> {
         let doc_cx = cx.with_scope(&format!("doc/{}", comp.slug));
         let _ = docs::render_component_doc(comp.slug, &s, &doc_cx);
     }
+    let bb_cx = cx.with_scope("doc/border-beam");
+    let _ = docs::render_component_doc("border-beam", &s, &bb_cx);
     code_box::take_demo_capture()
 }
 

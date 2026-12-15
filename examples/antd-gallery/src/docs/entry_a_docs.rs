@@ -1,5 +1,5 @@
-//! Dedicated doc pages for Data Entry Part A (`checkbox`, `form`).
-//! `auto-complete`, `cascader`, `color-picker`, `date-picker`, `input`, `input-number`,
+//! Dedicated doc page for Data Entry Part A (`checkbox`).
+//! `auto-complete`, `cascader`, `color-picker`, `date-picker`, `form`, `input`, `input-number`,
 //! and `mentions` are implemented in standalone `*_doc.rs` modules.
 
 use antd_rune::prelude::*;
@@ -9,9 +9,6 @@ use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
-
-#[path = "entry_a_form.rs"]
-mod entry_a_form;
 
 #[derive(Clone)]
 struct CheckboxLocal {
@@ -49,10 +46,7 @@ pub fn render(
     s: &GalleryState,
     cx: &UiCtx,
 ) -> El {
-    match meta.slug {
-        "checkbox" => doc_checkbox(meta, s, cx),
-        _ => entry_a_form::doc_form(meta, s, cx),
-    }
+    doc_checkbox(meta, s, cx)
 }
 
 fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {

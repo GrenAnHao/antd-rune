@@ -65,18 +65,6 @@ pub(super) struct FeedbackDemoState {
     pub wm_opacity: f32,
     pub wm_font_size: f32,
     pub wm_gap: f32,
-    pub affix_top: f32,
-    pub affix_bottom: f32,
-    pub affix_target_pinned: bool,
-    pub app_modal_open: bool,
-    pub cfg_preset: PresetColor,
-    pub cfg_dark: bool,
-    pub cfg_compact: bool,
-    pub cfg_radius: f32,
-    pub cfg_size: ComponentSize,
-    pub cfg_motion: bool,
-    pub cfg_density: DensityProfile,
-    pub cfg_zh: bool,
 }
 
 impl Default for FeedbackDemoState {
@@ -123,18 +111,6 @@ impl Default for FeedbackDemoState {
             wm_opacity: 0.15,
             wm_font_size: 15.0,
             wm_gap: 96.0,
-            affix_top: 100.0,
-            affix_bottom: 100.0,
-            affix_target_pinned: true,
-            app_modal_open: false,
-            cfg_preset: PresetColor::Purple,
-            cfg_dark: false,
-            cfg_compact: false,
-            cfg_radius: 8.0,
-            cfg_size: ComponentSize::Middle,
-            cfg_motion: true,
-            cfg_density: DensityProfile::Standard,
-            cfg_zh: true,
         }
     }
 }
@@ -163,10 +139,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         "result" => part3::doc_result(meta, s, cx),
         "skeleton" => part3::doc_skeleton(meta, s, cx),
         "spin" => part4::doc_spin(meta, s, cx),
-        "watermark" => part4::doc_watermark(meta, s, cx),
-        "affix" => part4::doc_affix(meta, s, cx),
-        "app" => part4::doc_app(meta, s, cx),
-        _ => part4::doc_config_provider(meta, s, cx),
+        _ => part4::doc_watermark(meta, s, cx),
     }
 }
 

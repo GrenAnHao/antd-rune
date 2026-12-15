@@ -25,33 +25,54 @@ pub mod tour;
 pub mod tree;
 
 pub use avatar_badge::{
-    Avatar, AvatarGroup, AvatarShape, AvatarSize, Badge, BadgeRibbon, BadgeSize, BadgeStatus,
-    RibbonPlacement,
+    Avatar, AvatarGroup, AvatarPart, AvatarShape, AvatarSize, Badge, BadgePart, BadgeRibbon,
+    BadgeSize, BadgeStatus, RibbonPlacement, parse_css_color,
 };
-pub use calendar::{Calendar, CalendarMode};
-pub use card::{Card, CardMeta, CardTab, CardType};
+pub use calendar::{Calendar, CalendarHeaderCtx, CalendarMode, CalendarPart, iso_week_number};
+pub use card::{Card, CardGrid, CardMeta, CardPart, CardTab, CardType};
 pub use carousel::{Carousel, CarouselPart, DotPosition};
 pub use collapse::{
     Collapse, CollapsePanel, CollapsePart, CollapsibleType, ExpandIconPlacement,
 };
 pub use collapse_desc::{
-    Countdown, DescriptionItem, Descriptions, DescriptionsLayout, Empty, Statistic,
-    format_statistic_number,
+    Countdown, DescriptionItem, DescriptionSpan, Descriptions, DescriptionsLayout,
+    DescriptionsPart, Empty, EmptyPart, Statistic, StatisticPart, format_statistic_number,
 };
-pub use image::AntImage;
-pub use list_listy::{List, ListItem, ListLayout, Listy};
+pub use image::{
+    AntImage, ImageCoverPlacement, ImageGroupUiState, ImagePart, ImagePlaceholder, ImagePreviewCtx,
+    ImagePreviewGroup, ImageRenderFn, ImageTransform, PreviewImageItem,
+};
+pub use list_listy::{
+    List, ListGrid, ListItem, ListLayout, ListPart, ListReorderHandler, Listy, ListyGroupSpec,
+    ListyPart, array_move,
+};
 pub use popover::{Popover, PopoverPart, PopoverTrigger};
-pub use qrcode::{QrCode, QrErrorLevel, QrStatus, encode_qr_matrix};
+pub use qrcode::{
+    QrCode, QrCodePart, QrErrorLevel, QrStatus, QrStatusInfo, QrStatusRenderFn, QrType,
+    encode_qr_matrix, encode_qr_matrix_with_level, qr_svg_markup,
+};
 pub use segmented_timeline::{
     Segmented, SegmentedOption, SegmentedPart, SegmentedShape, Timeline, TimelineColor,
-    TimelineItem, TimelineMode,
+    TimelineItem, TimelineMode, TimelineOrientation, TimelinePart, TimelineTitleSpan,
+    TimelineVariant,
 };
-pub use table::{ColumnWidth, SortOrder, Table, TableColumn, TableFilterOption};
-pub use tag::{CheckableTag, Tag, TagColor, TagVariant};
+pub use table::{
+    ColumnWidth, SortOrder, TABLE_EXPAND_COLUMN, TABLE_SELECTION_COLUMN, Table, TableCellSpan,
+    TableColumn, TableColumnDefaults, TableExpandIconProps, TableExpandable,
+    TableFilterDropdownCtx, TableFilterMode, TableFilterOption, TableFixed, TablePaginationConfig,
+    TablePaginationPosition, TablePart, TableRowSelection, TableSelectionItem,
+    TableSelectionItemKind, TableSelectionType, TableSortState, TableSorterTooltipMode,
+    TableSticky, TableSummaryCell, TableSummaryFixed, TableSummaryRow,
+    reset_table_filters_in_store,
+};
+pub use tag::{CheckableTag, Tag, TagColor, TagGroup, TagGroupItem, TagPart, TagVariant};
 pub use tooltip::{Tooltip, TooltipGroup, TooltipPart, TooltipTrigger};
 pub use tour::{ActionsRenderInfo, Tour, TourGap, TourPart, TourStep, TourType};
 pub use tree::{
-    Tree, TreeNode, collect_leaf_keys, compute_node_check_state, toggle_tree_node_checked,
+    DirectoryTree, Tree, TreeAllowDrop, TreeDragInfo, TreeDropInfo, TreeDropPosition,
+    TreeExpandAction, TreeNode, TreePart, TreeScrollAlign, apply_tree_drop, collect_leaf_keys,
+    collect_search_expand_keys, compute_node_check_state, insert_tree_node_children,
+    is_tree_descendant, toggle_tree_node_checked, toggle_tree_node_checked_strict,
 };
 
 #[cfg(test)]

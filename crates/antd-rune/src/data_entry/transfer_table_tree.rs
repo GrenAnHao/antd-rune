@@ -510,7 +510,7 @@ impl<S: 'static> TreeTransfer<S> {
             .block_node(true)
             .expanded(expanded)
             .checked(tree_checked)
-            .on_check::<S>(move |s, nk, tx| {
+            .on_check_tx::<S>(move |s, nk, _, tx| {
                 if all_disabled {
                     return;
                 }

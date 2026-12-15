@@ -1,9 +1,6 @@
-//! Dedicated doc pages for Data Entry Part B (`switch`, `transfer`, `upload`).
-//! `radio`, `rate`, `select`, `slider`, `time-picker`, and `tree-select` live in standalone
-//! `*_doc.rs` files.
-
-#[path = "entry_b_pick_transfer.rs"]
-mod entry_b_pick_transfer;
+//! Dedicated doc page for Data Entry Part B (`switch`).
+//! `radio`, `rate`, `select`, `slider`, `time-picker`, `transfer`, `tree-select`, and `upload`
+//! live in standalone `*_doc.rs` files.
 
 use antd_rune::prelude::*;
 use rune::{El, col};
@@ -24,11 +21,7 @@ pub fn render(
     s: &GalleryState,
     cx: &UiCtx,
 ) -> El {
-    match meta.slug {
-        "switch" => doc_switch(meta, s, cx),
-        "transfer" => entry_b_pick_transfer::doc_transfer(meta, s, cx),
-        _ => entry_b_pick_transfer::doc_upload(meta, s, cx),
-    }
+    doc_switch(meta, s, cx)
 }
 
 fn doc_switch(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {

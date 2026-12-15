@@ -407,3 +407,15 @@ pub const PART_B: [ComponentMeta; 35] = [
         keywords: "configprovider theme seedtoken algorithm dark compact",
     },
 ];
+
+/// Companion metadata for standalone `border-beam` isolation/parity routing while keeping `ALL_COMPONENTS.len() == 71`.
+pub const BORDER_BEAM_META: ComponentMeta = ComponentMeta {
+    slug: "border-beam",
+    en: "BorderBeam",
+    zh: "边框流光",
+    category: "other",
+    version_tag: Some("6.0"),
+    summary: "为卡片或容器周界提供 GPU 平滑流光边框特效组件。",
+    when_to_use: &["需要凸显 AI 面板、推荐卡片或活跃状态边界时配合容器使用。"],
+    keywords: "border-beam borderbeam app highlight shader animation",
+};

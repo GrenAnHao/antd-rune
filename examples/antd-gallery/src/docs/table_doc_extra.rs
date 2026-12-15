@@ -9,7 +9,7 @@ use antd_rune::data_display::table::{
 };
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{Align, El, col, el, row, text};
+use rune::{Align, Color, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};

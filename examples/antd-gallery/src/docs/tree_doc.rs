@@ -9,7 +9,7 @@ use antd_rune::data_display::tree::{
 };
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{Cursor, El, Key, KeyHandler, TxHandler, col, el, icon, row, text};
+use rune::{Cursor, El, Key, KeyHandler, TxHandler, col, icon, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -253,7 +253,7 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         .on_press(TxHandler::from_erased(|_, tx| {
                             tx.focus("tree-doc-search-in", true);
                         }))
-                        .on_key_handler(KeyHandler::from_erased(|mut s, ev, _| {
+                        .on_key_handler(KeyHandler::from_erased(|s, ev, _| {
                             let g = s.downcast::<GalleryState>();
                             match &ev.key {
                                 Key::Text(t) => {
