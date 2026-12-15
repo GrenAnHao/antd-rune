@@ -1,7 +1,5 @@
 //! Submodule for `ColorPicker` documentation page.
 
-use std::cell::RefCell;
-
 use antd_rune::data_entry::color_picker::format_color_text;
 use antd_rune::prelude::*;
 use antd_rune::generate_palette;
@@ -9,8 +7,10 @@ use rune::{Color, El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
+#[derive(Clone)]
 struct PickerDemoState {
     fmt_hex_color: Color,
     fmt_hex: ColorFormat,
@@ -35,10 +35,6 @@ impl Default for PickerDemoState {
     }
 }
 
-thread_local! {
-    static PICKER_DEMO: RefCell<PickerDemoState> = RefCell::new(PickerDemoState::default());
-}
-
 fn sync_picked_color(st: &mut GalleryState, c: Color) {
     st.picked_color = c;
     let next_hex = if c.a <= 0.001 {
@@ -58,9 +54,9 @@ fn sync_picked_color(st: &mut GalleryState, c: Color) {
 pub(super) fn doc_color_picker(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let hex_badge = if s.picked_color.a <= 0.001 {
         "transparent".to_owned()
     } else if s.picked_color.a < 0.995 {
@@ -79,25 +75,31 @@ pub(super) fn doc_color_picker(
                 .on_toggle(|st: &mut GalleryState| st.color_open = !st.color_open)
                 .on_close(|st: &mut GalleryState, _| st.color_open = false)
                 .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Tag::new(hex_badge)
                 .color(if s.picked_color.a <= 0.001 { TagColor::Default } else { TagColor::Custom(s.picked_color) })
-                .build(theme),
+                .build(cx),
         );
 
     let d_size = row()
         .flex_wrap().gap(12.0).center_y()
-        .child(ColorPicker::new("cp-doc-sm", s.picked_color).size(ComponentSize::Small).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(theme, layer))
-        .child(ColorPicker::new("cp-doc-md", s.picked_color).size(ComponentSize::Middle).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(theme, layer))
-        .child(ColorPicker::new("cp-doc-lg", s.picked_color).size(ComponentSize::Large).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(theme, layer))
-        .child(ColorPicker::new("cp-doc-dis", s.picked_color).show_text(true).disabled(true).build(theme, layer));
+        .child(ColorPicker::new("cp-doc-sm", s.picked_color).size(ComponentSize::Small).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(cx))
+        .child(ColorPicker::new("cp-doc-md", s.picked_color).size(ComponentSize::Middle).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(cx))
+        .child(ColorPicker::new("cp-doc-lg", s.picked_color).size(ComponentSize::Large).on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c)).build(cx))
+        .child(ColorPicker::new("cp-doc-dis", s.picked_color).show_text(true).disabled(true).build(cx));
 
-    let (c_hex, f_hex, c_hsb, f_hsb, c_rgb, f_rgb, c_pre) = PICKER_DEMO.with(|d| {
-        let st = d.borrow();
-        (st.fmt_hex_color, st.fmt_hex, st.fmt_hsb_color, st.fmt_hsb, st.fmt_rgb_color, st.fmt_rgb, st.preset_color)
-    });
+    let local: PickerDemoState = read_doc(cx, "state");
+    let (c_hex, f_hex, c_hsb, f_hsb, c_rgb, f_rgb, c_pre) = (
+        local.fmt_hex_color,
+        local.fmt_hex,
+        local.fmt_hsb_color,
+        local.fmt_hsb,
+        local.fmt_rgb_color,
+        local.fmt_rgb,
+        local.preset_color,
+    );
     let d_format = col()
         .gap(10.0)
         .child(
@@ -105,9 +107,9 @@ pub(super) fn doc_color_picker(
                 .child(
                     ColorPicker::new("cp-doc-fmt-hex", c_hex)
                         .format(f_hex)
-                        .on_change(|_: &mut GalleryState, c, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_hex_color = c))
-                        .on_format_change(|_: &mut GalleryState, f, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_hex = f))
-                        .build(theme, layer),
+                        .on_change(|st: &mut GalleryState, c, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_hex_color = c))
+                        .on_format_change(|st: &mut GalleryState, f, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_hex = f))
+                        .build(cx),
                 )
                 .child(text(format!("{}: {}", f_hex.label(), format_color_text(c_hex, f_hex, true))).grow(1.0).min_w(0.0).wrap().font(theme.font_code()).color(theme.color_text_secondary)),
         )
@@ -116,9 +118,9 @@ pub(super) fn doc_color_picker(
                 .child(
                     ColorPicker::new("cp-doc-fmt-hsb", c_hsb)
                         .format(f_hsb)
-                        .on_change(|_: &mut GalleryState, c, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_hsb_color = c))
-                        .on_format_change(|_: &mut GalleryState, f, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_hsb = f))
-                        .build(theme, layer),
+                        .on_change(|st: &mut GalleryState, c, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_hsb_color = c))
+                        .on_format_change(|st: &mut GalleryState, f, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_hsb = f))
+                        .build(cx),
                 )
                 .child(text(format!("{}: {}", f_hsb.label(), format_color_text(c_hsb, f_hsb, true))).grow(1.0).min_w(0.0).wrap().font(theme.font_code()).color(theme.color_text_secondary)),
         )
@@ -127,9 +129,9 @@ pub(super) fn doc_color_picker(
                 .child(
                     ColorPicker::new("cp-doc-fmt-rgb", c_rgb)
                         .format(f_rgb)
-                        .on_change(|_: &mut GalleryState, c, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_rgb_color = c))
-                        .on_format_change(|_: &mut GalleryState, f, _| PICKER_DEMO.with(|d| d.borrow_mut().fmt_rgb = f))
-                        .build(theme, layer),
+                        .on_change(|st: &mut GalleryState, c, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_rgb_color = c))
+                        .on_format_change(|st: &mut GalleryState, f, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.fmt_rgb = f))
+                        .build(cx),
                 )
                 .child(text(format!("{}: {}", f_rgb.label(), format_color_text(c_rgb, f_rgb, true))).grow(1.0).min_w(0.0).wrap().font(theme.font_code()).color(theme.color_text_secondary)),
         );
@@ -145,8 +147,8 @@ pub(super) fn doc_color_picker(
             ColorPicker::new("cp-doc-presets", c_pre)
                 .show_text(true)
                 .presets(preset_groups)
-                .on_change(|_: &mut GalleryState, c, _| PICKER_DEMO.with(|d| d.borrow_mut().preset_color = c))
-                .build(theme, layer),
+                .on_change(|st: &mut GalleryState, c, _| mutate_doc::<PickerDemoState>(st, "color-picker", "state", |l| l.preset_color = c))
+                .build(cx),
         )
         .child(
             text("点击色块展开 Primary / Red / Green 10 阶色板")
@@ -162,26 +164,26 @@ pub(super) fn doc_color_picker(
                 .show_text(true)
                 .disabled_alpha(true)
                 .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             ColorPicker::new("cp-doc-clear", s.picked_color)
                 .show_text(true)
                 .allow_clear(true)
                 .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             ColorPicker::new("cp-doc-custom-txt", s.picked_color)
                 .custom_text("Custom Text")
                 .on_change(|st: &mut GalleryState, c, _| sync_picked_color(st, c))
-                .build(theme, layer),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("cp-basic", "基本使用（2D 调色板 · 色相 · 透明度 · HEX 输入）", "支持 2D 饱和度/明度画板 1:1 拖拽与 Esc 取消、平滑彩虹色相滑块、透明度滑块、HEX 输入及 16 色推荐预设。", "ColorPicker::new(\"cp\", s.picked_color).open(s.color_open).show_text(true).allow_clear(true).hex_input(&s.hex_edit, ...).on_change(...).build(&theme, &mut layer)", d_basic),

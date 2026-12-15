@@ -9,16 +9,16 @@ mod part3;
 #[path = "feedback_other_part4.rs"]
 mod part4;
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
+#[derive(Clone)]
 pub(super) struct FeedbackDemoState {
     pub alert_custom_closed: bool,
     pub alert_banner_closed: bool,
@@ -71,6 +71,8 @@ pub(super) struct FeedbackDemoState {
     pub cfg_radius: f32,
     pub cfg_size: ComponentSize,
     pub cfg_motion: bool,
+    pub cfg_density: DensityProfile,
+    pub cfg_zh: bool,
 }
 
 impl Default for FeedbackDemoState {
@@ -127,38 +129,40 @@ impl Default for FeedbackDemoState {
             cfg_radius: 8.0,
             cfg_size: ComponentSize::Middle,
             cfg_motion: true,
+            cfg_density: DensityProfile::Standard,
+            cfg_zh: true,
         }
     }
 }
 
-thread_local! {
-    pub(super) static DEMO: RefCell<FeedbackDemoState> = RefCell::new(FeedbackDemoState::default());
+pub(super) fn read_demo(cx: &UiCtx) -> FeedbackDemoState {
+    read_doc(cx, "state")
 }
 
-pub(super) fn with_demo<R>(f: impl FnOnce(&FeedbackDemoState) -> R) -> R {
-    DEMO.with(|cell| f(&cell.borrow()))
+pub(super) fn mutate_demo(
+    st: &mut GalleryState,
+    slug: &str,
+    f: impl FnOnce(&mut FeedbackDemoState),
+) {
+    mutate_doc::<FeedbackDemoState>(st, slug, "state", f);
 }
 
-pub(super) fn mutate_demo(f: impl FnOnce(&mut FeedbackDemoState)) {
-    DEMO.with(|cell| f(&mut cell.borrow_mut()));
-}
-
-pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     match meta.slug {
-        "alert" => doc_alert(meta, s, theme),
-        "drawer" => doc_drawer(meta, s, theme, layer),
-        "message" => doc_message(meta, s, theme),
-        "modal" => part2::doc_modal(meta, s, theme, layer),
-        "notification" => part2::doc_notification(meta, s, theme),
-        "popconfirm" => part2::doc_popconfirm(meta, s, theme, layer),
-        "progress" => part3::doc_progress(meta, s, theme),
-        "result" => part3::doc_result(meta, s, theme),
-        "skeleton" => part3::doc_skeleton(meta, s, theme),
-        "spin" => part4::doc_spin(meta, s, theme, layer),
-        "watermark" => part4::doc_watermark(meta, s, theme),
-        "affix" => part4::doc_affix(meta, s, theme),
-        "app" => part4::doc_app(meta, s, theme, layer),
-        _ => part4::doc_config_provider(meta, s, theme),
+        "alert" => doc_alert(meta, s, cx),
+        "drawer" => doc_drawer(meta, s, cx),
+        "message" => doc_message(meta, s, cx),
+        "modal" => part2::doc_modal(meta, s, cx),
+        "notification" => part2::doc_notification(meta, s, cx),
+        "popconfirm" => part2::doc_popconfirm(meta, s, cx),
+        "progress" => part3::doc_progress(meta, s, cx),
+        "result" => part3::doc_result(meta, s, cx),
+        "skeleton" => part3::doc_skeleton(meta, s, cx),
+        "spin" => part4::doc_spin(meta, s, cx),
+        "watermark" => part4::doc_watermark(meta, s, cx),
+        "affix" => part4::doc_affix(meta, s, cx),
+        "app" => part4::doc_app(meta, s, cx),
+        _ => part4::doc_config_provider(meta, s, cx),
     }
 }
 
@@ -166,29 +170,31 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
 // 1. Alert
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn doc_alert(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (custom_closed, banner_closed) = with_demo(|d| (d.alert_custom_closed, d.alert_banner_closed));
+fn doc_alert(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (custom_closed, banner_closed) = (d.alert_custom_closed, d.alert_banner_closed);
 
     let d1 = col()
         .gap(12.0)
-        .child(Alert::new("Success Tips").success().show_icon(true).build(theme))
-        .child(Alert::new("Informational Notes").info().show_icon(true).build(theme))
-        .child(Alert::new("Warning").warning().show_icon(true).build(theme))
-        .child(Alert::new("Error").error().show_icon(true).build(theme));
+        .child(Alert::new("Success Tips").success().show_icon(true).build(cx))
+        .child(Alert::new("Informational Notes").info().show_icon(true).build(cx))
+        .child(Alert::new("Warning").warning().show_icon(true).build(cx))
+        .child(Alert::new("Error").error().show_icon(true).build(cx));
 
     let d2 = col()
         .gap(12.0)
-        .child(Alert::new("Success Text · 无边框 Filled 变体").success().filled().show_icon(true).build(theme))
-        .child(Alert::new("Info Text · 无边框 Filled 变体").info().filled().show_icon(true).build(theme))
-        .child(Alert::new("Warning Text · 无边框 Filled 变体").warning().filled().show_icon(true).build(theme))
-        .child(Alert::new("Error Text · 无边框 Filled 变体").error().filled().show_icon(true).build(theme));
+        .child(Alert::new("Success Text · 无边框 Filled 变体").success().filled().show_icon(true).build(cx))
+        .child(Alert::new("Info Text · 无边框 Filled 变体").info().filled().show_icon(true).build(cx))
+        .child(Alert::new("Warning Text · 无边框 Filled 变体").warning().filled().show_icon(true).build(cx))
+        .child(Alert::new("Error Text · 无边框 Filled 变体").error().filled().show_icon(true).build(cx));
 
     let d3 = col()
         .gap(12.0)
-        .child(Alert::new("Success Tips").success().show_icon(true).description("Detailed description and advice about successful copywriting.").build(theme))
-        .child(Alert::new("Informational Notes").info().show_icon(true).description("Additional description and information about copywriting.").build(theme))
-        .child(Alert::new("Warning").warning().show_icon(true).description("This is a warning notice about copywriting.").build(theme))
-        .child(Alert::new("Error").error().show_icon(true).description("This is an error message about copywriting.").build(theme));
+        .child(Alert::new("Success Tips").success().show_icon(true).description("Detailed description and advice about successful copywriting.").build(cx))
+        .child(Alert::new("Informational Notes").info().show_icon(true).description("Additional description and information about copywriting.").build(cx))
+        .child(Alert::new("Warning").warning().show_icon(true).description("This is a warning notice about copywriting.").build(cx))
+        .child(Alert::new("Error").error().show_icon(true).description("This is an error message about copywriting.").build(cx));
 
     let d4 = col()
         .gap(12.0)
@@ -199,14 +205,14 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .show_icon(true)
                 .description("带辅助描述时采用 20px 24px 宽内边距与 24px 线性图标，支持文本拖选与右上角关闭。")
                 .on_close(|st: &mut GalleryState, _| st.alert_visible = false)
-                .build(theme)
+                .build(cx)
         }))
         .children((!s.alert_visible).then(|| {
             Button::new("恢复显示 Alert")
                 .key("al-doc-restore")
                 .size(ComponentSize::Small)
                 .on_press(|st: &mut GalleryState| st.alert_visible = true)
-                .build(theme)
+                .build(cx)
         }))
         .children((!custom_closed).then(|| {
             Alert::new("Custom Close Text · 自定义关闭文字")
@@ -214,36 +220,36 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .info()
                 .show_icon(true)
                 .close_text("Close Now")
-                .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.alert_custom_closed = true))
-                .build(theme)
+                .on_close(|st: &mut GalleryState, _| mutate_demo(st, "alert", |d| d.alert_custom_closed = true))
+                .build(cx)
         }))
         .children(custom_closed.then(|| {
             Button::new("恢复 Close Now 提示")
                 .key("al-doc-restore-txt")
                 .size(ComponentSize::Small)
-                .on_press(|_: &mut GalleryState| mutate_demo(|d| d.alert_custom_closed = false))
-                .build(theme)
+                .on_press(|st: &mut GalleryState| mutate_demo(st, "alert", |d| d.alert_custom_closed = false))
+                .build(cx)
         }));
 
     let d5 = col()
         .gap(12.0)
-        .child(Alert::new("Warning text · Banner 默认 Warning 且带图标").banner(true).build(theme))
+        .child(Alert::new("Warning text · Banner 默认 Warning 且带图标").banner(true).build(cx))
         .children((!banner_closed).then(|| {
             Alert::new("Closable Warning Banner · 顶部无圆角通栏公告")
                 .key("al-doc-banner-cl")
                 .banner(true)
-                .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.alert_banner_closed = true))
-                .build(theme)
+                .on_close(|st: &mut GalleryState, _| mutate_demo(st, "alert", |d| d.alert_banner_closed = true))
+                .build(cx)
         }))
         .children(banner_closed.then(|| {
             Button::new("恢复 Banner")
                 .key("al-doc-banner-restore")
                 .size(ComponentSize::Small)
-                .on_press(|_: &mut GalleryState| mutate_demo(|d| d.alert_banner_closed = false))
-                .build(theme)
+                .on_press(|st: &mut GalleryState| mutate_demo(st, "alert", |d| d.alert_banner_closed = false))
+                .build(cx)
         }))
-        .child(Alert::new("Warning text without icon").banner(true).show_icon(false).build(theme))
-        .child(Alert::new("Error text · 错误通栏公告").error().banner(true).build(theme));
+        .child(Alert::new("Warning text without icon").banner(true).show_icon(false).build(cx))
+        .child(Alert::new("Error text · 错误通栏公告").error().banner(true).build(cx));
 
     let d6 = col()
         .gap(12.0)
@@ -251,27 +257,27 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             Alert::new("Success Tips")
                 .success()
                 .show_icon(true)
-                .action(Button::new("UNDO").key("al-doc-undo").text_btn().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Info, "已撤销上一步操作", tx)).build(theme))
-                .build(theme),
+                .action(Button::new("UNDO").key("al-doc-undo").text_btn().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Info, "已撤销上一步操作", tx)).build(cx))
+                .build(cx),
         )
         .child(
             Alert::new("Error Text")
                 .error()
                 .show_icon(true)
                 .description("Error Description Error Description Error Description.")
-                .action(Button::new("Detail").key("al-doc-action").danger(true).size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Error, "已打开错误详情诊断面板", tx)).build(theme))
-                .build(theme),
+                .action(Button::new("Detail").key("al-doc-action").danger(true).size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Error, "已打开错误详情诊断面板", tx)).build(cx))
+                .build(cx),
         )
         .child(
             Alert::new("Custom Icon · 自定义前置图标")
                 .info()
-                .icon(AntIcon::new(&icons::SMILE).size(16.0).color(theme.primary.base).build(theme))
-                .action(Button::new("Done").key("al-doc-done").text_btn().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "已标记完成", tx)).build(theme))
-                .build(theme),
+                .icon(AntIcon::new(&icons::SMILE).size(16.0).color(theme.primary.base).build(cx))
+                .action(Button::new("Done").key("al-doc-done").text_btn().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "已标记完成", tx)).build(cx))
+                .build(cx),
         );
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("alert-types", "四种样式与图标", "单行模式采用 8px 12px 内边距与 16px 实心图标，严格对应各语义色阶的 step-1 背景与 step-3 描边。", "Alert::new(\"Success Tips\").success().show_icon(true).build(&theme)", d1),
             CodeBoxSpec::new("alert-filled", "无边框 Filled 变体", "Ant Design v6.4 新增 variant=\"filled\"，保留浅色语义背景与圆角但去除外边框。", "Alert::new(\"Info Text\").info().filled().show_icon(true).build(&theme)", d2).ribbon("6.4.0"),
@@ -302,10 +308,17 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
 // 2. Drawer
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let (size_open, size_key, load_open, load_busy, mask_mode, end_close_open) = with_demo(|d| {
-        (d.drw_size_open, d.drw_size_key.clone(), d.drw_load_open, d.drw_load_busy, d.drw_mask_mode, d.drw_end_close_open)
-    });
+fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (size_open, size_key, load_open, load_busy, mask_mode, end_close_open) = (
+        d.drw_size_open,
+        d.drw_size_key,
+        d.drw_load_open,
+        d.drw_load_busy,
+        d.drw_mask_mode,
+        d.drw_end_close_open,
+    );
     let sel = theme.primary.base.alpha(0.22);
 
     let place_key = match s.drawer_placement {
@@ -338,9 +351,9 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
                     _ => DrawerPlacement::Right,
                 };
             })
-            .build(theme),
+            .build(cx),
         )
-        .child(Button::new("Open Drawer 打开抽屉").key("drw-doc-open").primary().on_press(|st: &mut GalleryState| st.drawer_open = true).build(theme));
+        .child(Button::new("Open Drawer 打开抽屉").key("drw-doc-open").primary().on_press(|st: &mut GalleryState| st.drawer_open = true).build(cx));
 
     let d2 = col()
         .gap(12.0)
@@ -356,18 +369,18 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
                 size_key.clone(),
             )
             .option_type(RadioOptionType::Button)
-            .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.drw_size_key = v.to_owned()))
-            .build(theme),
+            .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "drawer", |d| d.drw_size_key = v.to_owned()))
+            .build(cx),
         )
-        .child(row().child(Button::new("Open Preset Size Drawer").key("drw-size-open-btn").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_size_open = true)).build(theme)));
+        .child(row().child(Button::new("Open Preset Size Drawer").key("drw-size-open-btn").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_size_open = true)).build(cx)));
 
     let d3 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Dimmed Mask").key("drw-mask-dim").on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_mask_mode = Some("dim"))).build(theme))
-        .child(Button::new("No Mask 无遮罩").key("drw-mask-none").on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_mask_mode = Some("none"))).build(theme))
-        .child(Button::new("maskClosable = false").key("drw-mask-locked").on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_mask_mode = Some("locked"))).build(theme))
-        .child(Button::new("Close Button at End").key("drw-close-end-btn").on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_end_close_open = true)).build(theme));
+        .child(Button::new("Dimmed Mask").key("drw-mask-dim").on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_mask_mode = Some("dim"))).build(cx))
+        .child(Button::new("No Mask 无遮罩").key("drw-mask-none").on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_mask_mode = Some("none"))).build(cx))
+        .child(Button::new("maskClosable = false").key("drw-mask-locked").on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_mask_mode = Some("locked"))).build(cx))
+        .child(Button::new("Close Button at End").key("drw-close-end-btn").on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_end_close_open = true)).build(cx));
 
     let d4 = row()
         .gap(10.0)
@@ -375,8 +388,8 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
             Button::new("Open Loading Drawer")
                 .key("drw-load-open-btn")
                 .primary()
-                .on_press(|_: &mut GalleryState| mutate_demo(|d| { d.drw_load_open = true; d.drw_load_busy = true; }))
-                .build(theme),
+                .on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| { d.drw_load_open = true; d.drw_load_busy = true; }))
+                .build(cx),
         );
 
     Drawer::new(
@@ -393,12 +406,12 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
     .extra(
         row()
             .gap(8.0)
-            .child(Button::new("Cancel").key("drw-doc-cancel").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.drawer_open = false).build(theme))
-            .child(Button::new("OK").key("drw-doc-ok").primary().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| { st.drawer_open = false; st.messages.push_timed(NoticeKind::Success, "抽屉变更已提交", tx); }).build(theme)),
+            .child(Button::new("Cancel").key("drw-doc-cancel").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.drawer_open = false).build(cx))
+            .child(Button::new("OK").key("drw-doc-ok").primary().size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| { st.drawer_open = false; st.feedback.message.push_timed(NoticeKind::Success, "抽屉变更已提交", tx); }).build(cx)),
     )
     .footer(row().w_full().justify_end().gap(8.0).child(text("Footer · 10px 16px").font(theme.font_sm()).color(theme.color_text_tertiary)))
     .on_close(|st: &mut GalleryState, _| st.drawer_open = false)
-    .build(theme, layer);
+    .build(cx);
 
     let preset_px = match size_key.as_str() {
         "large" => DrawerSize::Large.px(),
@@ -414,9 +427,9 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
     )
     .size(preset_px)
     .focus_return("drw-size-open-btn")
-    .extra(Button::new("Close").key("drw-size-close-extra").size(ComponentSize::Small).on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_size_open = false)).build(theme))
-    .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.drw_size_open = false))
-    .build(theme, layer);
+    .extra(Button::new("Close").key("drw-size-close-extra").size(ComponentSize::Small).on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_size_open = false)).build(cx))
+    .on_close(|st: &mut GalleryState, _| mutate_demo(st, "drawer", |d| d.drw_size_open = false))
+    .build(cx);
 
     if let Some(mode) = mask_mode {
         let (title, show_mask, mask_cl) = match mode {
@@ -438,8 +451,8 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
         )
         .mask(show_mask)
         .mask_closable(mask_cl)
-        .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.drw_mask_mode = None))
-        .build(theme, layer);
+        .on_close(|st: &mut GalleryState, _| mutate_demo(st, "drawer", |d| d.drw_mask_mode = None))
+        .build(cx);
     }
 
     Drawer::new(
@@ -450,8 +463,8 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
     )
     .close_placement(DrawerClosePlacement::End)
     .focus_return("drw-close-end-btn")
-    .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.drw_end_close_open = false))
-    .build(theme, layer);
+    .on_close(|st: &mut GalleryState, _| mutate_demo(st, "drawer", |d| d.drw_end_close_open = false))
+    .build(cx);
 
     Drawer::new(
         "drw-load-panel",
@@ -459,17 +472,17 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
         "Loading Drawer",
         col()
             .gap(12.0)
-            .child(Button::new("Reload Skeleton").key("drw-load-reload").primary().size(ComponentSize::Small).on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_load_busy = true)).build(theme))
+            .child(Button::new("Reload Skeleton").key("drw-load-reload").primary().size(ComponentSize::Small).on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_load_busy = true)).build(cx))
             .child(text("数据已加载完成：Some contents...").font(theme.font_base()).color(theme.color_text).wrap()),
     )
     .loading(load_busy)
-    .extra(Button::new(if load_busy { "Finish Loading" } else { "Show Skeleton" }).key("drw-load-toggle").size(ComponentSize::Small).on_press(|_: &mut GalleryState| mutate_demo(|d| d.drw_load_busy = !d.drw_load_busy)).build(theme))
+    .extra(Button::new(if load_busy { "Finish Loading" } else { "Show Skeleton" }).key("drw-load-toggle").size(ComponentSize::Small).on_press(|st: &mut GalleryState| mutate_demo(st, "drawer", |d| d.drw_load_busy = !d.drw_load_busy)).build(cx))
     .focus_return("drw-load-open-btn")
-    .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.drw_load_open = false))
-    .build(theme, layer);
+    .on_close(|st: &mut GalleryState, _| mutate_demo(st, "drawer", |d| d.drw_load_open = false))
+    .build(cx);
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("drw-placement", "基础抽屉、自定义方位与 Extra/Footer", "选择四方向停靠方位并打开抽屉，支持头部 extra 操作区、底部 footer 分割线、Escape 与焦点归还。", "Drawer::new(\"drw\", s.open, \"Basic Drawer\", body)\n    .placement(DrawerPlacement::Right)\n    .extra(actions).footer(footer)\n    .on_close(|st, _| st.open = false)\n    .build(&theme, &mut layer);", d1),
             CodeBoxSpec::new("drw-size", "预设宽度 (Default / Large)", "提供 DrawerSize::Default (378px)、DrawerSize::Large (736px) 及任意自定义宽度。", "Drawer::new(\"drw\", open, \"Large Drawer\", body)\n    .preset_size(DrawerSize::Large)\n    .build(&theme, &mut layer);", d2),
@@ -498,15 +511,15 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &
 // 3. Message
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn doc_message(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+fn doc_message(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let d1 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Success").key("msg-btn-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "This is a success message", tx)).build(theme))
-        .child(Button::new("Info").key("msg-btn-info").on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Info, "This is an info prompt", tx)).build(theme))
-        .child(Button::new("Warning").key("msg-btn-warn").on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Warning, "This is a warning message", tx)).build(theme))
-        .child(Button::new("Error").key("msg-btn-err").danger(true).on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Error, "This is an error message", tx)).build(theme))
-        .child(Button::new("Loading 加载中").key("msg-btn-load").on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed_with_duration(NoticeKind::Loading, "Action in progress..", 2.5, tx)).build(theme));
+        .child(Button::new("Success").key("msg-btn-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "This is a success message", tx)).build(cx))
+        .child(Button::new("Info").key("msg-btn-info").on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Info, "This is an info prompt", tx)).build(cx))
+        .child(Button::new("Warning").key("msg-btn-warn").on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Warning, "This is a warning message", tx)).build(cx))
+        .child(Button::new("Error").key("msg-btn-err").danger(true).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Error, "This is an error message", tx)).build(cx))
+        .child(Button::new("Loading 加载中").key("msg-btn-load").on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed_with_duration(NoticeKind::Loading, "Action in progress..", 2.5, tx)).build(cx));
 
     let d2 = row()
         .flex_wrap()
@@ -515,17 +528,17 @@ fn doc_message(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             Button::new("10s Duration")
                 .key("msg-btn-10s")
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.messages.push_timed_with_duration(NoticeKind::Success, "This message will disappear in 10 seconds (点击可立即关闭)", 10.0, tx);
+                    st.feedback.message.push_timed_with_duration(NoticeKind::Success, "This message will disappear in 10 seconds (点击可立即关闭)", 10.0, tx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Persistent (duration = 0)")
                 .key("msg-btn-persist")
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.messages.push_timed_with_duration(NoticeKind::Info, "duration = 0 不自动关闭，点击此胶囊或销毁按钮关闭", 0.0, tx);
+                    st.feedback.message.push_timed_with_duration(NoticeKind::Info, "duration = 0 不自动关闭，点击此胶囊或销毁按钮关闭", 0.0, tx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Update Keyed Message")
@@ -533,22 +546,22 @@ fn doc_message(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .primary()
                 .on_press_tx(|st: &mut GalleryState, tx| {
                     let mut step = 0;
-                    mutate_demo(|d| { d.msg_update_step = (d.msg_update_step + 1) % 2; step = d.msg_update_step; });
+                    mutate_demo(st, "message", |d| { d.msg_update_step = (d.msg_update_step + 1) % 2; step = d.msg_update_step; });
                     if step == 1 {
-                        st.messages.push_or_update("updatable", NoticeKind::Loading, "Loading...", 0.0, tx);
+                        st.feedback.message.push_or_update("updatable", NoticeKind::Loading, "Loading...", 0.0, tx);
                     } else {
-                        st.messages.push_or_update("updatable", NoticeKind::Success, "Loaded! 同 key 原地更新成功", 3.0, tx);
+                        st.feedback.message.push_or_update("updatable", NoticeKind::Success, "Loaded! 同 key 原地更新成功", 3.0, tx);
                     }
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Button::new("Destroy All").key("msg-btn-clear").danger(true).on_press(|st: &mut GalleryState| st.messages.destroy_all()).build(theme));
+        .child(Button::new("Destroy All").key("msg-btn-clear").danger(true).on_press(|st: &mut GalleryState| st.feedback.message.destroy_all()).build(cx));
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
-            CodeBoxSpec::new("msg-types", "四种反馈类型与 Loading 加载态", "点击按钮从顶部滑入 9px 12px 悬浮胶囊（16px 实心图标或 GPU 旋转 Loading 图标），3.0s 自动过期或点击立即关闭。", "st.messages.push_timed(NoticeKind::Success, \"This is a success message\", tx);\nst.messages.push_timed_with_duration(NoticeKind::Loading, \"Action in progress..\", 2.5, tx);", d1),
-            CodeBoxSpec::new("msg-duration", "自定义延时、原地更新与全部销毁", "支持自定义 duration（0s 永不自动关闭）、push_or_update 按 key 原地更新消息状态与内容，以及 destroy_all 清空队列。", "st.messages.push_or_update(\"updatable\", NoticeKind::Loading, \"Loading...\", 0.0, tx);\nst.messages.push_or_update(\"updatable\", NoticeKind::Success, \"Loaded!\", 3.0, tx);", d2),
+            CodeBoxSpec::new("msg-types", "四种反馈类型与 Loading 加载态", "点击按钮从顶部滑入 9px 12px 悬浮胶囊（16px 实心图标或 GPU 旋转 Loading 图标），3.0s 自动过期或点击立即关闭。", "st.feedback.message.push_timed(NoticeKind::Success, \"This is a success message\", tx);\nst.feedback.message.push_timed_with_duration(NoticeKind::Loading, \"Action in progress..\", 2.5, tx);", d1),
+            CodeBoxSpec::new("msg-duration", "自定义延时、原地更新与全部销毁", "支持自定义 duration（0s 永不自动关闭）、push_or_update 按 key 原地更新消息状态与内容，以及 destroy_all 清空队列。", "st.feedback.message.push_or_update(\"updatable\", NoticeKind::Loading, \"Loading...\", 0.0, tx);\nst.feedback.message.push_or_update(\"updatable\", NoticeKind::Success, \"Loaded!\", 3.0, tx);", d2),
         ],
         vec![
             ApiRow::new("MessageState::push_timed", "压入定时全局提示（默认 3.0s 自动过期）", "(&mut self, NoticeKind, impl Into<String>, &mut Tx)", "3.0s"),

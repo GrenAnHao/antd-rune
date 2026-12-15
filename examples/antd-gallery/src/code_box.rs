@@ -7,7 +7,7 @@ use antd_rune::prelude::*;
 use rune::{Cursor, El, TextStyle, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
-use crate::state::GalleryState;
+use crate::state::{GalleryShellLocale, GalleryState};
 
 thread_local! {
     static DEMO_LIST_CAPTURE: RefCell<Option<Vec<(String, String, String)>>> = const { RefCell::new(None) };
@@ -61,17 +61,18 @@ impl CodeBoxSpec {
 
 /// Renders one official Ant Design `CodeBox` (live demo + split title/desc + copy/`<>` toolbar + expandable Rust snippet).
 #[inline(never)]
-pub fn render_code_box(spec: CodeBoxSpec, s: &GalleryState, theme: &AntTheme) -> El {
-    render_code_box_bound(spec, s, theme, None)
+pub fn render_code_box(spec: CodeBoxSpec, s: &GalleryState, cx: &UiCtx) -> El {
+    render_code_box_bound(spec, s, cx, None)
 }
 
 #[inline(never)]
 fn render_code_box_bound(
     spec: CodeBoxSpec,
     s: &GalleryState,
-    theme: &AntTheme,
+    cx: &UiCtx,
     anchor_id: Option<&str>,
 ) -> El {
+    let theme = cx.theme();
     let expanded = s.expanded_code.iter().any(|x| x == spec.id);
     let id_for_code = spec.id;
     let code_for_copy = spec.code;
@@ -111,7 +112,7 @@ fn render_code_box_bound(
                         .selectable(true)
                         .selection_color(sel_tint),
                 )
-                .child(AntIcon::new(&icons::EDIT).size(12.0).color(theme.color_text_tertiary).build(theme)),
+                .child(AntIcon::new(&icons::EDIT).size(12.0).color(theme.color_text_tertiary).build(cx)),
         )
         .child(
             text(spec.description)
@@ -138,9 +139,9 @@ fn render_code_box_bound(
         .on_press(move |st: &mut GalleryState, tx: &mut rune::Tx| {
             tx.copy(code_for_copy.to_owned());
             st.copied_count += 1;
-            st.messages.success("代码已复制到剪贴板");
+            st.feedback.message.success("代码已复制到剪贴板");
         })
-        .child(AntIcon::new(&icons::COPY).size(14.0).color(theme.color_text_tertiary).build(theme));
+        .child(AntIcon::new(&icons::COPY).size(14.0).color(theme.color_text_tertiary).build(cx));
 
     let code_fg = if expanded {
         theme.primary.base
@@ -161,7 +162,7 @@ fn render_code_box_bound(
         .cursor(Cursor::Pointer)
         .focusable(true)
         .on_press(move |st: &mut GalleryState| st.toggle_code(id_for_code))
-        .child(AntIcon::new(&icons::CODE).size(14.0).color(code_fg).build(theme));
+        .child(AntIcon::new(&icons::CODE).size(14.0).color(code_fg).build(cx));
 
     let toolbar = row()
         .w_full()
@@ -202,7 +203,7 @@ fn render_code_box_bound(
                         .justify_between()
                         .center_y()
                         .child(text("Rust (antd-rune)").font(theme.font_sm()).color(theme.color_text_tertiary))
-                        .child(Tag::new("SAFE RUST").preset(PresetColor::Blue).bordered(false).build(theme)),
+                        .child(Tag::new("SAFE RUST").preset(PresetColor::Blue).bordered(false).build(cx)),
                 )
                 .child(
                     text(spec.code)
@@ -217,6 +218,7 @@ fn render_code_box_bound(
 
     if let Some(aid) = anchor_id {
         card = Anchor::bind_target_tx(
+            cx,
             aid,
             format!("cb-{}", spec.id),
             card,
@@ -225,7 +227,7 @@ fn render_code_box_bound(
     }
 
     if let Some(ver) = spec.ribbon {
-        BadgeRibbon::new(ver, card).build(theme).key(format!("cb-rib-{}", spec.id))
+        BadgeRibbon::new(ver, card).build(cx).key(format!("cb-rib-{}", spec.id))
     } else {
         card
     }
@@ -265,12 +267,14 @@ impl TokenRow {
 pub fn render_doc_page(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
+    cx: &UiCtx,
     two_col: bool,
     demos: Vec<CodeBoxSpec>,
     api_rows: Vec<ApiRow>,
     token_rows: Vec<TokenRow>,
 ) -> El {
+    let theme = cx.theme();
+    let shell_loc = cx.locale_ext::<GalleryShellLocale>();
     let captured = DEMO_LIST_CAPTURE.with(|cell| {
         if let Some(buf) = cell.borrow_mut().as_mut() {
             for d in &demos {
@@ -318,10 +322,10 @@ pub fn render_doc_page(
 
     let anchor_id = format!("doc-anchor-{}", meta.slug);
     let toc_links = vec![
-        AnchorLink::new("when-to-use", "何时使用", "sec-when-to-use"),
-        AnchorLink::new("demos", "代码演示", "sec-demos").children(demo_links),
+        AnchorLink::new("when-to-use", shell_loc.when_to_use, "sec-when-to-use"),
+        AnchorLink::new("demos", shell_loc.code_demos, "sec-demos").children(demo_links),
         AnchorLink::new("api", "API", "sec-api"),
-        AnchorLink::new("tokens", "主题变量", "sec-tokens"),
+        AnchorLink::new("tokens", shell_loc.theme_tokens, "sec-tokens"),
     ];
     let sel_tint = theme.primary.base.alpha(0.22);
     let scr = theme.screens();
@@ -344,7 +348,7 @@ pub fn render_doc_page(
                 .selection_color(sel_tint),
         );
     if let Some(ver) = meta.version_tag {
-        title_row = title_row.child(Tag::new(format!("v{ver}")).color(TagColor::Success).build(theme));
+        title_row = title_row.child(Tag::new(format!("v{ver}")).color(TagColor::Success).build(cx));
     }
 
     let header_sec = col()
@@ -387,6 +391,7 @@ pub fn render_doc_page(
     }));
 
     let when_sec = Anchor::bind_target_tx(
+        cx,
         &anchor_id,
         "sec-when-to-use",
         col()
@@ -395,7 +400,7 @@ pub fn render_doc_page(
             .pt(8.0)
             .gap(14.0)
             .child(
-                text("何时使用")
+                text(shell_loc.when_to_use)
                     .font(TextStyle::new(24.0, 500.0).lh(32.0))
                     .color(theme.color_text)
                     .selectable(true)
@@ -434,14 +439,14 @@ pub fn render_doc_page(
             AntIcon::new(&icons::CODE)
                 .size(15.0)
                 .color(if all_expanded { theme.primary.base } else { theme.color_text_secondary })
-                .build(theme),
+                .build(cx),
         );
 
     let demos_grid = if use_two_col {
         let mut left_col = col().key(format!("demos-left-{}", meta.slug)).w_full().min_w(0.0).gap(16.0);
         let mut right_col = col().key(format!("demos-right-{}", meta.slug)).w_full().min_w(0.0).gap(16.0);
         for (idx, spec) in demos.into_iter().enumerate() {
-            let box_el = render_code_box_bound(spec, s, theme, Some(&anchor_id));
+            let box_el = render_code_box_bound(spec, s, cx, Some(&anchor_id));
             if idx % 2 == 0 {
                 left_col = left_col.child(box_el);
             } else {
@@ -453,16 +458,17 @@ pub fn render_doc_page(
             .gutter(12.0, 16.0)
             .col(Col::new(12, left_col))
             .col(Col::new(12, right_col))
-            .build(theme)
+            .build(cx)
     } else {
         col()
             .key(format!("demos-grid-1c-{}", meta.slug))
             .w_full()
             .gap(16.0)
-            .children(demos.into_iter().map(|spec| render_code_box_bound(spec, s, theme, Some(&anchor_id))))
+            .children(demos.into_iter().map(|spec| render_code_box_bound(spec, s, cx, Some(&anchor_id))))
     };
 
     let demos_sec = Anchor::bind_target_tx(
+        cx,
         &anchor_id,
         "sec-demos",
         col()
@@ -476,7 +482,7 @@ pub fn render_doc_page(
                     .justify_between()
                     .center_y()
                     .child(
-                        text("代码演示")
+                        text(shell_loc.code_demos)
                             .font(TextStyle::new(24.0, 500.0).lh(32.0))
                             .color(theme.color_text)
                             .selectable(true)
@@ -498,16 +504,17 @@ pub fn render_doc_page(
     let api_table = Table::new(
         format!("api-tbl-{}", meta.slug),
         vec![
-            TableColumn::custom("prop", "属性", api_w_prop, move |r: &ApiRow, _, th| {
+            TableColumn::custom("prop", "属性", api_w_prop, move |r: &ApiRow, _, cell_cx| {
                 text(r.prop)
                     .font(TextStyle::new(13.0, 600.0).mono())
-                    .color(th.color_text)
+                    .color(cell_cx.theme().color_text)
                     .selectable(true)
                     .selection_color(sel_tint)
                     .trailing_space_on_double_click(false)
                     .wrap()
             }),
-            TableColumn::custom("desc", "说明", api_w_desc, move |r: &ApiRow, _, th| {
+            TableColumn::custom("desc", "说明", api_w_desc, move |r: &ApiRow, _, cell_cx| {
+                let th = cell_cx.theme();
                 text(r.desc)
                     .font(th.font_base())
                     .color(th.color_text)
@@ -524,7 +531,8 @@ pub fn render_doc_page(
                     .trailing_space_on_double_click(false)
                     .wrap()
             }),
-            TableColumn::custom("def", "默认值", api_w_def, move |r: &ApiRow, _, th| {
+            TableColumn::custom("def", "默认值", api_w_def, move |r: &ApiRow, _, cell_cx| {
+                let th = cell_cx.theme();
                 if compact_tbl {
                     text(r.default)
                         .font(TextStyle::new(12.0, 400.0).mono())
@@ -533,7 +541,7 @@ pub fn render_doc_page(
                         .selection_color(sel_tint)
                         .wrap()
                 } else {
-                    Text::new(r.default).code(true).build(th)
+                    Text::new(r.default).code(true).build(cell_cx)
                 }
             }),
         ],
@@ -541,9 +549,10 @@ pub fn render_doc_page(
         |r| r.prop.into(),
     )
     .size(if compact_tbl { ComponentSize::Small } else { ComponentSize::Middle })
-    .build(theme);
+    .build(cx);
 
     let api_sec = Anchor::bind_target_tx(
+        cx,
         &anchor_id,
         "sec-api",
         col()
@@ -559,7 +568,7 @@ pub fn render_doc_page(
                     .selection_color(sel_tint),
             )
             .child(
-                text("通用构建器属性参考 Ant Design v6 规范，通过链式方法配置并调用 .build(&theme) 生成 GPU 节点（支持鼠标拖选与 Ctrl+C 复制）。")
+                text("通用构建器属性参考 Ant Design v6 规范，通过链式方法配置并调用 .build(&cx) 生成 GPU 节点（支持鼠标拖选与 Ctrl+C 复制）。")
                     .font(theme.font_base())
                     .color(theme.color_text_secondary)
                     .selectable(true)
@@ -579,7 +588,8 @@ pub fn render_doc_page(
     let token_table = Table::new(
         format!("tok-tbl-{}", meta.slug),
         vec![
-            TableColumn::custom("name", "Token 名称", tok_w_name, move |r: &TokenRow, _, th| {
+            TableColumn::custom("name", "Token 名称", tok_w_name, move |r: &TokenRow, _, cell_cx| {
+                let th = cell_cx.theme();
                 if compact_tbl {
                     text(r.name)
                         .font(TextStyle::new(12.0, 500.0).mono())
@@ -588,10 +598,11 @@ pub fn render_doc_page(
                         .selection_color(sel_tint)
                         .wrap()
                 } else {
-                    Text::new(r.name).code(true).build(th)
+                    Text::new(r.name).code(true).build(cell_cx)
                 }
             }),
-            TableColumn::custom("desc", "描述", tok_w_desc, move |r: &TokenRow, _, th| {
+            TableColumn::custom("desc", "描述", tok_w_desc, move |r: &TokenRow, _, cell_cx| {
+                let th = cell_cx.theme();
                 text(r.desc)
                     .font(th.font_base())
                     .color(th.color_text)
@@ -608,7 +619,8 @@ pub fn render_doc_page(
                     .trailing_space_on_double_click(false)
                     .wrap()
             }),
-            TableColumn::custom("def", "默认值", tok_w_def, move |r: &TokenRow, _, th| {
+            TableColumn::custom("def", "默认值", tok_w_def, move |r: &TokenRow, _, cell_cx| {
+                let th = cell_cx.theme();
                 text(r.default)
                     .font(TextStyle::new(12.5, 400.0).mono())
                     .color(th.color_text_secondary)
@@ -622,9 +634,10 @@ pub fn render_doc_page(
         |r| r.name.into(),
     )
     .size(if compact_tbl { ComponentSize::Small } else { ComponentSize::Middle })
-    .build(theme);
+    .build(cx);
 
     let token_sec = Anchor::bind_target_tx(
+        cx,
         &anchor_id,
         "sec-tokens",
         col()
@@ -634,7 +647,7 @@ pub fn render_doc_page(
             .pb(36.0)
             .gap(12.0)
             .child(
-                text("主题变量 (Design Token)")
+                text(shell_loc.theme_tokens)
                     .font(TextStyle::new(24.0, 500.0).lh(32.0))
                     .color(theme.color_text)
                     .selectable(true)
@@ -670,7 +683,7 @@ pub fn render_doc_page(
                     .show_ink_in_fixed(true)
                     .target_offset(16.0)
                     .on_click(|st: &mut GalleryState, k, _| st.active_anchor = k.to_owned())
-                    .build(theme),
+                    .build(cx),
             );
         row()
             .key(format!("doc-page-{}", meta.slug))
@@ -681,7 +694,7 @@ pub fn render_doc_page(
             .child(main_col)
             .child(toc)
     } else {
-        Anchor::sync_links(anchor_id, &s.active_anchor, &toc_links, 16.0, 5.0);
+        Anchor::sync_links(cx, anchor_id, &s.active_anchor, &toc_links, 16.0, 5.0);
         main_col.key(format!("doc-page-{}", meta.slug)).w_full()
     }
 }

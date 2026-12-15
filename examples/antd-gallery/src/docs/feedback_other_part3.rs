@@ -4,7 +4,7 @@ use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
-use super::{mutate_demo, with_demo};
+use super::{mutate_demo, read_demo};
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
@@ -13,25 +13,27 @@ use crate::state::GalleryState;
 // 7. Progress
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (dash_gap, dash_place) = with_demo(|d| (d.prog_dash_gap, d.prog_dash_place));
+pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (dash_gap, dash_place) = (d.prog_dash_gap, d.prog_dash_place);
 
     let d1 = col()
         .gap(12.0)
-        .child(Progress::new(s.progress_pct).build(theme))
-        .child(Progress::new(50.0).status(ProgressStatus::Active).build(theme))
-        .child(Progress::new(70.0).status(ProgressStatus::Exception).build(theme))
-        .child(Progress::new(100.0).build(theme))
-        .child(Progress::new(50.0).show_info(false).build(theme))
+        .child(Progress::new(s.progress_pct).build(cx))
+        .child(Progress::new(50.0).status(ProgressStatus::Active).build(cx))
+        .child(Progress::new(70.0).status(ProgressStatus::Exception).build(cx))
+        .child(Progress::new(100.0).build(cx))
+        .child(Progress::new(50.0).show_info(false).build(cx))
         .child(
             row()
                 .gap(8.0)
                 .center_y()
                 .child(
                     ButtonGroup::new()
-                        .child(Button::new("-10%").key("prog-dec").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct - 10.0).max(0.0)).build(theme))
-                        .child(Button::new("+10%").key("prog-inc").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct + 10.0).min(100.0)).build(theme))
-                        .build(theme),
+                        .child(Button::new("-10%").key("prog-dec").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct - 10.0).max(0.0)).build(cx))
+                        .child(Button::new("+10%").key("prog-inc").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct + 10.0).min(100.0)).build(cx))
+                        .build(cx),
                 )
                 .child(text(format!("当前动态进度：{:.0}%", s.progress_pct)).font(theme.font_sm()).color(theme.color_text_secondary)),
         );
@@ -43,18 +45,18 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .flex_wrap()
                 .gap(18.0)
                 .center_y()
-                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Circle).size(96.0).build(theme))
-                .child(Progress::new(70.0).progress_type(ProgressType::Circle).status(ProgressStatus::Exception).size(96.0).build(theme))
-                .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(96.0).build(theme))
-                .child(Progress::new(75.0).progress_type(ProgressType::Circle).size(68.0).build(theme)),
+                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Circle).size(96.0).build(cx))
+                .child(Progress::new(70.0).progress_type(ProgressType::Circle).status(ProgressStatus::Exception).size(96.0).build(cx))
+                .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(96.0).build(cx))
+                .child(Progress::new(75.0).progress_type(ProgressType::Circle).size(68.0).build(cx)),
         )
         .child(
             col()
                 .gap(8.0)
-                .child(Progress::new(30.0).small(true).build(theme))
-                .child(Progress::new(50.0).small(true).status(ProgressStatus::Active).build(theme))
-                .child(Progress::new(70.0).small(true).status(ProgressStatus::Exception).build(theme))
-                .child(Progress::new(100.0).small(true).build(theme)),
+                .child(Progress::new(30.0).small(true).build(cx))
+                .child(Progress::new(50.0).small(true).status(ProgressStatus::Active).build(cx))
+                .child(Progress::new(70.0).small(true).status(ProgressStatus::Exception).build(cx))
+                .child(Progress::new(100.0).small(true).build(cx)),
         );
 
     let gap_key = if (dash_gap - 50.0).abs() < 1.0 { "50" } else if (dash_gap - 100.0).abs() < 1.0 { "100" } else { "75" };
@@ -79,8 +81,8 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                         gap_key,
                     )
                     .size(ComponentSize::Small)
-                    .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.prog_dash_gap = match v { "50" => 50.0, "100" => 100.0, _ => 75.0 }))
-                    .build(theme),
+                    .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "progress", |d| d.prog_dash_gap = match v { "50" => 50.0, "100" => 100.0, _ => 75.0 }))
+                    .build(cx),
                 ),
         )
         .child(
@@ -101,8 +103,8 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                         place_key,
                     )
                     .size(ComponentSize::Small)
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        mutate_demo(|d| {
+                    .on_change(|st: &mut GalleryState, v, _| {
+                        mutate_demo(st, "progress", |d| {
                             d.prog_dash_place = match v {
                                 "top" => ProgressGapPlacement::Top,
                                 "start" => ProgressGapPlacement::Start,
@@ -111,7 +113,7 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         )
         .child(
@@ -119,38 +121,38 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .flex_wrap()
                 .gap(20.0)
                 .center_y()
-                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Dashboard).gap_degree(dash_gap).gap_placement(dash_place).size(104.0).build(theme))
-                .child(Progress::new(75.0).progress_type(ProgressType::Dashboard).gap_degree(30.0).size(104.0).build(theme)),
+                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Dashboard).gap_degree(dash_gap).gap_placement(dash_place).size(104.0).build(cx))
+                .child(Progress::new(75.0).progress_type(ProgressType::Dashboard).gap_degree(30.0).size(104.0).build(cx)),
         );
 
     let (c_blue, c_green, c_gold, c_coral) = (hex(0x108EE9), hex(0x87D068), hex(0xFFE58F), hex(0xFFCCC7));
     let d4 = col()
         .gap(14.0)
-        .child(Progress::new(99.9).stroke_gradient(c_blue, c_green).build(theme))
-        .child(Progress::new(50.0).status(ProgressStatus::Active).stroke_gradient(c_blue, c_green).build(theme))
+        .child(Progress::new(99.9).stroke_gradient(c_blue, c_green).build(cx))
+        .child(Progress::new(50.0).status(ProgressStatus::Active).stroke_gradient(c_blue, c_green).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(Progress::new(90.0).progress_type(ProgressType::Circle).size(88.0).stroke_gradient(c_blue, c_green).build(theme))
-                .child(Progress::new(93.0).progress_type(ProgressType::Circle).size(88.0).stroke_gradient_stops(vec![(0.0, c_green), (0.5, c_gold), (1.0, c_coral)]).build(theme))
-                .child(Progress::new(90.0).progress_type(ProgressType::Dashboard).size(88.0).stroke_gradient(c_blue, c_green).build(theme)),
+                .child(Progress::new(90.0).progress_type(ProgressType::Circle).size(88.0).stroke_gradient(c_blue, c_green).build(cx))
+                .child(Progress::new(93.0).progress_type(ProgressType::Circle).size(88.0).stroke_gradient_stops(vec![(0.0, c_green), (0.5, c_gold), (1.0, c_coral)]).build(cx))
+                .child(Progress::new(90.0).progress_type(ProgressType::Dashboard).size(88.0).stroke_gradient(c_blue, c_green).build(cx)),
         );
 
     let d5 = col()
         .gap(12.0)
-        .child(Progress::new(50.0).steps(3).build(theme))
-        .child(Progress::new(s.progress_pct).steps(5).stroke_color(theme.success.base).build(theme))
-        .child(Progress::new(60.0).steps(5).step_colors(vec![theme.success.base, theme.success.base, theme.error.base]).build(theme))
-        .child(Progress::new(60.0).success_percent(30.0).build(theme))
+        .child(Progress::new(50.0).steps(3).build(cx))
+        .child(Progress::new(s.progress_pct).steps(5).stroke_color(theme.success.base).build(cx))
+        .child(Progress::new(60.0).steps(5).step_colors(vec![theme.success.base, theme.success.base, theme.error.base]).build(cx))
+        .child(Progress::new(60.0).success_percent(30.0).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(Progress::new(60.0).progress_type(ProgressType::Circle).steps(8).size(84.0).build(theme))
-                .child(Progress::new(60.0).progress_type(ProgressType::Circle).success_percent(30.0).size(84.0).build(theme)),
+                .child(Progress::new(60.0).progress_type(ProgressType::Circle).steps(8).size(84.0).build(cx))
+                .child(Progress::new(60.0).progress_type(ProgressType::Circle).success_percent(30.0).size(84.0).build(cx)),
         );
 
     let d6 = col()
@@ -160,15 +162,15 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(Progress::new(75.0).progress_type(ProgressType::Circle).size(88.0).format_fn(|p, _| format!("{p:.0} Days")).build(theme))
-                .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(88.0).format("Done").build(theme))
-                .child(Progress::new(75.0).progress_type(ProgressType::Circle).stroke_linecap(ProgressLineCap::Butt).size(88.0).build(theme)),
+                .child(Progress::new(75.0).progress_type(ProgressType::Circle).size(88.0).format_fn(|p, _| format!("{p:.0} Days")).build(cx))
+                .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(88.0).format("Done").build(cx))
+                .child(Progress::new(75.0).progress_type(ProgressType::Circle).stroke_linecap(ProgressLineCap::Butt).size(88.0).build(cx)),
         )
-        .child(Progress::new(60.0).percent_position(ProgressPercentAlign::End, ProgressPercentType::Inner).build(theme))
-        .child(Progress::new(45.0).percent_position(ProgressPercentAlign::Start, ProgressPercentType::Outer).stroke_linecap(ProgressLineCap::Square).build(theme));
+        .child(Progress::new(60.0).percent_position(ProgressPercentAlign::End, ProgressPercentType::Inner).build(cx))
+        .child(Progress::new(45.0).percent_position(ProgressPercentAlign::Start, ProgressPercentType::Outer).stroke_linecap(ProgressLineCap::Square).build(cx));
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("prog-line", "标准进度条与动态调节", "默认 8px 胶囊轨道，Active 态含 2.4s GPU 扫光动画，100% 自动切换绿色完成图标。", "Progress::new(50.0).status(ProgressStatus::Active).build(&theme)", d1),
             CodeBoxSpec::new("prog-circle", "进度圈与小型进度条", "360° 圆角环形进度圈（含完成/异常居中图标）与 6px Small 紧凑线形条。", "Progress::new(75.0).progress_type(ProgressType::Circle).size(96.0).build(&theme)", d2),
@@ -199,7 +201,8 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
 // 8. Result
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let (cur, title, sub, primary_lbl) = match s.result_status {
         ResultStatus::Success => ("Success", "Successfully Purchased Cloud Server ECS!", "Order number: 202612128828182881 · Cloud server configuration takes 1-5 minutes.", "Go Console"),
         ResultStatus::Warning => ("Warning", "There are some problems with your operation.", "Please review your quota settings before continuing deployment.", "Go Console"),
@@ -212,15 +215,15 @@ pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
 
     let mut result_card = ResultView::new(s.result_status, title)
         .sub_title(sub)
-        .extra(Button::new(primary_lbl).key("res-go-btn").primary().on_press_tx(move |st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Info, format!("Result Action: {primary_lbl}"), tx)).build(theme))
-        .extra(Button::new("Buy Again").key("res-buy-btn").on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "已重新发起操作请求", tx)).build(theme));
+        .extra(Button::new(primary_lbl).key("res-go-btn").primary().on_press_tx(move |st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Info, format!("Result Action: {primary_lbl}"), tx)).build(cx))
+        .extra(Button::new("Buy Again").key("res-buy-btn").on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "已重新发起操作请求", tx)).build(cx));
 
     if s.result_status == ResultStatus::Error {
         let sel = theme.primary.base.alpha(0.22);
         result_card = result_card
             .child(text("The content you submitted has the following error:").font(theme.font_lg_strong()).color(theme.color_text).selectable(true).selection_color(sel))
-            .child(row().gap(8.0).center_y().child(AntIcon::new(&icons::CLOSE_CIRCLE).size(14.0).color(theme.error.base).build(theme)).child(text("Your account has been frozen.").font(theme.font_base()).color(theme.color_text).selectable(true).selection_color(sel)))
-            .child(row().gap(8.0).center_y().child(AntIcon::new(&icons::CLOSE_CIRCLE).size(14.0).color(theme.error.base).build(theme)).child(text("Your account is not yet eligible to apply.").font(theme.font_base()).color(theme.color_text).selectable(true).selection_color(sel)));
+            .child(row().gap(8.0).center_y().child(AntIcon::new(&icons::CLOSE_CIRCLE).size(14.0).color(theme.error.base).build(cx)).child(text("Your account has been frozen.").font(theme.font_base()).color(theme.color_text).selectable(true).selection_color(sel)))
+            .child(row().gap(8.0).center_y().child(AntIcon::new(&icons::CLOSE_CIRCLE).size(14.0).color(theme.error.base).build(cx)).child(text("Your account is not yet eligible to apply.").font(theme.font_base()).color(theme.color_text).selectable(true).selection_color(sel)));
     }
 
     let d1 = col()
@@ -250,17 +253,17 @@ pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                     _ => ResultStatus::Success,
                 };
             })
-            .build(theme),
+            .build(cx),
         )
-        .child(result_card.build(theme));
+        .child(result_card.build(cx));
 
     let d2 = ResultView::new(ResultStatus::Info, "Great, we have done all the operations!")
-        .icon(AntIcon::new(&icons::SMILE).size(72.0).color(theme.primary.base).build(theme))
-        .extra(Button::new("Next").key("res-custom-next").primary().on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "进入下一步流程", tx)).build(theme))
-        .build(theme);
+        .icon(AntIcon::new(&icons::SMILE).size(72.0).color(theme.primary.base).build(cx))
+        .extra(Button::new("Next").key("res-custom-next").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "进入下一步流程", tx)).build(cx))
+        .build(cx);
 
     render_doc_page(
-        meta, s, theme, false,
+        meta, s, cx, false,
         vec![
             CodeBoxSpec::new("res-basic", "多状态结果页与 403/404/500 插画", "内置 72px 官方实心状态图标与 403/404/500 多色矢量插画，切换 Error 态展示官方底部错误明细卡片。", "ResultView::new(ResultStatus::NotFound404, \"404\")\n    .sub_title(\"Sorry, the page you visited does not exist.\")\n    .extra(Button::new(\"Back Home\").primary().build(&theme))\n    .build(&theme)", d1),
             CodeBoxSpec::new("res-custom", "自定义 Icon 结果页", "通过 .icon(El) 覆盖默认状态图形，展示自定义 Smile 图标与操作按钮。", "ResultView::new(ResultStatus::Info, \"Great!\")\n    .icon(AntIcon::new(&icons::SMILE).size(72.0).color(theme.primary.base).build(&theme))\n    .build(&theme)", d2),
@@ -284,10 +287,18 @@ pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
 // 9. Skeleton
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (skel_round, skel_active, el_active, el_block, el_size, el_btn_shape, el_av_shape) = with_demo(|d| {
-        (d.skel_round, d.skel_active, d.skel_el_active, d.skel_el_block, d.skel_el_size, d.skel_el_btn_shape, d.skel_el_av_shape)
-    });
+pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (skel_round, skel_active, el_active, el_block, el_size, el_btn_shape, el_av_shape) = (
+        d.skel_round,
+        d.skel_active,
+        d.skel_el_active,
+        d.skel_el_block,
+        d.skel_el_size,
+        d.skel_el_btn_shape,
+        d.skel_el_av_shape,
+    );
     let sel = theme.primary.base.alpha(0.22);
 
     let d1 = col()
@@ -296,10 +307,10 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
             row()
                 .flex_wrap()
                 .gap(16.0)
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-act", skel_active).label("Active 扫光动画").on_change(|_: &mut GalleryState| mutate_demo(|d| d.skel_active = !d.skel_active)).build(theme)).child(text("Active 扫光").font(theme.font_sm()).color(theme.color_text_secondary)))
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-rnd", skel_round).label("Round 圆角段落").on_change(|_: &mut GalleryState| mutate_demo(|d| d.skel_round = !d.skel_round)).build(theme)).child(text("Round 圆角").font(theme.font_sm()).color(theme.color_text_secondary))),
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-act", skel_active).label("Active 扫光动画").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_active = !d.skel_active)).build(cx)).child(text("Active 扫光").font(theme.font_sm()).color(theme.color_text_secondary)))
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-rnd", skel_round).label("Round 圆角段落").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_round = !d.skel_round)).build(cx)).child(text("Round 圆角").font(theme.font_sm()).color(theme.color_text_secondary))),
         )
-        .child(Skeleton::new().active(skel_active).round(skel_round).avatar(true).rows(4).build(theme));
+        .child(Skeleton::new().active(skel_active).round(skel_round).avatar(true).rows(4).build(cx));
 
     let d2 = col()
         .gap(16.0)
@@ -307,7 +318,7 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
             row()
                 .gap(8.0)
                 .center_y()
-                .child(Switch::new("skel-doc-sw", s.skeleton_loading).checked_children("Skeleton").unchecked_children("Content").label("切换骨架屏与真实内容").on_change(|st: &mut GalleryState| st.skeleton_loading = !st.skeleton_loading).build(theme))
+                .child(Switch::new("skel-doc-sw", s.skeleton_loading).checked_children("Skeleton").unchecked_children("Content").label("切换骨架屏与真实内容").on_change(|st: &mut GalleryState| st.skeleton_loading = !st.skeleton_loading).build(cx))
                 .child(text("切换骨架屏与真实内容").font(theme.font_sm()).color(theme.color_text_secondary)),
         )
         .child(
@@ -323,7 +334,7 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                         .child(text("Ant Design, a design language").font(theme.font_lg_strong()).color(theme.color_text).selectable(true).selection_color(sel))
                         .child(text("We supply a series of design principles, practical patterns and high quality GPU components.").font(theme.font_base()).color(theme.color_text_secondary).selectable(true).selection_color(sel).wrap()),
                 )
-                .build(theme),
+                .build(cx),
         );
 
     let sz_key = match el_size { ComponentSize::Small => "Small", ComponentSize::Middle => "Middle", ComponentSize::Large => "Large" };
@@ -336,17 +347,17 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(SkeletonButton::new().active(el_active).size(el_size).shape(el_btn_shape).block(el_block).build(theme))
-                .child(SkeletonAvatar::new().active(el_active).size(el_size).shape(el_av_shape).build(theme))
-                .child(SkeletonInput::new().active(el_active).size(el_size).block(el_block).build(theme)),
+                .child(SkeletonButton::new().active(el_active).size(el_size).shape(el_btn_shape).block(el_block).build(cx))
+                .child(SkeletonAvatar::new().active(el_active).size(el_size).shape(el_av_shape).build(cx))
+                .child(SkeletonInput::new().active(el_active).size(el_size).block(el_block).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(SkeletonImage::new().active(el_active).build(theme))
-                .child(SkeletonNode::new().active(el_active).child(AntIcon::new(&icons::BAR_CHART).size(36.0).color(theme.color_text_quaternary).build(theme)).build(theme)),
+                .child(SkeletonImage::new().active(el_active).build(cx))
+                .child(SkeletonNode::new().active(el_active).child(AntIcon::new(&icons::BAR_CHART).size(36.0).color(theme.color_text_quaternary).build(cx)).build(cx)),
         )
         .child(el().w_full().h(1.0).fill(theme.color_split))
         .child(
@@ -354,30 +365,30 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-el-act", el_active).label("Active").on_change(|_: &mut GalleryState| mutate_demo(|d| d.skel_el_active = !d.skel_el_active)).build(theme)).child(text("Active").font(theme.font_sm()).color(theme.color_text_secondary)))
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-el-blk", el_block).label("Block").on_change(|_: &mut GalleryState| mutate_demo(|d| d.skel_el_block = !d.skel_el_block)).build(theme)).child(text("Block").font(theme.font_sm()).color(theme.color_text_secondary)))
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-el-act", el_active).label("Active").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_el_active = !d.skel_el_active)).build(cx)).child(text("Active").font(theme.font_sm()).color(theme.color_text_secondary)))
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-el-blk", el_block).label("Block").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_el_block = !d.skel_el_block)).build(cx)).child(text("Block").font(theme.font_sm()).color(theme.color_text_secondary)))
                 .child(
                     Segmented::new("skel-el-sz", vec![SegmentedOption::new("Small", "Small"), SegmentedOption::new("Middle", "Middle"), SegmentedOption::new("Large", "Large")], sz_key)
                         .size(ComponentSize::Small)
-                        .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.skel_el_size = match v { "Small" => ComponentSize::Small, "Large" => ComponentSize::Large, _ => ComponentSize::Middle }))
-                        .build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "skeleton", |d| d.skel_el_size = match v { "Small" => ComponentSize::Small, "Large" => ComponentSize::Large, _ => ComponentSize::Middle }))
+                        .build(cx),
                 )
                 .child(
                     Segmented::new("skel-el-bsh", vec![SegmentedOption::new("Default", "Default"), SegmentedOption::new("Round", "Round"), SegmentedOption::new("Circle", "Circle"), SegmentedOption::new("Square", "Square")], btn_sh_key)
                         .size(ComponentSize::Small)
-                        .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.skel_el_btn_shape = match v { "Round" => SkeletonShape::Round, "Circle" => SkeletonShape::Circle, "Square" => SkeletonShape::Square, _ => SkeletonShape::Default }))
-                        .build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "skeleton", |d| d.skel_el_btn_shape = match v { "Round" => SkeletonShape::Round, "Circle" => SkeletonShape::Circle, "Square" => SkeletonShape::Square, _ => SkeletonShape::Default }))
+                        .build(cx),
                 )
                 .child(
                     Segmented::new("skel-el-ash", vec![SegmentedOption::new("Circle", "Avatar Circle"), SegmentedOption::new("Square", "Avatar Square")], av_sh_key)
                         .size(ComponentSize::Small)
-                        .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.skel_el_av_shape = if v == "Square" { SkeletonShape::Square } else { SkeletonShape::Circle }))
-                        .build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "skeleton", |d| d.skel_el_av_shape = if v == "Square" { SkeletonShape::Square } else { SkeletonShape::Circle }))
+                        .build(cx),
                 ),
         );
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("skel-complex", "复杂组合、动画与圆角段落", "支持 avatar 头像占位、4 行段落条、active 1.4s GPU 扫光与 round 胶囊圆角。", "Skeleton::new().active(true).round(true).avatar(true).rows(4).build(&theme)", d1),
             CodeBoxSpec::new("skel-sub", "包含子组件切换", "loading(true) 渲染占位骨架，关闭开关后无缝切换为真实正文。", "Skeleton::new().loading(s.loading).avatar(true).rows(3).child(article).build(&theme)", d2),

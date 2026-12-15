@@ -20,9 +20,9 @@ fn title_l5(label: &str, theme: &AntTheme) -> El {
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let empty_ed = TextEdit::default();
     let compact_code_seed = TextEdit::new("0571");
     let compact_tel_seed = TextEdit::new("26888888");
@@ -35,7 +35,7 @@ pub fn render(
     // 1. basic.tsx
     let d_basic = Input::new("inp-doc-basic", &empty_ed)
         .placeholder("Basic usage")
-        .build(theme);
+        .build(cx);
 
     // 2. size.tsx
     let d_size = col()
@@ -45,36 +45,36 @@ pub fn render(
                 .size(ComponentSize::Large)
                 .placeholder("large size")
                 .prefix_icon(&icons::USER)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Input::new("inp-doc-size-md", &empty_ed)
                 .size(ComponentSize::Middle)
                 .placeholder("default size")
                 .prefix_icon(&icons::USER)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Input::new("inp-doc-size-sm", &empty_ed)
                 .size(ComponentSize::Small)
                 .placeholder("small size")
                 .prefix_icon(&icons::USER)
-                .build(theme),
+                .build(cx),
         );
 
     // 3. variant.tsx
     let d_variants = col()
         .gap(12.0)
-        .child(Input::new("inp-doc-v-outlined", &empty_ed).variant(Variant::Outlined).placeholder("Outlined").build(theme))
+        .child(Input::new("inp-doc-v-outlined", &empty_ed).variant(Variant::Outlined).placeholder("Outlined").build(cx))
         .child(
             Input::new("inp-doc-v-filled", &empty_ed)
                 .variant(Variant::Filled)
                 .placeholder("Filled")
-                .build(theme),
+                .build(cx),
         )
-        .child(Input::new("inp-doc-v-borderless", &empty_ed).variant(Variant::Borderless).placeholder("Borderless").build(theme))
-        .child(Input::new("inp-doc-v-underlined", &empty_ed).variant(Variant::Underlined).placeholder("Underlined").build(theme))
-        .child(SearchInput::new("inp-doc-v-search-filled", &empty_ed).variant(Variant::Filled).placeholder("Filled").build(theme));
+        .child(Input::new("inp-doc-v-borderless", &empty_ed).variant(Variant::Borderless).placeholder("Borderless").build(cx))
+        .child(Input::new("inp-doc-v-underlined", &empty_ed).variant(Variant::Underlined).placeholder("Underlined").build(cx))
+        .child(SearchInput::new("inp-doc-v-search-filled", &empty_ed).variant(Variant::Filled).placeholder("Filled").build(cx));
 
     // 4. compact-style.tsx
     let d_compact = col()
@@ -83,8 +83,8 @@ pub fn render(
         .child(
             SpaceCompact::new()
                 .block(true)
-                .child(Input::new("inp-doc-cmp-1", &compact_tel_seed).build(theme))
-                .build(theme),
+                .child(Input::new("inp-doc-cmp-1", &compact_tel_seed).build(cx))
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -93,18 +93,18 @@ pub fn render(
                     Input::new("inp-doc-cmp-2a", &compact_code_seed)
                         .corners([r, 0.0, 0.0, r])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
                 .child(
                     Input::new("inp-doc-cmp-2b", &compact_tel_seed)
                         .corners([0.0, r, r, 0.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(4.0)
                         .min_w(0.0),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -113,18 +113,18 @@ pub fn render(
                     SpaceAddon::new("https://")
                         .corners([r, 0.0, 0.0, r])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     SearchInput::new("inp-doc-cmp-3", &empty_ed)
                         .placeholder("input search text")
                         .allow_clear(true)
                         .corners([0.0, r, r, 0.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -133,7 +133,7 @@ pub fn render(
                     Input::new("inp-doc-cmp-4", &compact_btn_seed)
                         .corners([r, 0.0, 0.0, r])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
@@ -142,9 +142,9 @@ pub fn render(
                         .key("inp-doc-cmp-4-btn")
                         .primary()
                         .corners([0.0, r, r, 0.0])
-                        .build(theme),
+                        .build(cx),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -165,16 +165,16 @@ pub fn render(
                     .on_toggle(|st: &mut GalleryState| st.inp_compact_sel_open = !st.inp_compact_sel_open)
                     .on_close(|st: &mut GalleryState, _| st.inp_compact_sel_open = false)
                     .on_choose(|st: &mut GalleryState, v, _| st.inp_compact_sel = Some(v.to_owned()))
-                    .build(theme, layer),
+                    .build(cx),
                 )
                 .child(
                     Input::new("inp-doc-cmp-5-in", &compact_addr_seed)
                         .corners([0.0, r, r, 0.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -184,7 +184,7 @@ pub fn render(
                         .size(ComponentSize::Large)
                         .corners([r_lg, 0.0, 0.0, r_lg])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Input::new("inp-doc-cmp-6a", &empty_ed)
@@ -192,7 +192,7 @@ pub fn render(
                         .placeholder("large size")
                         .corners([0.0; 4])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
@@ -201,11 +201,11 @@ pub fn render(
                         .size(ComponentSize::Large)
                         .placeholder("another input")
                         .corners([0.0, r_lg, r_lg, 0.0])
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .build(theme),
+                .build(cx),
         );
 
     // 5. search-input.tsx
@@ -218,9 +218,9 @@ pub fn render(
                 .placeholder("input search text")
                 .on_search(|st: &mut GalleryState, _| {
                     st.search_query_count += 1;
-                    st.messages.info(format!("搜索触发 #{}", st.search_query_count));
+                    st.feedback.message.info(format!("搜索触发 #{}", st.search_query_count));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             SearchInput::new("inp-doc-srch-2", &empty_ed)
@@ -229,9 +229,9 @@ pub fn render(
                 .allow_clear(true)
                 .on_search(|st: &mut GalleryState, _| {
                     st.search_query_count += 1;
-                    st.messages.info(format!("搜索/清空 #{}", st.search_query_count));
+                    st.feedback.message.info(format!("搜索/清空 #{}", st.search_query_count));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
@@ -240,7 +240,7 @@ pub fn render(
                     SpaceAddon::new("https://")
                         .corners([r, 0.0, 0.0, r])
                         .border_sides([1.0, 0.0, 1.0, 1.0])
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     SearchInput::new("inp-doc-srch-3", &empty_ed)
@@ -249,13 +249,13 @@ pub fn render(
                         .corners([0.0, r, r, 0.0])
                         .on_search(|st: &mut GalleryState, _| {
                             st.search_query_count += 1;
-                            st.messages.info(format!("搜索触发 #{}", st.search_query_count));
+                            st.feedback.message.info(format!("搜索触发 #{}", st.search_query_count));
                         })
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0)
                         .min_w(0.0),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             SearchInput::new("inp-doc-srch-4", &empty_ed)
@@ -263,9 +263,9 @@ pub fn render(
                 .enter_button_icon(true)
                 .on_search(|st: &mut GalleryState, _| {
                     st.search_query_count += 1;
-                    st.messages.info(format!("主按钮图标搜索 #{}", st.search_query_count));
+                    st.feedback.message.info(format!("主按钮图标搜索 #{}", st.search_query_count));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             SearchInput::new("inp-doc-srch-5", &s.search_input)
@@ -276,50 +276,50 @@ pub fn render(
                 .on_edit(|st: &mut GalleryState| &mut st.search_input)
                 .on_search(|st: &mut GalleryState, _| {
                     st.search_query_count += 1;
-                    st.messages.info(format!("Search: {}", st.search_input.text));
+                    st.feedback.message.info(format!("Search: {}", st.search_input.text));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             SearchInput::new("inp-doc-srch-6", &empty_ed)
                 .placeholder("input search text")
                 .enter_button("Search")
                 .size(ComponentSize::Large)
-                .suffix(AntIcon::new(&icons::AUDIO).size(16.0).color(theme.primary.base).build(theme))
+                .suffix(AntIcon::new(&icons::AUDIO).size(16.0).color(theme.primary.base).build(cx))
                 .on_search(|st: &mut GalleryState, _| {
                     st.search_query_count += 1;
-                    st.messages.info(format!("语音搜索 #{}", st.search_query_count));
+                    st.feedback.message.info(format!("语音搜索 #{}", st.search_query_count));
                 })
-                .build(theme),
+                .build(cx),
         );
 
     // 6. search-input-loading.tsx
     let d_search_loading = col()
         .w_full()
         .gap(16.0)
-        .child(SearchInput::new("inp-doc-srch-load-1", &empty_ed).placeholder("input search loading default").loading(true).build(theme))
-        .child(SearchInput::new("inp-doc-srch-load-2", &empty_ed).placeholder("input search loading with enterButton").enter_button_icon(true).loading(true).build(theme))
-        .child(SearchInput::new("inp-doc-srch-load-3", &empty_ed).placeholder("input search text").enter_button("Search").size(ComponentSize::Large).loading(true).build(theme));
+        .child(SearchInput::new("inp-doc-srch-load-1", &empty_ed).placeholder("input search loading default").loading(true).build(cx))
+        .child(SearchInput::new("inp-doc-srch-load-2", &empty_ed).placeholder("input search loading with enterButton").enter_button_icon(true).loading(true).build(cx))
+        .child(SearchInput::new("inp-doc-srch-load-3", &empty_ed).placeholder("input search text").enter_button("Search").size(ComponentSize::Large).loading(true).build(cx));
 
     // 7. textarea.tsx
     let d_textarea = col()
         .w_full()
         .gap(16.0)
-        .child(TextArea::new("inp-doc-ta-1", &empty_ed).rows(4).build(theme))
-        .child(TextArea::new("inp-doc-ta-2", &empty_ed).rows(4).placeholder("maxLength is 6").max_length(6).build(theme));
+        .child(TextArea::new("inp-doc-ta-1", &empty_ed).rows(4).build(cx))
+        .child(TextArea::new("inp-doc-ta-2", &empty_ed).rows(4).placeholder("maxLength is 6").max_length(6).build(cx));
 
     // 8. autosize-textarea.tsx
     let d_autosize = col()
         .w_full()
         .gap(24.0)
-        .child(TextArea::new("inp-doc-as-1", &empty_ed).placeholder("Autosize height based on content lines").auto_size_bool(true).build(theme))
-        .child(TextArea::new("inp-doc-as-2", &empty_ed).placeholder("Autosize height with minimum and maximum number of lines").auto_size(2, 6).build(theme))
+        .child(TextArea::new("inp-doc-as-1", &empty_ed).placeholder("Autosize height based on content lines").auto_size_bool(true).build(cx))
+        .child(TextArea::new("inp-doc-as-2", &empty_ed).placeholder("Autosize height with minimum and maximum number of lines").auto_size(2, 6).build(cx))
         .child(
             TextArea::new("inp-doc-as-3", &s.inp_autosize_edit)
                 .placeholder("Controlled autosize")
                 .auto_size(3, 5)
                 .on_edit(|st: &mut GalleryState| &mut st.inp_autosize_edit)
-                .build(theme),
+                .build(cx),
         );
 
     // 9. otp.tsx
@@ -330,17 +330,17 @@ pub fn render(
         .gap(16.0)
         .items_start()
         .child(title_l5("With formatter (Upcase)", theme))
-        .child(OtpInput::new("inp-doc-otp-1", &empty_ed).uppercase(true).build(theme))
+        .child(OtpInput::new("inp-doc-otp-1", &empty_ed).uppercase(true).build(cx))
         .child(title_l5("With Disabled", theme))
-        .child(OtpInput::new("inp-doc-otp-2", &empty_ed).disabled(true).build(theme))
+        .child(OtpInput::new("inp-doc-otp-2", &empty_ed).disabled(true).build(cx))
         .child(title_l5("With Length (8)", theme))
-        .child(OtpInput::new("inp-doc-otp-3", &empty_ed).length(8).build(theme))
+        .child(OtpInput::new("inp-doc-otp-3", &empty_ed).length(8).build(cx))
         .child(title_l5("With variant", theme))
-        .child(OtpInput::new("inp-doc-otp-4", &empty_ed).variant(Variant::Filled).build(theme))
+        .child(OtpInput::new("inp-doc-otp-4", &empty_ed).variant(Variant::Filled).build(cx))
         .child(title_l5("With custom display character", theme))
-        .child(OtpInput::new("inp-doc-otp-5", &empty_ed).mask_char("🔒").build(theme))
+        .child(OtpInput::new("inp-doc-otp-5", &empty_ed).mask_char("🔒").build(cx))
         .child(title_l5("With custom ReactNode separator", theme))
-        .child(OtpInput::new("inp-doc-otp-6", &empty_ed).separator("/").build(theme))
+        .child(OtpInput::new("inp-doc-otp-6", &empty_ed).separator("/").build(cx))
         .child(title_l5("With custom function separator", theme))
         .child({
             let sep_font = theme.font_base();
@@ -352,7 +352,7 @@ pub fn render(
                             .color(if i & 1 != 0 { red_c } else { blue_c }),
                     )
                 })
-                .build(theme)
+                .build(cx)
         });
 
     let mut demos = vec![
@@ -382,21 +382,21 @@ pub fn render(
             "inp-compact",
             "紧凑模式",
             "使用 Space.Compact 创建紧凑模式，支持 Input、Select、SearchInput、Button 与 SpaceAddon 无缝拼接。",
-            "SpaceCompact::new().block(true).child(SpaceAddon::new(\"https://\").build(theme)).child(SearchInput::new(\"s\", &ed).build(theme)).build(theme)",
+            "SpaceCompact::new().block(true).child(SpaceAddon::new(\"https://\").build(cx)).child(SearchInput::new(\"s\", &ed).build(cx)).build(cx)",
             d_compact,
         ),
         CodeBoxSpec::new(
             "inp-search",
             "搜索框",
             "带有搜索按钮的输入框，支持默认图标按钮、主按钮图标 enter_button_icon(true)、主按钮文案 enterButton、前置前缀与 allowClear。",
-            "SearchInput::new(\"s\", &ed).enter_button(\"Search\").size(ComponentSize::Large).allow_clear(true).build(theme)",
+            "SearchInput::new(\"s\", &ed).enter_button(\"Search\").size(ComponentSize::Large).allow_clear(true).build(cx)",
             d_search,
         ),
         CodeBoxSpec::new(
             "inp-search-loading",
             "搜索框 loading",
             "用于 onSearch 的时候展示 loading。",
-            "SearchInput::new(\"s\", &ed).enter_button(\"Search\").size(ComponentSize::Large).loading(true).build(theme)",
+            "SearchInput::new(\"s\", &ed).enter_button(\"Search\").size(ComponentSize::Large).loading(true).build(cx)",
             d_search_loading,
         ),
         CodeBoxSpec::new(
@@ -422,12 +422,12 @@ pub fn render(
         )
         .ribbon("5.16.0"),
     ];
-    demos.extend(input_doc_more::demos_part_b(s, theme, layer));
+    demos.extend(input_doc_more::demos_part_b(s, cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         demos,
         vec![

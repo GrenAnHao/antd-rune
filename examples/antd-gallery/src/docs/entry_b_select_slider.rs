@@ -3,18 +3,45 @@
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
-use super::ENTRY_B_LOCAL;
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
+
+#[derive(Clone)]
+struct SelectLocal { size: ComponentSize }
+impl Default for SelectLocal {
+    fn default() -> Self { Self { size: ComponentSize::Middle } }
+}
+
+#[derive(Clone)]
+struct SliderLocal {
+    disabled: bool,
+    basic_range: (f32, f32),
+    int_val: f64,
+    dec_val: f64,
+    reverse: bool,
+    drag_range: (f32, f32),
+}
+impl Default for SliderLocal {
+    fn default() -> Self {
+        Self {
+            disabled: false,
+            basic_range: (20.0, 50.0),
+            int_val: 8.0,
+            dec_val: 0.42,
+            reverse: true,
+            drag_range: (20.0, 60.0),
+        }
+    }
+}
 
 pub(super) fn doc_select(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let sel_size = ENTRY_B_LOCAL.with(|c| c.borrow().sel_size);
+    let sel_size = read_doc::<SelectLocal>(cx, "select").size;
     let basic_opts = || {
         vec![
             SelectOption::new("jack", "Jack"),
@@ -60,7 +87,7 @@ pub(super) fn doc_select(
                             .on_close(|st: &mut GalleryState, _| st.select_open = false)
                             .on_choose(|st: &mut GalleryState, v, _| st.select_val = Some(v.to_owned()))
                             .on_clear(|st: &mut GalleryState, _| st.select_val = None)
-                            .build(theme, layer),
+                            .build(cx),
                     ),
                 )
                 .child(
@@ -68,7 +95,7 @@ pub(super) fn doc_select(
                         Select::new("sel-doc-dis", basic_opts())
                             .value(Some("lucy"))
                             .disabled(true)
-                            .build(theme, layer),
+                            .build(cx),
                     ),
                 )
                 .child(
@@ -76,7 +103,7 @@ pub(super) fn doc_select(
                         Select::new("sel-doc-load", basic_opts())
                             .value(Some("lucy"))
                             .loading(true)
-                            .build(theme, layer),
+                            .build(cx),
                     ),
                 ),
         );
@@ -100,7 +127,7 @@ pub(super) fn doc_select(
                         st.multi_sel_vals.push(v.to_owned());
                     }
                 })
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Select::new("sel-doc-maxcount", tech_opts())
@@ -109,7 +136,7 @@ pub(super) fn doc_select(
                 .max_count(3)
                 .allow_clear(true)
                 .placeholder("最多选择 3 项 (maxCount=3)")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Select::new("sel-doc-maxtag", tech_opts())
@@ -117,7 +144,7 @@ pub(super) fn doc_select(
                 .values(vec!["tokens".into(), "a11y".into(), "wgpu".into(), "motion".into()])
                 .max_tag_count(2)
                 .allow_clear(true)
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_tags_group = col()
@@ -129,14 +156,14 @@ pub(super) fn doc_select(
                 .values(vec!["tokens".into()])
                 .allow_clear(true)
                 .placeholder("输入并回车可创建自由标签")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Select::new("sel-doc-group", grouped_opts())
                 .value(Some("lucy"))
                 .searchable(true)
                 .allow_clear(true)
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_variants = col()
@@ -147,16 +174,16 @@ pub(super) fn doc_select(
                 .w_full()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el().w(200.0).child(Select::new("sel-doc-v-out", basic_opts()).value(Some("lucy")).variant(Variant::Outlined).build(theme, layer)))
-                .child(el().w(200.0).child(Select::new("sel-doc-v-fill", basic_opts()).value(Some("jack")).variant(Variant::Filled).build(theme, layer))),
+                .child(el().w(200.0).child(Select::new("sel-doc-v-out", basic_opts()).value(Some("lucy")).variant(Variant::Outlined).build(cx)))
+                .child(el().w(200.0).child(Select::new("sel-doc-v-fill", basic_opts()).value(Some("jack")).variant(Variant::Filled).build(cx))),
         )
         .child(
             row()
                 .w_full()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el().w(200.0).child(Select::new("sel-doc-v-borderless", basic_opts()).value(Some("yiminghe")).variant(Variant::Borderless).build(theme, layer)))
-                .child(el().w(200.0).child(Select::new("sel-doc-v-under", basic_opts()).value(Some("lucy")).variant(Variant::Underlined).build(theme, layer))),
+                .child(el().w(200.0).child(Select::new("sel-doc-v-borderless", basic_opts()).value(Some("yiminghe")).variant(Variant::Borderless).build(cx)))
+                .child(el().w(200.0).child(Select::new("sel-doc-v-under", basic_opts()).value(Some("lucy")).variant(Variant::Underlined).build(cx))),
         );
 
     let cur_sz_key = match sel_size {
@@ -179,16 +206,16 @@ pub(super) fn doc_select(
             )
             .option_type(RadioOptionType::Button)
             .size(ComponentSize::Small)
-            .on_change(|_: &mut GalleryState, v, _| {
-                ENTRY_B_LOCAL.with(|c| {
-                    c.borrow_mut().sel_size = match v {
+            .on_change(|st: &mut GalleryState, v, _| {
+                mutate_doc::<SelectLocal>(st, "select", "select", |l| {
+                    l.size = match v {
                         "Large" => ComponentSize::Large,
                         "Small" => ComponentSize::Small,
                         _ => ComponentSize::Middle,
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             Select::new("sel-doc-sz-single", basic_opts())
@@ -196,21 +223,21 @@ pub(super) fn doc_select(
                 .size(sel_size)
                 .prefix("User")
                 .allow_clear(true)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             row()
                 .w_full()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el().w(200.0).child(Select::new("sel-doc-st-err", basic_opts()).value(Some("lucy")).status(ValidateStatus::Error).size(sel_size).build(theme, layer)))
-                .child(el().w(200.0).child(Select::new("sel-doc-st-warn", basic_opts()).value(Some("jack")).status(ValidateStatus::Warning).size(sel_size).build(theme, layer))),
+                .child(el().w(200.0).child(Select::new("sel-doc-st-err", basic_opts()).value(Some("lucy")).status(ValidateStatus::Error).size(sel_size).build(cx)))
+                .child(el().w(200.0).child(Select::new("sel-doc-st-warn", basic_opts()).value(Some("jack")).status(ValidateStatus::Warning).size(sel_size).build(cx))),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("sel-single", "基本使用、搜索、清除与加载", "展开后支持关键字实时过滤、上下方向键导航、Escape 关闭、一键清除及 loading / disabled 态。", "Select::new(\"sel\", opts).value(s.val.as_deref()).allow_clear(true).show_search(...).build(&theme, &mut layer)", d_basic),
@@ -241,11 +268,17 @@ pub(super) fn doc_select(
     )
 }
 
-pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (sld_dis, basic_rng, int_v, dec_v, rev, drag_rng) = ENTRY_B_LOCAL.with(|c| {
-        let st = c.borrow();
-        (st.sld_disabled, st.sld_basic_range, st.sld_int_val, st.sld_dec_val, st.sld_reverse, st.sld_drag_range)
-    });
+pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_doc::<SliderLocal>(cx, "slider");
+    let (sld_dis, basic_rng, int_v, dec_v, rev, drag_rng) = (
+        st.disabled,
+        st.basic_range,
+        st.int_val,
+        st.dec_val,
+        st.reverse,
+        st.drag_range,
+    );
 
     let temp_marks = |sl: Slider| {
         sl.marks(vec![(0.0, "0°C"), (26.0, "26°C"), (37.0, "37°C")])
@@ -259,15 +292,15 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             Slider::new("sld-doc-basic-single", s.slider_val)
                 .disabled(sld_dis)
                 .on_change(|st: &mut GalleryState, v, _| st.slider_val = v)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Slider::new_range("sld-doc-basic-range", basic_rng.0, basic_rng.1)
                 .disabled(sld_dis)
-                .on_range_change(|_: &mut GalleryState, lo, hi, _| {
-                    ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_basic_range = (lo, hi));
+                .on_range_change(|st: &mut GalleryState, lo, hi, _| {
+                    mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.basic_range = (lo, hi));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
@@ -277,15 +310,12 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                 .child(
                     Switch::new("sld-doc-dis-sw", sld_dis)
                         .small(true)
-                        .on_change(|_: &mut GalleryState| {
-                            ENTRY_B_LOCAL.with(|c| {
-                                let mut st = c.borrow_mut();
-                                st.sld_disabled = !st.sld_disabled;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.disabled = !l.disabled);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
-                .child(Tag::new(format!("Range [{:.0}, {:.0}]", basic_rng.0, basic_rng.1)).preset(PresetColor::Blue).build(theme)),
+                .child(Tag::new(format!("Range [{:.0}, {:.0}]", basic_rng.0, basic_rng.1)).preset(PresetColor::Blue).build(cx)),
         );
 
     let d_sync = col()
@@ -300,10 +330,10 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                     Slider::new("sld-doc-int", int_v as f32)
                         .range(1.0, 20.0)
                         .step(1.0)
-                        .on_change(|_: &mut GalleryState, v, _| {
-                            ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_int_val = v as f64);
+                        .on_change(|st: &mut GalleryState, v, _| {
+                            mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v as f64);
                         })
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0),
                 )
                 .child(
@@ -312,10 +342,10 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                             .min(1.0)
                             .max(20.0)
                             .step(1.0)
-                            .on_change(|_: &mut GalleryState, v, _| {
-                                ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_int_val = v);
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v);
                             })
-                            .build(theme),
+                            .build(cx),
                     ),
                 ),
         )
@@ -328,10 +358,10 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                     Slider::new("sld-doc-dec", dec_v as f32)
                         .range(0.0, 1.0)
                         .step(0.01)
-                        .on_change(|_: &mut GalleryState, v, _| {
-                            ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_dec_val = v as f64);
+                        .on_change(|st: &mut GalleryState, v, _| {
+                            mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v as f64);
                         })
-                        .build(theme)
+                        .build(cx)
                         .grow(1.0),
                 )
                 .child(
@@ -341,10 +371,10 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                             .max(1.0)
                             .step(0.01)
                             .precision(2)
-                            .on_change(|_: &mut GalleryState, v, _| {
-                                ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_dec_val = v);
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v);
                             })
-                            .build(theme),
+                            .build(cx),
                     ),
                 ),
         );
@@ -356,14 +386,14 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
         .child(
             temp_marks(Slider::new("sld-doc-main", s.slider_val))
                 .on_change(|st: &mut GalleryState, v, _| st.slider_val = v)
-                .build(theme),
+                .build(cx),
         )
-        .child(temp_marks(Slider::new_range("sld-doc-marks-rng", 26.0, 37.0)).build(theme))
+        .child(temp_marks(Slider::new_range("sld-doc-marks-rng", 26.0, 37.0)).build(cx))
         .child(text("included = false").font(theme.font_strong()).color(theme.color_text))
-        .child(temp_marks(Slider::new("sld-doc-excl", 37.0)).included(false).build(theme))
+        .child(temp_marks(Slider::new("sld-doc-excl", 37.0)).included(false).build(cx))
         .child(text("marks & step = 10 / marks_only (step = null)").font(theme.font_strong()).color(theme.color_text))
-        .child(temp_marks(Slider::new("sld-doc-step10", 37.0)).step(10.0).dots(true).build(theme))
-        .child(temp_marks(Slider::new("sld-doc-marksonly", 37.0)).marks_only(true).build(theme));
+        .child(temp_marks(Slider::new("sld-doc-step10", 37.0)).step(10.0).dots(true).build(cx))
+        .child(temp_marks(Slider::new("sld-doc-marksonly", 37.0)).marks_only(true).build(cx));
 
     let d_vertical = row()
         .w_full()
@@ -371,9 +401,9 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
         .gap(32.0)
         .pl(12.0)
         .py(8.0)
-        .child(Slider::new("sld-doc-v1", 30.0).vertical(true).height(200.0).build(theme))
-        .child(Slider::new_range("sld-doc-v2", 20.0, 50.0).vertical(true).step(10.0).height(200.0).build(theme))
-        .child(temp_marks(Slider::new_range("sld-doc-v3", 26.0, 37.0)).vertical(true).height(200.0).build(theme));
+        .child(Slider::new("sld-doc-v1", 30.0).vertical(true).height(200.0).build(cx))
+        .child(Slider::new_range("sld-doc-v2", 20.0, 50.0).vertical(true).step(10.0).height(200.0).build(cx))
+        .child(temp_marks(Slider::new_range("sld-doc-v3", 26.0, 37.0)).vertical(true).height(200.0).build(cx));
 
     let d_tip_rev = col()
         .w_full()
@@ -383,17 +413,17 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             Slider::new("sld-doc-fmt", 48.0)
                 .tip_formatter(|v| format!("{v:.0}%"))
                 .tooltip_open(true)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Slider::new("sld-doc-rev-s", 30.0)
                 .reverse(rev)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Slider::new_range("sld-doc-rev-r", 20.0, 50.0)
                 .reverse(rev)
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
@@ -403,13 +433,10 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
                 .child(
                     Switch::new("sld-doc-rev-sw", rev)
                         .small(true)
-                        .on_change(|_: &mut GalleryState| {
-                            ENTRY_B_LOCAL.with(|c| {
-                                let mut st = c.borrow_mut();
-                                st.sld_reverse = !st.sld_reverse;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.reverse = !l.reverse);
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -419,23 +446,23 @@ pub(super) fn doc_slider(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
         .child(
             Slider::new_range("sld-doc-dragtrack", drag_rng.0, drag_rng.1)
                 .draggable_track(true)
-                .on_range_change(|_: &mut GalleryState, lo, hi, _| {
-                    ENTRY_B_LOCAL.with(|c| c.borrow_mut().sld_drag_range = (lo, hi));
+                .on_range_change(|st: &mut GalleryState, lo, hi, _| {
+                    mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.drag_range = (lo, hi));
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
                 .gap(8.0)
                 .center_y()
                 .child(text("拖拽中间高亮轨道可整体平移区间，按 Escape 撤销：").font(theme.font_sm()).color(theme.color_text_secondary))
-                .child(Tag::new(format!("[{:.0}, {:.0}]", drag_rng.0, drag_rng.1)).preset(PresetColor::Geekblue).build(theme)),
+                .child(Tag::new(format!("[{:.0}, {:.0}]", drag_rng.0, drag_rng.1)).preset(PresetColor::Geekblue).build(cx)),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("sld-basic", "基本与双滑块范围", "单滑块与 Slider::new_range 双滑块模式，均支持 1:1 拖拽与 Escape 撤销，支持开关切换禁用。", "Slider::new_range(\"rng\", lo, hi).on_range_change(|st, a, b, _| ...).build(&theme)", d_basic),

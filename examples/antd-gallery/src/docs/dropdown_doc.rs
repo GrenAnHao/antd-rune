@@ -1,21 +1,28 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Dropdown 下拉菜单` documentation page (all 15 demos).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static DD_SELECTED_ITEM: RefCell<String> = RefCell::new("3".into());
-    static DD_LOADINGS: RefCell<[bool; 2]> = const { RefCell::new([false, false]) };
+#[derive(Clone)]
+struct DropdownLocal {
+    sel_key: String,
+    loadings: [bool; 2],
 }
 
-fn link_trigger(key: &str, label: &str, theme: &AntTheme) -> El {
+impl Default for DropdownLocal {
+    fn default() -> Self {
+        Self { sel_key: "3".into(), loadings: [false, false] }
+    }
+}
+
+fn link_trigger(key: &str, label: &str, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     row()
         .key(key.to_owned())
         .role("link")
@@ -37,7 +44,7 @@ fn link_trigger(key: &str, label: &str, theme: &AntTheme) -> El {
                 .size(12.0)
                 .color(theme.primary.base)
                 .group_color(theme.primary.hover)
-                .build(theme),
+                .build(cx),
         )
 }
 
@@ -54,26 +61,25 @@ fn placement_buttons(
     rows: &[&[(Placement, &'static str)]],
     arrow: bool,
     point_at_center: bool,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     col().w_full().gap(8.0).children(rows.iter().map(|group| {
         row().w_full().flex_wrap().gap(8.0).children(group.iter().map(|&(pl, lbl)| {
             let mut dd = Dropdown::new(
                 format!("{key_prefix}-{lbl}"),
-                Button::new(lbl).key(format!("{key_prefix}-btn-{lbl}")).build(theme),
+                Button::new(lbl).key(format!("{key_prefix}-btn-{lbl}")).build(cx),
                 three_link_items("pl"),
             )
             .placement(pl)
             .on_select(move |st: &mut GalleryState, k, _| {
-                st.messages.info(format!("{lbl} → {k}"));
+                st.feedback.message.info(format!("{lbl} → {k}"));
             });
             if point_at_center {
                 dd = dd.arrow_point_at_center(true);
             } else if arrow {
                 dd = dd.arrow(true);
             }
-            dd.build(theme, layer)
+            dd.build(cx)
         }))
     }))
 }
@@ -81,16 +87,17 @@ fn placement_buttons(
 pub fn doc_dropdown(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let sel_key = DD_SELECTED_ITEM.with(|c| c.borrow().clone());
-    let loadings = DD_LOADINGS.with(|c| *c.borrow());
+    let theme = cx.theme();
+    let local: DropdownLocal = read_doc(cx, "state");
+    let sel_key = local.sel_key;
+    let loadings = local.loadings;
 
     // 1. 基本 (demo/basic.tsx, default trigger = hover)
     let d_basic = Dropdown::new(
         "dd-doc-basic",
-        link_trigger("dd-basic-tr", "Hover me", theme),
+        link_trigger("dd-basic-tr", "Hover me", cx),
         vec![
             DropdownItem::new("1", "1st menu item"),
             DropdownItem::new("2", "2nd menu item (disabled)")
@@ -100,13 +107,13 @@ pub fn doc_dropdown(
             DropdownItem::new("4", "a danger item").danger(true),
         ],
     )
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("选中菜单项: {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("选中菜单项: {k}")))
+    .build(cx);
 
     // 2. 额外节点 (demo/extra.tsx, v5.21.0)
     let d_extra = Dropdown::new(
         "dd-doc-extra",
-        link_trigger("dd-extra-tr", "Hover me", theme),
+        link_trigger("dd-extra-tr", "Hover me", cx),
         vec![
             DropdownItem::new("1", "My Account").disabled(true),
             DropdownItem::new("2", "Profile").extra("⌘P").divider_before(),
@@ -114,8 +121,8 @@ pub fn doc_dropdown(
             DropdownItem::new("4", "Settings").icon(&icons::SETTING).extra("⌘S"),
         ],
     )
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("快捷键菜单: {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("快捷键菜单: {k}")))
+    .build(cx);
 
     // 3. 弹出位置 (demo/placement.tsx, 12 placements in 4 rows)
     let all_rows: &[&[(Placement, &'static str)]] = &[
@@ -140,7 +147,7 @@ pub fn doc_dropdown(
             (Placement::RightBottom, "rightBottom"),
         ],
     ];
-    let d_placement = placement_buttons("dd-pl", all_rows, false, false, theme, layer);
+    let d_placement = placement_buttons("dd-pl", all_rows, false, false, cx);
 
     // 4. 箭头 (demo/arrow.tsx)
     let arrow_rows: &[&[(Placement, &'static str)]] = &[
@@ -155,12 +162,12 @@ pub fn doc_dropdown(
             (Placement::TopRight, "topRight"),
         ],
     ];
-    let d_arrow = placement_buttons("dd-arr", arrow_rows, true, false, theme, layer);
+    let d_arrow = placement_buttons("dd-arr", arrow_rows, true, false, cx);
 
     // 5. 其他元素 (demo/item.tsx)
     let d_item = Dropdown::new(
         "dd-doc-item",
-        link_trigger("dd-item-tr", "Hover me", theme),
+        link_trigger("dd-item-tr", "Hover me", cx),
         vec![
             DropdownItem::new("0", "1st menu item"),
             DropdownItem::new("1", "2nd menu item"),
@@ -169,16 +176,16 @@ pub fn doc_dropdown(
                 .divider_before(),
         ],
     )
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("Item {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("Item {k}")))
+    .build(cx);
 
     // 6. 箭头指向中心 (demo/arrow-center.tsx)
-    let d_arrow_center = placement_buttons("dd-arrc", arrow_rows, true, true, theme, layer);
+    let d_arrow_center = placement_buttons("dd-arrc", arrow_rows, true, true, cx);
 
     // 7. 触发方式 (demo/trigger.tsx, trigger=['click'])
     let d_trigger = Dropdown::new(
         "dd-doc-trigger",
-        link_trigger("dd-trigger-tr", "Click me", theme),
+        link_trigger("dd-trigger-tr", "Click me", cx),
         vec![
             DropdownItem::new("0", "1st menu item"),
             DropdownItem::new("1", "2nd menu item"),
@@ -186,17 +193,17 @@ pub fn doc_dropdown(
         ],
     )
     .trigger(DropdownTrigger::Click)
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("Click trigger item {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("Click trigger item {k}")))
+    .build(cx);
 
     // 8. 触发事件 (demo/event.tsx)
     let d_event = Dropdown::new(
         "dd-doc-event",
-        link_trigger("dd-event-tr", "Hover me, Click menu item", theme),
+        link_trigger("dd-event-tr", "Hover me, Click menu item", cx),
         three_link_items("ev"),
     )
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("Click on item {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("Click on item {k}")))
+    .build(cx);
 
     // 9. 带下拉框的按钮 (demo/dropdown-button.tsx)
     let btn_items = vec![
@@ -217,24 +224,24 @@ pub fn doc_dropdown(
             DropdownButton::new("dd-doc-split", "Dropdown", btn_items.clone())
                 .icon(&icons::ELLIPSIS)
                 .open(s.dropdown_btn_open)
-                .on_press(|st: &mut GalleryState| st.messages.info("Click on left button."))
+                .on_press(|st: &mut GalleryState| st.feedback.message.info("Click on left button."))
                 .on_toggle(|st: &mut GalleryState| st.dropdown_btn_open = !st.dropdown_btn_open)
                 .on_close(|st: &mut GalleryState, _| st.dropdown_btn_open = false)
-                .on_select(|st: &mut GalleryState, _, _| st.messages.info("Click on menu item."))
-                .build(theme, layer),
+                .on_select(|st: &mut GalleryState, _, _| st.feedback.message.info("Click on menu item."))
+                .build(cx),
         )
         .child(
             DropdownButton::new("dd-doc-user", "Dropdown", btn_items.clone())
                 .icon(&icons::USER)
-                .on_press(|st: &mut GalleryState| st.messages.info("Click on left button."))
-                .on_select(|st: &mut GalleryState, _, _| st.messages.info("Click on menu item."))
-                .build(theme, layer),
+                .on_press(|st: &mut GalleryState| st.feedback.message.info("Click on left button."))
+                .on_select(|st: &mut GalleryState, _, _| st.feedback.message.info("Click on menu item."))
+                .build(cx),
         )
         .child(
             DropdownButton::new("dd-doc-dis", "Dropdown", btn_items.clone())
                 .icon(&icons::ELLIPSIS)
                 .disabled(true)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Tooltip::new(
@@ -242,11 +249,11 @@ pub fn doc_dropdown(
                 "tooltip",
                 DropdownButton::new("dd-doc-tip-btn", "With Tooltip", btn_items.clone())
                     .icon(&icons::ELLIPSIS)
-                    .on_press(|st: &mut GalleryState| st.messages.info("Click on left button."))
-                    .on_select(|st: &mut GalleryState, _, _| st.messages.info("Click on menu item."))
-                    .build(theme, layer),
+                    .on_press(|st: &mut GalleryState| st.feedback.message.info("Click on left button."))
+                    .on_select(|st: &mut GalleryState, _, _| st.feedback.message.info("Click on menu item."))
+                    .build(cx),
             )
-            .build(theme, layer),
+            .build(cx),
         )
         .child(
             Dropdown::new(
@@ -255,26 +262,26 @@ pub fn doc_dropdown(
                     .key("dd-single-btn-tr")
                     .icon(&icons::DOWN)
                     .icon_end(true)
-                    .on_press(|st: &mut GalleryState| st.messages.info("Click on button."))
-                    .build(theme),
+                    .on_press(|st: &mut GalleryState| st.feedback.message.info("Click on button."))
+                    .build(cx),
                 btn_items.clone(),
             )
-            .on_select(|st: &mut GalleryState, _, _| st.messages.info("Click on menu item."))
-            .build(theme, layer),
+            .on_select(|st: &mut GalleryState, _, _| st.feedback.message.info("Click on menu item."))
+            .build(cx),
         )
         .child(
             DropdownButton::new("dd-doc-dng", "Danger", btn_items)
                 .icon(&icons::ELLIPSIS)
                 .danger(true)
-                .on_press(|st: &mut GalleryState| st.messages.warning("Danger action"))
-                .on_select(|st: &mut GalleryState, k, _| st.messages.warning(format!("Danger item {k}")))
-                .build(theme, layer),
+                .on_press(|st: &mut GalleryState| st.feedback.message.warning("Danger action"))
+                .on_select(|st: &mut GalleryState, k, _| st.feedback.message.warning(format!("Danger item {k}")))
+                .build(cx),
         );
 
     // 10. 扩展菜单 (demo/custom-dropdown.tsx)
     let d_custom = Dropdown::new(
         "dd-doc-custom-pop",
-        link_trigger("dd-custom-tr", "Hover me", theme),
+        link_trigger("dd-custom-tr", "Hover me", cx),
         vec![
             DropdownItem::new("1", "1st menu item"),
             DropdownItem::new("2", "2nd menu item (disabled)").disabled(true),
@@ -286,15 +293,15 @@ pub fn doc_dropdown(
             .key("dd-custom-foot-btn")
             .primary()
             .size(ComponentSize::Small)
-            .on_press(|st: &mut GalleryState| st.messages.success("Click me!"))
-            .build(theme),
+            .on_press(|st: &mut GalleryState| st.feedback.message.success("Click me!"))
+            .build(cx),
     )
-    .build(theme, layer);
+    .build(cx);
 
     // 11. 多级菜单 (demo/sub-menu.tsx)
     let d_sub_menu = Dropdown::new(
         "dd-doc-submenu",
-        link_trigger("dd-submenu-tr", "Cascading menu", theme),
+        link_trigger("dd-submenu-tr", "Cascading menu", cx),
         vec![
             DropdownItem::group(
                 "1",
@@ -323,13 +330,13 @@ pub fn doc_dropdown(
             .disabled(true),
         ],
     )
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("Cascading select: {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("Cascading select: {k}")))
+    .build(cx);
 
     // 12. 菜单隐藏方式 (demo/overlay-open.tsx)
     let d_overlay_open = Dropdown::new(
         "dd-doc-stay",
-        link_trigger("dd-stay-tr", "Hover me", theme),
+        link_trigger("dd-stay-tr", "Hover me", cx),
         vec![
             DropdownItem::new("1", "Clicking me will not close the menu."),
             DropdownItem::new("2", "Clicking me will not close the menu also."),
@@ -346,10 +353,10 @@ pub fn doc_dropdown(
         if k == "3" {
             st.dropdown_open = false;
         } else {
-            st.messages.info(format!("保持展开: {k}"));
+            st.feedback.message.info(format!("保持展开: {k}"));
         }
     })
-    .build(theme, layer);
+    .build(cx);
 
     // 13. 右键菜单 (demo/context-menu.tsx)
     let d_context = Dropdown::new(
@@ -373,8 +380,8 @@ pub fn doc_dropdown(
     )
     .trigger(DropdownTrigger::ContextMenu)
     .block(true)
-    .on_select(|st: &mut GalleryState, k, _| st.messages.info(format!("右键菜单项: {k}")))
-    .build(theme, layer);
+    .on_select(|st: &mut GalleryState, k, _| st.feedback.message.info(format!("右键菜单项: {k}")))
+    .build(cx);
 
     // 14. 加载中状态 (demo/loading.tsx)
     let load_items = vec![DropdownItem::new("1", "Submit and continue")];
@@ -386,7 +393,7 @@ pub fn doc_dropdown(
                 .primary()
                 .loading(true)
                 .icon(&icons::ELLIPSIS)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DropdownButton::new("dd-load-2", "Submit", load_items.clone())
@@ -394,52 +401,46 @@ pub fn doc_dropdown(
                 .size(ComponentSize::Small)
                 .loading(true)
                 .icon(&icons::ELLIPSIS)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DropdownButton::new("dd-load-3", "Submit", load_items.clone())
                 .primary()
                 .loading(loadings[0])
                 .icon(&icons::ELLIPSIS)
-                .on_press(|_st: &mut GalleryState| {
-                    DD_LOADINGS.with(|c| {
-                        let mut b = c.borrow_mut();
-                        b[0] = !b[0];
-                    });
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<DropdownLocal>(st, "dropdown", "state", |l| l.loadings[0] = !l.loadings[0]);
                 })
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DropdownButton::new("dd-load-4", "Submit", load_items)
                 .loading(loadings[1])
-                .on_press(|_st: &mut GalleryState| {
-                    DD_LOADINGS.with(|c| {
-                        let mut b = c.borrow_mut();
-                        b[1] = !b[1];
-                    });
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<DropdownLocal>(st, "dropdown", "state", |l| l.loadings[1] = !l.loadings[1]);
                 })
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 15. 菜单可选选择 (demo/selectable.tsx)
     let d_selectable = Dropdown::new(
         "dd-doc-sel",
-        link_trigger("dd-sel-tr", "Selectable", theme),
+        link_trigger("dd-sel-tr", "Selectable", cx),
         vec![
             DropdownItem::new("1", "Item 1").selected(sel_key == "1"),
             DropdownItem::new("2", "Item 2").selected(sel_key == "2"),
             DropdownItem::new("3", "Item 3").selected(sel_key == "3"),
         ],
     )
-    .on_select(|_st: &mut GalleryState, k, _| {
-        DD_SELECTED_ITEM.with(|c| *c.borrow_mut() = k.to_owned());
+    .on_select(|st: &mut GalleryState, k, _| {
+        mutate_doc::<DropdownLocal>(st, "dropdown", "state", |l| l.sel_key = k.to_owned());
     })
-    .build(theme, layer);
+    .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("dd-basic", "基本", "最简单的下拉菜单，默认悬停（Hover）触发展开，包含禁用项与危险项。", "Dropdown::new(\"dd\", trigger, items).build(&theme, layer)", d_basic),

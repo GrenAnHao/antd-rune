@@ -4,10 +4,34 @@
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
-use super::ENTRY_B_LOCAL;
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
+
+#[derive(Clone, Default)]
+struct TransferLocal {
+    disabled: bool,
+    oneway: TransferState,
+}
+
+impl TransferLocal {
+    fn seeded() -> Self {
+        Self {
+            disabled: false,
+            oneway: TransferState {
+                target_keys: vec!["ow2".into(), "ow4".into()],
+                left_checked: vec!["ow1".into()],
+                right_checked: Vec::new(),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct UploadLocal {
+    preview_msg: Option<String>,
+}
 
 fn el_w(w: f32, child: El) -> El {
     el().w(w).child(child)
@@ -16,8 +40,7 @@ fn el_w(w: f32, child: El) -> El {
 pub(super) fn doc_time_picker(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     let cur_str = s
         .time_val
@@ -35,9 +58,9 @@ pub(super) fn doc_time_picker(
                 .on_close(|st: &mut GalleryState, _| st.time_open = false)
                 .on_change(|st: &mut GalleryState, t, _| st.time_val = Some(t))
                 .on_clear(|st: &mut GalleryState, _| st.time_val = None)
-                .build(theme, layer),
+                .build(cx),
         ))
-        .child(Tag::new(cur_str).preset(PresetColor::Blue).build(theme));
+        .child(Tag::new(cur_str).preset(PresetColor::Blue).build(cx));
 
     let d_formats = col()
         .gap(10.0)
@@ -49,21 +72,21 @@ pub(super) fn doc_time_picker(
                     156.0,
                     TimePicker::new("tp-doc-hm", Some(TimeValue::new(9, 30, 0)))
                         .show_seconds(false)
-                        .build(theme, layer),
+                        .build(cx),
                 ))
                 .child(el_w(
                     172.0,
                     TimePicker::new("tp-doc-step", Some(TimeValue::new(10, 15, 20)))
                         .minute_step(15)
                         .second_step(10)
-                        .build(theme, layer),
+                        .build(cx),
                 )),
         )
         .child(el_w(
             196.0,
             TimePicker::new("tp-doc-12h", Some(TimeValue::new(15, 45, 0)))
                 .use_12_hours(true)
-                .build(theme, layer),
+                .build(cx),
         ));
 
     let d_variants = col()
@@ -72,15 +95,15 @@ pub(super) fn doc_time_picker(
             row()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el_w(168.0, TimePicker::new("tp-doc-v-out", Some(TimeValue::new(8, 0, 0))).variant(Variant::Outlined).build(theme, layer)))
-                .child(el_w(168.0, TimePicker::new("tp-doc-v-fill", Some(TimeValue::new(9, 30, 0))).variant(Variant::Filled).build(theme, layer))),
+                .child(el_w(168.0, TimePicker::new("tp-doc-v-out", Some(TimeValue::new(8, 0, 0))).variant(Variant::Outlined).build(cx)))
+                .child(el_w(168.0, TimePicker::new("tp-doc-v-fill", Some(TimeValue::new(9, 30, 0))).variant(Variant::Filled).build(cx))),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el_w(168.0, TimePicker::new("tp-doc-v-borderless", Some(TimeValue::new(12, 0, 0))).variant(Variant::Borderless).build(theme, layer)))
-                .child(el_w(168.0, TimePicker::new("tp-doc-v-under", Some(TimeValue::new(18, 15, 0))).variant(Variant::Underlined).build(theme, layer))),
+                .child(el_w(168.0, TimePicker::new("tp-doc-v-borderless", Some(TimeValue::new(12, 0, 0))).variant(Variant::Borderless).build(cx)))
+                .child(el_w(168.0, TimePicker::new("tp-doc-v-under", Some(TimeValue::new(18, 15, 0))).variant(Variant::Underlined).build(cx))),
         );
 
     let d_size_status = col()
@@ -90,24 +113,24 @@ pub(super) fn doc_time_picker(
                 .flex_wrap()
                 .gap(10.0)
                 .center_y()
-                .child(el_w(160.0, TimePicker::new("tp-doc-sz-lg", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Large).build(theme, layer)))
-                .child(el_w(150.0, TimePicker::new("tp-doc-sz-md", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Middle).build(theme, layer)))
-                .child(el_w(140.0, TimePicker::new("tp-doc-sz-sm", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Small).build(theme, layer))),
+                .child(el_w(160.0, TimePicker::new("tp-doc-sz-lg", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Large).build(cx)))
+                .child(el_w(150.0, TimePicker::new("tp-doc-sz-md", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Middle).build(cx)))
+                .child(el_w(140.0, TimePicker::new("tp-doc-sz-sm", Some(TimeValue::new(12, 8, 23))).size(ComponentSize::Small).build(cx))),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(10.0)
                 .center_y()
-                .child(el_w(160.0, TimePicker::new("tp-doc-err", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Error).build(theme, layer)))
-                .child(el_w(160.0, TimePicker::new("tp-doc-warn", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Warning).build(theme, layer)))
-                .child(el_w(160.0, TimePicker::new("tp-doc-dis", Some(TimeValue::new(12, 0, 0))).disabled(true).prefix("UTC").build(theme, layer))),
+                .child(el_w(160.0, TimePicker::new("tp-doc-err", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Error).build(cx)))
+                .child(el_w(160.0, TimePicker::new("tp-doc-warn", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Warning).build(cx)))
+                .child(el_w(160.0, TimePicker::new("tp-doc-dis", Some(TimeValue::new(12, 0, 0))).disabled(true).prefix("UTC").build(cx))),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tp-basic", "基本与受控组件", "点击弹出 56px 列宽 HH : mm : ss 滚动列面板，底部附带 Now 与 OK 按钮，支持一键清除。", "TimePicker::new(\"tp\", s.time_val).open(s.time_open).on_change(...).on_clear(...).build(&theme, &mut layer)", d_basic),
@@ -133,11 +156,12 @@ pub(super) fn doc_time_picker(
     )
 }
 
-pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (tr_dis, ow_state) = ENTRY_B_LOCAL.with(|c| {
-        let st = c.borrow();
-        (st.tr_disabled, st.tr_oneway.clone())
-    });
+pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let tr_local = cx
+        .store()
+        .get_or_insert_with(cx.scope(), "transfer", TransferLocal::seeded);
+    let (tr_dis, ow_state) = (tr_local.disabled, tr_local.oneway);
 
     let basic_items = || {
         vec![
@@ -181,7 +205,7 @@ pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .on_move(|st: &mut GalleryState, to_right, _| {
                     if to_right { st.transfer.move_to_right(); } else { st.transfer.move_to_left(); }
                 })
-                .build(&s.transfer, theme),
+                .build(&s.transfer, cx),
         )
         .child(
             row()
@@ -191,13 +215,15 @@ pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .child(
                     Switch::new("tr-doc-dis-sw", tr_dis)
                         .small(true)
-                        .on_change(|_: &mut GalleryState| {
-                            ENTRY_B_LOCAL.with(|c| {
-                                let mut st = c.borrow_mut();
-                                st.tr_disabled = !st.tr_disabled;
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<TransferLocal>(st, "transfer", "transfer", |l| {
+                                if l.oneway.target_keys.is_empty() && l.oneway.left_checked.is_empty() {
+                                    *l = TransferLocal::seeded();
+                                }
+                                l.disabled = !l.disabled;
                             });
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -211,26 +237,25 @@ pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
         .show_search(true)
         .operations("to right", "to left")
         .list_size(230.0, 268.0)
-        .build(&search_init, theme);
+        .build(&search_init, cx);
 
     let d_oneway = Transfer::new("tr-doc-oneway", oneway_items())
         .titles("Source", "Target")
         .one_way(true)
-        .on_toggle_item(|_: &mut GalleryState, right, k, _| {
-            ENTRY_B_LOCAL.with(|c| {
-                let mut st = c.borrow_mut();
-                if right { st.tr_oneway.toggle_right(k); } else { st.tr_oneway.toggle_left(k); }
+        .on_toggle_item(|st: &mut GalleryState, right, k, _| {
+            mutate_doc::<TransferLocal>(st, "transfer", "transfer", |l| {
+                if right { l.oneway.toggle_right(k); } else { l.oneway.toggle_left(k); }
             });
         })
-        .on_move(|_: &mut GalleryState, to_right, _| {
-            ENTRY_B_LOCAL.with(|c| {
-                if to_right { c.borrow_mut().tr_oneway.move_to_right(); }
+        .on_move(|st: &mut GalleryState, to_right, _| {
+            mutate_doc::<TransferLocal>(st, "transfer", "transfer", |l| {
+                if to_right { l.oneway.move_to_right(); }
             });
         })
-        .on_remove_target(|_: &mut GalleryState, k, _| {
-            ENTRY_B_LOCAL.with(|c| c.borrow_mut().tr_oneway.remove_from_right(k));
+        .on_remove_target(|st: &mut GalleryState, k, _| {
+            mutate_doc::<TransferLocal>(st, "transfer", "transfer", |l| l.oneway.remove_from_right(k));
         })
-        .build(&ow_state, theme);
+        .build(&ow_state, cx);
 
     let d_status = col()
         .gap(16.0)
@@ -239,20 +264,20 @@ pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
                 .titles("Error Source", "Error Target")
                 .status(ValidateStatus::Error)
                 .list_size(196.0, 180.0)
-                .build(&TransferState::default(), theme),
+                .build(&TransferState::default(), cx),
         )
         .child(
             Transfer::new("tr-doc-warn", basic_items())
                 .titles("Warning Source", "Warning Target")
                 .status(ValidateStatus::Warning)
                 .list_size(196.0, 180.0)
-                .build(&TransferState::default(), theme),
+                .build(&TransferState::default(), cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("tr-basic", "基本用法与禁用切换", "40px 头部含三态全选与条目计数，选中行呈现主色浅底高亮，支持单项禁用与整体禁用切换。", "Transfer::new(\"tr\", items).titles(\"Source\", \"Target\").on_toggle_item(...).on_move(...).build(&s.transfer, &theme)", d_basic),
@@ -282,8 +307,7 @@ pub(super) fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, theme: &AntTh
 pub(super) fn doc_tree_select(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     let sample_tree = || {
         vec![TreeNode::new("root", "parent 1").children(vec![
@@ -317,7 +341,7 @@ pub(super) fn doc_tree_select(
                     st.tree_sel_expanded.push(k.to_owned());
                 }
             })
-            .build(theme, layer),
+            .build(cx),
     );
 
     let d_multi = col()
@@ -330,7 +354,7 @@ pub(super) fn doc_tree_select(
                 .searchable(true)
                 .allow_clear(true)
                 .placeholder("多选树节点")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             TreeSelect::new("ts-doc-max", sample_tree())
@@ -339,7 +363,7 @@ pub(super) fn doc_tree_select(
                 .max_count(3)
                 .allow_clear(true)
                 .placeholder("最多选择 3 项 (maxCount=3)")
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_check = col()
@@ -352,7 +376,7 @@ pub(super) fn doc_tree_select(
                 .tree_default_expand_all(true)
                 .allow_clear(true)
                 .placeholder("可勾选父子联动")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             TreeSelect::new("ts-doc-line", sample_tree())
@@ -360,7 +384,7 @@ pub(super) fn doc_tree_select(
                 .tree_line(true)
                 .tree_default_expand_all(true)
                 .allow_clear(true)
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_variants = col()
@@ -370,28 +394,28 @@ pub(super) fn doc_tree_select(
             row()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el_w(200.0, TreeSelect::new("ts-doc-v-out", sample_tree()).value(Some("leaf-tokens")).tree_default_expand_all(true).variant(Variant::Outlined).build(theme, layer)))
-                .child(el_w(200.0, TreeSelect::new("ts-doc-v-fill", sample_tree()).value(Some("leaf-grid")).tree_default_expand_all(true).variant(Variant::Filled).build(theme, layer))),
+                .child(el_w(200.0, TreeSelect::new("ts-doc-v-out", sample_tree()).value(Some("leaf-tokens")).tree_default_expand_all(true).variant(Variant::Outlined).build(cx)))
+                .child(el_w(200.0, TreeSelect::new("ts-doc-v-fill", sample_tree()).value(Some("leaf-grid")).tree_default_expand_all(true).variant(Variant::Filled).build(cx))),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el_w(200.0, TreeSelect::new("ts-doc-v-borderless", sample_tree()).value(Some("leaf-overlay")).tree_default_expand_all(true).variant(Variant::Borderless).build(theme, layer)))
-                .child(el_w(200.0, TreeSelect::new("ts-doc-v-under", sample_tree()).value(Some("leaf-a11y")).tree_default_expand_all(true).variant(Variant::Underlined).build(theme, layer))),
+                .child(el_w(200.0, TreeSelect::new("ts-doc-v-borderless", sample_tree()).value(Some("leaf-overlay")).tree_default_expand_all(true).variant(Variant::Borderless).build(cx)))
+                .child(el_w(200.0, TreeSelect::new("ts-doc-v-under", sample_tree()).value(Some("leaf-a11y")).tree_default_expand_all(true).variant(Variant::Underlined).build(cx))),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(10.0)
-                .child(el_w(200.0, TreeSelect::new("ts-doc-err", sample_tree()).status(ValidateStatus::Error).placeholder("Error").tree_default_expand_all(true).build(theme, layer)))
-                .child(el_w(200.0, TreeSelect::new("ts-doc-warn", sample_tree()).status(ValidateStatus::Warning).placeholder("Warning").tree_default_expand_all(true).build(theme, layer))),
+                .child(el_w(200.0, TreeSelect::new("ts-doc-err", sample_tree()).status(ValidateStatus::Error).placeholder("Error").tree_default_expand_all(true).build(cx)))
+                .child(el_w(200.0, TreeSelect::new("ts-doc-warn", sample_tree()).status(ValidateStatus::Warning).placeholder("Warning").tree_default_expand_all(true).build(cx))),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("ts-basic", "基本用法与搜索", "在下拉浮层中内嵌可展开/折叠的树结构，支持搜索过滤、一键清空与 Escape 关闭。", "TreeSelect::new(\"ts\", tree).value(s.val.as_deref()).allow_clear(true).searchable(true).build(&theme, &mut layer)", d_basic),
@@ -419,8 +443,8 @@ pub(super) fn doc_tree_select(
     )
 }
 
-pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let preview_msg = ENTRY_B_LOCAL.with(|c| c.borrow().up_preview_msg.clone());
+pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let preview_msg = read_doc::<UploadLocal>(cx, "upload").preview_msg;
     let mut demo_files = s.upload_files.clone();
     if !demo_files.iter().any(|f| f.status == UploadStatus::Error) {
         demo_files.push(UploadFile {
@@ -440,7 +464,7 @@ pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             });
         })
         .on_remove(|st: &mut GalleryState, uid, _| st.upload_files.retain(|f| f.uid != uid))
-        .build(theme);
+        .build(cx);
 
     let d_dragger = Upload::new("up-doc-drag", s.upload_files.clone())
         .dragger(true)
@@ -453,7 +477,7 @@ pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             });
         })
         .on_remove(|st: &mut GalleryState, uid, _| st.upload_files.retain(|f| f.uid != uid))
-        .build(theme);
+        .build(cx);
 
     let card_init = vec![
         UploadFile { uid: "p1".into(), name: "hero-banner.png".into(), status: UploadStatus::Done },
@@ -470,21 +494,21 @@ pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             Upload::new("up-doc-pic-card", card_init)
                 .picture_card()
                 .max_count(5)
-                .on_preview(|_: &mut GalleryState, uid, _| {
-                    ENTRY_B_LOCAL.with(|c| {
-                        c.borrow_mut().up_preview_msg = Some(format!("正在预览文件: {uid}"));
+                .on_preview(|st: &mut GalleryState, uid, _| {
+                    mutate_doc::<UploadLocal>(st, "upload", "upload", |l| {
+                        l.preview_msg = Some(format!("正在预览文件: {uid}"));
                     });
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Upload::new("up-doc-pic-circle", circle_init)
                 .picture_circle()
                 .max_count(3)
-                .build(theme),
+                .build(cx),
         );
     if let Some(msg) = preview_msg {
-        d_cards = d_cards.child(Tag::new(msg).preset(PresetColor::Blue).build(theme));
+        d_cards = d_cards.child(Tag::new(msg).preset(PresetColor::Blue).build(cx));
     }
 
     let pic_list_init = vec![
@@ -499,19 +523,19 @@ pub(super) fn doc_upload(meta: &ComponentMeta, s: &GalleryState, theme: &AntThem
             Upload::new("up-doc-pic-list", pic_list_init)
                 .picture()
                 .button_text("Upload Picture")
-                .build(theme),
+                .build(cx),
         )
         .child(
             Upload::new("up-doc-max1", vec![UploadFile { uid: "m1".into(), name: "latest.pdf".into(), status: UploadStatus::Done }])
                 .max_count(1)
                 .button_text("Upload (Max: 1)")
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("up-click", "点击上传与多态文件列表", "支持 Done 附件图标、Uploading 旋转加载图标 + 2px 进度条、Error 红色错误态及悬停显现删除图标。", "Upload::new(\"up\", s.files.clone()).on_trigger(...).on_remove(...).build(&theme)", d_click),

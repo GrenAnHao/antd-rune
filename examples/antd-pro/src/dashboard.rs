@@ -6,7 +6,8 @@ use rune::{El, col, row, text};
 
 use crate::ProState;
 
-pub fn view(s: &ProState, theme: &AntTheme) -> El {
+pub fn view(s: &ProState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let banner = Alert::new("Cluster v6.12 Canary Healthy — Zero P1 Incidents in Last 24 Hours")
         .key("pro-dash-banner")
         .alert_type(AlertType::Info)
@@ -17,9 +18,9 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                 .size(ComponentSize::Small)
                 .primary()
                 .on_press(|st: &mut ProState| st.route = crate::ProRoute::ReleaseWizard)
-                .build(theme),
+                .build(cx),
         )
-        .build(theme);
+        .build(cx);
 
     let open_count = s.orders.iter().filter(|w| w.status != BadgeStatus::Success).count();
     let kpi_row = Row::new()
@@ -32,11 +33,11 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Active Work Orders", format!("{open_count}")).prefix(&icons::FORM_ICON).build(theme))
-                        .child(row().child(Tag::new("+12% WoW").color(TagColor::Processing).build(theme)))
-                        .child(Progress::new(68.0).show_info(false).build(theme)),
+                        .child(Statistic::new("Active Work Orders", format!("{open_count}")).prefix(&icons::FORM_ICON).build(cx))
+                        .child(row().child(Tag::new("+12% WoW").color(TagColor::Processing).build(cx)))
+                        .child(Progress::new(68.0).show_info(false).build(cx)),
                 )
-                .build(theme),
+                .build(cx),
         ).xs(24).sm(12).xl(6))
         .col(Col::new(
             6,
@@ -45,11 +46,11 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Cluster Availability", "99.98").suffix("%").value_color(theme.success.base).build(theme))
-                        .child(row().child(Tag::new("SLA Met").color(TagColor::Success).build(theme)))
-                        .child(Progress::new(99.0).stroke_color(theme.success.base).show_info(false).build(theme)),
+                        .child(Statistic::new("Cluster Availability", "99.98").suffix("%").value_color(theme.success.base).build(cx))
+                        .child(row().child(Tag::new("SLA Met").color(TagColor::Success).build(cx)))
+                        .child(Progress::new(99.0).stroke_color(theme.success.base).show_info(false).build(cx)),
                 )
-                .build(theme),
+                .build(cx),
         ).xs(24).sm(12).xl(6))
         .col(Col::new(
             6,
@@ -58,11 +59,11 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Gateway P99", "14.2").suffix("ms").build(theme))
-                        .child(row().child(Tag::new("-2.1 ms").color(TagColor::Success).build(theme)))
-                        .child(Progress::new(82.0).steps(6).stroke_color(theme.primary.base).build(theme)),
+                        .child(Statistic::new("Gateway P99", "14.2").suffix("ms").build(cx))
+                        .child(row().child(Tag::new("-2.1 ms").color(TagColor::Success).build(cx)))
+                        .child(Progress::new(82.0).steps(6).stroke_color(theme.primary.base).build(cx)),
                 )
-                .build(theme),
+                .build(cx),
         ).xs(24).sm(12).xl(6))
         .col(Col::new(
             6,
@@ -77,14 +78,14 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                             col()
                                 .gap(6.0)
                                 .items_start()
-                                .child(Statistic::new("GPU Capacity", "74%").build(theme))
-                                .child(Tag::new("Nominal").preset(PresetColor::Blue).build(theme)),
+                                .child(Statistic::new("GPU Capacity", "74%").build(cx))
+                                .child(Tag::new("Nominal").preset(PresetColor::Blue).build(cx)),
                         )
-                        .child(Progress::new(74.0).progress_type(ProgressType::Circle).size(64.0).build(theme)),
+                        .child(Progress::new(74.0).progress_type(ProgressType::Circle).size(64.0).build(cx)),
                 )
-                .build(theme),
+                .build(cx),
         ).xs(24).sm(12).xl(6))
-        .build(theme);
+        .build(cx);
 
     let telemetry_card = Card::new()
         .key("pro-dash-telemetry")
@@ -101,7 +102,7 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
             )
             .size(ComponentSize::Small)
             .on_change(|st: &mut ProState, v, _| st.timeframe = v.to_owned())
-            .build(theme),
+            .build(cx),
         )
         .child(
             col()
@@ -118,19 +119,19 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                                 col()
                                     .gap(4.0)
                                     .child(text("API Gateway CPU (62%)").font(theme.font_sm()).color(theme.color_text_secondary))
-                                    .child(Progress::new(62.0).build(theme)),
+                                    .child(Progress::new(62.0).build(cx)),
                             )
                             .child(
                                 col()
                                     .gap(4.0)
                                     .child(text("Worker Memory (78%)").font(theme.font_sm()).color(theme.color_text_secondary))
-                                    .child(Progress::new(78.0).stroke_color(theme.warning.base).build(theme)),
+                                    .child(Progress::new(78.0).stroke_color(theme.warning.base).build(cx)),
                             )
                             .child(
                                 col()
                                     .gap(4.0)
                                     .child(text("Cache Hit Rate (96%)").font(theme.font_sm()).color(theme.color_text_secondary))
-                                    .child(Progress::new(96.0).stroke_color(theme.success.base).build(theme)),
+                                    .child(Progress::new(96.0).stroke_color(theme.success.base).build(cx)),
                             ),
                         col()
                             .w_full()
@@ -139,20 +140,21 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                             .child(text("Production SLA Summary").font(theme.font_strong()).color(theme.color_text))
                             .child(
                                 Descriptions::new(vec![
-                                    DescriptionItem::text("Primary Region", "cn-hangzhou-a", theme),
-                                    DescriptionItem::text("Active Pods", "148 / 160", theme),
-                                    DescriptionItem::custom("Ingress", Badge::status(BadgeStatus::Success, "TLS 1.3").build(theme)),
+                                    DescriptionItem::text_ctx("Primary Region", "cn-hangzhou-a", cx),
+                                    DescriptionItem::text_ctx("Active Pods", "148 / 160", cx),
+                                    DescriptionItem::custom("Ingress", Badge::status(BadgeStatus::Success, "TLS 1.3").build(cx)),
                                 ])
                                 .column(1)
                                 .bordered(true)
-                                .build(theme),
+                                .build(cx),
                             ),
                     )
                     .bind(|st: &mut ProState| &mut st.split_ratio)
-                    .build(s.split_ratio, theme),
+                    .ratio(s.split_ratio)
+                    .build(cx),
                 ),
         )
-        .build(theme);
+        .build(cx);
 
     let activity_col = col()
         .gap(14.0)
@@ -168,9 +170,9 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                         TimelineItem::new("Scheduled backup verification awaiting window").label("Tonight").color(TimelineColor::Gray),
                     ])
                     .key("pro-dash-tl")
-                    .build(theme),
+                    .build(cx),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             Card::new()
@@ -181,9 +183,9 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                         .fullscreen(false)
                         .on_select(|st: &mut ProState, d, _| st.selected_day = d)
                         .on_month_step(|st: &mut ProState, d, _| st.selected_day = d)
-                        .build(theme),
+                        .build(cx),
                 )
-                .build(theme),
+                .build(cx),
         );
 
     col()
@@ -196,6 +198,6 @@ pub fn view(s: &ProState, theme: &AntTheme) -> El {
                 .gutter(14.0, 14.0)
                 .col(Col::new(15, telemetry_card).xs(24).lg(15))
                 .col(Col::new(9, activity_col).xs(24).lg(9))
-                .build(theme),
+                .build(cx),
         )
 }

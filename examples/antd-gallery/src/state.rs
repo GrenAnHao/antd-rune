@@ -1,7 +1,101 @@
 //! Reactive state model and `--scene` presets for the 1:1 Ant Design v6 Documentation Site.
 
+use std::rc::Rc;
+
+use antd_rune::locale::is_zh_cn_tag;
 use antd_rune::prelude::*;
-use rune::TextEdit;
+use rune::{Color, TextEdit};
+
+/// Custom design tokens derived dynamically from Light/Dark, seed primary, and `DensityProfile`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GalleryChromeTokens {
+    pub hero_bg: Color,
+    pub density_badge_bg: Color,
+    pub density_badge_fg: Color,
+    pub density_label: &'static str,
+    pub control_height: f32,
+}
+
+impl CustomToken for GalleryChromeTokens {
+    fn derive(theme: &AntTheme) -> Self {
+        let density_label = match theme.density {
+            DensityProfile::Standard => "Standard (32px)",
+            DensityProfile::Compact => "Compact (28px)",
+            DensityProfile::DesktopCompact => "DesktopCompact (26px)",
+            DensityProfile::IdeDense => "IdeDense (24px)",
+        };
+        Self {
+            hero_bg: if theme.dark {
+                theme.color_bg_elevated
+            } else {
+                theme.primary.bg
+            },
+            density_badge_bg: theme.primary.bg,
+            density_badge_fg: theme.primary.base,
+            density_label,
+            control_height: theme.control_height,
+        }
+    }
+}
+
+/// Extensible shell localization pack for `antd-gallery` (`zh-CN` / `en-US`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GalleryShellLocale {
+    pub nav_design: &'static str,
+    pub nav_components: &'static str,
+    pub brand_home_label: &'static str,
+    pub search_placeholder: &'static str,
+    pub drawer_search_placeholder: &'static str,
+    pub overview_title: &'static str,
+    pub overview_search_placeholder: &'static str,
+    pub changelog_title: &'static str,
+    pub current_version_suffix: &'static str,
+    pub view_changelog: &'static str,
+    pub mobile_nav_title: &'static str,
+    pub when_to_use: &'static str,
+    pub code_demos: &'static str,
+    pub theme_tokens: &'static str,
+}
+
+impl CustomLocale for GalleryShellLocale {
+    fn for_locale(lang_tag: &str) -> Self {
+        if is_zh_cn_tag(lang_tag) {
+            Self {
+                nav_design: "设计",
+                nav_components: "组件",
+                brand_home_label: "Ant Design Rune 首页",
+                search_placeholder: "输入关键字搜索...",
+                drawer_search_placeholder: "搜索组件并回车跳转...",
+                overview_title: "组件总览",
+                overview_search_placeholder: "搜索组件",
+                changelog_title: "更新日志",
+                current_version_suffix: "(当前版本)",
+                view_changelog: "查看更新日志",
+                mobile_nav_title: "Ant Design Rune 导航",
+                when_to_use: "何时使用",
+                code_demos: "代码演示",
+                theme_tokens: "主题变量 (Design Token)",
+            }
+        } else {
+            Self {
+                nav_design: "Design",
+                nav_components: "Components",
+                brand_home_label: "Ant Design Rune Home",
+                search_placeholder: "Search components...",
+                drawer_search_placeholder: "Search & press Enter...",
+                overview_title: "Component Overview",
+                overview_search_placeholder: "Search in components",
+                changelog_title: "Changelog",
+                current_version_suffix: "(Current)",
+                view_changelog: "View Changelog",
+                mobile_nav_title: "Ant Design Rune Navigation",
+                when_to_use: "When To Use",
+                code_demos: "Examples",
+                theme_tokens: "Design Token",
+            }
+        }
+    }
+}
 
 /// Top-level site section (`设计` vs `组件`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -16,6 +110,10 @@ pub struct GalleryState {
     // Global ConfigProvider & Navbar controls
     pub dark: bool,
     pub compact: bool,
+    pub density: DensityProfile,
+    pub locale: AntLocale,
+    pub store: WidgetStore,
+    pub host: Rc<dyn DesktopHost>,
     pub preset: PresetColor,
     pub size: ComponentSize,
     pub border_radius: f32,
@@ -151,8 +249,7 @@ pub struct GalleryState {
     pub drawer_open: bool,
     pub drawer_placement: DrawerPlacement,
     pub popconfirm_open: bool,
-    pub messages: MessageState,
-    pub notifications: NotificationState,
+    pub feedback: AppFeedback,
     pub progress_pct: f32,
     pub result_status: ResultStatus,
     pub spin_active: bool,
@@ -213,6 +310,16 @@ impl FpsMeter {
     pub fn reset_idle_readout(&self) {
         if !self.continuous {
             self.set_readout("0 FPS · 按需", "0 FPS");
+        }
+    }
+
+    pub fn reset_idle_readout_for(&self, locale: &AntLocale) {
+        if !self.continuous {
+            if is_zh_cn_tag(locale.lang_tag()) {
+                self.set_readout("0 FPS · 按需", "0 FPS");
+            } else {
+                self.set_readout("0 FPS · Idle", "0 FPS");
+            }
         }
     }
 
@@ -278,22 +385,40 @@ impl FpsMeter {
 
 impl GalleryState {
     pub fn theme(&self) -> AntTheme {
-        let mut algos = Vec::new();
-        if self.dark {
-            algos.push(ThemeAlgorithm::Dark);
-        }
-        if self.compact {
-            algos.push(ThemeAlgorithm::Compact);
-        }
-        if algos.is_empty() {
-            algos.push(ThemeAlgorithm::Default);
-        }
+        let effective_density = if self.compact && !self.density.is_compact() {
+            DensityProfile::Compact
+        } else {
+            self.density
+        };
         let cp = ConfigProvider::new()
             .primary(self.preset.seed())
-            .algorithms(algos)
+            .dark(self.dark)
+            .density(effective_density)
             .border_radius(self.border_radius)
-            .component_size(self.size);
+            .component_size(self.size)
+            .register_token::<GalleryChromeTokens>();
         self.knobs.apply_theme(cp).resolve()
+    }
+
+    pub fn toggle_locale(&mut self) {
+        if is_zh_cn_tag(self.locale.lang_tag()) {
+            self.locale = AntLocale::en_us();
+            rune::text::set_language(Some("en-US"));
+        } else {
+            self.locale = AntLocale::zh_cn();
+            rune::text::set_language(Some("zh-CN"));
+        }
+        self.fps.reset_idle_readout_for(&self.locale);
+    }
+
+    pub fn cycle_density(&mut self) {
+        self.density = match self.density {
+            DensityProfile::Standard => DensityProfile::Compact,
+            DensityProfile::Compact => DensityProfile::DesktopCompact,
+            DensityProfile::DesktopCompact => DensityProfile::IdeDense,
+            DensityProfile::IdeDense => DensityProfile::Standard,
+        };
+        self.compact = self.density.is_compact();
     }
 
     pub fn open_doc(&mut self, slug: &str) {
@@ -302,7 +427,7 @@ impl GalleryState {
         self.active_anchor = "when-to-use".into();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
-        self.fps.reset_idle_readout();
+        self.fps.reset_idle_readout_for(&self.locale);
     }
 
     pub fn open_spec(&mut self, slug: &str) {
@@ -310,7 +435,7 @@ impl GalleryState {
         self.active_spec = slug.to_owned();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
-        self.fps.reset_idle_readout();
+        self.fps.reset_idle_readout_for(&self.locale);
     }
 
     pub fn toggle_code(&mut self, id: &str) {
@@ -326,6 +451,10 @@ pub fn base_state() -> GalleryState {
     GalleryState {
         dark: false,
         compact: false,
+        density: DensityProfile::Standard,
+        locale: AntLocale::zh_cn(),
+        store: WidgetStore::new(),
+        host: Rc::new(antd_rune::NoopHost),
         preset: PresetColor::Blue,
         size: ComponentSize::Middle,
         border_radius: 6.0,
@@ -474,8 +603,7 @@ pub fn base_state() -> GalleryState {
         drawer_open: false,
         drawer_placement: DrawerPlacement::Right,
         popconfirm_open: false,
-        messages: MessageState::default(),
-        notifications: NotificationState::default(),
+        feedback: AppFeedback::new(),
         progress_pct: 70.0,
         result_status: ResultStatus::Success,
         spin_active: false,
@@ -515,7 +643,14 @@ pub fn init_state() -> GalleryState {
             }
             "--knobs" => knobs_open = true,
             "--dark" => s.dark = true,
-            "--compact" => s.compact = true,
+            "--compact" => {
+                s.compact = true;
+                s.density = DensityProfile::Compact;
+            }
+            "--ide-dense" => {
+                s.compact = true;
+                s.density = DensityProfile::IdeDense;
+            }
             _ => {}
         }
         i += 1;

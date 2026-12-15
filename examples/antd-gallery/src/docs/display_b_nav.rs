@@ -1,13 +1,12 @@
 //! Data Display Part B docs submodule: `timeline`, `tooltip`, `tour`, `tree`.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Color, El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -41,16 +40,12 @@ impl Default for NavDemoState {
     }
 }
 
-thread_local! {
-    static NAV_DEMO: RefCell<NavDemoState> = RefCell::new(NavDemoState::default());
+fn read_n(cx: &UiCtx) -> NavDemoState {
+    read_doc(cx, "state")
 }
 
-fn read_n() -> NavDemoState {
-    NAV_DEMO.with(|s| s.borrow().clone())
-}
-
-fn mutate_n(f: impl FnOnce(&mut NavDemoState)) {
-    NAV_DEMO.with(|s| f(&mut s.borrow_mut()));
+fn mutate_n(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut NavDemoState)) {
+    mutate_doc::<NavDemoState>(g, slug, "state", f);
 }
 
 fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
@@ -61,8 +56,9 @@ fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
         .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
-pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_n();
+pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_n(cx);
     let mode_key = match st.tl_mode {
         TimelineMode::Left => "left",
         TimelineMode::Alternate => "alternate",
@@ -78,7 +74,7 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
         TimelineItem::new("Custom brand milestone").color(TimelineColor::Custom(PresetColor::Purple.seed())),
     ])
     .key("tl-doc-main")
-    .build(theme);
+    .build(cx);
 
     let d_alternate = col()
         .gap(12.0)
@@ -93,8 +89,8 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 mode_key,
             )
             .size(ComponentSize::Small)
-            .on_change(|_: &mut GalleryState, v, _| {
-                mutate_n(|d| {
+            .on_change(|g: &mut GalleryState, v, _| {
+                mutate_n(g, "timeline", |d| {
                     d.tl_mode = match v {
                         "left" => TimelineMode::Left,
                         "right" => TimelineMode::Right,
@@ -102,7 +98,7 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             Timeline::new(vec![
@@ -110,12 +106,12 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 TimelineItem::new("Solve initial network problems").label("11:30").color(TimelineColor::Blue),
                 TimelineItem::new("Sed ut perspiciatis unde omnis iste natus error sit voluptatem.")
                     .label("14:15")
-                    .dot(AntIcon::new(&icons::CLOCK_CIRCLE).size(14.0).color(theme.error.base).build(theme)),
+                    .dot(AntIcon::new(&icons::CLOCK_CIRCLE).size(14.0).color(theme.error.base).build(cx)),
                 TimelineItem::new("Network problems being solved").label("16:40").color(TimelineColor::Green),
             ])
             .key("tl-doc-alt")
             .mode(st.tl_mode)
-            .build(theme),
+            .build(cx),
         );
 
     let d_pending = col()
@@ -125,20 +121,20 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 TimelineItem::new("Create a services site 2026-12-01").color(TimelineColor::Green),
                 TimelineItem::new("Solve initial network problems 2026-12-05").color(TimelineColor::Blue),
                 TimelineItem::new("Scheduled canary rollout check")
-                    .dot(AntIcon::new(&icons::CLOCK_CIRCLE).size(14.0).color(theme.error.base).build(theme)),
+                    .dot(AntIcon::new(&icons::CLOCK_CIRCLE).size(14.0).color(theme.error.base).build(cx)),
             ])
             .key("tl-doc-pending")
             .pending("Recording deployment telemetry...")
             .reverse(st.tl_reverse)
-            .build(theme),
+            .build(cx),
         )
         .child(
             Button::new(if st.tl_reverse { "恢复正序" } else { "Toggle Reverse" })
                 .key("tl-rev-btn")
                 .primary()
                 .size(ComponentSize::Small)
-                .on_press(|_: &mut GalleryState| mutate_n(|d| d.tl_reverse = !d.tl_reverse))
-                .build(theme),
+                .on_press(|g: &mut GalleryState| mutate_n(g, "timeline", |d| d.tl_reverse = !d.tl_reverse))
+                .build(cx),
         );
 
     let d_label = Timeline::new(vec![
@@ -149,12 +145,12 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
     ])
     .key("tl-doc-label")
     .label_column(true)
-    .build(theme);
+    .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tl-color", "圆圈语义颜色与自定义节点色", "10px 描边空心圆点（2px 语义环）居中于 2px 连续连接竖轨，支持 Green / Blue / Red / Gray 与 Custom。", "Timeline::new(items).build(&theme)", d_color),
@@ -176,8 +172,9 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
     )
 }
 
-pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let st = read_n();
+pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_n(cx);
 
     let top_bar = row()
         .flex_wrap()
@@ -191,40 +188,40 @@ pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
                     .key("tt-doc-btn")
                     .primary()
                     .on_press(|g: &mut GalleryState| g.tooltip_open = !g.tooltip_open)
-                    .build(theme),
+                    .build(cx),
             )
             .arrow(st.tt_arrow)
             .open(s.tooltip_open)
             .on_close(|g: &mut GalleryState, _| g.tooltip_open = false)
-            .build(theme, layer),
+            .build(cx),
         )
         .child(labeled_switch(
             Switch::new("tt-arr-sw", st.tt_arrow)
                 .label("显示箭头 (arrow)")
-                .on_change(|_: &mut GalleryState| mutate_n(|d| d.tt_arrow = !d.tt_arrow))
-                .build(theme),
+                .on_change(|g: &mut GalleryState| mutate_n(g, "tooltip", |d| d.tt_arrow = !d.tt_arrow))
+                .build(cx),
             "显示箭头 (arrow)",
             theme,
         ));
 
-    let mut pl_btn = |key: &str, lbl: &str, pl: Placement| {
+    let pl_btn = |key: &str, lbl: &str, pl: Placement| {
         let is_open = st.tt_active_place == Some(pl);
         let btn = Button::new(lbl)
             .key(format!("tt-pl-btn-{key}"))
             .size(ComponentSize::Small)
-            .on_press(move |_: &mut GalleryState| {
-                mutate_n(|d| {
+            .on_press(move |g: &mut GalleryState| {
+                mutate_n(g, "tooltip", |d| {
                     d.tt_active_place = if d.tt_active_place == Some(pl) { None } else { Some(pl) };
                 });
             })
-            .build(theme)
+            .build(cx)
             .w(76.0);
         Tooltip::new(format!("tt-pl-{key}"), format!("prompt text ({pl:?})"), btn)
             .placement(pl)
             .arrow(st.tt_arrow)
             .open(is_open)
-            .on_close(|_: &mut GalleryState, _| mutate_n(|d| d.tt_active_place = None))
-            .build(theme, layer)
+            .on_close(|g: &mut GalleryState, _| mutate_n(g, "tooltip", |d| d.tt_active_place = None))
+            .build(cx)
     };
 
     let d_basic = col()
@@ -290,8 +287,8 @@ pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
         let btn = Button::new(name)
             .key(format!("tt-clr-btn-{key_name}"))
             .size(ComponentSize::Small)
-            .on_press(move |_: &mut GalleryState| {
-                mutate_n(|d| {
+            .on_press(move |g: &mut GalleryState| {
+                mutate_n(g, "tooltip", |d| {
                     d.tt_active_color = if d.tt_active_color.as_deref() == Some(nm.as_str()) {
                         None
                     } else {
@@ -299,21 +296,21 @@ pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
                     };
                 });
             })
-            .build(theme);
+            .build(cx);
         color_row = color_row.child(
             Tooltip::new(format!("tt-clr-{key_name}"), format!("prompt text · {name}"), btn)
                 .color(col_val)
                 .arrow(st.tt_arrow)
                 .open(is_open)
-                .on_close(|_: &mut GalleryState, _| mutate_n(|d| d.tt_active_color = None))
-                .build(theme, layer),
+                .on_close(|g: &mut GalleryState, _| mutate_n(g, "tooltip", |d| d.tt_active_color = None))
+                .build(cx),
         );
     }
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tt-basic", "基本提示、箭头开关与 12 方位锚定", "支持原生悬停提示与点击展示高对比 GPU 气泡（.anchored_fit 自动防裁切、Escape 关闭）。", "Tooltip::new(\"tt\", \"prompt text\", trigger).placement(Placement::Top).open(open).build(&theme, &mut layer)", d_basic),
@@ -333,8 +330,9 @@ pub fn doc_tooltip(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, lay
     )
 }
 
-pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let st = read_n();
+pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_n(cx);
 
     let d_basic = row()
         .flex_wrap()
@@ -347,13 +345,13 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .on_press(|g: &mut GalleryState| {
                     g.tour_open = true;
                     g.tour_step = 0;
-                    mutate_n(|d| d.tour2_open = false);
+                    mutate_n(g, "tour", |d| d.tour2_open = false);
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Button::new("Upload").key("tour-doc-up").icon(&icons::UPLOAD).build(theme))
-        .child(Button::new("Save").key("tour-doc-save").build(theme))
-        .child(Button::icon_only(&icons::ELLIPSIS).key("tour-doc-more").build(theme));
+        .child(Button::new("Upload").key("tour-doc-up").icon(&icons::UPLOAD).build(cx))
+        .child(Button::new("Save").key("tour-doc-save").build(cx))
+        .child(Button::icon_only(&icons::ELLIPSIS).key("tour-doc-more").build(cx));
 
     let tour_cover = col()
         .w_full()
@@ -361,7 +359,7 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
         .linear_gradient(0.7, &[(0.0, theme.primary.base), (1.0, PresetColor::Cyan.seed())])
         .center()
         .gap(4.0)
-        .child(AntIcon::new(&icons::ROCKET).size(24.0).color(Color::WHITE).build(theme))
+        .child(AntIcon::new(&icons::ROCKET).size(24.0).color(Color::WHITE).build(cx))
         .child(text("Ant Design v6 Onboarding").font(theme.font_strong()).color(Color::WHITE));
 
     Tour::new(
@@ -384,7 +382,7 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
     .focus_return("tour-doc-start")
     .on_step(|g: &mut GalleryState, step, _| g.tour_step = step)
     .on_close(|g: &mut GalleryState, _| g.tour_open = false)
-    .build(theme, layer);
+    .build(cx);
 
     let d_variants = row()
         .flex_wrap()
@@ -395,13 +393,13 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .key("tour-doc-nonmodal")
                 .on_press(|g: &mut GalleryState| {
                     g.tour_open = false;
-                    mutate_n(|d| {
+                    mutate_n(g, "tour", |d| {
                         d.tour2_variant = 1;
                         d.tour2_step = 0;
                         d.tour2_open = true;
                     });
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("自定义紫色遮罩 + Primary")
@@ -409,26 +407,26 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .primary()
                 .on_press(|g: &mut GalleryState| {
                     g.tour_open = false;
-                    mutate_n(|d| {
+                    mutate_n(g, "tour", |d| {
                         d.tour2_variant = 2;
                         d.tour2_step = 0;
                         d.tour2_open = true;
                     });
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("方位演示 (Top / Right / Center)")
                 .key("tour-doc-place")
                 .on_press(|g: &mut GalleryState| {
                     g.tour_open = false;
-                    mutate_n(|d| {
+                    mutate_n(g, "tour", |d| {
                         d.tour2_variant = 0;
                         d.tour2_step = 0;
                         d.tour2_open = true;
                     });
                 })
-                .build(theme),
+                .build(cx),
         );
 
     let (t2_mask, t2_color, t2_type, t2_steps) = match st.tour2_variant {
@@ -464,17 +462,17 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
     let mut t2 = Tour::new("tour-doc-var", st.tour2_open, st.tour2_step, t2_steps)
         .mask(t2_mask)
         .tour_type(t2_type)
-        .on_step(|_: &mut GalleryState, step, _| mutate_n(|d| d.tour2_step = step))
-        .on_close(|_: &mut GalleryState, _| mutate_n(|d| d.tour2_open = false));
+        .on_step(|g: &mut GalleryState, step, _| mutate_n(g, "tour", |d| d.tour2_step = step))
+        .on_close(|g: &mut GalleryState, _| mutate_n(g, "tour", |d| d.tour2_open = false));
     if let Some(mc) = t2_color {
         t2 = t2.mask_color(mc);
     }
-    t2.build(theme, layer);
+    t2.build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tour-basic", "基本漫游引导（封面图 / 多方位 / Escape）", "点击 Begin Tour 依次锚定 Upload / Save / More，支持封面 banner、指示点进度与焦点归还。", "Tour::new(\"tour\", s.open, s.step, steps).focus_return(\"start\").on_step(...).on_close(...).build(&theme, &mut layer)", d_basic),
@@ -494,8 +492,9 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
     )
 }
 
-pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_n();
+pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_n(cx);
     let nodes = || {
         vec![TreeNode::new("0-0", "parent 1").icon(&icons::FOLDER_OPEN).children(vec![
             TreeNode::new("0-0-0", "parent 1-0").children(vec![
@@ -528,7 +527,7 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             ])];
             antd_rune::toggle_tree_node_checked(&n, k, &mut g.tree_checked);
         })
-        .build(theme);
+        .build(cx);
 
     let dir_nodes = vec![TreeNode::new("dir-root", "crates").children(vec![
         TreeNode::new("dir-antd", "antd-rune").children(vec![
@@ -544,7 +543,7 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
         .directory(true)
         .expanded(vec!["dir-root".into(), "dir-antd".into()])
         .selected("dir-tree")
-        .build(theme);
+        .build(cx);
 
     let line_nodes = vec![TreeNode::new("ln-0", "parent 1").icon(&icons::SMILE).children(vec![
         TreeNode::new("ln-0-0", "parent 1-0").icon(&icons::CROWN).children(vec![
@@ -562,8 +561,8 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 .flex_wrap()
                 .gap(14.0)
                 .center_y()
-                .child(labeled_switch(Switch::new("tree-line-sw", st.tree_show_line).label("showLine").on_change(|_: &mut GalleryState| mutate_n(|d| d.tree_show_line = !d.tree_show_line)).build(theme), "showLine", theme))
-                .child(labeled_switch(Switch::new("tree-icon-sw", st.tree_show_icon).label("showIcon").on_change(|_: &mut GalleryState| mutate_n(|d| d.tree_show_icon = !d.tree_show_icon)).build(theme), "showIcon", theme)),
+                .child(labeled_switch(Switch::new("tree-line-sw", st.tree_show_line).label("showLine").on_change(|g: &mut GalleryState| mutate_n(g, "tree", |d| d.tree_show_line = !d.tree_show_line)).build(cx), "showLine", theme))
+                .child(labeled_switch(Switch::new("tree-icon-sw", st.tree_show_icon).label("showIcon").on_change(|g: &mut GalleryState| mutate_n(g, "tree", |d| d.tree_show_icon = !d.tree_show_icon)).build(cx), "showIcon", theme)),
         )
         .child(
             Tree::new("tree-doc-line", line_nodes)
@@ -572,13 +571,13 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 .block_node(false)
                 .expanded(vec!["ln-0".into(), "ln-0-0".into(), "ln-0-1".into()])
                 .selected("ln-0-0-0")
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tree-checkable", "受控展开与父子三态级联勾选", "24px 层级缩进与 CARET 展开箭头，勾选父节点级联全选/半选，支持单节点 disable_checkbox。", "Tree::new(\"tree\", nodes).checkable(true).expanded(s.exp.clone()).checked(s.chk.clone()).on_check(...).build(&theme)", d_checkable),

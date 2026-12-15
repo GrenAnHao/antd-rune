@@ -4,30 +4,33 @@ use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cursor, TextStyle, col, el, row, text};
 
-use super::DP_DEMO;
+use super::DatePickerDemoState;
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<crate::code_box::CodeBoxSpec> {
+fn dp_edit(any: rune::StateAccess<'_>, f: impl FnOnce(&mut DatePickerDemoState)) {
+    mutate_doc::<DatePickerDemoState>(any.downcast::<GalleryState>(), "date-picker", "state", f);
+}
+
+pub(super) fn demos_part_c(cx: &UiCtx) -> Vec<crate::code_box::CodeBoxSpec> {
+    let theme = cx.theme();
     let view = CalendarDate::new(2026, 12, 1);
     let today = CalendarDate::new(2026, 12, 12);
 
     // 19. external-panel.tsx
-    let (ext_dd, ext_panel, ext_date, ext_rdd, ext_rpanel, ext_rs, ext_re, ext_rv, ext_sel_s, _ext_sel_e) =
-        DP_DEMO.with(|d| {
-            let st = d.borrow();
-            (
-                st.ext_dd_open,
-                st.ext_panel_open,
-                st.ext_date,
-                st.ext_rdd_open,
-                st.ext_rpanel_open,
-                st.ext_rstart,
-                st.ext_rend,
-                st.ext_rview,
-                st.ext_rsel_start,
-                st.ext_rsel_end,
-            )
-        });
+    let st: DatePickerDemoState = read_doc(cx, "state");
+    let (ext_dd, ext_panel, ext_date, ext_rdd, ext_rpanel, ext_rs, ext_re, ext_rv, ext_sel_s, _ext_sel_e) = (
+        st.ext_dd_open,
+        st.ext_panel_open,
+        st.ext_date,
+        st.ext_rdd_open,
+        st.ext_rpanel_open,
+        st.ext_rstart,
+        st.ext_rend,
+        st.ext_rview,
+        st.ext_rsel_start,
+        st.ext_rsel_end,
+    );
 
     let menu_item_btn = |key: &str, lbl: &str, on_press: rune::TxHandler| {
         row()
@@ -48,90 +51,84 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
 
     if ext_dd {
         let mut dd_col = col().w(140.0).padding(4.0).gap(2.0)
-            .child(menu_item_btn("dp-ext-today", "Today", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_date = CalendarDate::new(2026, 12, 12); st.ext_dd_open = false; st.ext_panel_open = false; });
+            .child(menu_item_btn("dp-ext-today", "Today", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| { st.ext_date = CalendarDate::new(2026, 12, 12); st.ext_dd_open = false; st.ext_panel_open = false; });
             })))
-            .child(menu_item_btn("dp-ext-tomorrow", "Tomorrow", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_date = CalendarDate::new(2026, 12, 13); st.ext_dd_open = false; st.ext_panel_open = false; });
+            .child(menu_item_btn("dp-ext-tomorrow", "Tomorrow", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| { st.ext_date = CalendarDate::new(2026, 12, 13); st.ext_dd_open = false; st.ext_panel_open = false; });
             })))
-            .child(menu_item_btn("dp-ext-custom", "Customize", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| { d.borrow_mut().ext_panel_open = true; });
+            .child(menu_item_btn("dp-ext-custom", "Customize", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| { st.ext_panel_open = true; });
             })));
         if ext_panel {
             dd_col = dd_col.child(
                 DatePanel::new("dp-ext-panel-inner", Some(ext_date))
-                    .on_select(|_: &mut GalleryState, picked, _| {
-                        DP_DEMO.with(|d| {
-                            let mut st = d.borrow_mut();
-                            st.ext_date = picked;
-                            st.ext_panel_open = false;
-                            st.ext_dd_open = false;
+                    .on_select(|st: &mut GalleryState, picked, _| {
+                        mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| {
+                            l.ext_date = picked;
+                            l.ext_panel_open = false;
+                            l.ext_dd_open = false;
                         });
                     })
-                    .build(theme),
+                    .build(cx),
             );
         }
         push_external_panel(
-            layer,
+            cx,
             "dp-ext-dp-trig",
             "dp-ext-dp-scrim",
             dd_col,
-            theme,
-            rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_dd_open = false; st.ext_panel_open = false; });
+            rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| { st.ext_dd_open = false; st.ext_panel_open = false; });
             }),
         );
     }
 
     if ext_rdd {
         let mut rdd_col = col().w(160.0).padding(4.0).gap(2.0)
-            .child(menu_item_btn("dp-ext-7d", "7 days", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| {
-                    let mut st = d.borrow_mut();
+            .child(menu_item_btn("dp-ext-7d", "7 days", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| {
                     st.ext_rstart = Some(CalendarDate::new(2026, 12, 12));
                     st.ext_rend = Some(CalendarDate::new(2026, 12, 19));
                     st.ext_rdd_open = false;
                     st.ext_rpanel_open = false;
                 });
             })))
-            .child(menu_item_btn("dp-ext-30d", "30 days", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| {
-                    let mut st = d.borrow_mut();
+            .child(menu_item_btn("dp-ext-30d", "30 days", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| {
                     st.ext_rstart = Some(CalendarDate::new(2026, 12, 12));
                     st.ext_rend = Some(CalendarDate::new(2027, 1, 11));
                     st.ext_rdd_open = false;
                     st.ext_rpanel_open = false;
                 });
             })))
-            .child(menu_item_btn("dp-ext-rcustom", "Customize", rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| d.borrow_mut().ext_rpanel_open = true);
+            .child(menu_item_btn("dp-ext-rcustom", "Customize", rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| st.ext_rpanel_open = true);
             })));
         if ext_rpanel {
             rdd_col = rdd_col.child(
                 DatePanel::new("dp-ext-rpanel-inner", ext_sel_s.or(Some(today)))
                     .view_month(ext_rv)
-                    .on_select(|_: &mut GalleryState, picked, _| {
-                        DP_DEMO.with(|d| {
-                            let mut st = d.borrow_mut();
-                            st.ext_rstart = Some(picked);
-                            st.ext_rend = Some(picked.add_days(3));
-                            st.ext_rsel_start = st.ext_rstart;
-                            st.ext_rsel_end = st.ext_rend;
-                            st.ext_rpanel_open = false;
-                            st.ext_rdd_open = false;
+                    .on_select(|st: &mut GalleryState, picked, _| {
+                        mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| {
+                            l.ext_rstart = Some(picked);
+                            l.ext_rend = Some(picked.add_days(3));
+                            l.ext_rsel_start = l.ext_rstart;
+                            l.ext_rsel_end = l.ext_rend;
+                            l.ext_rpanel_open = false;
+                            l.ext_rdd_open = false;
                         });
                     })
-                    .build(theme),
+                    .build(cx),
             );
         }
         push_external_panel(
-            layer,
+            cx,
             "dp-ext-rp-trig",
             "dp-ext-rp-scrim",
             rdd_col,
-            theme,
-            rune::TxHandler::from_erased(|_, _| {
-                DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_rdd_open = false; st.ext_rpanel_open = false; });
+            rune::TxHandler::from_erased(|any, _| {
+                dp_edit(any, |st| { st.ext_rdd_open = false; st.ext_rpanel_open = false; });
             }),
         );
     }
@@ -156,11 +153,11 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         .center_y()
                         .cursor(Cursor::Pointer)
                         .keyboard_focus_only()
-                        .on_press(rune::TxHandler::from_erased(|_, _| {
-                            DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_dd_open = !st.ext_dd_open; });
+                        .on_press(rune::TxHandler::from_erased(|any, _| {
+                            dp_edit(any, |st| { st.ext_dd_open = !st.ext_dd_open; });
                         }))
                         .child(text(ext_date.format_iso()).font(theme.font_base()).color(theme.color_text))
-                        .child(AntIcon::new(&icons::DOWN).size(12.0).color(theme.color_text_tertiary).build(theme)),
+                        .child(AntIcon::new(&icons::DOWN).size(12.0).color(theme.color_text_tertiary).build(cx)),
                 ),
         )
         .child(
@@ -175,11 +172,11 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         .center_y()
                         .cursor(Cursor::Pointer)
                         .keyboard_focus_only()
-                        .on_press(rune::TxHandler::from_erased(|_, _| {
-                            DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.ext_rdd_open = !st.ext_rdd_open; });
+                        .on_press(rune::TxHandler::from_erased(|any, _| {
+                            dp_edit(any, |st| { st.ext_rdd_open = !st.ext_rdd_open; });
                         }))
                         .child(text(range_lbl).font(theme.font_base()).color(theme.color_text))
-                        .child(AntIcon::new(&icons::DOWN).size(12.0).color(theme.color_text_tertiary).build(theme)),
+                        .child(AntIcon::new(&icons::DOWN).size(12.0).color(theme.color_text_tertiary).build(cx)),
                 ),
         );
 
@@ -194,29 +191,29 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
         .w_full()
         .gap(8.0)
         .child(h4("By locale props"))
-        .child(DatePicker::new("dp-be-1", Some(d2024), d2024).buddhist_era(true).build(theme, layer))
-        .child(DatePicker::new("dp-be-2", Some(d2024), d2024).buddhist_era(true).show_time(true).build(theme, layer))
+        .child(DatePicker::new("dp-be-1", Some(d2024), d2024).buddhist_era(true).build(cx))
+        .child(DatePicker::new("dp-be-2", Some(d2024), d2024).buddhist_era(true).show_time(true).build(cx))
         .child(h4("By ConfigProvider"))
-        .child(DatePicker::new("dp-be-3", Some(d2024), d2024).buddhist_era(true).build(theme, layer))
-        .child(DatePicker::new("dp-be-4", Some(d2024), d2024).buddhist_era(true).show_time(true).build(theme, layer));
+        .child(DatePicker::new("dp-be-3", Some(d2024), d2024).buddhist_era(true).build(cx))
+        .child(DatePicker::new("dp-be-4", Some(d2024), d2024).buddhist_era(true).show_time(true).build(cx));
 
     // 21. status.tsx
     let d_status = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-st-err", None, view).status(ValidateStatus::Error).block(true).build(theme, layer))
-        .child(DatePicker::new("dp-st-warn", None, view).status(ValidateStatus::Warning).block(true).build(theme, layer))
-        .child(RangePicker::new("dp-st-rerr", None, None, view).status(ValidateStatus::Error).block(true).build(theme, layer))
-        .child(RangePicker::new("dp-st-rwarn", None, None, view).status(ValidateStatus::Warning).block(true).build(theme, layer));
+        .child(DatePicker::new("dp-st-err", None, view).status(ValidateStatus::Error).block(true).build(cx))
+        .child(DatePicker::new("dp-st-warn", None, view).status(ValidateStatus::Warning).block(true).build(cx))
+        .child(RangePicker::new("dp-st-rerr", None, None, view).status(ValidateStatus::Error).block(true).build(cx))
+        .child(RangePicker::new("dp-st-rwarn", None, None, view).status(ValidateStatus::Warning).block(true).build(cx));
 
     // 22. variant.tsx
-    let mut var_row = |id_s: &str, id_r: &str, var: Variant, ph_s: &str, ph_rs: &str, ph_re: &str| {
+    let var_row = |id_s: &str, id_r: &str, var: Variant, ph_s: &str, ph_rs: &str, ph_re: &str| {
         row()
             .w_full()
             .flex_wrap()
             .gap(8.0)
-            .child(DatePicker::new(id_s, None, view).placeholder(ph_s).variant(var).build(theme, layer))
-            .child(RangePicker::new(id_r, None, None, view).placeholders(ph_rs, ph_re).variant(var).build(theme, layer))
+            .child(DatePicker::new(id_s, None, view).placeholder(ph_s).variant(var).build(cx))
+            .child(RangePicker::new(id_r, None, None, view).placeholders(ph_rs, ph_re).variant(var).build(cx))
     };
     let d_variants = col()
         .w_full()
@@ -241,7 +238,7 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
             DatePicker::new("dp-sc-obj", None, view)
                 .placeholder("Object")
                 .styles(obj_styles)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-sc-fn", None, view)
@@ -261,11 +258,11 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         PickerStyles::default().root_border_color(fn_primary).root_width(200.0)
                     }
                 })
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 24. placement.tsx
-    let cur_pl = DP_DEMO.with(|d| d.borrow().placement);
+    let cur_pl = read_doc::<DatePickerDemoState>(cx, "state").placement;
     let pl_key = match cur_pl {
         Placement::TopRight => "topRight",
         Placement::BottomLeft => "bottomLeft",
@@ -287,9 +284,9 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                 pl_key,
             )
             .option_type(RadioOptionType::Button)
-            .on_change(|_: &mut GalleryState, v, _| {
-                DP_DEMO.with(|d| {
-                    d.borrow_mut().placement = match v {
+            .on_change(|st: &mut GalleryState, v, _| {
+                mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| {
+                    l.placement = match v {
                         "topRight" => Placement::TopRight,
                         "bottomLeft" => Placement::BottomLeft,
                         "bottomRight" => Placement::BottomRight,
@@ -297,27 +294,27 @@ pub(super) fn demos_part_c(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
-        .child(DatePicker::new("dp-pl-single", None, view).placement(cur_pl).build(theme, layer))
-        .child(RangePicker::new("dp-pl-range", None, None, view).placement(cur_pl).build(theme, layer));
+        .child(DatePicker::new("dp-pl-single", None, view).placement(cur_pl).build(cx))
+        .child(RangePicker::new("dp-pl-range", None, None, view).placement(cur_pl).build(cx));
 
     // 25. suffix.tsx
     let d_suffix = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-suf-1", None, view).suffix_icon(&icons::SMILE).build(theme, layer))
-        .child(DatePicker::new("dp-suf-2", None, view).suffix_icon(&icons::SMILE).picker(PickerMode::Month).build(theme, layer))
-        .child(RangePicker::new("dp-suf-3", None, None, view).suffix_icon(&icons::SMILE).build(theme, layer))
-        .child(DatePicker::new("dp-suf-4", None, view).suffix_icon(&icons::SMILE).picker(PickerMode::Week).build(theme, layer))
-        .child(DatePicker::new("dp-suf-5", None, view).suffix_text("ab").build(theme, layer))
-        .child(DatePicker::new("dp-suf-6", None, view).suffix_text("ab").picker(PickerMode::Month).build(theme, layer))
-        .child(RangePicker::new("dp-suf-7", None, None, view).suffix_text("ab").build(theme, layer))
-        .child(DatePicker::new("dp-suf-8", None, view).suffix_text("ab").picker(PickerMode::Week).build(theme, layer))
-        .child(DatePicker::new("dp-suf-9", None, view).prefix_icon(&icons::SMILE).picker(PickerMode::Week).build(theme, layer))
-        .child(DatePicker::new("dp-suf-10", None, view).prefix_text("Event Period").picker(PickerMode::Week).build(theme, layer))
-        .child(RangePicker::new("dp-suf-11", None, None, view).prefix_icon(&icons::SMILE).picker(PickerMode::Week).build(theme, layer))
-        .child(RangePicker::new("dp-suf-12", None, None, view).prefix_text("Event Period").picker(PickerMode::Week).build(theme, layer));
+        .child(DatePicker::new("dp-suf-1", None, view).suffix_icon(&icons::SMILE).build(cx))
+        .child(DatePicker::new("dp-suf-2", None, view).suffix_icon(&icons::SMILE).picker(PickerMode::Month).build(cx))
+        .child(RangePicker::new("dp-suf-3", None, None, view).suffix_icon(&icons::SMILE).build(cx))
+        .child(DatePicker::new("dp-suf-4", None, view).suffix_icon(&icons::SMILE).picker(PickerMode::Week).build(cx))
+        .child(DatePicker::new("dp-suf-5", None, view).suffix_text("ab").build(cx))
+        .child(DatePicker::new("dp-suf-6", None, view).suffix_text("ab").picker(PickerMode::Month).build(cx))
+        .child(RangePicker::new("dp-suf-7", None, None, view).suffix_text("ab").build(cx))
+        .child(DatePicker::new("dp-suf-8", None, view).suffix_text("ab").picker(PickerMode::Week).build(cx))
+        .child(DatePicker::new("dp-suf-9", None, view).prefix_icon(&icons::SMILE).picker(PickerMode::Week).build(cx))
+        .child(DatePicker::new("dp-suf-10", None, view).prefix_text("Event Period").picker(PickerMode::Week).build(cx))
+        .child(RangePicker::new("dp-suf-11", None, None, view).prefix_icon(&icons::SMILE).picker(PickerMode::Week).build(cx))
+        .child(RangePicker::new("dp-suf-12", None, None, view).prefix_text("Event Period").picker(PickerMode::Week).build(cx));
 
     vec![
         crate::code_box::CodeBoxSpec::new("dp-external-panel", "外部使用面板", "可通过 DatePanel 与 push_external_panel 在下拉菜单或外部容器内按需展示与驱动日历面板。", "Dropdown + DatePanel::new(\"panel\", Some(date)).on_select(...).build(&theme)", d_external_panel),

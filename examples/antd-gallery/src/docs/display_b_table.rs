@@ -1,13 +1,12 @@
 //! Data Display Part B docs submodule: `statistic`, `table`, `tag`.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -31,16 +30,12 @@ impl Default for TableTagDemoState {
     }
 }
 
-thread_local! {
-    static TABLE_TAG_DEMO: RefCell<TableTagDemoState> = RefCell::new(TableTagDemoState::default());
+fn read_tt(cx: &UiCtx) -> TableTagDemoState {
+    read_doc(cx, "state")
 }
 
-fn read_tt() -> TableTagDemoState {
-    TABLE_TAG_DEMO.with(|s| s.borrow().clone())
-}
-
-fn mutate_tt(f: impl FnOnce(&mut TableTagDemoState)) {
-    TABLE_TAG_DEMO.with(|s| f(&mut s.borrow_mut()));
+fn mutate_tt(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut TableTagDemoState)) {
+    mutate_doc::<TableTagDemoState>(g, slug, "state", f);
 }
 
 fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
@@ -51,26 +46,27 @@ fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
         .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
-pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_tt();
+pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_tt(cx);
 
     let d_basic = col()
         .gap(14.0)
         .child(labeled_switch(
             Switch::new("stat-ld-sw", st.stat_loading)
                 .label("切换加载骨架态 (loading)")
-                .on_change(|_: &mut GalleryState| mutate_tt(|d| d.stat_loading = !d.stat_loading))
-                .build(theme),
+                .on_change(|g: &mut GalleryState| mutate_tt(g, "statistic", |d| d.stat_loading = !d.stat_loading))
+                .build(cx),
             "加载骨架态 (loading)",
             theme,
         ))
         .child(
             Row::new()
                 .gutter(16.0, 16.0)
-                .col(Col::new(8, Statistic::number("Active Users", 112_893.0, 0).loading(st.stat_loading).build(theme)))
-                .col(Col::new(8, Statistic::number("Account Balance (CNY)", 112_893.56, 2).prefix_text("¥").loading(st.stat_loading).build(theme)))
-                .col(Col::new(8, Statistic::new("Feedback", "1,128").prefix(&icons::LIKE).suffix("/ 2,000").loading(st.stat_loading).build(theme)))
-                .build(theme),
+                .col(Col::new(8, Statistic::number("Active Users", 112_893.0, 0).loading(st.stat_loading).build(cx)))
+                .col(Col::new(8, Statistic::number("Account Balance (CNY)", 112_893.56, 2).prefix_text("¥").loading(st.stat_loading).build(cx)))
+                .col(Col::new(8, Statistic::new("Feedback", "1,128").prefix(&icons::LIKE).suffix("/ 2,000").loading(st.stat_loading).build(cx)))
+                .build(cx),
         );
 
     let d_card = el()
@@ -91,9 +87,9 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -
                                 .prefix(&icons::ARROW_UP)
                                 .suffix("%")
                                 .value_color(hex(0x3F8600))
-                                .build(theme),
+                                .build(cx),
                         )
-                        .build(theme),
+                        .build(cx),
                 ))
                 .col(Col::new(
                     12,
@@ -105,11 +101,11 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -
                                 .prefix(&icons::ARROW_DOWN)
                                 .suffix("%")
                                 .value_color(hex(0xCF1322))
-                                .build(theme),
+                                .build(cx),
                         )
-                        .build(theme),
+                        .build(cx),
                 ))
-                .build(theme),
+                .build(cx),
         );
 
     let d_countdown = col()
@@ -117,9 +113,9 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -
         .child(
             Row::new()
                 .gutter(16.0, 16.0)
-                .col(Col::new(12, Countdown::new("Countdown (HH:MM:SS)", st.countdown_secs % 86_400).prefix(&icons::CLOCK_CIRCLE).build(theme)))
-                .col(Col::new(12, Countdown::new("Day Level (D 天 HH 时 mm 分 ss 秒)", st.countdown_secs).day_format(true).build(theme)))
-                .build(theme),
+                .col(Col::new(12, Countdown::new("Countdown (HH:MM:SS)", st.countdown_secs % 86_400).prefix(&icons::CLOCK_CIRCLE).build(cx)))
+                .col(Col::new(12, Countdown::new("Day Level (D 天 HH 时 mm 分 ss 秒)", st.countdown_secs).day_format(true).build(cx)))
+                .build(cx),
         )
         .child(
             row()
@@ -129,29 +125,29 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -
                     Button::new("+1 小时")
                         .key("stat-cd-add")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| mutate_tt(|d| d.countdown_secs += 3600))
-                        .build(theme),
+                        .on_press(|g: &mut GalleryState| mutate_tt(g, "statistic", |d| d.countdown_secs += 3600))
+                        .build(cx),
                 )
                 .child(
                     Button::new("-10 分钟")
                         .key("stat-cd-sub")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| mutate_tt(|d| d.countdown_secs = d.countdown_secs.saturating_sub(600)))
-                        .build(theme),
+                        .on_press(|g: &mut GalleryState| mutate_tt(g, "statistic", |d| d.countdown_secs = d.countdown_secs.saturating_sub(600)))
+                        .build(cx),
                 )
                 .child(
                     Button::new("重置")
                         .key("stat-cd-rst")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| mutate_tt(|d| d.countdown_secs = 93_845))
-                        .build(theme),
+                        .on_press(|g: &mut GalleryState| mutate_tt(g, "statistic", |d| d.countdown_secs = 93_845))
+                        .build(cx),
                 ),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("stat-basic", "基本数值、千分位精度、前后缀与骨架态", "内置 Statistic::number 千分位与小数精度格式化，支持前置图标/文本、后缀单位及 loading 骨架。", "Statistic::number(\"Balance\", 112893.56, 2).prefix_text(\"¥\").build(&theme)", d_basic),
@@ -180,8 +176,9 @@ struct UserRow {
     tag: &'static str,
 }
 
-pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_tt();
+pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_tt(cx);
     let mut rows = vec![
         UserRow { id: "row-1", name: "John Brown", age: 32, address: "New York No. 1 Lake Park, New York No. 1 Lake Park", tag: "DEVELOPER" },
         UserRow { id: "row-2", name: "Jim Green", age: 42, address: "London No. 1 Lake Park, London No. 2 Lake Park", tag: "ARCHITECT" },
@@ -221,30 +218,30 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                         .unchecked_children("Default")
                         .label("外网格线")
                         .on_change(|g: &mut GalleryState| g.table_bordered = !g.table_bordered)
-                        .build(theme),
+                        .build(cx),
                     "外网格线",
                     theme,
                 ))
                 .child(labeled_switch(
                     Switch::new("tbl-ld-sw", st.tbl_demo_loading)
                         .label("Loading")
-                        .on_change(|_: &mut GalleryState| mutate_tt(|d| d.tbl_demo_loading = !d.tbl_demo_loading))
-                        .build(theme),
+                        .on_change(|g: &mut GalleryState| mutate_tt(g, "table", |d| d.tbl_demo_loading = !d.tbl_demo_loading))
+                        .build(cx),
                     "Loading",
                     theme,
                 ))
-                .child(Text::new(format!("已勾选 {} / 4 行", s.table_selected.len())).secondary().build(theme)),
+                .child(Text::new(format!("已勾选 {} / 4 行", s.table_selected.len())).secondary().build(cx)),
         )
         .child(
             Table::new(
                 "tbl-doc-main",
                 vec![
-                    TableColumn::custom("name", "Name", name_w, |r: &UserRow, _, th| Link::new(r.name).build(th)).sortable(true),
+                    TableColumn::custom("name", "Name", name_w, |r: &UserRow, _, cell_cx| Link::new(r.name).build(cell_cx)).sortable(true),
                     TableColumn::text("age", "Age", age_w, |r: &UserRow| r.age.to_string()).sortable(true),
                     TableColumn::ellipsis_text("address", "Address (Ellipsis)", ColumnWidth::Flex(1.5), |r: &UserRow| r.address.into())
                         .sortable(true)
                         .responsive([Breakpoint::Sm]),
-                    TableColumn::custom("tag", "Tags", tag_w, |r: &UserRow, _, th| Tag::new(r.tag).preset(PresetColor::Geekblue).build(th)),
+                    TableColumn::custom("tag", "Tags", tag_w, |r: &UserRow, _, cell_cx| Tag::new(r.tag).preset(PresetColor::Geekblue).build(cell_cx)),
                 ],
                 &rows,
                 |r| r.id.into(),
@@ -277,7 +274,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 }
             })
             .on_page_change(|g: &mut GalleryState, p, _| g.table_page = p)
-            .build(theme),
+            .build(cx),
         );
 
     let sz_key = match st.tbl_demo_size {
@@ -297,8 +294,8 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 ],
                 sz_key,
             )
-            .on_change(|_: &mut GalleryState, v, _| {
-                mutate_tt(|d| {
+            .on_change(|g: &mut GalleryState, v, _| {
+                mutate_tt(g, "table", |d| {
                     d.tbl_demo_size = match v {
                         "large" => ComponentSize::Large,
                         "middle" => ComponentSize::Middle,
@@ -306,7 +303,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             Row::new()
@@ -329,7 +326,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     .title(text("Header · 带边框标题栏").font(theme.font_strong()).color(theme.color_text))
                     .summary(text("Summary · 平均年龄 34.0 岁").font(theme.font_sm()).color(theme.color_text_secondary))
                     .footer(text("Footer · 共 3 条展示数据").font(theme.font_sm()).color(theme.color_text_tertiary))
-                    .build(theme),
+                    .build(cx),
                 ).lg(13))
                 .col(Col::new(
                     24,
@@ -344,15 +341,15 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     )
                     .size(st.tbl_demo_size)
                     .title(text("Empty Data Table").font(theme.font_strong()).color(theme.color_text))
-                    .build(theme),
+                    .build(cx),
                 ).lg(11))
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("tbl-full", "列排序、行多选、响应式列与分页表格", "点击表头进行三态排序（Ascend -> Descend -> None），支持全选/半选复选框、长文本 ellipsis 省略提示、narrow 视口 responsive 列隐藏与 scroll_x 横向滚动、边框/加载切换与分页。", "Table::new(\"tbl\", columns, &rows, |r| r.id.into()).scroll_x(560.0).row_selection(&s.selected).on_sort(...).pagination(s.page, 4, 24).build(&theme)", tbl_main),
@@ -375,8 +372,9 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
     )
 }
 
-pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_tt();
+pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_tt(cx);
     let var_key = match st.tag_variant {
         TagVariant::Outlined => "outlined",
         TagVariant::Filled => "filled",
@@ -396,8 +394,8 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 var_key,
             )
             .size(ComponentSize::Small)
-            .on_change(|_: &mut GalleryState, v, _| {
-                mutate_tt(|d| {
+            .on_change(|g: &mut GalleryState, v, _| {
+                mutate_tt(g, "tag", |d| {
                     d.tag_variant = match v {
                         "filled" => TagVariant::Filled,
                         "solid" => TagVariant::Solid,
@@ -405,7 +403,7 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             row().flex_wrap().gap(8.0).children(
@@ -415,17 +413,17 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     PresetColor::Blue, PresetColor::Geekblue, PresetColor::Purple,
                 ]
                 .into_iter()
-                .map(|p| Tag::new(format!("{p:?}").to_ascii_lowercase()).preset(p).variant(st.tag_variant).build(theme)),
+                .map(|p| Tag::new(format!("{p:?}").to_ascii_lowercase()).preset(p).variant(st.tag_variant).build(cx)),
             ),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Tag::new("#f50").color(TagColor::Custom(hex(0xFF5500))).build(theme))
-                .child(Tag::new("#2db7f5").color(TagColor::Custom(hex(0x2DB7F5))).build(theme))
-                .child(Tag::new("#87d068").color(TagColor::Custom(hex(0x87D068))).build(theme))
-                .child(Tag::new("#108ee9").color(TagColor::Custom(hex(0x108EE9))).build(theme)),
+                .child(Tag::new("#f50").color(TagColor::Custom(hex(0xFF5500))).build(cx))
+                .child(Tag::new("#2db7f5").color(TagColor::Custom(hex(0x2DB7F5))).build(cx))
+                .child(Tag::new("#87d068").color(TagColor::Custom(hex(0x87D068))).build(cx))
+                .child(Tag::new("#108ee9").color(TagColor::Custom(hex(0x108EE9))).build(cx)),
         );
 
     let d_status = col()
@@ -434,22 +432,22 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Tag::new("success").color(TagColor::Success).build(theme))
-                .child(Tag::new("processing").color(TagColor::Processing).build(theme))
-                .child(Tag::new("error").color(TagColor::Error).build(theme))
-                .child(Tag::new("warning").color(TagColor::Warning).build(theme))
-                .child(Tag::new("default").build(theme)),
+                .child(Tag::new("success").color(TagColor::Success).build(cx))
+                .child(Tag::new("processing").color(TagColor::Processing).build(cx))
+                .child(Tag::new("error").color(TagColor::Error).build(cx))
+                .child(Tag::new("warning").color(TagColor::Warning).build(cx))
+                .child(Tag::new("default").build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Tag::new("success").color(TagColor::Success).icon(&icons::CHECK_CIRCLE).build(theme))
-                .child(Tag::new("processing").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).build(theme))
-                .child(Tag::new("error").color(TagColor::Error).icon(&icons::CLOSE_CIRCLE).build(theme))
-                .child(Tag::new("warning").color(TagColor::Warning).icon(&icons::EXCLAMATION_CIRCLE).build(theme))
-                .child(Tag::new("waiting").icon(&icons::CLOCK_CIRCLE).build(theme))
-                .child(Tag::new("disabled").disabled(true).closable(true).build(theme)),
+                .child(Tag::new("success").color(TagColor::Success).icon(&icons::CHECK_CIRCLE).build(cx))
+                .child(Tag::new("processing").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).build(cx))
+                .child(Tag::new("error").color(TagColor::Error).icon(&icons::CLOSE_CIRCLE).build(cx))
+                .child(Tag::new("warning").color(TagColor::Warning).icon(&icons::EXCLAMATION_CIRCLE).build(cx))
+                .child(Tag::new("waiting").icon(&icons::CLOCK_CIRCLE).build(cx))
+                .child(Tag::new("disabled").disabled(true).closable(true).build(cx)),
         );
 
     let d_dynamic = col()
@@ -465,7 +463,7 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .key(format!("dyn-tag-{i}"))
                         .preset(PresetColor::Blue)
                         .on_close(move |g: &mut GalleryState, _| g.dynamic_tags.retain(|x| x != &rm_lbl))
-                        .build(theme)
+                        .build(cx)
                 }))
                 .child(
                     Button::new("+ New Tag")
@@ -476,7 +474,7 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                             let n = g.dynamic_tags.len() + 1;
                             g.dynamic_tags.push(format!("Tag {n}"));
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         )
         .child(
@@ -484,9 +482,9 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Tag::new("GitHub").icon(&icons::GITHUB).color(TagColor::Custom(hex(0x24292F))).build(theme))
-                .child(Tag::new("Ant Design").icon(&icons::ANT_DESIGN).preset(PresetColor::Blue).solid(true).build(theme))
-                .child(Tag::new("Closable (Auto)").key("tag-uncontrolled-close").closable(true).build(theme)),
+                .child(Tag::new("GitHub").icon(&icons::GITHUB).color(TagColor::Custom(hex(0x24292F))).build(cx))
+                .child(Tag::new("Ant Design").icon(&icons::ANT_DESIGN).preset(PresetColor::Blue).solid(true).build(cx))
+                .child(Tag::new("Closable (Auto)").key("tag-uncontrolled-close").closable(true).build(cx)),
         );
 
     let d_checkable = row()
@@ -505,14 +503,14 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         g.tag_selected.push(c_str.clone());
                     }
                 })
-                .build(theme)
+                .build(cx)
         }))
-        .child(CheckableTag::new("doc-ctag-auto", "Auto-Toggle", false).build(theme));
+        .child(CheckableTag::new("doc-ctag-auto", "Auto-Toggle", false).build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("tag-presets", "多彩预设标签与 v6 变体 (Outlined / Filled / Solid)", "内置 11+ 预设色、自定义 RGB 颜色（自动计算前景色对比度）及三种表面变体实时切换。", "Tag::new(\"blue\").preset(PresetColor::Blue).variant(TagVariant::Solid).build(&theme)", d_presets),

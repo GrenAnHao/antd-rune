@@ -1,14 +1,13 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 documentation page and all 9 interactive demos
 //! for `Menu` (`.ref/ant-design/components/menu/demo/*.tsx`).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -34,10 +33,6 @@ impl Default for MenuDocLocal {
             switch_dark: false,
         }
     }
-}
-
-thread_local! {
-    static MENU_LOCAL: RefCell<MenuDocLocal> = RefCell::new(MenuDocLocal::default());
 }
 
 fn grouped_nav_items(include_divider_and_group: bool) -> Vec<MenuItem> {
@@ -228,8 +223,9 @@ fn theme_items() -> Vec<MenuItem> {
     ]
 }
 
-pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let st = MENU_LOCAL.with(|c| c.borrow().clone());
+pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st: MenuDocLocal = read_doc(cx, "state");
 
     // 1. Horizontal Navigation (demo/horizontal.tsx)
     let d_horiz = Menu::new(
@@ -259,14 +255,14 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
     )
     .mode(MenuMode::Horizontal)
     .selected("mail")
-    .build_with_layer(theme, layer);
+    .build(cx);
 
     // 2. Inline Menu (demo/inline.tsx)
     let d_inline = Menu::new("menu-doc-inline", grouped_nav_items(true))
         .width(256.0)
         .default_open_keys(&["sub1".into()])
         .selected("1")
-        .build(theme);
+        .build(cx);
 
     // 3. Inline Collapsed (demo/inline-collapsed.tsx)
     let d_collapsed = col()
@@ -278,13 +274,10 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                     .key("menu-col-toggle")
                     .primary()
                     .icon(if st.collapsed { &icons::MENU_UNFOLD } else { &icons::MENU_FOLD })
-                    .on_press(|_: &mut GalleryState| {
-                        MENU_LOCAL.with(|c| {
-                            let mut l = c.borrow_mut();
-                            l.collapsed = !l.collapsed;
-                        });
+                    .on_press(|st: &mut GalleryState| {
+                        mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.collapsed = !l.collapsed);
                     })
-                    .build(theme)
+                    .build(cx)
                     .w(46.0),
             ),
         )
@@ -296,7 +289,7 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .inline_collapsed(st.collapsed)
                 .default_open_keys(&["sub1".into()])
                 .selected("1")
-                .build_with_layer(theme, layer),
+                .build(cx),
         );
 
     // 4. Tooltip on Collapsed Menu (demo/tooltip.tsx)
@@ -312,25 +305,19 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                     Button::icon_only(if st.tooltip_collapsed { &icons::MENU_UNFOLD } else { &icons::MENU_FOLD })
                         .key("menu-tip-col-toggle")
                         .primary()
-                        .on_press(|_: &mut GalleryState| {
-                            MENU_LOCAL.with(|c| {
-                                let mut l = c.borrow_mut();
-                                l.tooltip_collapsed = !l.tooltip_collapsed;
-                            });
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.tooltip_collapsed = !l.tooltip_collapsed);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Switch::new("menu-tip-sw", st.tooltip_enabled)
                         .checked_children("Tooltip On")
                         .unchecked_children("Tooltip Off")
-                        .on_change(|_: &mut GalleryState| {
-                            MENU_LOCAL.with(|c| {
-                                let mut l = c.borrow_mut();
-                                l.tooltip_enabled = !l.tooltip_enabled;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.tooltip_enabled = !l.tooltip_enabled);
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         )
         .child(
@@ -342,7 +329,7 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .tooltip(if st.tooltip_enabled { MenuTooltip::Placement(Placement::Left) } else { MenuTooltip::Disabled })
                 .default_open_keys(&["sub1".into()])
                 .selected("1")
-                .build_with_layer(theme, layer),
+                .build(cx),
         );
 
     // 5. Multi-Level Accordion (demo/sider-current.tsx)
@@ -351,13 +338,13 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
         .accordion(true)
         .default_open_keys(&["2".into(), "23".into()])
         .selected("231")
-        .build(theme);
+        .build(cx);
 
     // 6. Vertical Menu with Cascading Hover Popups (demo/vertical.tsx)
     let d_vertical = Menu::new("menu-doc-vertical", grouped_nav_items(false))
         .width(256.0)
         .mode(MenuMode::Vertical)
-        .build_with_layer(theme, layer);
+        .build(cx);
 
     // 7. Theme Switch (demo/theme.tsx)
     let d_theme = col()
@@ -367,13 +354,10 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             Switch::new("menu-thm-sw", st.theme_dark)
                 .checked_children("Dark")
                 .unchecked_children("Light")
-                .on_change(|_: &mut GalleryState| {
-                    MENU_LOCAL.with(|c| {
-                        let mut l = c.borrow_mut();
-                        l.theme_dark = !l.theme_dark;
-                    });
+                .on_change(|st: &mut GalleryState| {
+                    mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.theme_dark = !l.theme_dark);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Menu::new("menu-doc-theme", theme_items())
@@ -381,7 +365,7 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .menu_theme(if st.theme_dark { MenuTheme::Dark } else { MenuTheme::Light })
                 .default_open_keys(&["sub1".into()])
                 .selected("1")
-                .build(theme),
+                .build(cx),
         );
 
     // 8. SubMenu Theme Override (demo/submenu-theme.tsx)
@@ -393,13 +377,10 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             Switch::new("menu-subthm-sw", st.submenu_theme_dark)
                 .checked_children("Dark")
                 .unchecked_children("Light")
-                .on_change(|_: &mut GalleryState| {
-                    MENU_LOCAL.with(|c| {
-                        let mut l = c.borrow_mut();
-                        l.submenu_theme_dark = !l.submenu_theme_dark;
-                    });
+                .on_change(|st: &mut GalleryState| {
+                    mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.submenu_theme_dark = !l.submenu_theme_dark);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Menu::new(
@@ -427,7 +408,7 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             .selected("1")
             .popup_in_parent(true)
             .on_open_change(|_: &mut GalleryState, _, _| {})
-            .build_with_layer(theme, layer),
+            .build(cx),
         );
 
     // 9. Dynamic Mode & Theme Switch (demo/switch-mode.tsx)
@@ -441,26 +422,20 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .child(
                     Switch::new("menu-sw-mode", st.switch_vertical)
                         .label("Change Mode")
-                        .on_change(|_: &mut GalleryState| {
-                            MENU_LOCAL.with(|c| {
-                                let mut l = c.borrow_mut();
-                                l.switch_vertical = !l.switch_vertical;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.switch_vertical = !l.switch_vertical);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(text("Change Mode").font(theme.font_base()).color(theme.color_text))
-                .child(Divider::vertical().build(theme))
+                .child(Divider::vertical().build(cx))
                 .child(
                     Switch::new("menu-sw-theme", st.switch_dark)
                         .label("Change Style")
-                        .on_change(|_: &mut GalleryState| {
-                            MENU_LOCAL.with(|c| {
-                                let mut l = c.borrow_mut();
-                                l.switch_dark = !l.switch_dark;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<MenuDocLocal>(st, "menu", "state", |l| l.switch_dark = !l.switch_dark);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(text("Change Style").font(theme.font_base()).color(theme.color_text)),
         )
@@ -503,13 +478,13 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             .menu_theme(if st.switch_dark { MenuTheme::Dark } else { MenuTheme::Light })
             .default_open_keys(&["sub1".into()])
             .selected("1")
-            .build_with_layer(theme, layer),
+            .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("menu-horiz", "顶部导航", "水平顶部导航菜单，支持内缩 2px 指示条、悬浮子菜单浮层与响应式溢出省略 (...)。", "Menu::new(\"top\", items).mode(MenuMode::Horizontal).build_with_layer(&theme, &mut layer)", d_horiz),

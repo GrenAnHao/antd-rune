@@ -6,14 +6,13 @@ mod display_b_table;
 #[path = "display_b_nav.rs"]
 mod display_b_nav;
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -39,30 +38,26 @@ impl Default for DisplayBDemoState {
     }
 }
 
-thread_local! {
-    static DISPLAY_B_STATE: RefCell<DisplayBDemoState> = RefCell::new(DisplayBDemoState::default());
+fn read_b(cx: &UiCtx) -> DisplayBDemoState {
+    read_doc(cx, "state")
 }
 
-fn read_b() -> DisplayBDemoState {
-    DISPLAY_B_STATE.with(|s| s.borrow().clone())
+fn mutate_b(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut DisplayBDemoState)) {
+    mutate_doc::<DisplayBDemoState>(g, slug, "state", f);
 }
 
-fn mutate_b(f: impl FnOnce(&mut DisplayBDemoState)) {
-    DISPLAY_B_STATE.with(|s| f(&mut s.borrow_mut()));
-}
-
-pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     match meta.slug {
-        "popover" => doc_popover(meta, s, theme, layer),
-        "qrcode" => doc_qrcode(meta, s, theme),
-        "segmented" => doc_segmented(meta, s, theme),
-        "statistic" => display_b_table::doc_statistic(meta, s, theme),
-        "table" => display_b_table::doc_table(meta, s, theme),
-        "tag" => display_b_table::doc_tag(meta, s, theme),
-        "timeline" => display_b_nav::doc_timeline(meta, s, theme),
-        "tooltip" => display_b_nav::doc_tooltip(meta, s, theme, layer),
-        "tour" => display_b_nav::doc_tour(meta, s, theme, layer),
-        _ => display_b_nav::doc_tree(meta, s, theme),
+        "popover" => doc_popover(meta, s, cx),
+        "qrcode" => doc_qrcode(meta, s, cx),
+        "segmented" => doc_segmented(meta, s, cx),
+        "statistic" => display_b_table::doc_statistic(meta, s, cx),
+        "table" => display_b_table::doc_table(meta, s, cx),
+        "tag" => display_b_table::doc_tag(meta, s, cx),
+        "timeline" => display_b_nav::doc_timeline(meta, s, cx),
+        "tooltip" => display_b_nav::doc_tooltip(meta, s, cx),
+        "tour" => display_b_nav::doc_tour(meta, s, cx),
+        _ => display_b_nav::doc_tree(meta, s, cx),
     }
 }
 
@@ -74,8 +69,9 @@ fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
         .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
-fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let st = read_b();
+fn doc_popover(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_b(cx);
     let sel_tint = theme.primary.base.alpha(0.22);
 
     let content = col()
@@ -97,7 +93,7 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
                     .size(ComponentSize::Small)
                     .link_btn()
                     .on_press(|g: &mut GalleryState| g.popover_open = false)
-                    .build(theme),
+                    .build(cx),
             ),
         );
 
@@ -112,14 +108,14 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
                     .key("pop-doc-btn")
                     .primary()
                     .on_press(|g: &mut GalleryState| g.popover_open = !g.popover_open)
-                    .build(theme),
+                    .build(cx),
                 content,
             )
             .title("Title · 气泡卡片标题")
             .width(256.0)
             .open(s.popover_open)
             .on_close(|g: &mut GalleryState, _| g.popover_open = false)
-            .build(theme, layer),
+            .build(cx),
         )
         .child(
             text("点击按钮打开气泡卡片，支持点击遮罩外部或按 Escape 键收起并自动归还焦点。")
@@ -138,8 +134,8 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
         .child(labeled_switch(
             Switch::new("pop-arr-sw", st.pop_arrow)
                 .label("显示指示箭头 (arrow)")
-                .on_change(|_: &mut GalleryState| mutate_b(|d| d.pop_arrow = !d.pop_arrow))
-                .build(theme),
+                .on_change(|g: &mut GalleryState| mutate_b(g, "popover", |d| d.pop_arrow = !d.pop_arrow))
+                .build(cx),
             "显示箭头 (arrow)",
             theme,
         ))
@@ -151,49 +147,49 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
                 .child(
                     Popover::new(
                         "pop-trig-hover",
-                        Button::new("Hover me").key("pop-t-hov-btn").build(theme),
+                        Button::new("Hover me").key("pop-t-hov-btn").build(cx),
                         trigger_body("悬停 / 点击触发的气泡内容。"),
                     )
                     .title("Hover Trigger")
                     .arrow(st.pop_arrow)
                     .trigger_mode(PopoverTrigger::Hover)
-                    .build(theme, layer),
+                    .build(cx),
                 )
                 .child(
                     Popover::new(
                         "pop-trig-focus",
-                        Button::new("Focus me").key("pop-t-foc-btn").build(theme),
+                        Button::new("Focus me").key("pop-t-foc-btn").build(cx),
                         trigger_body("聚焦 / 点击触发的气泡内容。"),
                     )
                     .title("Focus Trigger")
                     .arrow(st.pop_arrow)
                     .trigger_mode(PopoverTrigger::Focus)
-                    .build(theme, layer),
+                    .build(cx),
                 )
                 .child(
                     Popover::new(
                         "pop-trig-click",
-                        Button::new("Click me").key("pop-t-clk-btn").build(theme),
+                        Button::new("Click me").key("pop-t-clk-btn").build(cx),
                         trigger_body("非受控点击切换，Escape 或点击遮罩关闭。"),
                     )
                     .title("Click Trigger")
                     .arrow(st.pop_arrow)
                     .trigger_mode(PopoverTrigger::Click)
-                    .build(theme, layer),
+                    .build(cx),
                 ),
         );
 
-    let mut place_btn = |key: &str, lbl: &str, pl: Placement| {
+    let place_btn = |key: &str, lbl: &str, pl: Placement| {
         let is_open = st.pop_active_place == Some(pl);
         let btn = Button::new(lbl)
             .key(format!("pop-pl-btn-{key}"))
             .size(ComponentSize::Small)
-            .on_press(move |_: &mut GalleryState| {
-                mutate_b(|d| {
+            .on_press(move |g: &mut GalleryState| {
+                mutate_b(g, "popover", |d| {
                     d.pop_active_place = if d.pop_active_place == Some(pl) { None } else { Some(pl) };
                 });
             })
-            .build(theme)
+            .build(cx)
             .w(76.0);
         Popover::new(
             format!("pop-pl-{key}"),
@@ -208,8 +204,8 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
         .placement(pl)
         .arrow(st.pop_arrow)
         .open(is_open)
-        .on_close(|_: &mut GalleryState, _| mutate_b(|d| d.pop_active_place = None))
-        .build(theme, layer)
+        .on_close(|g: &mut GalleryState, _| mutate_b(g, "popover", |d| d.pop_active_place = None))
+        .build(cx)
     };
 
     let d_placement = col()
@@ -253,7 +249,7 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("pop-basic", "基本气泡卡片与浮层内关闭", "触发器紧贴按钮零漂移，支持多行折行、文本选择、浮层内 Close 按钮与 Escape 退出。", "Popover::new(\"pop\", trigger, content).title(\"Title\").width(256.0).open(s.open).on_close(...).build(&theme, &mut layer)", d_basic),
@@ -275,8 +271,9 @@ fn doc_popover(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: 
     )
 }
 
-fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_b();
+fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_b(cx);
     let status_key = match s.qr_status {
         QrStatus::Active => "Active",
         QrStatus::Expired => "Expired",
@@ -305,7 +302,7 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     _ => QrStatus::Active,
                 };
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             row()
@@ -318,15 +315,15 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .status(s.qr_status)
                         .on_refresh(|g: &mut GalleryState| {
                             g.qr_status = QrStatus::Active;
-                            g.messages.success("二维码已刷新");
+                            g.feedback.message.success("二维码已刷新");
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     QrCode::new("qr-doc-exp-auto", "https://ant.design")
                         .size(160.0)
                         .status(QrStatus::Expired)
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -340,26 +337,26 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .error_level(QrErrorLevel::H)
                 .icon(&icons::ANT_DESIGN)
                 .icon_size(36.0)
-                .build(theme),
+                .build(cx),
         )
         .child(
             QrCode::new("qr-doc-brand", "https://github.com/anomalyco/rune")
                 .size(138.0)
                 .color(theme.success.text)
-                .build(theme),
+                .build(cx),
         )
         .child(
             QrCode::new("qr-doc-bg", "https://ant.design")
                 .size(138.0)
                 .color(theme.info.text)
                 .bg_color(theme.color_bg_layout)
-                .build(theme),
+                .build(cx),
         )
         .child(
             QrCode::new("qr-doc-borderless", "https://ant.design")
                 .size(124.0)
                 .bordered(false)
-                .build(theme),
+                .build(cx),
         );
 
     let lvl_key = match st.qr_level {
@@ -383,8 +380,8 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                                 .icon(&icons::MINUS)
                                 .size(ComponentSize::Small)
                                 .disabled(st.qr_size <= 96.0)
-                                .on_press(|_: &mut GalleryState| mutate_b(|d| d.qr_size = (d.qr_size - 16.0).max(96.0)))
-                                .build(theme),
+                                .on_press(|g: &mut GalleryState| mutate_b(g, "qrcode", |d| d.qr_size = (d.qr_size - 16.0).max(96.0)))
+                                .build(cx),
                         )
                         .child(
                             Button::new("Larger")
@@ -392,10 +389,10 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                                 .icon(&icons::PLUS)
                                 .size(ComponentSize::Small)
                                 .disabled(st.qr_size >= 224.0)
-                                .on_press(|_: &mut GalleryState| mutate_b(|d| d.qr_size = (d.qr_size + 16.0).min(224.0)))
-                                .build(theme),
+                                .on_press(|g: &mut GalleryState| mutate_b(g, "qrcode", |d| d.qr_size = (d.qr_size + 16.0).min(224.0)))
+                                .build(cx),
                         )
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Segmented::new(
@@ -409,8 +406,8 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         lvl_key,
                     )
                     .size(ComponentSize::Small)
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        mutate_b(|d| {
+                    .on_change(|g: &mut GalleryState, v, _| {
+                        mutate_b(g, "qrcode", |d| {
                             d.qr_level = match v {
                                 "L" => QrErrorLevel::L,
                                 "M" => QrErrorLevel::M,
@@ -419,7 +416,7 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         )
         .child(
@@ -428,13 +425,13 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .error_level(st.qr_level)
                 .icon(&icons::ANT_DESIGN)
                 .icon_size(st.qr_size * 0.25)
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("qr-status", "不同状态 (Active / Expired / Loading / Scanned)", "12px 静区白底圆角容器，支持切换状态遮罩以及受控/非受控 Refresh 刷新。", "QrCode::new(\"qr\", \"https://ant.design\").status(s.qr_status).on_refresh(...).build(&theme)", d_status),
@@ -456,8 +453,8 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     )
 }
 
-fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_b();
+fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let st = read_b(cx);
     let sz_key = match st.seg_shape_size {
         ComponentSize::Small => "small",
         ComponentSize::Middle => "middle",
@@ -478,7 +475,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 s.segmented_val.clone(),
             )
             .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-            .build(theme),
+            .build(cx),
         )
         .child(
             Segmented::new(
@@ -491,7 +488,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 "Map",
             )
             .disabled(true)
-            .build(theme),
+            .build(cx),
         )
         .child(
             row()
@@ -506,7 +503,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     )
                     .size(ComponentSize::Small)
                     .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     Segmented::new(
@@ -516,7 +513,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     )
                     .size(ComponentSize::Large)
                     .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-                    .build(theme),
+                    .build(cx),
                 ),
         );
 
@@ -534,7 +531,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             )
             .block(true)
             .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-            .build(theme),
+            .build(cx),
         )
         .child(
             row()
@@ -550,7 +547,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                         ],
                         "list",
                     )
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     Segmented::new(
@@ -563,7 +560,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     )
                     .shape(SegmentedShape::Round)
                     .size(st.seg_shape_size)
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     Segmented::new(
@@ -576,8 +573,8 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                         sz_key,
                     )
                     .size(ComponentSize::Small)
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        mutate_b(|d| {
+                    .on_change(|g: &mut GalleryState, v, _| {
+                        mutate_b(g, "segmented", |d| {
                             d.seg_shape_size = match v {
                                 "small" => ComponentSize::Small,
                                 "large" => ComponentSize::Large,
@@ -585,7 +582,7 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         );
 
@@ -603,8 +600,8 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 st.seg_vertical_val.clone(),
             )
             .vertical(true)
-            .on_change(|_: &mut GalleryState, v, _| mutate_b(|d| d.seg_vertical_val = v.to_owned()))
-            .build(theme),
+            .on_change(|g: &mut GalleryState, v, _| mutate_b(g, "segmented", |d| d.seg_vertical_val = v.to_owned()))
+            .build(cx),
         )
         .child(
             Segmented::new(
@@ -617,14 +614,14 @@ fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 st.seg_vertical_val.clone(),
             )
             .vertical(true)
-            .on_change(|_: &mut GalleryState, v, _| mutate_b(|d| d.seg_vertical_val = v.to_owned()))
-            .build(theme),
+            .on_change(|g: &mut GalleryState, v, _| mutate_b(g, "segmented", |d| d.seg_vertical_val = v.to_owned()))
+            .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("seg-basic", "基本、整体/单项禁用与三种尺寸", "支持整体 disabled(true) 与单项禁用，Small / Middle / Large 三档圆角与高度自动匹配。", "Segmented::new(\"seg\", options, s.val.clone()).size(ComponentSize::Small).build(&theme)", d_basic),

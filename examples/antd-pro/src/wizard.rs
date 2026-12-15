@@ -6,7 +6,7 @@ use rune::{El, col, row};
 
 use crate::ProState;
 
-pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let steps = Steps::new(
         "pro-wiz-steps",
         s.wizard_step,
@@ -21,7 +21,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
             st.wizard_step = idx;
         }
     })
-    .build(theme);
+    .build(cx);
 
     let body = match s.wizard_step {
         0 => {
@@ -35,11 +35,11 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                             .placeholder("v6.13.0-rc1")
                             .prefix_icon(&icons::TAG_ICON)
                             .on_edit(|st: &mut ProState| &mut st.release_tag)
-                            .build(theme),
+                            .build(cx),
                     )
                     .label("Release Tag")
                     .required(true)
-                    .build(theme),
+                    .build(cx),
                 )
                 .item(
                     Row::new()
@@ -66,10 +66,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                 .on_toggle(|st: &mut ProState| st.region_open = !st.region_open)
                                 .on_close(|st: &mut ProState, _| st.region_open = false)
                                 .on_change(|st: &mut ProState, p, _| st.region_path = p)
-                                .build(theme, layer),
+                                .build(cx),
                             )
                             .label("Target Region / Cluster")
-                            .build(theme),
+                            .build(cx),
                         ))
                         .col(Col::new(
                             12,
@@ -96,12 +96,12 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                         st.topology_expanded.push(k.to_owned());
                                     }
                                 })
-                                .build(theme, layer),
+                                .build(cx),
                             )
                             .label("Service Topology")
-                            .build(theme),
+                            .build(cx),
                         ))
-                        .build(theme),
+                        .build(cx),
                 )
                 .item(
                     FormItem::new(
@@ -119,12 +119,12 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                 }
                             })
                             .on_view_change(|st: &mut ProState, m, _| st.win_view = m)
-                            .build(theme, layer),
+                            .build(cx),
                     )
                     .label("Maintenance Window")
-                    .build(theme),
+                    .build(cx),
                 )
-                .build(theme);
+                .build(cx);
 
             col()
                 .key("wiz-body-0")
@@ -137,7 +137,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                             .key("pro-wiz-next0")
                             .primary()
                             .on_press(|st: &mut ProState| st.wizard_step = 1)
-                            .build(theme),
+                            .build(cx),
                     ),
                 )
         }
@@ -174,7 +174,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                 st.canary_transfer.move_to_left();
                             }
                         })
-                        .build(&s.canary_transfer, theme),
+                        .build(&s.canary_transfer, cx),
                     ))
                     .col(Col::new(
                         12,
@@ -187,10 +187,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                     Slider::new("pro-wiz-slider", s.rollout_pct)
                                         .marks(vec![(0.0, "0%"), (25.0, "25%"), (50.0, "50%"), (100.0, "100%")])
                                         .on_change(|st: &mut ProState, v, _| st.rollout_pct = v)
-                                        .build(theme),
+                                        .build(cx),
                                 )
                                 .label(format!("Canary Traffic ({:.0}%)", s.rollout_pct))
-                                .build(theme),
+                                .build(cx),
                             )
                             .child(
                                 FormItem::new(
@@ -200,10 +200,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                         .checked_children("Auto")
                                         .unchecked_children("Manual")
                                         .on_change(|st: &mut ProState| st.auto_rollback = !st.auto_rollback)
-                                        .build(theme),
+                                        .build(cx),
                                 )
                                 .label("Automatic Error Rollback")
-                                .build(theme),
+                                .build(cx),
                             )
                             .child(
                                 Upload::new("pro-wiz-upload", s.manifest_files.clone())
@@ -217,10 +217,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                         });
                                     })
                                     .on_remove(|st: &mut ProState, uid, _| st.manifest_files.retain(|f| f.uid != uid))
-                                    .build(theme),
+                                    .build(cx),
                             ),
                     ))
-                    .build(theme),
+                    .build(cx),
             )
             .child(
                 row()
@@ -230,7 +230,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                         Button::new("Previous")
                             .key("pro-wiz-prev1")
                             .on_press(|st: &mut ProState| st.wizard_step = 0)
-                            .build(theme),
+                            .build(cx),
                     )
                     .child(
                         Button::new("Publish Release")
@@ -244,7 +244,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                     format!("{} deployed to {} canary nodes.", st.release_tag.text, st.canary_transfer.target_keys.len()),
                                 );
                             })
-                            .build(theme),
+                            .build(cx),
                     ),
             ),
         _ => ResultView::new(ResultStatus::Success, format!("Release {} Verified", s.release_tag.text))
@@ -258,18 +258,18 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                     .child(
                         QrCode::new("pro-wiz-qr", format!("antd-release:{}", s.release_tag.text))
                             .size(120.0)
-                            .build(theme),
+                            .build(cx),
                     )
                     .child(
                         Descriptions::new(vec![
-                            DescriptionItem::text("Release Tag", s.release_tag.text.clone(), theme),
-                            DescriptionItem::text("Cluster Path", s.region_path.join(" / "), theme),
-                            DescriptionItem::text("Traffic Share", format!("{:.0}%", s.rollout_pct), theme),
-                            DescriptionItem::text("Canary Nodes", format!("{}", s.canary_transfer.target_keys.len()), theme),
+                            DescriptionItem::text_ctx("Release Tag", s.release_tag.text.clone(), cx),
+                            DescriptionItem::text_ctx("Cluster Path", s.region_path.join(" / "), cx),
+                            DescriptionItem::text_ctx("Traffic Share", format!("{:.0}%", s.rollout_pct), cx),
+                            DescriptionItem::text_ctx("Canary Nodes", format!("{}", s.canary_transfer.target_keys.len()), cx),
                         ])
                         .column(1)
                         .bordered(true)
-                        .build(theme),
+                        .build(cx),
                     ),
             )
             .extra(
@@ -280,22 +280,22 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                             .key("pro-wiz-reset")
                             .primary()
                             .on_press(|st: &mut ProState| st.wizard_step = 0)
-                            .build(theme),
+                            .build(cx),
                     )
                     .child(
                         Button::new("Back to Dashboard")
                             .key("pro-wiz-done-dash")
                             .on_press(|st: &mut ProState| st.route = crate::ProRoute::Dashboard)
-                            .build(theme),
+                            .build(cx),
                     ),
             )
-            .build(theme),
+            .build(cx),
     };
 
     Card::new()
         .key("pro-wiz-card")
         .title("Production Release Wizard")
-        .extra(Tag::new(format!("Step {} / 3", s.wizard_step + 1)).preset(PresetColor::Blue).build(theme))
-        .child(col().gap(20.0).child(steps).child(Divider::new().build(theme)).child(body))
-        .build(theme)
+        .extra(Tag::new(format!("Step {} / 3", s.wizard_step + 1)).preset(PresetColor::Blue).build(cx))
+        .child(col().gap(20.0).child(steps).child(Divider::new().build(cx)).child(body))
+        .build(cx)
 }

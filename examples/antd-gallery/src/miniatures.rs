@@ -16,25 +16,26 @@ fn ticks(n: usize, c: Color) -> El {
 }
 
 #[inline(never)]
-pub fn render_miniature(slug: &str, theme: &AntTheme) -> El {
+pub fn render_miniature(slug: &str, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     match slug {
-        "button" | "float-button" | "icon" | "typography" => mini_general(slug, theme),
+        "button" | "float-button" | "icon" | "typography" => mini_general(slug, cx, theme),
         "divider" | "flex" | "grid" | "layout" | "masonry" | "space" | "splitter" => {
             mini_layout(slug, theme)
         }
         "anchor" | "breadcrumb" | "dropdown" | "menu" | "pagination" | "steps" | "tabs" => {
-            mini_navigation(slug, theme)
+            mini_navigation(slug, cx, theme)
         }
         "auto-complete" | "select" | "tree-select" | "cascader" | "checkbox" | "color-picker"
-        | "date-picker" | "calendar" | "form" => mini_entry_a(slug, theme),
+        | "date-picker" | "calendar" | "form" => mini_entry_a(slug, cx, theme),
         "input" | "input-number" | "mentions" | "radio" | "rate" | "slider" | "switch"
-        | "time-picker" | "transfer" | "upload" => mini_entry_b(slug, theme),
-        _ => crate::miniatures_display::render_more(slug, theme),
+        | "time-picker" | "transfer" | "upload" => mini_entry_b(slug, cx, theme),
+        _ => crate::miniatures_display::render_more(slug, cx),
     }
 }
 
 #[inline(never)]
-fn mini_general(slug: &str, theme: &AntTheme) -> El {
+fn mini_general(slug: &str, cx: &UiCtx, theme: &AntTheme) -> El {
     let (pri, fill2, fill3) = (theme.primary.base, theme.color_fill_secondary, theme.color_fill_tertiary);
     let (bdr, bdr2, surf) = (theme.color_border, theme.color_border_secondary, theme.color_bg_container);
     match slug {
@@ -47,15 +48,15 @@ fn mini_general(slug: &str, theme: &AntTheme) -> El {
         "float-button" => row()
             .gap(14.0)
             .center()
-            .child(el().w(28.0).h(28.0).radius(14.0).fill(surf).border(1.0, bdr2).center().child(AntIcon::new(&icons::VERTICAL_ALIGN_TOP).size(13.0).color(theme.color_text_secondary).build(theme)))
-            .child(el().w(32.0).h(32.0).radius(16.0).fill(pri).center().child(AntIcon::new(&icons::FILE_TEXT).size(14.0).color(Color::WHITE).build(theme)))
-            .child(col().w(28.0).h(34.0).radius(6.0).fill(surf).border(1.0, bdr2).center().gap(3.0).child(AntIcon::new(&icons::CLOUD_UPLOAD).size(12.0).color(theme.color_text_secondary).build(theme)).child(bar(14.0, 2.5, fill2))),
+            .child(el().w(28.0).h(28.0).radius(14.0).fill(surf).border(1.0, bdr2).center().child(AntIcon::new(&icons::VERTICAL_ALIGN_TOP).size(13.0).color(theme.color_text_secondary).build(cx)))
+            .child(el().w(32.0).h(32.0).radius(16.0).fill(pri).center().child(AntIcon::new(&icons::FILE_TEXT).size(14.0).color(Color::WHITE).build(cx)))
+            .child(col().w(28.0).h(34.0).radius(6.0).fill(surf).border(1.0, bdr2).center().gap(3.0).child(AntIcon::new(&icons::CLOUD_UPLOAD).size(12.0).color(theme.color_text_secondary).build(cx)).child(bar(14.0, 2.5, fill2))),
         "icon" => row()
             .gap(12.0)
             .center()
-            .child(el().w(22.0).h(22.0).radius(11.0).fill(pri).center().child(AntIcon::new(&icons::SMILE).size(14.0).color(Color::WHITE).build(theme)))
-            .child(AntIcon::new(&icons::HEART).size(20.0).color(theme.primary.border_hover).build(theme))
-            .child(AntIcon::new(&icons::STAR_FILLED).size(20.0).color(fill2).build(theme)),
+            .child(el().w(22.0).h(22.0).radius(11.0).fill(pri).center().child(AntIcon::new(&icons::SMILE).size(14.0).color(Color::WHITE).build(cx)))
+            .child(AntIcon::new(&icons::HEART).size(20.0).color(theme.primary.border_hover).build(cx))
+            .child(AntIcon::new(&icons::STAR_FILLED).size(20.0).color(fill2).build(cx)),
         _ => row()
             .w(112.0)
             .h(68.0)
@@ -134,7 +135,7 @@ fn mini_layout(slug: &str, theme: &AntTheme) -> El {
 }
 
 #[inline(never)]
-fn mini_navigation(slug: &str, theme: &AntTheme) -> El {
+fn mini_navigation(slug: &str, cx: &UiCtx, theme: &AntTheme) -> El {
     let (pri, pri_bg, fill2, fill3, bdr, bdr2, surf) = (
         theme.primary.base,
         theme.primary.bg,
@@ -161,7 +162,7 @@ fn mini_navigation(slug: &str, theme: &AntTheme) -> El {
         "dropdown" => col()
             .w(96.0)
             .gap(4.0)
-            .child(row().w_full().h(22.0).px(8.0).radius(4.0).border(1.0, pri).justify_between().center_y().child(bar(36.0, 4.0, pri)).child(AntIcon::new(&icons::DOWN).size(10.0).color(pri).build(theme)))
+            .child(row().w_full().h(22.0).px(8.0).radius(4.0).border(1.0, pri).justify_between().center_y().child(bar(36.0, 4.0, pri)).child(AntIcon::new(&icons::DOWN).size(10.0).color(pri).build(cx)))
             .child(col().w_full().padding(5.0).gap(4.0).radius(4.0).fill(surf).border(1.0, bdr2).child(el().w_full().h(12.0).radius(2.0).fill(pri_bg).px(4.0).center_y().child(bar(42.0, 3.5, pri))).child(el().w_full().h(12.0).px(4.0).center_y().child(bar(36.0, 3.5, fill2)))),
         "menu" => col()
             .w(108.0)
@@ -175,15 +176,15 @@ fn mini_navigation(slug: &str, theme: &AntTheme) -> El {
         "pagination" => row()
             .gap(5.0)
             .center()
-            .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, bdr2).center().child(AntIcon::new(&icons::LEFT).size(10.0).color(theme.color_text_tertiary).build(theme)))
+            .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, bdr2).center().child(AntIcon::new(&icons::LEFT).size(10.0).color(theme.color_text_tertiary).build(cx)))
             .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, pri).center().child(text("1").font(theme.font_sm()).color(pri)))
             .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, bdr2).center().child(text("2").font(theme.font_sm()).color(theme.color_text_secondary)))
-            .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, bdr2).center().child(AntIcon::new(&icons::RIGHT).size(10.0).color(theme.color_text_tertiary).build(theme))),
+            .child(el().w(22.0).h(22.0).radius(4.0).border(1.0, bdr2).center().child(AntIcon::new(&icons::RIGHT).size(10.0).color(theme.color_text_tertiary).build(cx))),
         "steps" => row()
             .w(118.0)
             .center_y()
             .gap(4.0)
-            .child(el().w(20.0).h(20.0).radius(10.0).fill(pri_bg).border(1.0, pri).center().child(AntIcon::new(&icons::CHECK).size(10.0).color(pri).build(theme)))
+            .child(el().w(20.0).h(20.0).radius(10.0).fill(pri_bg).border(1.0, pri).center().child(AntIcon::new(&icons::CHECK).size(10.0).color(pri).build(cx)))
             .child(el().grow(1.0).h(1.5).fill(pri))
             .child(el().w(20.0).h(20.0).radius(10.0).fill(pri).center().child(text("2").font(TextStyle::new(11.0, 600.0)).color(Color::WHITE)))
             .child(el().grow(1.0).h(1.5).fill(bdr2))
@@ -197,7 +198,7 @@ fn mini_navigation(slug: &str, theme: &AntTheme) -> El {
 }
 
 #[inline(never)]
-fn mini_entry_a(slug: &str, theme: &AntTheme) -> El {
+fn mini_entry_a(slug: &str, cx: &UiCtx, theme: &AntTheme) -> El {
     let (pri, pri_bg, fill2, fill3, bdr, bdr2) = (
         theme.primary.base,
         theme.primary.bg,
@@ -210,7 +211,7 @@ fn mini_entry_a(slug: &str, theme: &AntTheme) -> El {
         "auto-complete" | "select" | "tree-select" => col()
             .w(106.0)
             .gap(4.0)
-            .child(row().w_full().h(24.0).px(8.0).radius(4.0).border(1.0, pri).justify_between().center_y().child(bar(44.0, 4.5, theme.color_text_secondary)).child(AntIcon::new(if slug == "auto-complete" { &icons::SEARCH } else { &icons::DOWN }).size(10.0).color(theme.color_text_tertiary).build(theme)))
+            .child(row().w_full().h(24.0).px(8.0).radius(4.0).border(1.0, pri).justify_between().center_y().child(bar(44.0, 4.5, theme.color_text_secondary)).child(AntIcon::new(if slug == "auto-complete" { &icons::SEARCH } else { &icons::DOWN }).size(10.0).color(theme.color_text_tertiary).build(cx)))
             .child(col().w_full().padding(4.0).gap(3.0).radius(4.0).border(1.0, bdr2).child(el().w_full().h(13.0).px(6.0).radius(2.0).fill(pri_bg).center_y().child(bar(48.0, 3.5, pri))).child(el().w_full().h(13.0).px(6.0).center_y().child(bar(36.0, 3.5, fill2)))),
         "cascader" => row()
             .w(112.0)
@@ -222,7 +223,7 @@ fn mini_entry_a(slug: &str, theme: &AntTheme) -> El {
         "checkbox" => row()
             .gap(14.0)
             .center()
-            .child(el().w(20.0).h(20.0).radius(4.0).fill(pri).center().child(AntIcon::new(&icons::CHECK).size(12.0).color(Color::WHITE).build(theme)))
+            .child(el().w(20.0).h(20.0).radius(4.0).fill(pri).center().child(AntIcon::new(&icons::CHECK).size(12.0).color(Color::WHITE).build(cx)))
             .child(el().w(20.0).h(20.0).radius(4.0).border(1.0, pri).center().child(el().w(10.0).h(10.0).radius(2.0).fill(pri)))
             .child(el().w(20.0).h(20.0).radius(4.0).border(1.0, bdr)),
         "color-picker" => row()
@@ -240,7 +241,7 @@ fn mini_entry_a(slug: &str, theme: &AntTheme) -> El {
             .gap(5.0)
             .radius(5.0)
             .border(1.0, bdr2)
-            .child(row().w_full().justify_between().center_y().child(bar(32.0, 4.0, pri)).child(AntIcon::new(&icons::CALENDAR).size(12.0).color(pri).build(theme)))
+            .child(row().w_full().justify_between().center_y().child(bar(32.0, 4.0, pri)).child(AntIcon::new(&icons::CALENDAR).size(12.0).color(pri).build(cx)))
             .child(row().w_full().gap(4.0).children((0..4).map(|i| el().grow(1.0).h(14.0).radius(2.0).fill(if i == 1 { pri } else { fill3 }))))
             .child(row().w_full().gap(4.0).children((0..4).map(|i| el().grow(1.0).h(14.0).radius(2.0).fill(if i == 2 { pri_bg } else { fill3 })))),
         _ => col()
@@ -253,7 +254,7 @@ fn mini_entry_a(slug: &str, theme: &AntTheme) -> El {
 }
 
 #[inline(never)]
-fn mini_entry_b(slug: &str, theme: &AntTheme) -> El {
+fn mini_entry_b(slug: &str, cx: &UiCtx, theme: &AntTheme) -> El {
     let (pri, pri_bg, pri_bdr, fill2, fill3, bdr, bdr2, surf) = (
         theme.primary.base,
         theme.primary.bg,
@@ -284,7 +285,7 @@ fn mini_entry_b(slug: &str, theme: &AntTheme) -> El {
             .justify_between()
             .center_y()
             .child(text("42").font(theme.font_strong()).color(theme.color_text))
-            .child(col().w(22.0).h_full().border_sides([0.0, 0.0, 0.0, 1.0], bdr2).center().gap(2.0).child(AntIcon::new(&icons::UP).size(8.0).color(theme.color_text_tertiary).build(theme)).child(AntIcon::new(&icons::DOWN).size(8.0).color(theme.color_text_tertiary).build(theme))),
+            .child(col().w(22.0).h_full().border_sides([0.0, 0.0, 0.0, 1.0], bdr2).center().gap(2.0).child(AntIcon::new(&icons::UP).size(8.0).color(theme.color_text_tertiary).build(cx)).child(AntIcon::new(&icons::DOWN).size(8.0).color(theme.color_text_tertiary).build(cx))),
         "mentions" => row()
             .w(110.0)
             .h(30.0)
@@ -303,7 +304,7 @@ fn mini_entry_b(slug: &str, theme: &AntTheme) -> El {
         "rate" => row()
             .gap(4.0)
             .center()
-            .children((0..5).map(|i| AntIcon::new(&icons::STAR_FILLED).size(17.0).color(if i < 4 { theme.warning.base } else { fill2 }).build(theme))),
+            .children((0..5).map(|i| AntIcon::new(&icons::STAR_FILLED).size(17.0).color(if i < 4 { theme.warning.base } else { fill2 }).build(cx))),
         "slider" => row()
             .w(114.0)
             .center_y()
@@ -324,12 +325,12 @@ fn mini_entry_b(slug: &str, theme: &AntTheme) -> El {
             .justify_between()
             .center_y()
             .child(text("14:30:00").font(TextStyle::new(12.0, 500.0).mono()).color(theme.color_text))
-            .child(AntIcon::new(&icons::CLOCK_CIRCLE).size(13.0).color(pri).build(theme)),
+            .child(AntIcon::new(&icons::CLOCK_CIRCLE).size(13.0).color(pri).build(cx)),
         "transfer" => row()
             .gap(6.0)
             .center()
             .child(col().w(40.0).h(56.0).padding(5.0).gap(4.0).radius(4.0).border(1.0, bdr2).child(bar(26.0, 4.0, pri)).child(bar(22.0, 4.0, fill2)))
-            .child(col().gap(4.0).child(el().w(16.0).h(14.0).radius(3.0).fill(pri).center().child(AntIcon::new(&icons::RIGHT).size(9.0).color(Color::WHITE).build(theme))).child(el().w(16.0).h(14.0).radius(3.0).fill(fill3).center().child(AntIcon::new(&icons::LEFT).size(9.0).color(theme.color_text_tertiary).build(theme))))
+            .child(col().gap(4.0).child(el().w(16.0).h(14.0).radius(3.0).fill(pri).center().child(AntIcon::new(&icons::RIGHT).size(9.0).color(Color::WHITE).build(cx))).child(el().w(16.0).h(14.0).radius(3.0).fill(fill3).center().child(AntIcon::new(&icons::LEFT).size(9.0).color(theme.color_text_tertiary).build(cx))))
             .child(col().w(40.0).h(56.0).padding(5.0).gap(4.0).radius(4.0).border(1.0, bdr2).child(bar(24.0, 4.0, pri))),
         _ => col()
             .w(108.0)
@@ -340,7 +341,7 @@ fn mini_entry_b(slug: &str, theme: &AntTheme) -> El {
             .border_dash(4.0, 3.0)
             .center()
             .gap(5.0)
-            .child(AntIcon::new(&icons::INBOX).size(22.0).color(pri).build(theme))
+            .child(AntIcon::new(&icons::INBOX).size(22.0).color(pri).build(cx))
             .child(bar(48.0, 4.0, fill2)),
     }
 }

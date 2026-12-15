@@ -6,81 +6,53 @@ mod entry_b_select_slider;
 #[path = "entry_b_pick_transfer.rs"]
 mod entry_b_pick_transfer;
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-pub(super) struct EntryBLocal {
-    pub radio_disabled: bool,
-    pub rate_tip_val: f32,
-    pub sw_disabled: bool,
-    pub sel_size: ComponentSize,
-    pub sld_disabled: bool,
-    pub sld_basic_range: (f32, f32),
-    pub sld_int_val: f64,
-    pub sld_dec_val: f64,
-    pub sld_reverse: bool,
-    pub sld_drag_range: (f32, f32),
-    pub tr_disabled: bool,
-    pub tr_oneway: TransferState,
-    pub up_preview_msg: Option<String>,
+#[derive(Clone)]
+struct RadioLocal { disabled: bool }
+impl Default for RadioLocal {
+    fn default() -> Self { Self { disabled: true } }
 }
 
-impl Default for EntryBLocal {
-    fn default() -> Self {
-        Self {
-            radio_disabled: true,
-            rate_tip_val: 3.0,
-            sw_disabled: true,
-            sel_size: ComponentSize::Middle,
-            sld_disabled: false,
-            sld_basic_range: (20.0, 50.0),
-            sld_int_val: 8.0,
-            sld_dec_val: 0.42,
-            sld_reverse: true,
-            sld_drag_range: (20.0, 60.0),
-            tr_disabled: false,
-            tr_oneway: TransferState {
-                target_keys: vec!["ow2".into(), "ow4".into()],
-                left_checked: vec!["ow1".into()],
-                right_checked: Vec::new(),
-            },
-            up_preview_msg: None,
-        }
-    }
+#[derive(Clone)]
+struct RateLocal { tip_val: f32 }
+impl Default for RateLocal {
+    fn default() -> Self { Self { tip_val: 3.0 } }
 }
 
-thread_local! {
-    pub(super) static ENTRY_B_LOCAL: RefCell<EntryBLocal> = RefCell::new(EntryBLocal::default());
+#[derive(Clone)]
+struct SwitchLocal { disabled: bool }
+impl Default for SwitchLocal {
+    fn default() -> Self { Self { disabled: true } }
 }
 
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     match meta.slug {
-        "radio" => doc_radio(meta, s, theme),
-        "rate" => doc_rate(meta, s, theme),
-        "select" => entry_b_select_slider::doc_select(meta, s, theme, layer),
-        "slider" => entry_b_select_slider::doc_slider(meta, s, theme),
-        "switch" => doc_switch(meta, s, theme),
-        "time-picker" => entry_b_pick_transfer::doc_time_picker(meta, s, theme, layer),
-        "transfer" => entry_b_pick_transfer::doc_transfer(meta, s, theme),
-        "tree-select" => entry_b_pick_transfer::doc_tree_select(meta, s, theme, layer),
-        _ => entry_b_pick_transfer::doc_upload(meta, s, theme),
+        "radio" => doc_radio(meta, s, cx),
+        "rate" => doc_rate(meta, s, cx),
+        "select" => entry_b_select_slider::doc_select(meta, s, cx),
+        "slider" => entry_b_select_slider::doc_slider(meta, s, cx),
+        "switch" => doc_switch(meta, s, cx),
+        "time-picker" => entry_b_pick_transfer::doc_time_picker(meta, s, cx),
+        "transfer" => entry_b_pick_transfer::doc_transfer(meta, s, cx),
+        "tree-select" => entry_b_pick_transfer::doc_tree_select(meta, s, cx),
+        _ => entry_b_pick_transfer::doc_upload(meta, s, cx),
     }
 }
 
-fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let rad_dis = ENTRY_B_LOCAL.with(|c| c.borrow().radio_disabled);
+fn doc_radio(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let rad_dis = read_doc::<RadioLocal>(cx, "radio").disabled;
     let opts = || {
         vec![
             ChoiceOption::new("Hangzhou", "Hangzhou"),
@@ -105,22 +77,19 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(Radio::new("rad-doc-single", "Radio", true).build(theme))
-                .child(Radio::new("rad-doc-dis-off", "Disabled", false).disabled(rad_dis).build(theme))
-                .child(Radio::new("rad-doc-dis-on", "Disabled Checked", true).disabled(rad_dis).build(theme)),
+                .child(Radio::new("rad-doc-single", "Radio", true).build(cx))
+                .child(Radio::new("rad-doc-dis-off", "Disabled", false).disabled(rad_dis).build(cx))
+                .child(Radio::new("rad-doc-dis-on", "Disabled Checked", true).disabled(rad_dis).build(cx)),
         )
         .child(
             Button::new("Toggle disabled")
                 .key("rad-doc-toggle-dis")
                 .primary()
                 .size(ComponentSize::Small)
-                .on_press(|_: &mut GalleryState| {
-                    ENTRY_B_LOCAL.with(|c| {
-                        let mut st = c.borrow_mut();
-                        st.radio_disabled = !st.radio_disabled;
-                    });
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<RadioLocal>(st, "radio", "radio", |l| l.disabled = !l.disabled);
                 })
-                .build(theme),
+                .build(cx),
         );
 
     let d_group = col()
@@ -128,32 +97,32 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         .child(
             RadioGroup::new("rad-doc-circle", opts(), s.radio_val.clone())
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-vert", opts(), s.radio_val.clone())
                 .vertical(true)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         );
 
     let d_block = col()
         .w_full()
         .gap(12.0)
-        .child(RadioGroup::new("rad-doc-blk-def", fruit_opts(), "Apple").block(true).build(theme))
+        .child(RadioGroup::new("rad-doc-blk-def", fruit_opts(), "Apple").block(true).build(cx))
         .child(
             RadioGroup::new("rad-doc-blk-solid", fruit_opts(), "Apple")
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Solid)
                 .block(true)
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-blk-out", fruit_opts(), "Pear")
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Outline)
                 .block(true)
-                .build(theme),
+                .build(cx),
         );
 
     let d_button = col()
@@ -163,20 +132,20 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Outline)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-solid", opts(), s.radio_val.clone())
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Solid)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-btn-dis", opts(), "Hangzhou")
                 .option_type(RadioOptionType::Button)
                 .disabled(true)
-                .build(theme),
+                .build(cx),
         );
 
     let d_size = col()
@@ -186,14 +155,14 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .option_type(RadioOptionType::Button)
                 .size(ComponentSize::Large)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-md", opts(), s.radio_val.clone())
                 .option_type(RadioOptionType::Button)
                 .size(ComponentSize::Middle)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         )
         .child(
             RadioGroup::new("rad-doc-sm", opts(), s.radio_val.clone())
@@ -201,13 +170,13 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .button_style(RadioButtonStyle::Solid)
                 .size(ComponentSize::Small)
                 .on_change(|st: &mut GalleryState, v, _| st.radio_val = v.to_owned())
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("radio-basic", "基本与不可用", "最简单的单个单选框用法，以及通过 disabled 动态切换不可用态。", "Radio::new(\"rad\", \"Radio\", true).disabled(false).build(&theme)", d_basic),
@@ -238,8 +207,9 @@ fn doc_radio(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     )
 }
 
-fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let tip_val = ENTRY_B_LOCAL.with(|c| c.borrow().rate_tip_val);
+fn doc_rate(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let tip_val = read_doc::<RateLocal>(cx, "rate").tip_val;
     let tip_labels = ["terrible", "bad", "normal", "good", "wonderful"];
     let cur_tip = if tip_val >= 1.0 {
         tip_labels.get((tip_val.round() as usize).saturating_sub(1)).copied().unwrap_or("")
@@ -253,21 +223,21 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-sz-sm", 3.0).size(ComponentSize::Small).build(theme))
+                .child(Rate::new("rate-doc-sz-sm", 3.0).size(ComponentSize::Small).build(cx))
                 .child(text("Small (15px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
         )
         .child(
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-sz-md", 3.0).size(ComponentSize::Middle).build(theme))
+                .child(Rate::new("rate-doc-sz-md", 3.0).size(ComponentSize::Middle).build(cx))
                 .child(text("Middle (20px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
         )
         .child(
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-sz-lg", 4.0).size(ComponentSize::Large).build(theme))
+                .child(Rate::new("rate-doc-sz-lg", 4.0).size(ComponentSize::Large).build(cx))
                 .child(text("Large (25px)").font(theme.font_sm()).color(theme.color_text_tertiary)),
         );
 
@@ -279,9 +249,9 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             Rate::new("rate-doc-half", s.rate_val)
                 .allow_half(true)
                 .on_change(|st: &mut GalleryState, v, _| st.rate_val = v)
-                .build(theme),
+                .build(cx),
         )
-        .child(Tag::new(format!("{:.1} 星", s.rate_val)).color(TagColor::Warning).build(theme));
+        .child(Tag::new(format!("{:.1} 星", s.rate_val)).color(TagColor::Warning).build(cx));
 
     let d_tooltips = row()
         .flex_wrap()
@@ -290,10 +260,10 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         .child(
             Rate::new("rate-doc-tips", tip_val)
                 .tooltips(tip_labels)
-                .on_change(|_: &mut GalleryState, v, _| {
-                    ENTRY_B_LOCAL.with(|c| c.borrow_mut().rate_tip_val = v);
+                .on_change(|st: &mut GalleryState, v, _| {
+                    mutate_doc::<RateLocal>(st, "rate", "rate", |l| l.tip_val = v);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             text(if cur_tip.is_empty() { "未评分" } else { cur_tip })
@@ -307,21 +277,21 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-clr-yes", 3.0).allow_clear(true).build(theme))
+                .child(Rate::new("rate-doc-clr-yes", 3.0).allow_clear(true).build(cx))
                 .child(text("allowClear: true（再次点击当前星清除）").font(theme.font_sm()).color(theme.color_text_secondary)),
         )
         .child(
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-clr-no", 3.0).allow_clear(false).build(theme))
+                .child(Rate::new("rate-doc-clr-no", 3.0).allow_clear(false).build(cx))
                 .child(text("allowClear: false").font(theme.font_sm()).color(theme.color_text_secondary)),
         )
         .child(
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Rate::new("rate-doc-ro", 4.0).disabled(true).build(theme))
+                .child(Rate::new("rate-doc-ro", 4.0).disabled(true).build(cx))
                 .child(text("disabled: true（只读）").font(theme.font_sm()).color(theme.color_text_tertiary)),
         );
 
@@ -332,20 +302,20 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .allow_half(true)
                 .character_icon(&icons::HEART_FILLED)
                 .color(hex(0xEB2F96))
-                .build(theme),
+                .build(cx),
         )
         .child(
             Rate::new("rate-doc-letter", 2.5)
                 .allow_half(true)
                 .character("A")
                 .size(ComponentSize::Large)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Rate::new("rate-doc-cjk", 4.0)
                 .allow_half(true)
                 .character("好")
-                .build(theme),
+                .build(cx),
         )
         .child(
             Rate::new("rate-doc-fn", 3.0)
@@ -356,13 +326,13 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     &icons::LIKE,
                     &icons::FIRE_FILLED,
                 ])
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("rate-size", "基本与三种尺寸", "支持 Small (15px) / Middle (20px) / Large (25px) 三种尺寸评分。", "Rate::new(\"rate\", 3.0).size(ComponentSize::Large).build(&theme)", d_basic).ribbon("6.0+"),
@@ -392,28 +362,25 @@ fn doc_rate(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     )
 }
 
-fn doc_switch(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let sw_dis = ENTRY_B_LOCAL.with(|c| c.borrow().sw_disabled);
+fn doc_switch(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let sw_dis = read_doc::<SwitchLocal>(cx, "switch").disabled;
 
     let d_basic = Switch::new("sw-doc-1", s.switch_on)
         .on_change(|st: &mut GalleryState| st.switch_on = !st.switch_on)
-        .build(theme);
+        .build(cx);
 
     let d_disabled = col()
         .gap(8.0)
         .items_start()
-        .child(Switch::new("sw-doc-dis", true).disabled(sw_dis).build(theme))
+        .child(Switch::new("sw-doc-dis", true).disabled(sw_dis).build(cx))
         .child(
             Button::new("Toggle disabled")
                 .key("sw-doc-toggle-dis")
                 .primary()
-                .on_press(|_: &mut GalleryState| {
-                    ENTRY_B_LOCAL.with(|c| {
-                        let mut st = c.borrow_mut();
-                        st.sw_disabled = !st.sw_disabled;
-                    });
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<SwitchLocal>(st, "switch", "switch", |l| l.disabled = !l.disabled);
                 })
-                .build(theme),
+                .build(cx),
         );
 
     let d_text = col()
@@ -423,19 +390,19 @@ fn doc_switch(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             Switch::new("sw-doc-txt", true)
                 .checked_children("On")
                 .unchecked_children("Off")
-                .build(theme),
+                .build(cx),
         )
         .child(
             Switch::new("sw-doc-num", true)
                 .checked_children("1")
                 .unchecked_children("0")
-                .build(theme),
+                .build(cx),
         )
         .child(
             Switch::new("sw-doc-ic", true)
                 .checked_icon(&icons::CHECK)
                 .unchecked_icon(&icons::CLOSE)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Switch::new("sw-doc-ic-txt", true)
@@ -443,30 +410,30 @@ fn doc_switch(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .checked_children("Happy")
                 .unchecked_icon(&icons::FROWN)
                 .unchecked_children("Sad")
-                .build(theme),
+                .build(cx),
         );
 
     let d_size = col()
         .gap(5.0)
         .items_start()
-        .child(Switch::new("sw-doc-md", true).build(theme))
+        .child(Switch::new("sw-doc-md", true).build(cx))
         .child(
             Switch::new("sw-doc-sm", s.switch_small_on)
                 .small(true)
                 .on_change(|st: &mut GalleryState| st.switch_small_on = !st.switch_small_on)
-                .build(theme),
+                .build(cx),
         );
 
     let d_loading = col()
         .gap(5.0)
         .items_start()
-        .child(Switch::new("sw-doc-load", true).loading(true).build(theme))
-        .child(Switch::new("sw-doc-load-sm", false).small(true).loading(true).build(theme));
+        .child(Switch::new("sw-doc-load", true).loading(true).build(cx))
+        .child(Switch::new("sw-doc-load-sm", false).small(true).loading(true).build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("sw-basic", "基本", "最简单的用法，0.2s ease-in-out 平滑过渡把手与点击弥散 <Wave /> 波纹。", "Switch::new(\"sw\", s.on).on_change(|st| st.on = !st.on).build(&theme)", d_basic),

@@ -1,15 +1,15 @@
 //! Submodule for `Input` (+Search/Password/TextArea/OTP) and `InputNumber` documentation pages.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
+#[derive(Clone)]
 struct InputsDemoState {
     num_kb_enabled: bool,
     num_kb_val: f64,
@@ -36,10 +36,6 @@ impl Default for InputsDemoState {
     }
 }
 
-thread_local! {
-    static INPUTS_DEMO: RefCell<InputsDemoState> = RefCell::new(InputsDemoState::default());
-}
-
 fn format_thousands(v: f64) -> String {
     let neg = v < 0.0;
     let abs = v.abs().round() as i64;
@@ -55,17 +51,25 @@ fn format_thousands(v: f64) -> String {
     if neg { format!("$ -{formatted}") } else { format!("$ {formatted}") }
 }
 
-pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (kb_on, kb_val, dis_on, dis_val, usd_val, pct_val, dig_val, oor_val) = INPUTS_DEMO.with(|d| {
-        let st = d.borrow();
-        (st.num_kb_enabled, st.num_kb_val, st.num_disabled, st.num_dis_val, st.num_fmt_usd, st.num_fmt_pct, st.num_digit_val, st.num_oor_val)
-    });
+pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: InputsDemoState = read_doc(cx, "state");
+    let (kb_on, kb_val, dis_on, dis_val, usd_val, pct_val, dig_val, oor_val) = (
+        local.num_kb_enabled,
+        local.num_kb_val,
+        local.num_disabled,
+        local.num_dis_val,
+        local.num_fmt_usd,
+        local.num_fmt_pct,
+        local.num_digit_val,
+        local.num_oor_val,
+    );
 
     let d_basic = row()
         .flex_wrap().gap(12.0).center_y()
-        .child(InputNumber::new("num-doc-sm", s.number_val).min(0.0).max(1000.0).step(1.0).size(ComponentSize::Small).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(theme))
-        .child(InputNumber::new("num-doc-1", s.number_val).min(0.0).max(1000.0).step(1.0).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(theme))
-        .child(InputNumber::new("num-doc-2", s.number_val).min(0.0).max(1000.0).step(5.0).size(ComponentSize::Large).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(theme));
+        .child(InputNumber::new("num-doc-sm", s.number_val).min(0.0).max(1000.0).step(1.0).size(ComponentSize::Small).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(cx))
+        .child(InputNumber::new("num-doc-1", s.number_val).min(0.0).max(1000.0).step(1.0).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(cx))
+        .child(InputNumber::new("num-doc-2", s.number_val).min(0.0).max(1000.0).step(5.0).size(ComponentSize::Large).on_change(|st: &mut GalleryState, v, _| st.number_val = v).build(cx));
 
     let d_formatter = row()
         .flex_wrap().gap(12.0).center_y()
@@ -73,15 +77,15 @@ pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &A
             InputNumber::new("num-doc-fmt-usd", usd_val)
                 .step(100.0)
                 .formatter(format_thousands)
-                .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_fmt_usd = v))
-                .build(theme),
+                .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_fmt_usd = v))
+                .build(cx),
         )
         .child(
             InputNumber::new("num-doc-fmt-pct", pct_val)
                 .min(0.0).max(100.0).step(5.0)
                 .formatter(|v| format!("{v:.0}%"))
-                .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_fmt_pct = v))
-                .build(theme),
+                .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_fmt_pct = v))
+                .build(cx),
         );
 
     let d_digit = row()
@@ -89,8 +93,8 @@ pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &A
         .child(
             InputNumber::new("num-doc-digit", dig_val)
                 .min(0.0).max(10.0).step(0.1).precision(2)
-                .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_digit_val = v))
-                .build(theme),
+                .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_digit_val = v))
+                .build(cx),
         )
         .child(text(format!("精确值: {dig_val:.2} (step = 0.1)")).font(theme.font_base()).color(theme.color_text_secondary).grow(1.0).min_w(0.0).wrap());
 
@@ -99,55 +103,55 @@ pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &A
         .child(
             InputNumber::new("num-doc-kb", kb_val)
                 .min(1.0).max(10.0).keyboard(kb_on)
-                .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_kb_val = v))
-                .build(theme),
+                .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_kb_val = v))
+                .build(cx),
         )
         .child(
             Checkbox::new("num-doc-kb-chk", kb_on)
                 .label("Toggle keyboard (启用 ↑/↓ 键盘步进)")
-                .on_change(|_: &mut GalleryState| INPUTS_DEMO.with(|d| { let mut st = d.borrow_mut(); st.num_kb_enabled = !st.num_kb_enabled; }))
-                .build(theme),
+                .on_change(|st: &mut GalleryState| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_kb_enabled = !l.num_kb_enabled))
+                .build(cx),
         );
 
     let d_presuffix = col()
         .gap(10.0)
         .child(
             row().flex_wrap().gap(12.0).center_y()
-                .child(InputNumber::new("num-doc-pre-rmb", 100.0).prefix("￥").suffix("RMB").allow_clear(true).build(theme))
-                .child(InputNumber::new("num-doc-pre-usr", 50.0).prefix_icon(&icons::USER).controls(false).build(theme)),
+                .child(InputNumber::new("num-doc-pre-rmb", 100.0).prefix("￥").suffix("RMB").allow_clear(true).build(cx))
+                .child(InputNumber::new("num-doc-pre-usr", 50.0).prefix_icon(&icons::USER).controls(false).build(cx)),
         )
         .child(
             InputNumber::new("num-doc-addon", 100.0)
                 .addon_before("+")
                 .addon_after("$")
-                .build(theme),
+                .build(cx),
         );
 
     let d_variants = row()
         .flex_wrap().gap(12.0).center_y()
-        .child(InputNumber::new("num-doc-v-out", 3.0).variant(Variant::Outlined).build(theme))
-        .child(InputNumber::new("num-doc-filled", 3.0).variant(Variant::Filled).build(theme))
-        .child(InputNumber::new("num-doc-v-none", 3.0).variant(Variant::Borderless).build(theme))
-        .child(InputNumber::new("num-doc-v-under", 3.0).variant(Variant::Underlined).build(theme));
+        .child(InputNumber::new("num-doc-v-out", 3.0).variant(Variant::Outlined).build(cx))
+        .child(InputNumber::new("num-doc-filled", 3.0).variant(Variant::Filled).build(cx))
+        .child(InputNumber::new("num-doc-v-none", 3.0).variant(Variant::Borderless).build(cx))
+        .child(InputNumber::new("num-doc-v-under", 3.0).variant(Variant::Underlined).build(cx));
 
     let d_status = col()
         .gap(12.0)
         .child(
             row().flex_wrap().gap(12.0).center_y()
-                .child(InputNumber::new("num-doc-err", 42.0).status(ValidateStatus::Error).build(theme))
-                .child(InputNumber::new("num-doc-warn", 42.0).status(ValidateStatus::Warning).build(theme))
+                .child(InputNumber::new("num-doc-err", 42.0).status(ValidateStatus::Error).build(cx))
+                .child(InputNumber::new("num-doc-warn", 42.0).status(ValidateStatus::Warning).build(cx))
                 .child(
                     InputNumber::new("num-doc-oor", oor_val)
                         .min(1.0).max(10.0)
-                        .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_oor_val = v))
-                        .build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_oor_val = v))
+                        .build(cx),
                 )
                 .child(
                     Button::new("Reset (5)")
                         .key("num-doc-oor-rst")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| INPUTS_DEMO.with(|d| d.borrow_mut().num_oor_val = 5.0))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_oor_val = 5.0))
+                        .build(cx),
                 ),
         )
         .child(
@@ -155,23 +159,23 @@ pub(super) fn doc_input_number(meta: &ComponentMeta, s: &GalleryState, theme: &A
                 .child(
                     InputNumber::new("num-doc-dis", dis_val)
                         .min(1.0).max(10.0).disabled(dis_on)
-                        .on_change(|_: &mut GalleryState, v, _| INPUTS_DEMO.with(|d| d.borrow_mut().num_dis_val = v))
-                        .build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_dis_val = v))
+                        .build(cx),
                 )
                 .child(
                     Button::new("Toggle disabled")
                         .key("num-doc-dis-btn")
                         .primary()
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| INPUTS_DEMO.with(|d| { let mut st = d.borrow_mut(); st.num_disabled = !st.num_disabled; }))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| mutate_doc::<InputsDemoState>(st, "input-number", "state", |l| l.num_disabled = !l.num_disabled))
+                        .build(cx),
                 ),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("num-basic", "基本用法与三种大小", "聚焦后可直接键入数字 0-9、Backspace 删除、Up/Down 或右侧步进器按 step 步进并钳制在 [min, max]。", "InputNumber::new(\"num\", s.val).min(0.0).max(1000.0).step(1.0).size(ComponentSize::Large).on_change(...).build(&theme)", d_basic),

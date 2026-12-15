@@ -3,15 +3,16 @@
 use antd_rune::prelude::*;
 use rune::{Cursor, El, TextStyle, col, el, row, text};
 
-use crate::state::GalleryState;
+use crate::state::{GalleryChromeTokens, GalleryState};
 
-pub fn render_spec_page(s: &GalleryState, theme: &AntTheme) -> El {
+pub fn render_spec_page(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let body = match s.active_spec.as_str() {
-        "values" => render_values(theme),
-        "colors" => render_colors(s, theme),
-        "typography" => render_typography(s, theme),
-        "layout" => render_layout_spec(s, theme),
-        _ => render_introduce(s, theme),
+        "values" => render_values(cx),
+        "colors" => render_colors(s, cx),
+        "typography" => render_typography(s, cx),
+        "layout" => render_layout_spec(s, cx),
+        _ => render_introduce(s, cx),
     };
 
     let right_pad = if theme.screens().xl { 44.0 } else { 0.0 };
@@ -26,7 +27,9 @@ pub fn render_spec_page(s: &GalleryState, theme: &AntTheme) -> El {
         .child(body)
 }
 
-fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
+fn render_introduce(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let chrome_tok = cx.theme_ext::<GalleryChromeTokens>();
     let hero = Card::new()
         .key("spec-intro-hero")
         .child(
@@ -36,8 +39,8 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                     row()
                         .gap(10.0)
                         .center_y()
-                        .child(Tag::new(concat!("Ant Design Rune v", env!("CARGO_PKG_VERSION"))).preset(PresetColor::Blue).solid(true).build(theme))
-                        .child(Tag::new("Native WGPU / Rune").color(TagColor::Success).build(theme)),
+                        .child(Tag::new(concat!("Ant Design Rune v", env!("CARGO_PKG_VERSION"))).preset(PresetColor::Blue).solid(true).build(cx))
+                        .child(Tag::new("Native WGPU / Rune").color(TagColor::Success).build(cx)),
                 )
                 .child(
                     text("介绍 - Ant Design Rune 企业级原生 UI 设计体系")
@@ -55,7 +58,7 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                         .wrap(),
                 ),
         )
-        .build(theme);
+        .build(cx);
 
     // Interactive Token Playground
     let size_key = match s.size {
@@ -64,10 +67,40 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
         ComponentSize::Large => "Large",
     };
 
+    let density_key = match theme.density {
+        DensityProfile::Standard => "Standard",
+        DensityProfile::Compact => "Compact",
+        DensityProfile::DesktopCompact => "DesktopCompact",
+        DensityProfile::IdeDense => "IdeDense",
+    };
+    let custom_slot = Slot::render(move |slot_cx| {
+        let tok = slot_cx.theme_ext::<GalleryChromeTokens>();
+        row()
+            .key("spec-slot-badge")
+            .px(8.0)
+            .py(3.0)
+            .radius(slot_cx.theme().border_radius_sm)
+            .fill(tok.hero_bg)
+            .border(1.0, slot_cx.theme().primary.border)
+            .gap(6.0)
+            .center_y()
+            .child(
+                text(format!("CustomToken: {} · {:.0}px", tok.density_label, tok.control_height))
+                    .font(slot_cx.theme().font_tabular(slot_cx.theme().font_size_sm))
+                    .color(tok.density_badge_fg),
+            )
+    });
+    let parts_btn = Button::new("PartModifiers")
+        .key("spec-parts-btn")
+        .map_root(|e, t| e.border(1.5, t.primary.base).radius(t.border_radius_lg))
+        .map_part(ButtonPart::Label, |e, _| e)
+        .on_press(|st: &mut GalleryState| st.feedback.message.info("ButtonPart::Root modifier invoked"))
+        .build(cx);
+
     let playground = Card::new()
         .key("spec-token-playground")
         .title("交互式 Design Token 实验室 (ConfigProvider Live Playground)")
-        .extra(Tag::new(antd_rune::to_hex(theme.primary.base)).preset(s.preset).build(theme))
+        .extra(Tag::new(format!("{} · {}", antd_rune::to_hex(theme.primary.base), chrome_tok.density_label)).preset(s.preset).build(cx))
         .child(
             col()
                 .gap(16.0)
@@ -110,7 +143,7 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                                                 AntIcon::new(&antd_rune::icons::CHECK)
                                                     .size(11.0)
                                                     .color(chk_c)
-                                                    .build(theme),
+                                                    .build(cx),
                                             );
                                         }
                                         chip
@@ -139,7 +172,7 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                                             _ => ComponentSize::Middle,
                                         };
                                     })
-                                    .build(theme),
+                                    .build(cx),
                                 ),
                         ).xs(24).lg(8))
                         .col(Col::new(
@@ -157,45 +190,77 @@ fn render_introduce(s: &GalleryState, theme: &AntTheme) -> El {
                                         .step(2.0)
                                         .marks(vec![(0.0, "0"), (6.0, "6px"), (12.0, "12px"), (16.0, "16px")])
                                         .on_change(|st: &mut GalleryState, v, _| st.border_radius = v)
-                                        .build(theme),
+                                        .build(cx),
                                 ),
                         ).xs(24).lg(8))
-                        .build(theme),
+                        .build(cx),
                 )
-                .child(Divider::new().text("实时派生预览 (Seed -> Map -> Alias)").build(theme))
                 .child(
                     row()
                         .flex_wrap()
                         .gap(12.0)
                         .center_y()
-                        .child(Button::new("主按钮 Primary").key("spec-play-btn").primary().on_press(|st: &mut GalleryState| st.messages.success("Token 实时生效！")).build(theme))
-                        .child(Button::new("次按钮 Outlined").build(theme))
-                        .child(Button::new("填充按钮 Filled").variant(ButtonVariant::Filled).color(ButtonColor::Primary).build(theme))
-                        .child(Tag::new("派生标签").preset(s.preset).build(theme))
-                        .child(Badge::status(BadgeStatus::Processing, "色彩算法在线").build(theme))
+                        .child(text("桌面布局密度 (DensityProfile):").font(theme.font_sm()).color(theme.color_text_secondary))
+                        .child(
+                            Segmented::new(
+                                "spec-density-seg",
+                                vec![
+                                    SegmentedOption::new("Standard", "Standard 32px"),
+                                    SegmentedOption::new("Compact", "Compact 28px"),
+                                    SegmentedOption::new("DesktopCompact", "Desktop 26px"),
+                                    SegmentedOption::new("IdeDense", "IdeDense 24px"),
+                                ],
+                                density_key,
+                            )
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                st.density = match v {
+                                    "Compact" => DensityProfile::Compact,
+                                    "DesktopCompact" => DensityProfile::DesktopCompact,
+                                    "IdeDense" => DensityProfile::IdeDense,
+                                    _ => DensityProfile::Standard,
+                                };
+                                st.compact = st.density.is_compact();
+                            })
+                            .build(cx),
+                        ),
+                )
+                .child(Divider::new().text("实时派生预览 (Seed -> Map -> Alias + CustomToken / Slot / PartModifiers)").build(cx))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .gap(12.0)
+                        .center_y()
+                        .child(Button::new("主按钮 Primary").key("spec-play-btn").primary().on_press(|st: &mut GalleryState| st.feedback.message.success("Token 实时生效！")).build(cx))
+                        .child(Button::new("次按钮 Outlined").build(cx))
+                        .child(Button::new("填充按钮 Filled").variant(ButtonVariant::Filled).color(ButtonColor::Primary).build(cx))
+                        .child(parts_btn)
+                        .child(custom_slot.render_el(cx))
+                        .child(Tag::new("派生标签").preset(s.preset).build(cx))
+                        .child(Badge::status(BadgeStatus::Processing, "色彩算法在线").build(cx))
                         .child(
                             Button::new("浏览全部 71 个组件 ->")
                                 .key("spec-jump-overview")
                                 .link_btn()
                                 .on_press(|st: &mut GalleryState| st.open_doc("overview"))
-                                .build(theme),
+                                .build(cx),
                         ),
                 ),
         )
-        .build(theme);
+        .build(cx);
 
     let pillars = Row::new()
         .gutter(16.0, 16.0)
-        .col(Col::new(6, Card::new().key("sp-1").title("确定性").child(text("保持克制与高可预测的视觉与交互规则，降低企业协同熵增。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(theme)).xs(24).sm(12).lg(6))
-        .col(Col::new(6, Card::new().key("sp-2").title("意义感").child(text("围绕用户工作流目标组织界面反馈，使每一次交互清晰有力。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(theme)).xs(24).sm(12).lg(6))
-        .col(Col::new(6, Card::new().key("sp-3").title("生长性").child(text("Seed -> Map -> Alias 三层 Token 体系支撑多品牌与多端演进。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(theme)).xs(24).sm(12).lg(6))
-        .col(Col::new(6, Card::new().key("sp-4").title("自然").child(text("符合直觉的视觉层次、HSV 自然光感色板与灵动阻尼物理动效。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(theme)).xs(24).sm(12).lg(6))
-        .build(theme);
+        .col(Col::new(6, Card::new().key("sp-1").title("确定性").child(text("保持克制与高可预测的视觉与交互规则，降低企业协同熵增。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(cx)).xs(24).sm(12).lg(6))
+        .col(Col::new(6, Card::new().key("sp-2").title("意义感").child(text("围绕用户工作流目标组织界面反馈，使每一次交互清晰有力。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(cx)).xs(24).sm(12).lg(6))
+        .col(Col::new(6, Card::new().key("sp-3").title("生长性").child(text("Seed -> Map -> Alias 三层 Token 体系支撑多品牌与多端演进。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(cx)).xs(24).sm(12).lg(6))
+        .col(Col::new(6, Card::new().key("sp-4").title("自然").child(text("符合直觉的视觉层次、HSV 自然光感色板与灵动阻尼物理动效。").font(theme.font_base()).color(theme.color_text_secondary).wrap()).build(cx)).xs(24).sm(12).lg(6))
+        .build(cx);
 
     col().w_full().gap(20.0).child(hero).child(pillars).child(playground)
 }
 
-fn render_values(theme: &AntTheme) -> El {
+fn render_values(cx: &UiCtx) -> El {
+    let theme = cx.theme();
     col()
         .w_full()
         .gap(20.0)
@@ -210,16 +275,16 @@ fn render_values(theme: &AntTheme) -> El {
             Row::new()
                 .gutter(16.0, 16.0)
                 .col(Col::new(12, Card::new().key("val-c1").title("1. 确定性 (Certainty)").child(Descriptions::new(vec![
-                    DescriptionItem::text("设计原则", "保持克制 · 面向对象 · 模块化封装", theme),
-                    DescriptionItem::text("色彩对比度", "正文 >= 7:1 (AAA)，次级文本 >= 4.5:1 (AA)", theme),
-                    DescriptionItem::text("空间律动", "基于 8px 基础栅格单元与 4px 微调步长", theme),
-                ]).column(1).bordered(true).build(theme)).build(theme)).xs(24).lg(12))
+                    DescriptionItem::text_ctx("设计原则", "保持克制 · 面向对象 · 模块化封装", cx),
+                    DescriptionItem::text_ctx("色彩对比度", "正文 >= 7:1 (AAA)，次级文本 >= 4.5:1 (AA)", cx),
+                    DescriptionItem::text_ctx("空间律动", "基于 8px 基础栅格单元与 4px 微调步长", cx),
+                ]).column(1).bordered(true).build(cx)).build(cx)).xs(24).lg(12))
                 .col(Col::new(12, Card::new().key("val-c2").title("2. 自然 (Naturalness)").child(Descriptions::new(vec![
-                    DescriptionItem::text("视觉色彩", "模拟自然界光线明暗旋转 HSV 色相与饱和度", theme),
-                    DescriptionItem::text("无障碍原生", "全组件 AccessKit ARIA 语义树与键盘焦点归还", theme),
-                    DescriptionItem::text("零延迟渲染", "Rune WGPU 保留树直绘，无虚拟 DOM 对账开销", theme),
-                ]).column(1).bordered(true).build(theme)).build(theme)).xs(24).lg(12))
-                .build(theme),
+                    DescriptionItem::text_ctx("视觉色彩", "模拟自然界光线明暗旋转 HSV 色相与饱和度", cx),
+                    DescriptionItem::text_ctx("无障碍原生", "全组件 AccessKit ARIA 语义树与键盘焦点归还", cx),
+                    DescriptionItem::text_ctx("零延迟渲染", "Rune WGPU 保留树直绘，无虚拟 DOM 对账开销", cx),
+                ]).column(1).bordered(true).build(cx)).build(cx)).xs(24).lg(12))
+                .build(cx),
         )
 }
 
@@ -232,7 +297,8 @@ struct NeutralRow {
     sample: rune::Color,
 }
 
-fn render_colors(_s: &GalleryState, theme: &AntTheme) -> El {
+fn render_colors(_s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let ramp_box = |label: &str, ramp: &antd_rune::ColorRamp| {
         col()
             .w_full()
@@ -242,7 +308,7 @@ fn render_colors(_s: &GalleryState, theme: &AntTheme) -> El {
                     .justify_between()
                     .center_y()
                     .child(text(label.to_owned()).font(theme.font_strong()).color(theme.color_text))
-                    .child(Text::new(antd_rune::to_hex(ramp.base)).code(true).build(theme)),
+                    .child(Text::new(antd_rune::to_hex(ramp.base)).code(true).build(cx)),
             )
             .child(
                 row().w_full().gap(4.0).children(ramp.steps.iter().enumerate().map(|(i, &c)| {
@@ -276,11 +342,11 @@ fn render_colors(_s: &GalleryState, theme: &AntTheme) -> El {
     let neutral_tbl = Table::new(
         "spec-neutral-tbl",
         vec![
-            TableColumn::custom("sw", "实时色样", ColumnWidth::Fixed(86.0), |r: &NeutralRow, _, th| {
-                el().w(44.0).h(22.0).radius(4.0).fill(r.sample).border(1.0, th.color_border)
+            TableColumn::custom("sw", "实时色样", ColumnWidth::Fixed(86.0), |r: &NeutralRow, _, cell_cx| {
+                el().w(44.0).h(22.0).radius(4.0).fill(r.sample).border(1.0, cell_cx.theme().color_border)
             }),
-            TableColumn::custom("tok", "Design Token", ColumnWidth::Fixed(186.0), |r: &NeutralRow, _, th| {
-                Text::new(r.token).code(true).build(th)
+            TableColumn::custom("tok", "Design Token", ColumnWidth::Fixed(186.0), |r: &NeutralRow, _, cell_cx| {
+                Text::new(r.token).code(true).build(cell_cx)
             }),
             TableColumn::text("role", "语义用途", ColumnWidth::Flex(1.4), |r: &NeutralRow| r.role.into()),
             TableColumn::text("lt", "亮色算法 (Default)", ColumnWidth::Fixed(156.0), |r: &NeutralRow| r.light_val.into()),
@@ -291,7 +357,7 @@ fn render_colors(_s: &GalleryState, theme: &AntTheme) -> El {
     )
     .bordered(true)
     .size(ComponentSize::Small)
-    .build(theme);
+    .build(cx);
 
     col()
         .w_full()
@@ -315,18 +381,19 @@ fn render_colors(_s: &GalleryState, theme: &AntTheme) -> El {
                         .child(ramp_box("警戒色 Calendula Gold (Warning)", &theme.warning))
                         .child(ramp_box("错误色 Dust Red (Error)", &theme.error)),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             Card::new()
                 .key("spec-neutral-card")
                 .title("中性色与对比度梯度表 (Neutral Color & Contrast System)")
                 .child(neutral_tbl)
-                .build(theme),
+                .build(cx),
         )
 }
 
-fn render_typography(_s: &GalleryState, theme: &AntTheme) -> El {
+fn render_typography(_s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let scales = [
         ("Heading 1 (38 / 46)", 38.0, 46.0, 600.0, "Ant Design 设计体系 H1"),
         ("Heading 2 (30 / 38)", 30.0, 38.0, 600.0, "Ant Design 组件总览 H2"),
@@ -360,15 +427,16 @@ fn render_typography(_s: &GalleryState, theme: &AntTheme) -> El {
                             .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
                             .center_y()
                             .gap(16.0)
-                            .child(el().w(180.0).child(Text::new(meta).code(true).build(theme)))
+                            .child(el().w(180.0).child(Text::new(meta).code(true).build(cx)))
                             .child(text(sample).font(TextStyle::new(sz, wt).lh(lh)).color(theme.color_text))
                     })),
                 )
-                .build(theme),
+                .build(cx),
         )
 }
 
-fn render_layout_spec(s: &GalleryState, theme: &AntTheme) -> El {
+fn render_layout_spec(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let cell = |lbl: &str, odd: bool| {
         el().w_full()
             .h(36.0)
@@ -401,12 +469,12 @@ fn render_layout_spec(s: &GalleryState, theme: &AntTheme) -> El {
                                 .step(4.0)
                                 .marks(vec![(0.0, "0px"), (8.0, "8px"), (16.0, "16px"), (24.0, "24px"), (32.0, "32px")])
                                 .on_change(|st: &mut GalleryState, v, _| st.grid_gutter = v)
-                                .build(theme),
+                                .build(cx),
                         )
-                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(12, cell("col-12 (50%)", true))).col(Col::new(12, cell("col-12 (50%)", false))).build(theme))
-                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(8, cell("col-8", true))).col(Col::new(8, cell("col-8", false))).col(Col::new(8, cell("col-8", true))).build(theme))
-                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(6, cell("col-6", true))).col(Col::new(6, cell("col-6", false))).col(Col::new(6, cell("col-6", true))).col(Col::new(6, cell("col-6", false))).build(theme)),
+                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(12, cell("col-12 (50%)", true))).col(Col::new(12, cell("col-12 (50%)", false))).build(cx))
+                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(8, cell("col-8", true))).col(Col::new(8, cell("col-8", false))).col(Col::new(8, cell("col-8", true))).build(cx))
+                        .child(Row::new().gutter(s.grid_gutter, 8.0).col(Col::new(6, cell("col-6", true))).col(Col::new(6, cell("col-6", false))).col(Col::new(6, cell("col-6", true))).col(Col::new(6, cell("col-6", false))).build(cx)),
                 )
-                .build(theme),
+                .build(cx),
         )
 }

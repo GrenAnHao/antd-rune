@@ -12,6 +12,9 @@ rune-headless.workspace = true
 rune-knobs = { workspace = true, optional = true }
 serde_json.workspace = true
 
+[dev-dependencies]
+antd-rune = { workspace = true, features = ["testing"] }
+
 [features]
 dev-knobs = ["dep:rune-knobs", "rune-knobs/panel"]
 frame-profile = ["rune/frame-profile"]

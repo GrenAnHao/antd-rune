@@ -6,7 +6,7 @@ use rune::{El, TextEdit, col, row, text};
 
 use crate::{ProState, WorkOrder};
 
-pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let needle = s.search.text.trim().to_ascii_lowercase();
     let mut visible: Vec<WorkOrder> = s
         .orders
@@ -56,7 +56,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                     SearchInput::new("pro-wo-search", &s.search)
                         .placeholder("Filter orders...")
                         .on_edit(|st: &mut ProState| &mut st.search)
-                        .build(theme),
+                        .build(cx),
                 ))
                 .col(Col::new(
                     8,
@@ -75,7 +75,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                         st.status_filter = v.to_owned();
                         st.page = 1;
                     })
-                    .build(theme),
+                    .build(cx),
                 ))
                 .col(Col::new(
                     5,
@@ -95,7 +95,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                     .on_close(|st: &mut ProState, _| st.priority_open = false)
                     .on_choose(|st: &mut ProState, v, _| st.priority_filter = Some(v.to_owned()))
                     .on_clear(|st: &mut ProState, _| st.priority_filter = None)
-                    .build(theme, layer),
+                    .build(cx),
                 ))
                 .col(Col::new(
                     4,
@@ -108,16 +108,14 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                             st.modal_open = true;
                             st.title_error = None;
                         })
-                        .build(theme),
+                        .build(cx),
                 ))
-                .build(theme),
+                .build(cx),
         )
-        .build(theme);
+        .build(cx);
 
     let confirm_id = s.delete_confirm_id.clone();
     let visible_ids: Vec<String> = visible.iter().map(|w| w.id.clone()).collect();
-    let cell_overlays = std::rc::Rc::new(std::cell::RefCell::new(OverlayLayer::new()));
-    let cell_overlays_col = cell_overlays.clone();
 
     let table = Table::new(
         "pro-wo-table",
@@ -125,29 +123,30 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
             TableColumn::text("id", "Order ID", ColumnWidth::Fixed(96.0), |w: &WorkOrder| w.id.clone()).sortable(true),
             TableColumn::text("title", "Title", ColumnWidth::Flex(1.8), |w: &WorkOrder| w.title.clone()).sortable(true),
             TableColumn::text("service", "Service", ColumnWidth::Flex(1.0), |w: &WorkOrder| w.service.clone()).sortable(true),
-            TableColumn::custom("priority", "Priority", ColumnWidth::Fixed(90.0), |w: &WorkOrder, _, th| {
+            TableColumn::custom("priority", "Priority", ColumnWidth::Fixed(90.0), |w: &WorkOrder, _, cell_cx| {
                 let tc = match w.priority.as_str() {
                     "P0" => TagColor::Error,
                     "P1" => TagColor::Warning,
                     _ => TagColor::Default,
                 };
-                Tag::new(w.priority.clone()).color(tc).build(th)
+                Tag::new(w.priority.clone()).color(tc).build(cell_cx)
             })
             .sortable(true),
-            TableColumn::custom("status", "Status", ColumnWidth::Fixed(116.0), |w: &WorkOrder, _, th| {
-                Badge::status(w.status, w.status_label.clone()).build(th)
+            TableColumn::custom("status", "Status", ColumnWidth::Fixed(116.0), |w: &WorkOrder, _, cell_cx| {
+                Badge::status(w.status, w.status_label.clone()).build(cell_cx)
             }),
-            TableColumn::custom("owner", "Owner", ColumnWidth::Fixed(130.0), |w: &WorkOrder, _, th| {
+            TableColumn::custom("owner", "Owner", ColumnWidth::Fixed(130.0), |w: &WorkOrder, _, cell_cx| {
+                let th = cell_cx.theme();
                 let init = w.owner.chars().next().unwrap_or('A').to_string();
                 row()
                     .gap(6.0)
                     .center_y()
-                    .child(Avatar::text(init).size(AvatarSize::Small).bg(th.primary.base).build(th))
+                    .child(Avatar::text(init).size(AvatarSize::Small).bg(th.primary.base).build(cell_cx))
                     .child(text(w.owner.clone()).font(th.font_sm()).color(th.color_text))
             }),
             TableColumn::custom("actions", "Actions", ColumnWidth::Fixed(148.0), {
                 let confirm_id = confirm_id.clone();
-                move |w: &WorkOrder, _, th| {
+                move |w: &WorkOrder, _, cell_cx| {
                     let row_id = w.id.clone();
                     let row_id_inspect = row_id.clone();
                     let row_id_pop = row_id.clone();
@@ -159,7 +158,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                         .size(ComponentSize::Small)
                         .link_btn()
                         .on_press(move |st: &mut ProState| st.drawer_order_id = Some(row_id_inspect.clone()))
-                        .build(th);
+                        .build(cell_cx);
 
                     let del_trigger = Button::new("Delete")
                         .key(format!("pro-del-btn-{row_id}"))
@@ -173,9 +172,8 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                 st.delete_confirm_id = Some(row_id_pop.clone());
                             }
                         })
-                        .build(th);
+                        .build(cell_cx);
 
-                    let mut sub_layer = cell_overlays_col.borrow_mut();
                     let del_pop = Popconfirm::new(
                         format!("pro-del-pop-{row_id}"),
                         pop_open,
@@ -193,7 +191,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                         st.messages.success(format!("Deleted {row_id_del}"));
                     })
                     .on_cancel(|st: &mut ProState, _| st.delete_confirm_id = None)
-                    .build(th, &mut sub_layer);
+                    .build(cell_cx);
 
                     row()
                         .gap(4.0)
@@ -246,9 +244,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
         }
     })
     .on_page_change(|st: &mut ProState, p, _| st.page = p)
-    .build(theme);
-
-    layer.popups.append(&mut cell_overlays.borrow_mut().popups);
+    .build(cx);
 
     let table_card = Card::new()
         .key("pro-wo-table-card")
@@ -264,7 +260,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                     .danger(true)
                     .disabled(s.selected_rows.is_empty())
                     .on_press(|st: &mut ProState| st.delete_confirm_id = Some("__BULK__".into()))
-                    .build(theme),
+                    .build(cx),
             )
             .on_confirm(|st: &mut ProState, _| {
                 let ids = std::mem::take(&mut st.selected_rows);
@@ -274,10 +270,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                 st.messages.success(format!("Archived {cnt} orders"));
             })
             .on_cancel(|st: &mut ProState, _| st.delete_confirm_id = None)
-            .build(theme, layer),
+            .build(cx),
         )
         .child(table)
-        .build(theme);
+        .build(cx);
 
     // Create Work Order Modal
     let create_form = Form::new()
@@ -295,12 +291,12 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                             st.title_error = None;
                         }
                     })
-                    .build(theme),
+                    .build(cx),
             )
             .label("Order Title")
             .required(true)
             .error(s.title_error.as_deref())
-            .build(theme),
+            .build(cx),
         )
         .item(
             FormItem::new(
@@ -318,10 +314,10 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                 .on_toggle(|st: &mut ProState| st.new_service_open = !st.new_service_open)
                 .on_close(|st: &mut ProState, _| st.new_service_open = false)
                 .on_choose(|st: &mut ProState, v, _| st.new_service = Some(v.to_owned()))
-                .build(theme, layer),
+                .build(cx),
             )
             .label("Target Service")
-            .build(theme),
+            .build(cx),
         )
         .item(
             FormItem::new(
@@ -338,12 +334,12 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                 .option_type(RadioOptionType::Button)
                 .button_style(RadioButtonStyle::Solid)
                 .on_change(|st: &mut ProState, v, _| st.new_priority = v.to_owned())
-                .build(theme),
+                .build(cx),
             )
             .label("Priority")
-            .build(theme),
+            .build(cx),
         )
-        .build(theme);
+        .build(cx);
 
     Modal::new("pro-wo-modal", s.modal_open, "Create Work Order", create_form)
         .ok_text("Create Order")
@@ -382,7 +378,7 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
             st.messages.success(format!("Created {id}"));
             st.notifications.open(NoticeKind::Success, "Work Order Scheduled", format!("{id} queued for execution."));
         })
-        .build(theme, layer);
+        .build(cx);
 
     // Detail Inspection Drawer
     if let Some(inspected) = s
@@ -396,17 +392,17 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                 .gap(16.0)
                 .child(
                     Descriptions::new(vec![
-                        DescriptionItem::text("Order ID", inspected.id.clone(), theme),
-                        DescriptionItem::text("Service", inspected.service.clone(), theme),
-                        DescriptionItem::text("Priority", inspected.priority.clone(), theme),
-                        DescriptionItem::custom("Status", Badge::status(inspected.status, inspected.status_label.clone()).build(theme)),
-                        DescriptionItem::text("Owner", inspected.owner.clone(), theme),
-                        DescriptionItem::text("Created", inspected.created_at.clone(), theme),
+                        DescriptionItem::text_ctx("Order ID", inspected.id.clone(), cx),
+                        DescriptionItem::text_ctx("Service", inspected.service.clone(), cx),
+                        DescriptionItem::text_ctx("Priority", inspected.priority.clone(), cx),
+                        DescriptionItem::custom("Status", Badge::status(inspected.status, inspected.status_label.clone()).build(cx)),
+                        DescriptionItem::text_ctx("Owner", inspected.owner.clone(), cx),
+                        DescriptionItem::text_ctx("Created", inspected.created_at.clone(), cx),
                     ])
                     .title(inspected.title.clone())
                     .column(1)
                     .bordered(true)
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     Card::new()
@@ -418,17 +414,17 @@ pub fn view(s: &ProState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
                                 TimelineItem::new("Pre-flight checks passed (0 alerts)").label("T+2m").color(TimelineColor::Green),
                                 TimelineItem::new("Awaiting rollout verification").label("Current").color(TimelineColor::Gray),
                             ])
-                            .build(theme),
+                            .build(cx),
                         )
-                        .build(theme),
+                        .build(cx),
                 ),
         )
-        .build(theme);
+        .build(cx);
 
         Drawer::new("pro-wo-drawer", true, format!("Inspect {}", inspected.id), body)
             .size(460.0)
             .on_close(|st: &mut ProState, _| st.drawer_order_id = None)
-            .build(theme, layer);
+            .build(cx);
     }
 
     col().w_full().gap(16.0).child(filter_card).child(table_card)

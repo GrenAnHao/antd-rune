@@ -2,13 +2,12 @@
 //! `color-picker`, `date-picker`, `form`, `input`, `input-number`, `mentions`).
 //! Split cleanly into focused submodules so every `.rs` file stays strictly `< 800` lines.
 
-use std::cell::RefCell;
-
 use antd_rune::prelude::*;
 use rune::{El, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[path = "entry_a_pickers.rs"]
@@ -18,37 +17,45 @@ mod entry_a_form;
 #[path = "entry_a_inputs.rs"]
 mod entry_a_inputs;
 
-struct EntryADemoState {
-    cas_cos_path: Vec<String>,
-    cas_multi_paths: Vec<Vec<String>>,
-    cb_ctrl_checked: bool,
-    cb_ctrl_disabled: bool,
-    cb_grp_plain: Vec<String>,
-    cb_grp_mixed: Vec<String>,
-    cb_grp_vert: Vec<String>,
-    cb_grid_vals: Vec<String>,
+#[derive(Clone)]
+struct CascaderLocal {
+    cos_path: Vec<String>,
+    multi_paths: Vec<Vec<String>>,
 }
 
-impl Default for EntryADemoState {
+impl Default for CascaderLocal {
     fn default() -> Self {
         Self {
-            cas_cos_path: vec!["zhejiang".into()],
-            cas_multi_paths: vec![
+            cos_path: vec!["zhejiang".into()],
+            multi_paths: vec![
                 vec!["bamboo".into(), "little".into(), "cards".into()],
                 vec!["light".into(), "n1".into()],
             ],
-            cb_ctrl_checked: true,
-            cb_ctrl_disabled: false,
-            cb_grp_plain: vec!["Apple".into()],
-            cb_grp_mixed: vec!["Pear".into()],
-            cb_grp_vert: vec!["Orange".into()],
-            cb_grid_vals: vec!["A".into(), "C".into()],
         }
     }
 }
 
-thread_local! {
-    static DEMO_A: RefCell<EntryADemoState> = RefCell::new(EntryADemoState::default());
+#[derive(Clone)]
+struct CheckboxLocal {
+    ctrl_checked: bool,
+    ctrl_disabled: bool,
+    grp_plain: Vec<String>,
+    grp_mixed: Vec<String>,
+    grp_vert: Vec<String>,
+    grid_vals: Vec<String>,
+}
+
+impl Default for CheckboxLocal {
+    fn default() -> Self {
+        Self {
+            ctrl_checked: true,
+            ctrl_disabled: false,
+            grp_plain: vec!["Apple".into()],
+            grp_mixed: vec!["Pear".into()],
+            grp_vert: vec!["Orange".into()],
+            grid_vals: vec!["A".into(), "C".into()],
+        }
+    }
 }
 
 fn toggle_vec_item(list: &mut Vec<String>, val: &str) {
@@ -62,20 +69,19 @@ fn toggle_vec_item(list: &mut Vec<String>, val: &str) {
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     match meta.slug {
-        "cascader" => doc_cascader(meta, s, theme, layer),
-        "checkbox" => doc_checkbox(meta, s, theme),
-        "color-picker" => entry_a_pickers::doc_color_picker(meta, s, theme, layer),
-        "form" => entry_a_form::doc_form(meta, s, theme, layer),
-        "input-number" => entry_a_inputs::doc_input_number(meta, s, theme),
-        _ => entry_a_form::doc_mentions(meta, s, theme, layer),
+        "cascader" => doc_cascader(meta, s, cx),
+        "checkbox" => doc_checkbox(meta, s, cx),
+        "color-picker" => entry_a_pickers::doc_color_picker(meta, s, cx),
+        "form" => entry_a_form::doc_form(meta, s, cx),
+        "input-number" => entry_a_inputs::doc_input_number(meta, s, cx),
+        _ => entry_a_form::doc_mentions(meta, s, cx),
     }
 }
 
-fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let make_nodes = || {
         vec![
             CascaderNode::new("zhejiang", "Zhejiang 浙江").children(vec![
@@ -120,10 +126,8 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
         ]
     };
 
-    let (cos_path, multi_paths) = DEMO_A.with(|d| {
-        let st = d.borrow();
-        (st.cas_cos_path.clone(), st.cas_multi_paths.clone())
-    });
+    let local: CascaderLocal = read_doc(cx, "cas");
+    let (cos_path, multi_paths) = (local.cos_path, local.multi_paths);
 
     let d_basic = col()
         .w_full().max_w(300.0).gap(10.0)
@@ -134,9 +138,9 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
                 .on_toggle(|st: &mut GalleryState| st.cascader_open = !st.cascader_open)
                 .on_close(|st: &mut GalleryState, _| st.cascader_open = false)
                 .on_change(|st: &mut GalleryState, path, _| st.cascader_path = path)
-                .build(theme, layer),
+                .build(cx),
         )
-        .child(Text::new(format!("已选路径: {}", s.cascader_path.join(" / "))).secondary().build(theme));
+        .child(Text::new(format!("已选路径: {}", s.cascader_path.join(" / "))).secondary().build(cx));
 
     let d_cos = col()
         .w_full().max_w(300.0).gap(10.0)
@@ -144,12 +148,12 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             Cascader::new("cas-doc-cos", make_nodes(), cos_path.clone())
                 .change_on_select(true)
                 .allow_clear(true)
-                .on_change(|_: &mut GalleryState, path, _| {
-                    DEMO_A.with(|d| d.borrow_mut().cas_cos_path = path);
+                .on_change(|st: &mut GalleryState, path, _| {
+                    mutate_doc::<CascaderLocal>(st, "cascader", "cas", |l| l.cos_path = path);
                 })
-                .build(theme, layer),
+                .build(cx),
         )
-        .child(Text::new(format!("即时路径: {}", cos_path.join(" / "))).secondary().build(theme));
+        .child(Text::new(format!("即时路径: {}", cos_path.join(" / "))).secondary().build(cx));
 
     let d_multi = col()
         .w_full().max_w(320.0).gap(10.0)
@@ -157,12 +161,12 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             Cascader::new("cas-doc-multi", make_multi_nodes(), Vec::new())
                 .values(multi_paths.clone())
                 .allow_clear(true)
-                .on_change_multiple(|_: &mut GalleryState, paths, _| {
-                    DEMO_A.with(|d| d.borrow_mut().cas_multi_paths = paths);
+                .on_change_multiple(|st: &mut GalleryState, paths, _| {
+                    mutate_doc::<CascaderLocal>(st, "cascader", "cas", |l| l.multi_paths = paths);
                 })
-                .build(theme, layer),
+                .build(cx),
         )
-        .child(Text::new(format!("已选 {} 项（支持父级半选/全选及标签删除）", multi_paths.len())).secondary().build(theme));
+        .child(Text::new(format!("已选 {} 项（支持父级半选/全选及标签删除）", multi_paths.len())).secondary().build(cx));
 
     let d_dis_opt = col()
         .w_full().max_w(300.0).gap(10.0)
@@ -170,32 +174,32 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
             Cascader::new("cas-doc-dis-opt", make_disabled_nodes(), vec![])
                 .placeholder("Jiangsu / Ningbo 选项已禁用")
                 .allow_clear(true)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             Cascader::new("cas-doc-dis", make_nodes(), s.cascader_path.clone())
                 .disabled(true)
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_variants = col()
         .w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(theme, layer))
-        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(theme, layer))
-        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(theme, layer))
-        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(theme, layer));
+        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(cx));
 
     let d_status_size = col()
         .w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-lg", make_nodes(), vec![]).size(ComponentSize::Large).placeholder("Large (40px)").build(theme, layer))
-        .child(Cascader::new("cas-doc-sm", make_nodes(), vec![]).size(ComponentSize::Small).placeholder("Small (24px)").build(theme, layer))
-        .child(Cascader::new("cas-doc-err", make_nodes(), vec![]).status(ValidateStatus::Error).placeholder("Error status").build(theme, layer))
-        .child(Cascader::new("cas-doc-warn", make_nodes(), vec![]).status(ValidateStatus::Warning).placeholder("Warning status").build(theme, layer));
+        .child(Cascader::new("cas-doc-lg", make_nodes(), vec![]).size(ComponentSize::Large).placeholder("Large (40px)").build(cx))
+        .child(Cascader::new("cas-doc-sm", make_nodes(), vec![]).size(ComponentSize::Small).placeholder("Small (24px)").build(cx))
+        .child(Cascader::new("cas-doc-err", make_nodes(), vec![]).status(ValidateStatus::Error).placeholder("Error status").build(cx))
+        .child(Cascader::new("cas-doc-warn", make_nodes(), vec![]).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("cas-basic", "省市区多级级联钻取", "点击输入框展开多栏级联菜单，选中叶子节点提交并关闭（支持 Escape 关闭与一键清除）。", "Cascader::new(\"cas\", nodes, s.path.clone()).open(s.open).allow_clear(true).on_change(|st, p, _| st.path = p).build(&theme, &mut layer)", d_basic),
@@ -224,29 +228,27 @@ fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer:
     )
 }
 
-fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (ctrl_chk, ctrl_dis, grp_plain, grp_mixed, grp_vert, grid_vals) = DEMO_A.with(|d| {
-        let st = d.borrow();
-        (
-            st.cb_ctrl_checked,
-            st.cb_ctrl_disabled,
-            st.cb_grp_plain.clone(),
-            st.cb_grp_mixed.clone(),
-            st.cb_grp_vert.clone(),
-            st.cb_grid_vals.clone(),
-        )
-    });
+fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let local: CheckboxLocal = read_doc(cx, "cb");
+    let (ctrl_chk, ctrl_dis, grp_plain, grp_mixed, grp_vert, grid_vals) = (
+        local.ctrl_checked,
+        local.ctrl_disabled,
+        local.grp_plain,
+        local.grp_mixed,
+        local.grp_vert,
+        local.grid_vals,
+    );
 
     let d_basic = Checkbox::new("cb-doc-single", s.single_checked)
         .label("Checkbox")
         .on_change(|st: &mut GalleryState| st.single_checked = !st.single_checked)
-        .build(theme);
+        .build(cx);
 
     let d_disabled = col()
         .gap(10.0)
-        .child(Checkbox::new("cb-doc-dis1", false).label("Disabled").disabled(true).build(theme))
-        .child(Checkbox::new("cb-doc-dis-ind", false).indeterminate(true).label("Indeterminate Disabled").disabled(true).build(theme))
-        .child(Checkbox::new("cb-doc-dis2", true).label("Checked Disabled").disabled(true).build(theme));
+        .child(Checkbox::new("cb-doc-dis1", false).label("Disabled").disabled(true).build(cx))
+        .child(Checkbox::new("cb-doc-dis-ind", false).indeterminate(true).label("Indeterminate Disabled").disabled(true).build(cx))
+        .child(Checkbox::new("cb-doc-dis2", true).label("Checked Disabled").disabled(true).build(cx));
 
     let ctrl_lbl = format!(
         "{}-{}",
@@ -259,8 +261,8 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             Checkbox::new("cb-doc-ctrl", ctrl_chk)
                 .label(ctrl_lbl)
                 .disabled(ctrl_dis)
-                .on_change(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_checked = !st.cb_ctrl_checked; }))
-                .build(theme),
+                .on_change(|st: &mut GalleryState| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| l.ctrl_checked = !l.ctrl_checked))
+                .build(cx),
         )
         .child(
             row()
@@ -270,16 +272,16 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                         .key("cb-doc-ctrl-chk-btn")
                         .primary()
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_checked = !st.cb_ctrl_checked; }))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| l.ctrl_checked = !l.ctrl_checked))
+                        .build(cx),
                 )
                 .child(
                     Button::new(if ctrl_dis { "Enable" } else { "Disable" })
                         .key("cb-doc-ctrl-dis-btn")
                         .primary()
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| DEMO_A.with(|d| { let mut st = d.borrow_mut(); st.cb_ctrl_disabled = !st.cb_ctrl_disabled; }))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| l.ctrl_disabled = !l.ctrl_disabled))
+                        .build(cx),
                 ),
         );
 
@@ -291,8 +293,8 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 vec![ChoiceOption::new("Apple", "Apple"), ChoiceOption::new("Pear", "Pear"), ChoiceOption::new("Orange", "Orange")],
                 grp_plain,
             )
-            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_plain, val)))
-            .build(theme),
+            .on_toggle(|st: &mut GalleryState, val, _| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| toggle_vec_item(&mut l.grp_plain, val)))
+            .build(cx),
         )
         .child(
             CheckboxGroup::new(
@@ -304,8 +306,8 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 ],
                 grp_mixed,
             )
-            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_mixed, val)))
-            .build(theme),
+            .on_toggle(|st: &mut GalleryState, val, _| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| toggle_vec_item(&mut l.grp_mixed, val)))
+            .build(cx),
         )
         .child(
             CheckboxGroup::new(
@@ -314,8 +316,8 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 grp_vert,
             )
             .vertical(true)
-            .on_toggle(|_: &mut GalleryState, val, _| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grp_vert, val)))
-            .build(theme),
+            .on_toggle(|st: &mut GalleryState, val, _| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| toggle_vec_item(&mut l.grp_vert, val)))
+            .build(cx),
         );
 
     let all_opts = ["Apple", "Pear", "Orange"];
@@ -334,9 +336,9 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                         st.checked_list = vec!["Apple".into(), "Pear".into(), "Orange".into()];
                     }
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Divider::new().margin(4.0).build(theme))
+        .child(Divider::new().margin(4.0).build(cx))
         .child(
             CheckboxGroup::new(
                 "cb-doc-grp",
@@ -344,7 +346,7 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 s.checked_list.clone(),
             )
             .on_toggle(|st: &mut GalleryState, val, _| toggle_vec_item(&mut st.checked_list, val))
-            .build(theme),
+            .build(cx),
         );
 
     let grid_item = |v: &'static str| {
@@ -353,8 +355,8 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             8,
             Checkbox::new(format!("cb-doc-grid-{v}"), on)
                 .label(v)
-                .on_change(move |_: &mut GalleryState| DEMO_A.with(|d| toggle_vec_item(&mut d.borrow_mut().cb_grid_vals, v)))
-                .build(theme),
+                .on_change(move |st: &mut GalleryState| mutate_doc::<CheckboxLocal>(st, "checkbox", "cb", |l| toggle_vec_item(&mut l.grid_vals, v)))
+                .build(cx),
         )
     };
     let d_layout = col()
@@ -364,14 +366,14 @@ fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 .gutter(8.0, 10.0)
                 .col(grid_item("A")).col(grid_item("B")).col(grid_item("C"))
                 .col(grid_item("D")).col(grid_item("E"))
-                .build(theme),
+                .build(cx),
         )
-        .child(Text::new(format!("已勾选: [{}]", grid_vals.join(", "))).secondary().build(theme));
+        .child(Text::new(format!("已勾选: [{}]", grid_vals.join(", "))).secondary().build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("chk-basic", "基本用法", "简单的 checkbox，支持点击及键盘空格切换。", "Checkbox::new(\"chk\", s.checked).label(\"Checkbox\").on_change(...).build(&theme)", d_basic),

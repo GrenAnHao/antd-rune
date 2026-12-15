@@ -1,19 +1,30 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Splitter 分隔面板` documentation page.
 
-use std::cell::RefCell;
-
 use antd_rune::prelude::*;
 use rune::{El, Shadow, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static SPLIT_CONTROL_RESIZABLE: RefCell<bool> = const { RefCell::new(true) };
-    static SPLIT_COLLAPSIBLE_MOTION: RefCell<bool> = const { RefCell::new(true) };
-    static SPLIT_ICON_MODE: RefCell<&'static str> = const { RefCell::new("true") };
-    static SPLIT_RESET_SIZES: RefCell<[f32; 3]> = const { RefCell::new([0.3, 0.4, 0.3]) };
+#[derive(Clone)]
+struct SplitterLocal {
+    control_resizable: bool,
+    motion: bool,
+    icon_mode_key: &'static str,
+    reset_sizes: [f32; 3],
+}
+
+impl Default for SplitterLocal {
+    fn default() -> Self {
+        Self {
+            control_resizable: true,
+            motion: true,
+            icon_mode_key: "true",
+            reset_sizes: [0.3, 0.4, 0.3],
+        }
+    }
 }
 
 fn desc(label: &str, theme: &AntTheme) -> El {
@@ -41,11 +52,13 @@ fn demo_shell(height: f32, theme: &AntTheme, child: El) -> El {
         .child(child)
 }
 
-pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let control_resizable = SPLIT_CONTROL_RESIZABLE.with(|c| *c.borrow());
-    let motion = SPLIT_COLLAPSIBLE_MOTION.with(|c| *c.borrow());
-    let icon_mode_key = SPLIT_ICON_MODE.with(|c| *c.borrow());
-    let reset_sizes = SPLIT_RESET_SIZES.with(|c| *c.borrow());
+pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: SplitterLocal = read_doc(cx, "state");
+    let control_resizable = local.control_resizable;
+    let motion = local.motion;
+    let icon_mode_key = local.icon_mode_key;
+    let reset_sizes = local.reset_sizes;
 
     let icon_mode = match icon_mode_key {
         "auto" => ShowCollapsibleIcon::Auto,
@@ -67,7 +80,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 SplitterPanel::new(desc("Second", theme)),
             ],
         )
-        .build_panels(theme),
+        .build(cx),
     );
 
     // 2. 受控模式 (demo/control.tsx)
@@ -81,7 +94,8 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 .bounds(0.05, 0.95)
                 .resizable(control_resizable)
                 .bind(|st: &mut GalleryState| &mut st.split_ratio)
-                .build(s.split_ratio, theme),
+                .ratio(s.split_ratio)
+                .build(cx),
         ))
         .child(
             row()
@@ -93,19 +107,16 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                         .checked_children("Enabled")
                         .unchecked_children("Disabled")
                         .label("Enabled")
-                        .on_change(|_st: &mut GalleryState| {
-                            SPLIT_CONTROL_RESIZABLE.with(|c| {
-                                let mut b = c.borrow_mut();
-                                *b = !*b;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<SplitterLocal>(st, "splitter", "state", |l| l.control_resizable = !l.control_resizable);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new("Reset")
                         .key("split-control-reset")
                         .on_press(|st: &mut GalleryState| st.split_ratio = 0.5)
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -121,7 +132,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
             ],
         )
         .vertical(true)
-        .build_panels(theme),
+        .build(cx),
     );
 
     // 4. 可折叠 (demo/collapsible.tsx)
@@ -137,7 +148,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
         )
         .orientation(layout)
         .collapsible_motion(motion)
-        .build_panels(theme)
+        .build(cx)
     };
     let d_collapsible = col()
         .w_full()
@@ -148,13 +159,10 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                     .checked_children("motion")
                     .unchecked_children("motion")
                     .label("motion")
-                    .on_change(|_st: &mut GalleryState| {
-                        SPLIT_COLLAPSIBLE_MOTION.with(|c| {
-                            let mut b = c.borrow_mut();
-                            *b = !*b;
-                        });
+                    .on_change(|st: &mut GalleryState| {
+                        mutate_doc::<SplitterLocal>(st, "splitter", "state", |l| l.motion = !l.motion);
                     })
-                    .build(theme),
+                    .build(cx),
             ),
         )
         .child(demo_shell(
@@ -192,15 +200,15 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                         ],
                         icon_mode_key,
                     )
-                    .on_change(|_st: &mut GalleryState, val, _| {
+                    .on_change(|st: &mut GalleryState, val, _| {
                         let next = match val {
                             "auto" => "auto",
                             "false" => "false",
                             _ => "true",
                         };
-                        SPLIT_ICON_MODE.with(|c| *c.borrow_mut() = next);
+                        mutate_doc::<SplitterLocal>(st, "splitter", "state", |l| l.icon_mode_key = next);
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         )
         .child(demo_shell(
@@ -221,7 +229,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                         .show_collapsible_icon(icon_mode),
                 ],
             )
-            .build_panels(theme),
+            .build(cx),
         ));
 
     // 6. 多面板 (demo/multiple.tsx)
@@ -236,7 +244,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 SplitterPanel::new(desc("Panel 3", theme)),
             ],
         )
-        .build_panels(theme),
+        .build(cx),
     );
 
     // 7. 复杂组合 (demo/group.tsx)
@@ -256,11 +264,11 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                         ],
                     )
                     .orientation(SplitterLayout::Vertical)
-                    .build_panels(theme),
+                    .build(cx),
                 ),
             ],
         )
-        .build_panels(theme),
+        .build(cx),
     );
 
     // 8. 延迟渲染模式 (demo/lazy.tsx)
@@ -281,7 +289,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 ],
             )
             .lazy(true)
-            .build_panels(theme),
+            .build(cx),
         ))
         .child(demo_shell(
             200.0,
@@ -298,7 +306,7 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
             )
             .orientation(SplitterLayout::Vertical)
             .lazy(true)
-            .build_panels(theme),
+            .build(cx),
         ));
 
     // 9. 双击重置 (demo/reset.tsx)
@@ -313,21 +321,21 @@ pub fn doc_splitter(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) ->
                 SplitterPanel::new(desc("Panel 3", theme)).size(reset_sizes[2]),
             ],
         )
-        .on_resize(|_st: &mut GalleryState, next, _| {
+        .on_resize(|st: &mut GalleryState, next, _| {
             if next.len() == 3 {
-                SPLIT_RESET_SIZES.with(|c| *c.borrow_mut() = [next[0], next[1], next[2]]);
+                mutate_doc::<SplitterLocal>(st, "splitter", "state", |l| l.reset_sizes = [next[0], next[1], next[2]]);
             }
         })
-        .on_dragger_double_click(|_st: &mut GalleryState, _idx, _| {
-            SPLIT_RESET_SIZES.with(|c| *c.borrow_mut() = [0.3, 0.4, 0.3]);
+        .on_dragger_double_click(|st: &mut GalleryState, _idx, _| {
+            mutate_doc::<SplitterLocal>(st, "splitter", "state", |l| l.reset_sizes = [0.3, 0.4, 0.3]);
         })
-        .build_panels(theme),
+        .build(cx),
     );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new(
