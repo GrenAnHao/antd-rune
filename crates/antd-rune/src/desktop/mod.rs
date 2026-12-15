@@ -11,7 +11,10 @@
 //! `en-US` / `zh-CN` derivation and full override support through [`AntLocale::with_ext`](crate::AntLocale::with_ext)
 //! and [`ConfigProvider::locale`](crate::ConfigProvider::locale).
 
+pub mod command_palette;
+pub mod file_picker;
 pub mod locale;
+pub mod shortcuts;
 
 pub use locale::{
     CommandPaletteLocale, ContextMenuLocale, DataGridLocale, DesktopLocale, DockWorkspaceLocale,
