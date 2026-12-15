@@ -1,14 +1,14 @@
 //! High-density virtualized desktop data grid ([`VirtualDataGrid`]) supporting 100,000+ rows,
 //! sticky headers, left/right pinned columns, zero-drift column resizing with `Escape` rollback,
 //! double-click auto-fit, range selection, `Mod+C` TSV clipboard export, context-aware inline
-//! cell slots (`&UiCtx`), and lazy [`DesktopLocale`](crate::desktop::locale::DesktopLocale) copy.
+//! cell slots (`&UiCtx`), and lazy [`DesktopLocale`](crate::locale::DesktopLocale) copy.
 //!
 //! # Example
 //!
 //! ```rust
 //! use std::rc::Rc;
-//! use antd_rune::desktop::data_grid::{GridColumn, GridPin, VirtualDataGrid};
-//! use antd_rune::prelude::*;
+//! use antd_desktop::data_grid::{GridColumn, GridPin, VirtualDataGrid};
+//! use antd_desktop::prelude::*;
 //!
 //! struct OrderRow {
 //!     id: String,
@@ -45,13 +45,14 @@ use std::rc::Rc;
 
 use rune::{Color, El, KeyEvent, OverlayTarget, StateAccess, Tx, col, el};
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DesktopLocale;
-use crate::host::DesktopHost;
-use crate::primitives::{SelectionMode, SelectionModel, Slot};
-use crate::store::WidgetStore;
-use crate::theme::AntTheme;
-use crate::types::{alpha_over, rgba};
+use antd_primitives::context::UiCtx;
+use antd_primitives::host::DesktopHost;
+use antd_primitives::primitives::{SelectionMode, SelectionModel, Slot};
+use antd_primitives::store::WidgetStore;
+use antd_tokens::theme::AntTheme;
+use antd_tokens::types::{alpha_over, rgba};
+
+use crate::locale::DesktopLocale;
 
 use virtual_body::{DisplayMap, compute_order_hash, resolve_display_map};
 
@@ -563,7 +564,7 @@ impl<T: 'static> VirtualDataGrid<T> {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(in crate::desktop::data_grid) struct GridPalette {
+pub(in crate::data_grid) struct GridPalette {
     pub surface_bg: Color,
     pub header_bg: Color,
     pub row_bg: Color,
@@ -579,7 +580,7 @@ pub(in crate::desktop::data_grid) struct GridPalette {
 }
 
 impl GridPalette {
-    pub(in crate::desktop::data_grid) fn from_theme(theme: &AntTheme) -> Self {
+    pub(in crate::data_grid) fn from_theme(theme: &AntTheme) -> Self {
         let base = theme.color_bg_container;
         Self {
             surface_bg: base,
@@ -599,7 +600,7 @@ impl GridPalette {
 }
 
 #[derive(Clone)]
-pub(in crate::desktop::data_grid) struct GridCallbacks {
+pub(in crate::data_grid) struct GridCallbacks {
     pub on_selection_change: Option<GridSelectionChangeFn>,
     pub on_sort: Option<GridSortChangeFn>,
     pub on_column_resize: Option<GridColumnResizeFn>,
@@ -609,7 +610,7 @@ pub(in crate::desktop::data_grid) struct GridCallbacks {
 }
 
 #[derive(Clone, Debug)]
-pub(in crate::desktop::data_grid) struct GridStoreState {
+pub(in crate::data_grid) struct GridStoreState {
     pub column_widths: HashMap<String, f32>,
     pub sort: Option<GridSortState>,
     pub pins: HashMap<String, GridPin>,
@@ -623,7 +624,7 @@ pub(in crate::desktop::data_grid) struct GridStoreState {
 }
 
 impl GridStoreState {
-    pub(in crate::desktop::data_grid) fn new(mode: SelectionMode) -> Self {
+    pub(in crate::data_grid) fn new(mode: SelectionMode) -> Self {
         Self {
             column_widths: HashMap::new(),
             sort: None,
@@ -639,14 +640,14 @@ impl GridStoreState {
     }
 }
 
-pub(in crate::desktop::data_grid) struct ResolvedColumn<T: 'static> {
+pub(in crate::data_grid) struct ResolvedColumn<T: 'static> {
     pub def: GridColumn<T>,
     pub width: f32,
     pub pin: GridPin,
     pub visual_col: usize,
 }
 
-pub(in crate::desktop::data_grid) struct GridShared<T: 'static> {
+pub(in crate::data_grid) struct GridShared<T: 'static> {
     pub key: String,
     pub scope: String,
     pub store: WidgetStore,
@@ -674,32 +675,32 @@ pub(in crate::desktop::data_grid) struct GridShared<T: 'static> {
 }
 
 impl<T: 'static> GridShared<T> {
-    pub(in crate::desktop::data_grid) fn left_columns(&self) -> &[ResolvedColumn<T>] { &self.columns[..self.left_count] }
-    pub(in crate::desktop::data_grid) fn center_columns(&self) -> &[ResolvedColumn<T>] {
+    pub(in crate::data_grid) fn left_columns(&self) -> &[ResolvedColumn<T>] { &self.columns[..self.left_count] }
+    pub(in crate::data_grid) fn center_columns(&self) -> &[ResolvedColumn<T>] {
         let s = self.left_count;
         &self.columns[s..s + self.center_count]
     }
-    pub(in crate::desktop::data_grid) fn right_columns(&self) -> &[ResolvedColumn<T>] {
+    pub(in crate::data_grid) fn right_columns(&self) -> &[ResolvedColumn<T>] {
         let s = self.left_count + self.center_count;
         &self.columns[s..s + self.right_count]
     }
-    pub(in crate::desktop::data_grid) fn is_display_row_disabled(&self, display_idx: usize) -> bool {
+    pub(in crate::data_grid) fn is_display_row_disabled(&self, display_idx: usize) -> bool {
         let Some(pred) = &self.is_row_disabled else { return false; };
         let Some(orig_idx) = self.display.orig_index(display_idx) else { return true; };
         self.rows.with_row(orig_idx, |row| pred(row, orig_idx)).unwrap_or(true)
     }
-    pub(in crate::desktop::data_grid) fn row_label(&self, display_idx: usize) -> String {
+    pub(in crate::data_grid) fn row_label(&self, display_idx: usize) -> String {
         let Some(orig_idx) = self.display.orig_index(display_idx) else { return String::new(); };
         let Some(col0) = self.columns.first() else { return String::new(); };
         self.rows.with_row(orig_idx, |r| col0.def.extract_text(r, orig_idx)).unwrap_or_default()
     }
 }
 
-pub(in crate::desktop::data_grid) fn grid_focus_key(grid_key: &str) -> String { format!("{grid_key}-frame") }
-pub(in crate::desktop::data_grid) fn grid_viewport_key(grid_key: &str) -> String { format!("{grid_key}-viewport") }
-pub(in crate::desktop::data_grid) fn grid_row_element_key(grid_key: &str, row_id: &str) -> String { format!("{grid_key}-row-{row_id}") }
+pub(in crate::data_grid) fn grid_focus_key(grid_key: &str) -> String { format!("{grid_key}-frame") }
+pub(in crate::data_grid) fn grid_viewport_key(grid_key: &str) -> String { format!("{grid_key}-viewport") }
+pub(in crate::data_grid) fn grid_row_element_key(grid_key: &str, row_id: &str) -> String { format!("{grid_key}-row-{row_id}") }
 
-pub(in crate::desktop::data_grid) fn update_grid_state(
+pub(in crate::data_grid) fn update_grid_state(
     store: &WidgetStore,
     scope: &str,
     grid_key: &str,
@@ -740,13 +741,13 @@ fn resolve_columns<T: 'static>(
     (ordered, lc, cc, rc)
 }
 
-pub(in crate::desktop::data_grid) fn is_select_all_shortcut(ev: &KeyEvent) -> bool {
+pub(in crate::data_grid) fn is_select_all_shortcut(ev: &KeyEvent) -> bool {
     let primary = ev.mods.cmd || ev.mods.ctrl;
     (ev.is_command('a') && !ev.mods.shift && !ev.mods.alt)
         || (primary && !ev.mods.shift && !ev.mods.alt && matches!(&ev.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("a")))
 }
 
-pub(in crate::desktop::data_grid) fn selected_cell_count(state: &GridStoreState) -> usize {
+pub(in crate::data_grid) fn selected_cell_count(state: &GridStoreState) -> usize {
     if let Some(((r0, c0), (r1, c1))) = state.cell_range {
         (r0.abs_diff(r1) + 1) * (c0.abs_diff(c1) + 1)
     } else {
@@ -754,10 +755,10 @@ pub(in crate::desktop::data_grid) fn selected_cell_count(state: &GridStoreState)
     }
 }
 
-pub(in crate::desktop::data_grid) fn normalized_cell_range(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
+pub(in crate::data_grid) fn normalized_cell_range(a: (usize, usize), b: (usize, usize)) -> ((usize, usize), (usize, usize)) {
     ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)))
 }
 
-pub(in crate::desktop::data_grid) fn selected_indices_after_sync<T: 'static>(shared: &GridShared<T>, selected: &BTreeSet<usize>) -> Vec<usize> {
+pub(in crate::data_grid) fn selected_indices_after_sync<T: 'static>(shared: &GridShared<T>, selected: &BTreeSet<usize>) -> Vec<usize> {
     selected.iter().copied().filter(|&i| i < shared.display.len()).collect()
 }

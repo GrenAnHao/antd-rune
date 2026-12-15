@@ -3,19 +3,19 @@
 //! # Features
 //! - Recursive horizontal and vertical [`WorkspaceNode`] layout snapshots with `serde` JSON
 //!   serialization/deserialization ([`WorkspaceNode::to_json`] / [`WorkspaceNode::from_json`]).
-//! - Zero-drift [`DragSession`](crate::primitives::DragSession) sash dragging with `Escape`
+//! - Zero-drift [`DragSession`](antd_primitives::primitives::DragSession) sash dragging with `Escape`
 //!   cancellation, double-click ratio reset to `default_ratios`, and min-threshold snap collapse.
 //! - Multi-tabbed [`DockPanel`] headers with closable tabs, collapse toggle, single-panel
 //!   maximize/restore, `.frame_motion(Anim::INSTANT)` + dual-axis clipping, and lazy
-//!   [`DesktopLocale::dock_workspace`](crate::desktop::DesktopLocale) tooltips.
+//!   [`DesktopLocale::dock_workspace`](crate::DesktopLocale) tooltips.
 //!
 //! # Example
 //!
 //! ```rust
-//! use antd_rune::desktop::dock::{
+//! use antd_desktop::dock::{
 //!     DockTabState, SplitAxis, SplitWorkspace, WorkspaceNode,
 //! };
-//! use antd_rune::prelude::*;
+//! use antd_desktop::prelude::*;
 //!
 //! let layout = WorkspaceNode::split(
 //!     "main",

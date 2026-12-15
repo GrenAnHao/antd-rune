@@ -4,13 +4,13 @@
 //! [`CaptionStyle::MacOs`] traffic lights on the left, or [`CaptionStyle::Auto`] based on target
 //! OS), a sibling `drag_spacer` that emits [`WindowAction::StartDrag`] without intercepting
 //! interactive `leading`, `center`, or `trailing` slots, active/inactive window contrast tinting,
-//! and lazy localization via [`DesktopLocale::window_chrome`](crate::desktop::locale::DesktopLocale::window_chrome).
+//! and lazy localization via [`DesktopLocale::window_chrome`](crate::locale::DesktopLocale::window_chrome).
 //!
 //! # Example
 //!
 //! ```rust
-//! use antd_rune::desktop::window_chrome::{CaptionStyle, TitleBar, WindowFrame};
-//! use antd_rune::prelude::*;
+//! use antd_desktop::prelude::*;
+//! use antd_desktop::window_chrome::{CaptionStyle, TitleBar, WindowFrame};
 //! use rune::text;
 //!
 //! let cx = UiCtx::standalone(&AntTheme::light());
@@ -29,13 +29,14 @@ use std::rc::Rc;
 
 use rune::{BoolHandler, Color, Cursor, Drag, El, Phase, StateAccess, TextStyle, Tx, TxHandler, col, el, row};
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DesktopLocale;
-use crate::host::WindowAction;
-use crate::icons::AntIcon;
-use crate::primitives::{IconSource, PartModifiers, Slot};
-use crate::theme::{AntTheme, DensityProfile};
-use crate::types::hex;
+use antd_primitives::context::UiCtx;
+use antd_primitives::host::WindowAction;
+use antd_primitives::icons::{AntIcon, CLOSE, COMPRESS, EXPAND, MINUS};
+use antd_primitives::primitives::{IconSource, PartModifiers, Slot};
+use antd_tokens::theme::{AntTheme, DensityProfile};
+use antd_tokens::types::hex;
+
+use crate::locale::DesktopLocale;
 
 /// Platform caption button presentation style for [`TitleBar`] and [`WindowFrame`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -390,7 +391,7 @@ impl TitleBar {
         }
 
         if self.closable {
-            let icon = AntIcon::new(&crate::icons::CLOSE)
+            let icon = AntIcon::new(&CLOSE)
                 .size(10.0)
                 .color(caption_ink)
                 .group_color(theme.color_text_light_solid)
@@ -426,7 +427,7 @@ impl TitleBar {
             .shrink_by(0.0);
 
         if self.closable {
-            let glyph = AntIcon::new(&crate::icons::CLOSE).size(7.0).color(hex(0x4D0000)).build(cx)
+            let glyph = AntIcon::new(&CLOSE).size(7.0).color(hex(0x4D0000)).build(cx)
                 .key(format!("{}/icon-close", self.key));
             let bg = if focused { hex(0xFF5F57) } else { muted };
             let btn = mac_traffic_dot(format!("{}/close", self.key), close_tip, bg, self.action_press_handler(cx, WindowAction::Close, false), glyph);
@@ -434,7 +435,7 @@ impl TitleBar {
         }
 
         if self.minimizable {
-            let glyph = AntIcon::new(&crate::icons::MINUS).size(7.0).color(hex(0x995700)).build(cx)
+            let glyph = AntIcon::new(&MINUS).size(7.0).color(hex(0x995700)).build(cx)
                 .key(format!("{}/icon-minimize", self.key));
             let bg = if focused { hex(0xFEBC2E) } else { muted };
             let btn = mac_traffic_dot(format!("{}/minimize", self.key), min_tip, bg, self.action_press_handler(cx, WindowAction::Minimize, false), glyph);
@@ -443,9 +444,9 @@ impl TitleBar {
 
         if self.maximizable {
             let (icon_ref, icon_key) = if is_maximized {
-                (&crate::icons::COMPRESS, format!("{}/icon-restore", self.key))
+                (&COMPRESS, format!("{}/icon-restore", self.key))
             } else {
-                (&crate::icons::EXPAND, format!("{}/icon-maximize", self.key))
+                (&EXPAND, format!("{}/icon-maximize", self.key))
             };
             let glyph = AntIcon::new(icon_ref).size(7.0).color(hex(0x006500)).build(cx).key(icon_key);
             let bg = if focused { hex(0x28C840) } else { muted };
@@ -638,8 +639,10 @@ mod tests {
     use rune::{el, row, text};
 
     use super::*;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
+    use antd_primitives::host::{DesktopHost, NoopHost};
+    use antd_primitives::store::WidgetStore;
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
 
     #[derive(Clone, Default)]
     struct ChromeState {
@@ -768,7 +771,7 @@ mod tests {
         let inactive_border = h.elements().into_iter().find(|e| e.key.as_deref() == Some("wf")).unwrap().border_color;
         assert_ne!(active_border, inactive_border);
 
-        let state = (crate::store::WidgetStore::new(), Rc::new(crate::host::NoopHost) as Rc<dyn crate::host::DesktopHost>);
+        let state = (WidgetStore::new(), Rc::new(NoopHost) as Rc<dyn DesktopHost>);
         let mut rt = rune::Runtime::new(state, |(store, host), _| {
             let ui = UiCtx::new(AntTheme::light(), AntLocale::en_us(), store.clone(), Rc::clone(host));
             let built = WindowFrame::new("root-wf").title("Standalone").build(&ui);

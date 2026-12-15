@@ -1,0 +1,24 @@
+[package]
+name = "antd-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native desktop productivity widgets (TitleBar/WindowFrame, ContextMenu, ShortcutRegistry, CommandPalette, FilePicker, VirtualDataGrid, SplitWorkspace/DockPanel) and DesktopLocale for antd-rune"
+
+[features]
+default = []
+testing = ["antd-primitives/testing"]
+
+[dependencies]
+antd-primitives.workspace = true
+antd-tokens.workspace = true
+rune.workspace = true
+rune-headless.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+antd-primitives = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

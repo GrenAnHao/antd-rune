@@ -8,15 +8,16 @@ use rune::{
     text,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::dock::layout::SplitAxis;
-use crate::desktop::locale::DesktopLocale;
-use crate::icons::{
+use antd_primitives::context::UiCtx;
+use antd_primitives::icons::{
     AntIcon, CLOSE, DOWN, FULLSCREEN, FULLSCREEN_EXIT, LEFT, MENU_FOLD, MENU_UNFOLD, RIGHT, UP,
 };
-use crate::primitives::{IconSource, PartModifiers, Slot};
-use crate::store::WidgetStore;
-use crate::theme::AntTheme;
+use antd_primitives::primitives::{IconSource, PartModifiers, Slot};
+use antd_primitives::store::WidgetStore;
+use antd_tokens::theme::AntTheme;
+
+use crate::dock::layout::SplitAxis;
+use crate::locale::DesktopLocale;
 
 pub(crate) type TabActionFn = Rc<dyn Fn(StateAccess<'_>, &str, &mut Tx)>;
 pub(crate) type BoolActionFn = Rc<dyn Fn(StateAccess<'_>, bool, &mut Tx)>;
@@ -591,9 +592,9 @@ fn build_header_icon_btn(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
-    use crate::theme::ThemeConfig;
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
+    use antd_tokens::theme::ThemeConfig;
 
     #[test]
     fn dock_panel_tab_switch_close_collapse_and_maximize_work_uncontrolled() {

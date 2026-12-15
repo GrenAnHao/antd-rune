@@ -11,9 +11,10 @@ use rune::{
     TxHandler,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::locale::{DesktopLocale, ShortcutLocale};
-use crate::store::WidgetStore;
+use antd_primitives::context::UiCtx;
+use antd_primitives::store::WidgetStore;
+
+use crate::locale::{DesktopLocale, ShortcutLocale};
 
 const ACTIVE_SCOPES_STORE_KEY: &str = "__antd_desktop_shortcut_active_scopes";
 
@@ -581,9 +582,9 @@ mod tests {
     use rune::{Key, KeyContext, KeyEvent, Mods, TextEdit, col, el, text, text_input};
 
     use super::*;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
-    use crate::theme::AntTheme;
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
+    use antd_tokens::theme::AntTheme;
 
     #[test]
     fn platform_and_locale_chord_formatting() {

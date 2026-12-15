@@ -103,6 +103,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "antd-desktop"
+version = "0.1.0"
+dependencies = [
+ "antd-primitives",
+ "antd-tokens",
+ "rune",
+ "rune-headless",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "antd-gallery"
 version = "0.1.0"
 dependencies = [
@@ -137,6 +149,7 @@ dependencies = [
 name = "antd-rune"
 version = "0.1.0"
 dependencies = [
+ "antd-desktop",
  "antd-primitives",
  "antd-rune",
  "antd-tokens",

@@ -3,10 +3,11 @@
 use rune::text;
 
 use super::*;
-use crate::locale::AntLocale;
-use crate::primitives::Slot;
-use crate::testing::RuneTestHarness;
-use crate::theme::{DensityProfile, ThemeAlgorithm, ThemeConfig};
+use antd_primitives::primitives::Slot;
+use antd_primitives::testing::RuneTestHarness;
+use antd_primitives::testing::drivers::key_center;
+use antd_tokens::locale::AntLocale;
+use antd_tokens::theme::{DensityProfile, ThemeAlgorithm, ThemeConfig};
 
 fn sample_workspace() -> WorkspaceNode {
     WorkspaceNode::split(
@@ -162,7 +163,7 @@ fn build_demo_ws(ws: SplitWorkspace) -> SplitWorkspace {
 }
 
 fn double_click_key<S: 'static>(h: &mut RuneTestHarness<S>, key: &str) {
-    let (x, y) = crate::testing::drivers::key_center(h.runtime(), key);
+    let (x, y) = key_center(h.runtime(), key);
     let rt = h.runtime_mut();
     rt.pointer_move(x, y); let _ = rt.frame(0.016);
     rt.pointer_down(x, y); let _ = rt.frame(0.016);

@@ -11,6 +11,7 @@ native-host = ["antd-primitives/native-host"]
 testing = ["antd-primitives/testing"]
 
 [dependencies]
+antd-desktop.workspace = true
 antd-primitives.workspace = true
 antd-tokens.workspace = true
 rune.workspace = true

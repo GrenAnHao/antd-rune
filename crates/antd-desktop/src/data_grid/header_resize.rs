@@ -8,11 +8,12 @@ use rune::{
     TxHandler, col, el, row, text,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DataGridLocale;
-use crate::icons::{AntIcon, CARET_DOWN, CARET_UP, CHECK, FILTER, PUSHPIN};
-use crate::primitives::{DragOutcome, DragSession, PopupFrame, PopupWidthMode};
-use crate::types::Placement;
+use antd_primitives::context::UiCtx;
+use antd_primitives::icons::{AntIcon, CARET_DOWN, CARET_UP, CHECK, FILTER, PUSHPIN};
+use antd_primitives::primitives::{DragOutcome, DragSession, PopupFrame, PopupWidthMode};
+use antd_tokens::types::Placement;
+
+use crate::locale::DataGridLocale;
 
 use super::{
     GridAlign, GridColumn, GridPalette, GridPin, GridRows, GridShared, GridSortOrder,
@@ -609,15 +610,16 @@ mod tests {
 
     use rune::Key;
 
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_primitives::testing::drivers::key_center;
+    use antd_tokens::locale::AntLocale;
+    use antd_tokens::theme::ThemeConfig;
+
     use super::compute_auto_fit_width;
-    use crate::desktop::data_grid::{
+    use crate::data_grid::{
         GridColumn, GridRows, GridSortOrder, GridSortState, VirtualDataGrid,
     };
-    use crate::desktop::locale::DesktopLocale;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
-    use crate::testing::drivers::key_center;
-    use crate::theme::ThemeConfig;
+    use crate::locale::DesktopLocale;
 
     #[derive(Clone)]
     struct Item {

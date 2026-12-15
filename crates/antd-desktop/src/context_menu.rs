@@ -9,10 +9,10 @@
 //! # Example
 //!
 //! ```rust
-//! use antd_rune::desktop::context_menu::{
+//! use antd_desktop::context_menu::{
 //!     ContextMenu, ContextMenuArea, ContextMenuItem, StandardEditAction,
 //! };
-//! use antd_rune::prelude::*;
+//! use antd_desktop::prelude::*;
 //! use rune::text;
 //!
 //! let cx = UiCtx::standalone(&AntTheme::light());
@@ -37,13 +37,16 @@ use rune::{
 };
 use rune_headless::{FloatingPlacement, Placement as HeadlessPlacement, resolve_submenu_side, scrim_handler};
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DesktopLocale;
-use crate::icons::AntIcon;
-use crate::primitives::{ConcentricRing, IconSource, MotionPrimitives, PartModifiers, PopupFrame, Slot};
-use crate::store::WidgetStore;
-use crate::theme::{AntTheme, AntThemeExt};
-use crate::types::Placement as AntPlacement;
+use antd_primitives::context::UiCtx;
+use antd_primitives::host::DesktopHost;
+use antd_primitives::icons::{self, AntIcon};
+use antd_primitives::primitives::{ConcentricRing, IconSource, MotionPrimitives, PartModifiers, PopupFrame, Slot};
+use antd_primitives::store::WidgetStore;
+use antd_primitives::theme_ext::AntThemeExt;
+use antd_tokens::theme::AntTheme;
+use antd_tokens::types::Placement as AntPlacement;
+
+use crate::locale::DesktopLocale;
 
 /// Semantic sub-part identifiers for [`ContextMenu`] and [`ContextMenuArea`] customization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -84,12 +87,12 @@ impl StandardEditAction {
     }
     fn default_icon(self) -> Option<IconSource> {
         match self {
-            Self::Cut => Some((&crate::icons::SCISSOR).into()),
-            Self::Copy => Some((&crate::icons::COPY).into()),
-            Self::Paste => Some((&crate::icons::FILE_TEXT).into()),
+            Self::Cut => Some((&icons::SCISSOR).into()),
+            Self::Copy => Some((&icons::COPY).into()),
+            Self::Paste => Some((&icons::FILE_TEXT).into()),
             Self::SelectAll => None,
-            Self::Delete => Some((&crate::icons::DELETE).into()),
-            Self::Rename => Some((&crate::icons::EDIT).into()),
+            Self::Delete => Some((&icons::DELETE).into()),
+            Self::Rename => Some((&icons::EDIT).into()),
         }
     }
 }
@@ -301,7 +304,7 @@ fn finish_menu_close(
 #[allow(clippy::too_many_arguments)]
 fn activate_menu_item(
     item: &ContextMenuItem, siblings: &[ContextMenuItem], store: &WidgetStore, scope: &str,
-    menu_key: &str, host: &Rc<dyn crate::host::DesktopHost>, controlled: Option<bool>,
+    menu_key: &str, host: &Rc<dyn DesktopHost>, controlled: Option<bool>,
     on_open: &Option<ContextMenuOpenFn>, on_select: &Option<ContextMenuSelectFn>,
     mut s: StateAccess<'_>, tx: &mut Tx, restore_focus: bool,
 ) {
@@ -427,7 +430,7 @@ impl ContextMenu {
             let mut ind = el().w(14.0).h(14.0).center().shrink_by(0.0);
             if is_checked {
                 ind = match &item.kind {
-                    ContextMenuItemKind::Checkbox { .. } => ind.child(AntIcon::new(&crate::icons::CHECK).size(12.0).color(theme.primary.base).build(cx).key(format!("{rkey}/checked"))),
+                    ContextMenuItemKind::Checkbox { .. } => ind.child(AntIcon::new(&icons::CHECK).size(12.0).color(theme.primary.base).build(cx).key(format!("{rkey}/checked"))),
                     ContextMenuItemKind::Radio { .. } => ind.child(ConcentricRing::new(10.0, 2.5, theme.primary.base, theme.color_bg_elevated).key(format!("{rkey}/checked")).center_dot(4.0, theme.primary.base).build()),
                     _ => ind,
                 };
@@ -454,7 +457,7 @@ impl ContextMenu {
             r = r.child(self.parts.apply_part(ContextMenuPart::ShortcutHint, h_el, theme));
         }
         if item.is_submenu() {
-            let arr = AntIcon::new(&crate::icons::RIGHT).size(11.0).color(if item.disabled { theme.color_text_disabled } else { theme.color_text_tertiary }).build(cx);
+            let arr = AntIcon::new(&icons::RIGHT).size(11.0).color(if item.disabled { theme.color_text_disabled } else { theme.color_text_tertiary }).build(cx);
             r = r.child(self.parts.apply_part(ContextMenuPart::SubmenuArrow, el().ml(theme.margin_xs).shrink_by(0.0).child(arr), theme));
         }
 
@@ -667,9 +670,9 @@ mod tests {
     use std::rc::Rc;
     use rune::{Key, el, text};
     use super::*;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
-    use crate::testing::assertions::{assert_focus_returned, assert_no_sticky_mouse_focus};
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_primitives::testing::assertions::{assert_focus_returned, assert_no_sticky_mouse_focus};
+    use antd_tokens::locale::AntLocale;
 
     #[test]
     fn right_click_near_bottom_right_clamps_and_flips_inside_viewport() {

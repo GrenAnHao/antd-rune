@@ -1,22 +1,26 @@
-//! Native desktop widget suite for `antd-rune`.
+//! `antd-desktop`: Native desktop widget suite for `antd-rune`.
 //!
-//! This module group implements desktop-first productivity components (custom window chrome,
+//! This crate implements desktop-first productivity components (custom window chrome,
 //! pointer-anchored context menus, scoped shortcut registry, command palette, native host-backed
 //! file/folder pickers, virtual data grid, and split/dock workspace) using only core foundation
-//! layers (`context`, `store`, `host`, `theme`, `locale`, `primitives`, `icons`, `types`, `motion`,
-//! and `overlay`) so it remains cleanly extractable into a dedicated `antd-desktop` crate.
+//! layers (`antd-tokens` and `antd-primitives`) without depending on `antd-widgets`.
 //!
 //! All built-in UI strings, tooltips, accessibility labels, and count formatters are driven lazily
-//! through [`DesktopLocale`] (via [`UiCtx::locale_ext`](crate::UiCtx::locale_ext)), with automatic
-//! `en-US` / `zh-CN` derivation and full override support through [`AntLocale::with_ext`](crate::AntLocale::with_ext)
-//! and [`ConfigProvider::locale`](crate::ConfigProvider::locale).
+//! through [`DesktopLocale`] (via [`UiCtx::locale_ext`](antd_primitives::UiCtx::locale_ext)), with
+//! automatic `en-US` / `zh-CN` derivation and full override support through
+//! [`AntLocale::with_ext`](antd_tokens::AntLocale::with_ext) and
+//! [`ConfigProvider::locale`](antd_tokens::ConfigProvider::locale).
 
+#![forbid(unsafe_code)]
+
+mod action_button;
 pub mod command_palette;
 pub mod context_menu;
 pub mod data_grid;
 pub mod dock;
 pub mod file_picker;
 pub mod locale;
+pub mod prelude;
 pub mod shortcuts;
 pub mod window_chrome;
 

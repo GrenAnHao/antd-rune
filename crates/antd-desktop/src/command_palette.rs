@@ -10,13 +10,15 @@ use rune::{
     Tx, TxHandler, col, el, row, text, text_input,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DesktopLocale;
-use crate::desktop::shortcuts::{KeyChord, PlatformTarget, ShortcutBinding, ShortcutScope};
-use crate::icons::{AntIcon, CLOCK_CIRCLE, CLOSE_CIRCLE_FILLED, SEARCH};
-use crate::primitives::{IconSource, MotionPrimitives, Slot};
-use crate::store::WidgetStore;
-use crate::theme::{AntTheme, AntThemeExt};
+use antd_primitives::context::UiCtx;
+use antd_primitives::icons::{AntIcon, CLOCK_CIRCLE, CLOSE_CIRCLE_FILLED, SEARCH};
+use antd_primitives::primitives::{IconSource, MotionPrimitives, Slot};
+use antd_primitives::store::WidgetStore;
+use antd_primitives::theme_ext::AntThemeExt;
+use antd_tokens::theme::AntTheme;
+
+use crate::locale::DesktopLocale;
+use crate::shortcuts::{KeyChord, PlatformTarget, ShortcutBinding, ShortcutScope};
 
 type SelectCallback = Rc<dyn Fn(StateAccess<'_>, &str, &mut Tx) + 'static>;
 
@@ -662,9 +664,9 @@ fn execute_entry(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_root::AntApp;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
+    use antd_primitives::app_root::AntApp;
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
 
     #[derive(Clone, Default)]
     struct PaletteTestState {

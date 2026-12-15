@@ -14,13 +14,15 @@ use rune::{
     StateAccess, StateRef, TextStyle, Tx, TxHandler, col, el, row, text,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DataGridLocale;
-use crate::icons::{AntIcon, INBOX};
-use crate::overlay::OverlayCollector;
-use crate::primitives::{SelectionKeyOutcome, SelectionMode};
-use crate::store::WidgetStore;
-use crate::theme::{AntTheme, AntThemeExt};
+use antd_primitives::context::UiCtx;
+use antd_primitives::icons::{AntIcon, INBOX};
+use antd_primitives::overlay::OverlayCollector;
+use antd_primitives::primitives::{SelectionKeyOutcome, SelectionMode};
+use antd_primitives::store::WidgetStore;
+use antd_primitives::theme_ext::AntThemeExt;
+use antd_tokens::theme::AntTheme;
+
+use crate::locale::DataGridLocale;
 
 use super::clipboard;
 use super::{
@@ -88,7 +90,7 @@ impl<T: 'static> GridRows<T> {
         }
     }
 
-    pub(in crate::desktop::data_grid) fn identity_hash(&self, explicit_version: Option<u64>) -> u64 {
+    pub(in crate::data_grid) fn identity_hash(&self, explicit_version: Option<u64>) -> u64 {
         let mut h = DefaultHasher::new();
         self.len().hash(&mut h);
         if let Some(v) = explicit_version {
@@ -107,22 +109,22 @@ impl<T: 'static> GridRows<T> {
 }
 
 #[derive(Clone, Debug)]
-pub(in crate::desktop::data_grid) enum DisplayMap {
+pub(in crate::data_grid) enum DisplayMap {
     Identity(usize),
     Mapped(Rc<Vec<usize>>),
 }
 
 impl DisplayMap {
-    pub(in crate::desktop::data_grid) fn len(&self) -> usize {
+    pub(in crate::data_grid) fn len(&self) -> usize {
         match self { Self::Identity(n) => *n, Self::Mapped(v) => v.len() }
     }
-    pub(in crate::desktop::data_grid) fn is_empty(&self) -> bool { self.len() == 0 }
-    pub(in crate::desktop::data_grid) fn orig_index(&self, display_idx: usize) -> Option<usize> {
+    pub(in crate::data_grid) fn is_empty(&self) -> bool { self.len() == 0 }
+    pub(in crate::data_grid) fn orig_index(&self, display_idx: usize) -> Option<usize> {
         match self { Self::Identity(n) => (display_idx < *n).then_some(display_idx), Self::Mapped(v) => v.get(display_idx).copied() }
     }
 }
 
-pub(in crate::desktop::data_grid) fn compute_order_hash(
+pub(in crate::data_grid) fn compute_order_hash(
     rows_hash: u64,
     sort: Option<&GridSortState>,
     filters: &HashMap<String, Vec<String>>,
@@ -140,7 +142,7 @@ pub(in crate::desktop::data_grid) fn compute_order_hash(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::desktop::data_grid) fn resolve_display_map<T: 'static>(
+pub(in crate::data_grid) fn resolve_display_map<T: 'static>(
     store: &WidgetStore,
     scope: &str,
     grid_key: &str,
@@ -201,12 +203,12 @@ pub(in crate::desktop::data_grid) fn resolve_display_map<T: 'static>(
     DisplayMap::Mapped(rc)
 }
 
-pub(in crate::desktop::data_grid) fn total_columns_width<T: 'static>(shared: &GridShared<T>) -> f32 {
+pub(in crate::data_grid) fn total_columns_width<T: 'static>(shared: &GridShared<T>) -> f32 {
     shared.columns.iter().map(|c| c.width).sum::<f32>().max(120.0)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(in crate::desktop::data_grid) fn build_virtual_body<T: 'static>(
+pub(in crate::data_grid) fn build_virtual_body<T: 'static>(
     cx: &UiCtx,
     shared: &Rc<GridShared<T>>,
     _state: &GridStoreState,
@@ -315,7 +317,7 @@ fn build_virtual_row<T: 'static>(
     shared: &Rc<GridShared<T>>,
     palette: &GridPalette,
     theme_rc: &Rc<AntTheme>,
-    locale_rc: &Rc<crate::locale::AntLocale>,
+    locale_rc: &Rc<antd_tokens::locale::AntLocale>,
     font_base: &TextStyle,
     font_tabular: &TextStyle,
     display_idx: usize,
@@ -542,7 +544,7 @@ fn handle_cell_click<T: 'static>(
 }
 
 /// Builds the frame-level keyboard handler (`Mod+C`, `Mod+A`, arrow/Shift/Space/Home/End navigation).
-pub(in crate::desktop::data_grid) fn build_grid_key_handler<T: 'static>(
+pub(in crate::data_grid) fn build_grid_key_handler<T: 'static>(
     shared: Rc<GridShared<T>>,
     copy_enabled: bool,
 ) -> KeyHandler {
@@ -610,181 +612,6 @@ pub(in crate::desktop::data_grid) fn build_grid_key_handler<T: 'static>(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    use rune::{Key, Mods, PhysicalInput};
-
-    use super::GridRows;
-    use crate::data_entry::{Select, SelectOption};
-    use crate::desktop::data_grid::{GridColumn, GridPin, VirtualDataGrid};
-    use crate::locale::AntLocale;
-    use crate::primitives::SelectionMode;
-    use crate::testing::RuneTestHarness;
-    use crate::theme::ThemeConfig;
-
-    #[derive(Clone)]
-    struct RowData { id: String, name: String, amount: f64, tier: String }
-
-    fn make_cols() -> Vec<GridColumn<RowData>> {
-        vec![
-            GridColumn::text("id", "ID", |r: &RowData| r.id.clone()).fixed(GridPin::Left).width(90.0),
-            GridColumn::text("name", "Name", |r: &RowData| r.name.clone()).width(180.0),
-            GridColumn::text("tier", "Tier", |r: &RowData| r.tier.clone()).width(180.0),
-            GridColumn::text("amt", "Amount", |r: &RowData| format!("{:.2}", r.amount)).numeric(true).width(140.0),
-            GridColumn::text("act", "Action", |r: &RowData| format!("Act-{}", r.id)).fixed(GridPin::Right).width(90.0),
-        ]
-    }
-
-    #[test]
-    fn virtual_100k_rows_bounded_mount_and_pinned_sync() {
-        let rows = GridRows::lazy(100_000, |i| RowData {
-            id: format!("r{i}"),
-            name: format!("Service {i}"),
-            amount: (i as f64) * 1.25,
-            tier: "pro".into(),
-        });
-        let mut h = RuneTestHarness::with_config(
-            (),
-            move |_, cx| {
-                VirtualDataGrid::new("g100k", make_cols(), rows.clone(), |r| r.id.clone())
-                    .height(320.0)
-                    .row_height(28.0)
-                    .build(cx)
-            },
-            (500.0, 360.0),
-            ThemeConfig::default(),
-            AntLocale::en_us(),
-        );
-        h.pump_frames(2, 0.016);
-
-        let count_mounted = |h: &RuneTestHarness<()>| -> usize {
-            h.runtime().elements().into_iter()
-                .filter(|e| e.key.as_deref().is_some_and(|k| k.starts_with("g100k-row-")))
-                .count()
-        };
-        let initial_rows = count_mounted(&h);
-        assert!(initial_rows > 0 && initial_rows < 100, "mounted={initial_rows}");
-
-        h.update_state(|_, tx| tx.scroll_to_instant_f64("g100k-viewport", 0.0, 1_400_000.0));
-        h.pump_frames(3, 0.016);
-        let mid_rows = count_mounted(&h);
-        assert!(mid_rows > 0 && mid_rows < 100, "mid mounted={mid_rows}");
-        assert!(h.runtime().elements().iter().any(|e| e.key.as_deref() == Some("g100k-row-r50000")));
-
-        h.update_state(|_, tx| tx.scroll_to_x("g100k-viewport", 180.0));
-        h.pump_frames(3, 0.016);
-        let elems = h.runtime().elements();
-        let vp = elems.iter().find(|e| e.key.as_deref() == Some("g100k-viewport")).unwrap().rect;
-        let hdr_left = elems.iter().find(|e| e.key.as_deref() == Some("g100k-hdr-left")).unwrap().rect;
-        let row_left = elems.iter().find(|e| e.key.as_deref() == Some("g100k-r-r50000-left")).unwrap().rect;
-        let row_center = elems.iter().find(|e| e.key.as_deref() == Some("g100k-r-r50000-center")).unwrap().rect;
-        let row_right = elems.iter().find(|e| e.key.as_deref() == Some("g100k-r-r50000-right")).unwrap().rect;
-        assert!((hdr_left[0] - vp[0]).abs() < 1.5 && (row_left[0] - vp[0]).abs() < 1.5);
-        assert!((row_left[1] - row_center[1]).abs() < 0.5 && (row_right[1] - row_center[1]).abs() < 0.5);
-        assert!((row_right[0] + row_right[2] - (vp[0] + vp[2])).abs() < 1.5);
-    }
-
-    #[test]
-    fn selection_shift_range_ctrl_toggle_disabled_and_keyboard() {
-        #[derive(Default)]
-        struct State { sel: Rc<RefCell<Vec<usize>>> }
-        let sel = Rc::new(RefCell::new(Vec::new()));
-        let rows = GridRows::from((0..8).map(|i| RowData {
-            id: format!("r{i}"), name: format!("Row {i}"), amount: i as f64, tier: "free".into(),
-        }).collect::<Vec<_>>());
-        let mut h = RuneTestHarness::with_config(
-            State { sel: Rc::clone(&sel) },
-            move |_, cx| {
-                let cols = vec![
-                    GridColumn::text("id", "ID", |r: &RowData| r.id.clone()).width(80.0),
-                    GridColumn::text("name", "Name", |r: &RowData| r.name.clone()).width(180.0),
-                ];
-                VirtualDataGrid::new("gsel", cols, rows.clone(), |r| r.id.clone())
-                    .selection_mode(SelectionMode::Multiple)
-                    .is_row_disabled(|_, orig| orig == 2)
-                    .on_selection_change::<State>(|s, v, _| *s.sel.borrow_mut() = v.to_vec())
-                    .build(cx)
-            },
-            (460.0, 360.0),
-            ThemeConfig::default(),
-            AntLocale::en_us(),
-        );
-        h.pump_frames(2, 0.016);
-
-        h.click_key("gsel-c-r1-name");
-        h.pump_frames(2, 0.016);
-        assert_eq!(sel.borrow().as_slice(), &[1]);
-        let frame = h.runtime().elements().into_iter().find(|e| e.key.as_deref() == Some("gsel-frame")).unwrap();
-        assert!(frame.focused && !frame.focus_visible, "click must focus without sticky ring");
-
-        h.runtime_mut().physical_input(PhysicalInput::Modifiers(Mods::SHIFT));
-        h.click_key("gsel-c-r4-name");
-        h.runtime_mut().physical_input(PhysicalInput::Modifiers(Mods::NONE));
-        h.pump_frames(2, 0.016);
-        assert_eq!(sel.borrow().as_slice(), &[1, 3, 4], "disabled row 2 must be skipped");
-
-        h.runtime_mut().physical_input(PhysicalInput::Modifiers(Mods::CTRL));
-        h.click_key("gsel-c-r6-name");
-        h.click_key("gsel-c-r3-name");
-        h.runtime_mut().physical_input(PhysicalInput::Modifiers(Mods::NONE));
-        h.pump_frames(2, 0.016);
-        assert_eq!(sel.borrow().as_slice(), &[1, 4, 6]);
-
-        h.press_key(Key::End);
-        h.pump_frames(2, 0.016);
-        assert_eq!(sel.borrow().as_slice(), &[7]);
-    }
-
-    #[test]
-    fn nested_uictx_select_popup_inside_virtual_cell() {
-        #[derive(Default)]
-        struct State { picked: Rc<RefCell<String>> }
-        let picked = Rc::new(RefCell::new(String::from("free")));
-        let p_cb = Rc::clone(&picked);
-        let mut h = RuneTestHarness::with_config(
-            State { picked },
-            move |s, cx| {
-                let rows = GridRows::from(vec![
-                    RowData { id: "r0".into(), name: "Zero".into(), amount: 1.0, tier: "free".into() },
-                    RowData { id: "r1".into(), name: "One".into(), amount: 2.0, tier: s.picked.borrow().clone() },
-                ]);
-                let cols = vec![
-                    GridColumn::text("name", "Name", |r: &RowData| r.name.clone()).width(120.0),
-                    GridColumn::new("tier", "Tier").width(180.0).render(move |r: &RowData, i, cell_cx| {
-                        let mut sel = Select::new(
-                            format!("cell-sel-{i}"),
-                            vec![SelectOption::new("free", "Free"), SelectOption::new("pro", "Pro")],
-                        )
-                        .value(Some(r.tier.as_str()))
-                        .width(130.0);
-                        if i == 1 {
-                            sel = sel.on_change_values::<State>(|st, vals, _| {
-                                if let Some(v) = vals.first() { *st.picked.borrow_mut() = v.clone(); }
-                            });
-                        }
-                        sel.build(cell_cx)
-                    }),
-                ];
-                VirtualDataGrid::new("gpop", cols, rows, |r| r.id.clone()).row_height(36.0).build(cx)
-            },
-            (460.0, 320.0),
-            ThemeConfig::default(),
-            AntLocale::en_us(),
-        );
-        h.pump_frames(2, 0.016);
-        h.click_key("cell-sel-1/trigger");
-        h.pump_frames(3, 0.016);
-
-        let opt_pos = h.runtime().elements().into_iter()
-            .find(|e| e.text.as_deref() == Some("Pro"))
-            .map(|e| (e.rect[0] + e.rect[2] * 0.5, e.rect[1] + e.rect[3] * 0.5))
-            .expect("Select popup option `Pro` should mount via grid overlay portal");
-        h.click_at(opt_pos.0, opt_pos.1);
-        h.pump_frames(3, 0.016);
-        assert_eq!(p_cb.borrow().as_str(), "pro");
-        h.assert_no_duplicate_keys();
-    }
-}
+#[path = "virtual_body_tests.rs"]
+mod tests;
 

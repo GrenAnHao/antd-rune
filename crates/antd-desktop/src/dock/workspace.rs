@@ -13,17 +13,18 @@ use rune::{
     Transition, Tx, TxHandler, col, el, row,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::dock::layout::{
+use antd_primitives::context::UiCtx;
+use antd_primitives::icons::{AntIcon, DOWN, LEFT, RIGHT, UP};
+use antd_primitives::primitives::{DragSession, PartModifiers, Slot};
+use antd_primitives::store::WidgetStore;
+use antd_tokens::theme::{AntTheme, DensityProfile};
+
+use crate::dock::layout::{
     DockTabState, SashDragStep, SplitAxis, WorkspaceNode, apply_sash_drag_step,
     effective_split_ratios,
 };
-use crate::desktop::dock::panel::{BoolActionFn, DockPanel, DockTab, TabActionFn};
-use crate::desktop::locale::DesktopLocale;
-use crate::icons::{AntIcon, DOWN, LEFT, RIGHT, UP};
-use crate::primitives::{DragSession, PartModifiers, Slot};
-use crate::store::WidgetStore;
-use crate::theme::{AntTheme, DensityProfile};
+use crate::dock::panel::{BoolActionFn, DockPanel, DockTab, TabActionFn};
+use crate::locale::DesktopLocale;
 
 pub(crate) type WorkspaceChangeFn = Rc<dyn Fn(StateAccess<'_>, WorkspaceNode, &mut Tx)>;
 pub(crate) type DynamicTabRenderer = Rc<dyn Fn(&str, &DockTabState, &UiCtx) -> El>;

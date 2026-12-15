@@ -3,10 +3,10 @@
 //! [`DesktopLocale`] implements [`CustomLocale`], automatically deriving Simplified Chinese copy
 //! when the active language tag designates Simplified Chinese (`zh`, `zh-CN`, `zh_CN`, `zh-Hans`)
 //! and falling back to `en-US` for all other tags. Applications can also override individual fields
-//! or supply custom languages via [`AntLocale::with_ext`](crate::AntLocale::with_ext) and
-//! [`ConfigProvider::locale`](crate::ConfigProvider::locale).
+//! or supply custom languages via [`AntLocale::with_ext`](antd_tokens::AntLocale::with_ext) and
+//! [`ConfigProvider::locale`](antd_tokens::ConfigProvider::locale).
 
-use crate::locale::{CustomLocale, is_zh_cn_tag};
+use antd_tokens::locale::{CustomLocale, is_zh_cn_tag};
 
 fn format_count_template(one: &str, many: &str, count: usize) -> String {
     let template = if count == 1 { one } else { many };
@@ -498,14 +498,14 @@ impl DockWorkspaceLocale {
 
 /// Complete localization bundle for all 6 native desktop capabilities.
 ///
-/// Resolved lazily via [`UiCtx::locale_ext::<DesktopLocale>()`](crate::UiCtx::locale_ext).
+/// Resolved lazily via [`UiCtx::locale_ext::<DesktopLocale>()`](antd_primitives::UiCtx::locale_ext).
 ///
 /// # Examples
 ///
-/// Automatic resolution from active [`UiCtx`](crate::UiCtx) locale:
+/// Automatic resolution from active [`UiCtx`](antd_primitives::UiCtx) locale:
 ///
 /// ```rust
-/// use antd_rune::prelude::*;
+/// use antd_desktop::prelude::*;
 ///
 /// let en_cx = UiCtx::standalone(&AntTheme::light());
 /// let en = en_cx.locale_ext::<DesktopLocale>();
@@ -518,11 +518,11 @@ impl DockWorkspaceLocale {
 /// assert_eq!(zh.data_grid.format_selected_rows_count(5), "已选择 5 项");
 /// ```
 ///
-/// Customizing copy via [`AntLocale::with_ext`](crate::AntLocale::with_ext) and
-/// [`ConfigProvider::locale`](crate::ConfigProvider::locale):
+/// Customizing copy via [`AntLocale::with_ext`](antd_tokens::AntLocale::with_ext) and
+/// [`ConfigProvider::locale`](antd_tokens::ConfigProvider::locale):
 ///
 /// ```rust
-/// use antd_rune::prelude::*;
+/// use antd_desktop::prelude::*;
 ///
 /// let mut custom = DesktopLocale::zh_cn();
 /// custom.command_palette.placeholder = "输入任意指令...".into();
@@ -597,9 +597,10 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::context::UiCtx;
-    use crate::locale::AntLocale;
-    use crate::theme::{AntTheme, ConfigProvider, ConfigProviderCtxExt};
+    use antd_primitives::context::UiCtx;
+    use antd_primitives::theme_ext::ConfigProviderCtxExt;
+    use antd_tokens::locale::AntLocale;
+    use antd_tokens::theme::{AntTheme, ConfigProvider};
 
     #[test]
     fn default_and_builtin_packs_cover_all_desktop_subtables() {

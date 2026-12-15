@@ -1,16 +1,17 @@
-//! TSV clipboard serialization (`Mod+C`) via [`DesktopHost`](crate::host::DesktopHost) and
+//! TSV clipboard serialization (`Mod+C`) via [`DesktopHost`](antd_primitives::host::DesktopHost) and
 //! localized selection summary / action footer for [`VirtualDataGrid`](super::VirtualDataGrid).
 
 use std::rc::Rc;
 
 use rune::{El, Key, KeyEvent, StateAccess, Tx, TxHandler, el, row, text};
 
-use crate::context::UiCtx;
-use crate::desktop::locale::DataGridLocale;
-use crate::general::Button;
-use crate::host::DesktopHost;
-use crate::icons::COPY;
-use crate::types::ComponentSize;
+use antd_primitives::context::UiCtx;
+use antd_primitives::host::DesktopHost;
+use antd_primitives::icons::COPY;
+use antd_tokens::types::ComponentSize;
+
+use crate::action_button::DesktopActionButton;
+use crate::locale::DataGridLocale;
 
 use super::{
     GridColumn, GridPalette, GridRows, GridShared, GridStoreState, normalized_cell_range,
@@ -234,7 +235,7 @@ pub(super) fn build_grid_footer<T: 'static>(
             .to_owned();
         let sh_reset = Rc::clone(shared);
         bar = bar.child(
-            Button::new(reset_label)
+            DesktopActionButton::new(reset_label)
                 .key(format!("{}-reset-widths-btn", shared.key))
                 .size(ComponentSize::Small)
                 .on_press_handler(TxHandler::from_erased(move |_, tx| {
@@ -257,7 +258,7 @@ pub(super) fn build_grid_footer<T: 'static>(
             .to_owned();
         let sh_copy = Rc::clone(shared);
         bar = bar.child(
-            Button::new(copy_label)
+            DesktopActionButton::new(copy_label)
                 .key(format!("{}-copy-btn", shared.key))
                 .size(ComponentSize::Small)
                 .icon(&COPY)
@@ -279,12 +280,13 @@ mod tests {
 
     use rune::{Key, KeyEvent, Mods, PhysicalInput};
 
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
+    use antd_tokens::theme::ThemeConfig;
+
     use super::{is_copy_shortcut, serialize_selection_tsv};
-    use crate::desktop::data_grid::{GridColumn, GridRows, VirtualDataGrid};
-    use crate::desktop::locale::DesktopLocale;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
-    use crate::theme::ThemeConfig;
+    use crate::data_grid::{GridColumn, GridRows, VirtualDataGrid};
+    use crate::locale::DesktopLocale;
 
     #[derive(Clone)]
     struct Row {

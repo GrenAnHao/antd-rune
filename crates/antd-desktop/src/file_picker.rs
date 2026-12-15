@@ -1,5 +1,5 @@
 //! Desktop file/directory pickers, path input, and drag-and-drop zone backed by
-//! [`DesktopHost`](crate::host::DesktopHost) and lazy [`DesktopLocale`].
+//! [`DesktopHost`](antd_primitives::host::DesktopHost) and lazy [`DesktopLocale`].
 
 use std::any::Any;
 use std::ffi::OsString;
@@ -11,14 +11,15 @@ use rune::{
     el, row, text, text_input,
 };
 
-use crate::context::UiCtx;
-use crate::desktop::locale::{DesktopLocale, FilePickerLocale};
-use crate::general::Button;
-use crate::host::{FileDialogOptions, FileFilter};
-use crate::icons::{AntIcon, CLOSE_CIRCLE_FILLED, FOLDER_OPEN, INBOX, PAPER_CLIP, UPLOAD};
-use crate::primitives::FieldChrome;
-use crate::store::WidgetStore;
-use crate::types::{ComponentSize, ValidateStatus, Variant};
+use antd_primitives::context::UiCtx;
+use antd_primitives::host::{FileDialogOptions, FileFilter};
+use antd_primitives::icons::{AntIcon, CLOSE_CIRCLE_FILLED, FOLDER_OPEN, INBOX, PAPER_CLIP, UPLOAD};
+use antd_primitives::primitives::FieldChrome;
+use antd_primitives::store::WidgetStore;
+use antd_tokens::types::{ComponentSize, ValidateStatus, Variant};
+
+use crate::action_button::DesktopActionButton;
+use crate::locale::{DesktopLocale, FilePickerLocale};
 
 type PathListCallback = Rc<dyn Fn(StateAccess<'_>, &[PathBuf], &mut Tx) + 'static>;
 type DirChangeCallback = Rc<dyn Fn(StateAccess<'_>, Option<&Path>, &mut Tx) + 'static>;
@@ -233,7 +234,7 @@ impl FilePicker {
         let controlled = self.files.is_some();
 
         let (s_p, sc_p, k_p, al_p, fl_p, oc_p, oe_p) = (store.clone(), scope.clone(), self.key.clone(), self.allowed_extensions.clone(), fl.clone(), self.on_change.clone(), self.on_error.clone());
-        let trigger = Button::new(btn_label).key(format!("{}-button", self.key)).icon(&UPLOAD).size(self.size).disabled(self.disabled)
+        let trigger = DesktopActionButton::new(btn_label).key(format!("{}-button", self.key)).icon(&UPLOAD).size(self.size).disabled(self.disabled)
             .on_press_handler(TxHandler::from_erased(move |state, tx| {
                 let picked = host.pick_files(&opts);
                 apply_picked_paths(state, tx, &s_p, &sc_p, &k_p, &picked, &al_p, eff_max, controlled, &fl_p, oc_p.as_ref(), oe_p.as_ref());
@@ -248,7 +249,7 @@ impl FilePicker {
         }
         if self.allow_clear && !self.disabled && !effective_files.is_empty() {
             let (s_c, sc_c, k_c, oc_c) = (store.clone(), scope.clone(), self.key.clone(), self.on_change.clone());
-            bar = bar.child(Button::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
+            bar = bar.child(DesktopActionButton::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
                 if !controlled { s_c.set(&sc_c, &files_store_key(&k_c), Vec::<PathBuf>::new()); }
                 s_c.update(&sc_c, &k_c, PickerExtraState::default, |ex| ex.error = None);
                 if let Some(cb) = &oc_c { cb(state, &[], tx); }
@@ -316,7 +317,7 @@ impl DirectoryPicker {
         if let Some(dir) = &self.default_directory { opts = opts.default_directory(dir.clone()); }
 
         let (s_p, sc_p, k_p, oc_p) = (store.clone(), scope.clone(), self.key.clone(), self.on_change.clone());
-        let trigger = Button::new(btn_label).key(format!("{}-button", self.key)).icon(&FOLDER_OPEN).size(self.size).disabled(self.disabled)
+        let trigger = DesktopActionButton::new(btn_label).key(format!("{}-button", self.key)).icon(&FOLDER_OPEN).size(self.size).disabled(self.disabled)
             .on_press_handler(TxHandler::from_erased(move |state, tx| {
                 let Some(picked) = host.pick_folder(&opts) else { return; };
                 let norm = normalize_path(&picked);
@@ -330,7 +331,7 @@ impl DirectoryPicker {
         }
         if self.allow_clear && !self.disabled && effective_path.is_some() {
             let oc_c = self.on_change.clone();
-            bar = bar.child(Button::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
+            bar = bar.child(DesktopActionButton::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
                 if !controlled { store.set(&scope, &self.key, Option::<PathBuf>::None); }
                 if let Some(cb) = &oc_c { cb(state, None, tx); }
             })).build(cx));
@@ -480,7 +481,7 @@ impl PathInput {
         let browse_icon = match self.mode { PathPickerMode::Directory => &FOLDER_OPEN, PathPickerMode::File => &PAPER_CLIP };
 
         let (s_b, sc_b, k_b, mode, al_b, fl_b, l_b, oc_b, oe_b) = (store, scope, self.key.clone(), self.mode, self.allowed_extensions, fl.clone(), self.edit_lens, self.on_change, self.on_error);
-        let browse_btn = Button::new(browse_label).key(format!("{}-browse", self.key)).icon(browse_icon).size(self.size).disabled(self.disabled)
+        let browse_btn = DesktopActionButton::new(browse_label).key(format!("{}-browse", self.key)).icon(browse_icon).size(self.size).disabled(self.disabled)
             .on_press_handler(TxHandler::from_erased(move |mut state, tx| {
                 let Some(picked) = (match mode { PathPickerMode::Directory => host.pick_folder(&opts), PathPickerMode::File => host.pick_files(&opts).into_iter().next() }) else { return; };
                 let check = if mode == PathPickerMode::File { validate_paths(&[picked], &al_b, Some(1)).map(|mut v| v.remove(0)) } else { Ok(normalize_path(&picked)) };
@@ -706,9 +707,9 @@ impl FileDropZone {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_root::AntApp;
-    use crate::locale::AntLocale;
-    use crate::testing::RuneTestHarness;
+    use antd_primitives::app_root::AntApp;
+    use antd_primitives::testing::RuneTestHarness;
+    use antd_tokens::locale::AntLocale;
 
     #[derive(Clone, Default)]
     struct PickerState { files: Vec<PathBuf>, dir: Option<PathBuf>, path_changes: Vec<String>, rejected: Vec<PathBuf>, errors: Vec<String> }
