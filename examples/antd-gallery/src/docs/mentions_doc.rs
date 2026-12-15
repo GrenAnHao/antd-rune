@@ -76,8 +76,8 @@ pub fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         )
         .child(row().gap(8.0).center_y()
-            .child(Switch::new("men-doc-load-sw", loc.async_loading).on_change(|st: &mut GalleryState, on, _| {
-                mutate_doc::<MentionsLocal>(st, "mentions", "mentions", |l| l.async_loading = on);
+            .child(Switch::new("men-doc-load-sw", loc.async_loading).on_change(|st: &mut GalleryState| {
+                mutate_doc::<MentionsLocal>(st, "mentions", "mentions", |l| l.async_loading = !l.async_loading);
             }).build(cx))
             .child(Text::new("模拟异步加载中 (loading)").secondary().build(cx)));
 

@@ -1,6 +1,6 @@
-//! Dedicated doc pages for Data Entry Part A (`auto-complete`, `cascader`, `checkbox`,
-//! `color-picker`, `date-picker`, `form`, `input`, `input-number`, `mentions`).
-//! Split cleanly into focused submodules so every `.rs` file stays strictly `< 800` lines.
+//! Dedicated doc pages for Data Entry Part A (`checkbox`, `form`).
+//! `auto-complete`, `cascader`, `color-picker`, `date-picker`, `input`, `input-number`,
+//! and `mentions` are implemented in standalone `*_doc.rs` modules.
 
 use antd_rune::prelude::*;
 use rune::{El, col, row};
@@ -10,30 +10,8 @@ use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-#[path = "entry_a_pickers.rs"]
-mod entry_a_pickers;
 #[path = "entry_a_form.rs"]
 mod entry_a_form;
-#[path = "entry_a_inputs.rs"]
-mod entry_a_inputs;
-
-#[derive(Clone)]
-struct CascaderLocal {
-    cos_path: Vec<String>,
-    multi_paths: Vec<Vec<String>>,
-}
-
-impl Default for CascaderLocal {
-    fn default() -> Self {
-        Self {
-            cos_path: vec!["zhejiang".into()],
-            multi_paths: vec![
-                vec!["bamboo".into(), "little".into(), "cards".into()],
-                vec!["light".into(), "n1".into()],
-            ],
-        }
-    }
-}
 
 #[derive(Clone)]
 struct CheckboxLocal {
@@ -72,160 +50,9 @@ pub fn render(
     cx: &UiCtx,
 ) -> El {
     match meta.slug {
-        "cascader" => doc_cascader(meta, s, cx),
         "checkbox" => doc_checkbox(meta, s, cx),
-        "color-picker" => entry_a_pickers::doc_color_picker(meta, s, cx),
-        "form" => entry_a_form::doc_form(meta, s, cx),
-        "input-number" => entry_a_inputs::doc_input_number(meta, s, cx),
-        _ => entry_a_form::doc_mentions(meta, s, cx),
+        _ => entry_a_form::doc_form(meta, s, cx),
     }
-}
-
-fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
-    let make_nodes = || {
-        vec![
-            CascaderNode::new("zhejiang", "Zhejiang 浙江").children(vec![
-                CascaderNode::new("hangzhou", "Hangzhou 杭州").children(vec![
-                    CascaderNode::new("xihu", "West Lake 西湖"),
-                    CascaderNode::new("binjiang", "Binjiang 滨江"),
-                ]),
-                CascaderNode::new("ningbo", "Ningbo 宁波"),
-            ]),
-            CascaderNode::new("jiangsu", "Jiangsu 江苏").children(vec![
-                CascaderNode::new("nanjing", "Nanjing 南京").children(vec![
-                    CascaderNode::new("zhonghuamen", "Zhong Hua Men 中华门"),
-                ]),
-            ]),
-        ]
-    };
-    let make_disabled_nodes = || {
-        vec![
-            CascaderNode::new("zhejiang", "Zhejiang").children(vec![
-                CascaderNode::new("hangzhou", "Hangzhou").children(vec![CascaderNode::new("xihu", "West Lake")]),
-                CascaderNode::new("ningbo", "Ningbo (disabled)").disabled(true),
-            ]),
-            CascaderNode::new("jiangsu", "Jiangsu (disabled)").disabled(true).children(vec![
-                CascaderNode::new("nanjing", "Nanjing"),
-            ]),
-        ]
-    };
-    let make_multi_nodes = || {
-        vec![
-            CascaderNode::new("light", "Light").children(vec![
-                CascaderNode::new("n1", "Number 1"),
-                CascaderNode::new("n2", "Number 2"),
-                CascaderNode::new("n3", "Number 3"),
-            ]),
-            CascaderNode::new("bamboo", "Bamboo").children(vec![
-                CascaderNode::new("little", "Little").children(vec![
-                    CascaderNode::new("fish", "Toy Fish").disabled(true),
-                    CascaderNode::new("cards", "Toy Cards"),
-                    CascaderNode::new("bird", "Toy Bird"),
-                ]),
-            ]),
-        ]
-    };
-
-    let local: CascaderLocal = read_doc(cx, "cas");
-    let (cos_path, multi_paths) = (local.cos_path, local.multi_paths);
-
-    let d_basic = col()
-        .w_full().max_w(300.0).gap(10.0)
-        .child(
-            Cascader::new("cas-doc-main", make_nodes(), s.cascader_path.clone())
-                .open(s.cascader_open)
-                .allow_clear(true)
-                .on_toggle(|st: &mut GalleryState| st.cascader_open = !st.cascader_open)
-                .on_close(|st: &mut GalleryState, _| st.cascader_open = false)
-                .on_change(|st: &mut GalleryState, path, _| st.cascader_path = path)
-                .build(cx),
-        )
-        .child(Text::new(format!("已选路径: {}", s.cascader_path.join(" / "))).secondary().build(cx));
-
-    let d_cos = col()
-        .w_full().max_w(300.0).gap(10.0)
-        .child(
-            Cascader::new("cas-doc-cos", make_nodes(), cos_path.clone())
-                .change_on_select(true)
-                .allow_clear(true)
-                .on_change(|st: &mut GalleryState, path, _| {
-                    mutate_doc::<CascaderLocal>(st, "cascader", "cas", |l| l.cos_path = path);
-                })
-                .build(cx),
-        )
-        .child(Text::new(format!("即时路径: {}", cos_path.join(" / "))).secondary().build(cx));
-
-    let d_multi = col()
-        .w_full().max_w(320.0).gap(10.0)
-        .child(
-            Cascader::new("cas-doc-multi", make_multi_nodes(), Vec::new())
-                .values(multi_paths.clone())
-                .allow_clear(true)
-                .on_change_multiple(|st: &mut GalleryState, paths, _| {
-                    mutate_doc::<CascaderLocal>(st, "cascader", "cas", |l| l.multi_paths = paths);
-                })
-                .build(cx),
-        )
-        .child(Text::new(format!("已选 {} 项（支持父级半选/全选及标签删除）", multi_paths.len())).secondary().build(cx));
-
-    let d_dis_opt = col()
-        .w_full().max_w(300.0).gap(10.0)
-        .child(
-            Cascader::new("cas-doc-dis-opt", make_disabled_nodes(), vec![])
-                .placeholder("Jiangsu / Ningbo 选项已禁用")
-                .allow_clear(true)
-                .build(cx),
-        )
-        .child(
-            Cascader::new("cas-doc-dis", make_nodes(), s.cascader_path.clone())
-                .disabled(true)
-                .build(cx),
-        );
-
-    let d_variants = col()
-        .w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(cx));
-
-    let d_status_size = col()
-        .w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-lg", make_nodes(), vec![]).size(ComponentSize::Large).placeholder("Large (40px)").build(cx))
-        .child(Cascader::new("cas-doc-sm", make_nodes(), vec![]).size(ComponentSize::Small).placeholder("Small (24px)").build(cx))
-        .child(Cascader::new("cas-doc-err", make_nodes(), vec![]).status(ValidateStatus::Error).placeholder("Error status").build(cx))
-        .child(Cascader::new("cas-doc-warn", make_nodes(), vec![]).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
-
-    render_doc_page(
-        meta,
-        s,
-        cx,
-        true,
-        vec![
-            CodeBoxSpec::new("cas-basic", "省市区多级级联钻取", "点击输入框展开多栏级联菜单，选中叶子节点提交并关闭（支持 Escape 关闭与一键清除）。", "Cascader::new(\"cas\", nodes, s.path.clone()).open(s.open).allow_clear(true).on_change(|st, p, _| st.path = p).build(&theme, &mut layer)", d_basic),
-            CodeBoxSpec::new("cas-cos", "选择即改变 (changeOnSelect)", "开启 change_on_select(true) 后，点选任意中间层级即立即更新已选路径并保持浮层展开。", "Cascader::new(\"cas\", nodes, path).change_on_select(true).on_change(...).build(&theme, &mut layer)", d_cos),
-            CodeBoxSpec::new("cas-multiple", "多选级联 (multiple)", "勾选复选框一次性选择多条路径，支持父节点全选/半选、可删除 Tag 回填与禁用叶节点。", "Cascader::new(\"cas\", nodes, vec![]).values(paths).allow_clear(true).on_change_multiple(...).build(&theme, &mut layer)", d_multi),
-            CodeBoxSpec::new("cas-disabled", "禁用选项与整体禁用", "通过 CascaderNode::disabled(true) 禁用特定节点，或通过 Cascader::disabled(true) 禁用整个选择器。", "CascaderNode::new(\"jiangsu\", \"Jiangsu\").disabled(true)", d_dis_opt),
-            CodeBoxSpec::new("cas-variants", "形态变体", "支持 Outlined / Filled / Borderless / Underlined 四种 Ant Design v6 形态。", "Cascader::new(\"cas\", nodes, path).variant(Variant::Filled).build(&theme, &mut layer)", d_variants).ribbon("5.13+"),
-            CodeBoxSpec::new("cas-status", "三种尺寸与自定义状态", "支持 Large / Middle / Small 三档高度以及 Error / Warning 校验状态。", "Cascader::new(\"cas\", nodes, path).status(ValidateStatus::Error).build(&theme, &mut layer)", d_status_size),
-        ],
-        vec![
-            ApiRow::new("CascaderNode::children / disabled", "定义下级子节点列表 / 禁用单个节点", "Vec<CascaderNode> / bool", "[] / false"),
-            ApiRow::new("change_on_select", "单选时点选每级父节点即刻触发 on_change", "bool", "false"),
-            ApiRow::new("multiple / values / on_change_multiple", "开启多选复选框与 Tag 回填", "bool / Vec<Vec<String>>", "false / []"),
-            ApiRow::new("allow_clear / variant / status / size", "清除 / 形态 / 校验状态 / 尺寸", "bool / Variant / ValidateStatus / ComponentSize", "false / Outlined / None / Middle"),
-            ApiRow::new("placement / prefix / disabled", "浮层弹出方向 / 前缀节点 / 整体禁用", "Side / Option<El> / bool", "Bottom / None / false"),
-            ApiRow::new("on_change", "选择路径后的回调", "Fn(&mut S, Vec<String>, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("controlWidth", "选择器默认宽度", "f32", "184.0"),
-            TokenRow::new("controlItemWidth", "级联单列最小宽度", "f32", "111.0 (min 136.0)"),
-            TokenRow::new("dropdownHeight", "级联下拉菜单最大高度", "f32", "180.0 (220.0)"),
-            TokenRow::new("optionSelectedBg", "级联选中项高亮背景色", "Color", "#E6F4FF"),
-            TokenRow::new("optionSelectedFontWeight", "级联选中项字重", "f32", "600.0"),
-            TokenRow::new("menuPadding", "级联列内边距", "f32", "4.0"),
-        ],
-    )
 }
 
 fn doc_checkbox(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {

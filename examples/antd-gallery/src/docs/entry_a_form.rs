@@ -1,4 +1,4 @@
-//! Submodule for `Form` and `Mentions` documentation pages.
+//! Submodule for `Form` documentation page (`Mentions` lives in `mentions_doc.rs`).
 
 use antd_rune::data_entry::form::{FormLabelAlign, RequiredMark};
 use antd_rune::prelude::*;
@@ -433,107 +433,6 @@ pub(super) fn doc_form(
             TokenRow::new("itemMarginBottom", "表单项底部外边距", "f32", "24.0 (Compact: 16.0)"),
             TokenRow::new("verticalLabelPadding", "垂直布局标签底部间距", "f32", "8.0"),
             TokenRow::new("labelColonMarginInlineStart / End", "冒号前后水平间距", "f32", "2.0 / 8.0"),
-        ],
-    )
-}
-
-pub(super) fn doc_mentions(
-    meta: &ComponentMeta,
-    s: &GalleryState,
-    cx: &UiCtx,
-) -> El {
-    let users: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "antgroup".into(), "rune-gpu".into()];
-    let mixed: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "design-token".into(), "ant-design".into()];
-    let empty_ed = TextEdit::default();
-    let ro_ed = TextEdit::new("Hello @afc163 (readonly)");
-    let top_seed = TextEdit::new("Type @ here");
-
-    let d_basic = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(
-            Mentions::new("men-doc-main", &s.mentions_edit, users.clone())
-                .allow_clear(true)
-                .on_edit(|st: &mut GalleryState| &mut st.mentions_edit)
-                .on_clear(|st: &mut GalleryState, _| st.mentions_edit = TextEdit::default())
-                .on_pick(|st: &mut GalleryState, user, _| {
-                    let cur = st.mentions_edit.text.clone();
-                    let next = if let Some(idx) = cur.rfind('@') {
-                        format!("{}@{user} ", &cur[..idx])
-                    } else {
-                        format!("Hello @{user} ")
-                    };
-                    st.mentions_edit = TextEdit::new(next);
-                })
-                .build(cx),
-        )
-        .child(Text::new("提示：输入 `@` 呼出成员列表，支持上下键选择、回车插入与 Esc 关闭").secondary().build(cx));
-
-    let d_placement = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(
-            Mentions::new("men-doc-top", &top_seed, users.clone())
-                .placement_top(true)
-                .allow_clear(true)
-                .placeholder("向上展开建议浮层 (placement = top)")
-                .build(cx),
-        );
-
-    let d_prefix = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(
-            Mentions::new("men-doc-prefix", &empty_ed, mixed)
-                .prefixes(vec!["@".into(), "#".into()])
-                .allow_clear(true)
-                .placeholder("输入 @ 提及成员，或输入 # 关联话题")
-                .build(cx),
-        );
-
-    let d_variants = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-v-out", &empty_ed, users.clone()).variant(Variant::Outlined).placeholder("Outlined").build(cx))
-        .child(Mentions::new("men-doc-filled", &empty_ed, users.clone()).variant(Variant::Filled).placeholder("Filled").build(cx))
-        .child(Mentions::new("men-doc-v-none", &empty_ed, users.clone()).variant(Variant::Borderless).placeholder("Borderless").build(cx))
-        .child(Mentions::new("men-doc-v-under", &empty_ed, users.clone()).variant(Variant::Underlined).placeholder("Underlined").build(cx));
-
-    let d_status = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-err", &empty_ed, users.clone()).status(ValidateStatus::Error).placeholder("Error status").build(cx))
-        .child(Mentions::new("men-doc-warn", &empty_ed, users.clone()).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
-
-    let d_ro_size = col()
-        .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-lg", &empty_ed, users.clone()).size(ComponentSize::Large).placeholder("Large (40px)").build(cx))
-        .child(Mentions::new("men-doc-auto", &empty_ed, users.clone()).auto_size(2, 4).allow_clear(true).placeholder("多行自适应高度 (auto_size 2~4)").build(cx))
-        .child(Mentions::new("men-doc-ro", &ro_ed, users.clone()).read_only(true).build(cx))
-        .child(Mentions::new("men-doc-dis", &ro_ed, users).disabled(true).build(cx));
-
-    render_doc_page(
-        meta,
-        s,
-        cx,
-        true,
-        vec![
-            CodeBoxSpec::new("men-basic", "基本使用", "自动检测光标处 `@` 前缀并实时过滤候选成员，支持键鼠选择、一键清除与 Esc 关闭。", "Mentions::new(\"men\", &s.edit, users).allow_clear(true).on_edit(...).on_pick(...).build(&theme, &mut layer)", d_basic),
-            CodeBoxSpec::new("men-placement", "向上展开 (placement = top)", "通过 placement_top(true) 将建议浮层向上弹出，适用于底部聊天输入框场景。", "Mentions::new(\"men\", &edit, users).placement_top(true).build(&theme, &mut layer)", d_placement),
-            CodeBoxSpec::new("men-prefix", "自定义触发字符 (prefix)", "通过 prefixes(vec![\"@\", \"#\"]) 同时监听多种触发前缀字符。", "Mentions::new(\"men\", &edit, opts).prefixes(vec![\"@\".into(), \"#\".into()]).build(&theme, &mut layer)", d_prefix),
-            CodeBoxSpec::new("men-variants", "形态变体", "支持 Outlined / Filled / Borderless / Underlined 四种 Ant Design v6 形态。", "Mentions::new(\"men\", &edit, users).variant(Variant::Filled).build(&theme, &mut layer)", d_variants).ribbon("5.13+"),
-            CodeBoxSpec::new("men-status", "自定义状态", "支持 Error / Warning 校验态边框与焦点光晕。", "Mentions::new(\"men\", &edit, users).status(ValidateStatus::Error).build(&theme, &mut layer)", d_status),
-            CodeBoxSpec::new("men-ro-size", "尺寸、多行自适应、只读与禁用", "支持 Large / Middle / Small 尺寸、auto_size 多行自增高、read_only 与 disabled 状态。", "Mentions::new(\"men\", &edit, users).auto_size(2, 4).build(&theme, &mut layer)", d_ro_size),
-        ],
-        vec![
-            ApiRow::new("suggestions", "可被提及的候选列表", "Vec<String>", "[]"),
-            ApiRow::new("prefix / prefixes", "自定义触发关键字（支持多前缀）", "String / Vec<String>", "[\"@\"]"),
-            ApiRow::new("placement / placement_top", "建议浮层弹出方向", "Side (Bottom | Top)", "Bottom"),
-            ApiRow::new("auto_size / allow_clear", "多行自适应高度 / 一键清除", "Option<(usize, usize)> / bool", "None / false"),
-            ApiRow::new("variant / size / status", "形态变体 / 尺寸 / 校验态", "Variant / ComponentSize / ValidateStatus", "Outlined / Middle / None"),
-            ApiRow::new("read_only / disabled", "只读 / 禁用态", "bool", "false"),
-            ApiRow::new("on_pick / on_clear / on_close", "选中成员 / 清除 / 关闭浮层回调", "Fn(&mut S, ..., &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("dropdownHeight", "提及候选面板最大高度", "f32", "250.0"),
-            TokenRow::new("controlItemWidth", "候选面板最小宽度", "f32", "100.0 (180.0)"),
-            TokenRow::new("zIndexPopup", "弹出菜单层级", "i32", "1050"),
-            TokenRow::new("paddingInline", "输入框水平内边距", "f32", "11.0"),
         ],
     )
 }

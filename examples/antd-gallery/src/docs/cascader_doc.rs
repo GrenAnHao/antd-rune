@@ -247,7 +247,7 @@ pub fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     let d_suffix = col().w_full().max_w(300.0).gap(10.0)
         .child(Cascader::new("cas-doc-suf-1", make_nodes(), Vec::new()).suffix_icon(&icons::SMILE).expand_icon(&icons::PLUS).placeholder("Custom suffix & expandIcon").build(cx))
-        .child(Cascader::new("cas-doc-suf-2", make_nodes(), Vec::new()).prefix(text("Zone").color(cx.theme().primary.base)).suffix(text("Go").color(cx.theme().color_text_tertiary)).build(cx));
+        .child(Cascader::new("cas-doc-suf-2", make_nodes(), Vec::new()).prefix(text("Zone").color(cx.theme().primary.base)).suffix(Slot::render(|ctx| text("Go").color(ctx.theme().color_text_tertiary)).with_search_text("Go")).build(cx));
 
     let d_custom_drop = el().w_full().max_w(300.0).child(
         Cascader::new("cas-doc-custdrop", make_nodes(), Vec::new())

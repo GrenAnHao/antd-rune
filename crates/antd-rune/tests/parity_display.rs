@@ -22,6 +22,13 @@ fn has_key<S: 'static>(rt: &Runtime<S>, key: &str) -> bool {
     rt.elements().into_iter().any(|e| !e.exiting && e.key.as_deref() == Some(key))
 }
 
+fn is_disclosure_visible<S: 'static>(rt: &Runtime<S>, key: &str) -> bool {
+    rt.elements()
+        .into_iter()
+        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+        .is_some_and(|e| e.rect[3] > 1.0 && e.opacity > 0.5)
+}
+
 fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
     let r = rect_of(rt, key);
     let x = r[0] + r[2] * 0.5;
@@ -273,11 +280,16 @@ fn parity_card_collapse_descriptions_empty_statistic() {
     assert!(!rt.has_focus(), "Card tab click must not leave sticky focus");
 
     // Collapse accordion: initially p1 open; clicking p2 closes p1 and opens p2; disabled p3 stays closed
-    assert!(has_key(&rt, "acc-b1") && !has_key(&rt, "acc-b2"));
+    assert!(is_disclosure_visible(&rt, "col-acc/panel-p1") && !is_disclosure_visible(&rt, "col-acc/panel-p2"));
     click_key(&mut rt, "col-acc/hdr-p2");
-    assert!(!has_key(&rt, "acc-b1") && has_key(&rt, "acc-b2"), "Accordion must close p1 when opening p2");
+    rt.frame(0.30);
+    assert!(
+        !is_disclosure_visible(&rt, "col-acc/panel-p1") && is_disclosure_visible(&rt, "col-acc/panel-p2"),
+        "Accordion must close p1 when opening p2"
+    );
     click_key(&mut rt, "col-acc/hdr-p3");
-    assert!(!has_key(&rt, "acc-b3"), "Disabled CollapsePanel must not open");
+    rt.frame(0.30);
+    assert!(!is_disclosure_visible(&rt, "col-acc/panel-p3"), "Disabled CollapsePanel must not open");
 
     // Collapse Small vs Large header height
     let sm_h = rect_of(&rt, "col-acc/hdr-p1")[3];

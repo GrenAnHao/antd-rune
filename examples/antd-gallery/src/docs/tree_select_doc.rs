@@ -183,7 +183,7 @@ pub fn doc_tree_select(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El
 
     let d_suffix = row().flex_wrap().gap(10.0)
         .child(el_w(200.0, TreeSelect::new("ts-doc-suf-1", sample_tree()).suffix_icon(&icons::SMILE).tree_default_expand_all(true).build(cx)))
-        .child(el_w(220.0, TreeSelect::new("ts-doc-suf-2", sample_tree()).prefix("Prefix").suffix(text("Tree").color(cx.theme().primary.base)).tree_default_expand_all(true).build(cx)));
+        .child(el_w(220.0, TreeSelect::new("ts-doc-suf-2", sample_tree()).prefix("Prefix").suffix(Slot::render(|ctx| text("Tree").color(ctx.theme().primary.base)).with_search_text("Tree")).tree_default_expand_all(true).build(cx)));
 
     let d_strategy = col().w_full().gap(10.0)
         .child(

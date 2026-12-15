@@ -1,5 +1,6 @@
-//! Dedicated doc pages for Data Display Part A (`avatar`, `badge`, `calendar`, `card`, `carousel`,
-//! `collapse`, `descriptions`, `empty`, `image`, `list`, `listy`).
+//! Dedicated doc pages for Data Display Part A (`avatar`, `badge`, `calendar`, `card`,
+//! `descriptions`, `empty`, `image`, `list`, `listy`). `carousel` and `collapse` live in
+//! `carousel_doc.rs` and `collapse_doc.rs`.
 
 #[path = "display_a_cards.rs"]
 mod display_a_cards;
@@ -54,8 +55,6 @@ pub fn render(
         "badge" => doc_badge(meta, s, cx),
         "calendar" => doc_calendar(meta, s, cx),
         "card" => display_a_cards::doc_card(meta, s, cx),
-        "carousel" => display_a_cards::doc_carousel(meta, s, cx),
-        "collapse" => display_a_cards::doc_collapse(meta, s, cx),
         "descriptions" => display_a_cards::doc_descriptions(meta, s, cx),
         "empty" => display_a_media::doc_empty(meta, s, cx),
         "image" => display_a_media::doc_image(meta, s, cx),

@@ -30,23 +30,26 @@ pub use avatar_badge::{
 };
 pub use calendar::{Calendar, CalendarMode};
 pub use card::{Card, CardMeta, CardTab, CardType};
-pub use carousel::{Carousel, DotPosition};
-pub use collapse::{Collapse, CollapsePanel};
+pub use carousel::{Carousel, CarouselPart, DotPosition};
+pub use collapse::{
+    Collapse, CollapsePanel, CollapsePart, CollapsibleType, ExpandIconPlacement,
+};
 pub use collapse_desc::{
     Countdown, DescriptionItem, Descriptions, DescriptionsLayout, Empty, Statistic,
     format_statistic_number,
 };
 pub use image::AntImage;
 pub use list_listy::{List, ListItem, ListLayout, Listy};
-pub use popover::{Popover, PopoverTrigger};
+pub use popover::{Popover, PopoverPart, PopoverTrigger};
 pub use qrcode::{QrCode, QrErrorLevel, QrStatus, encode_qr_matrix};
 pub use segmented_timeline::{
-    Segmented, SegmentedOption, SegmentedShape, Timeline, TimelineColor, TimelineItem, TimelineMode,
+    Segmented, SegmentedOption, SegmentedPart, SegmentedShape, Timeline, TimelineColor,
+    TimelineItem, TimelineMode,
 };
 pub use table::{ColumnWidth, SortOrder, Table, TableColumn, TableFilterOption};
 pub use tag::{CheckableTag, Tag, TagColor, TagVariant};
-pub use tooltip::Tooltip;
-pub use tour::{Tour, TourStep, TourType};
+pub use tooltip::{Tooltip, TooltipGroup, TooltipPart, TooltipTrigger};
+pub use tour::{ActionsRenderInfo, Tour, TourGap, TourPart, TourStep, TourType};
 pub use tree::{
     Tree, TreeNode, collect_leaf_keys, compute_node_check_state, toggle_tree_node_checked,
 };

@@ -8,18 +8,18 @@
 "target" = "affix-target"
 
 [alert]
-"basic" = { missing = true }
+"basic" = "alert-basic"
 "style" = "alert-types"
 "filled" = "alert-filled"
 "closable" = "alert-closable"
 "description" = "alert-desc"
-"icon" = { missing = true }
+"icon" = "alert-icon"
 "banner" = { rune = "alert-banner", iframe = 250 }
-"loop-banner" = "alert-banner"
-"smooth-closed" = { missing = true }
-"error-boundary" = { missing = true }
+"loop-banner" = "alert-loop-banner"
+"smooth-closed" = "alert-smooth-closed"
+"error-boundary" = "alert-error-boundary"
 "action" = "alert-action"
-"custom-title-alignment" = { missing = true }
+"custom-title-alignment" = "alert-custom-title-alignment"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -28,10 +28,10 @@
 "horizontal" = { rune = "anchor-horiz", iframe = 200 }
 "static" = "anchor-onclick"
 "onClick" = "anchor-onclick"
-"customizeHighlight" = { missing = true }
-"targetOffset" = { missing = true }
+"customizeHighlight" = "anchor-customize-highlight"
+"targetOffset" = "anchor-target-offset"
 "onChange" = "anchor-onchange"
-"replace" = { missing = true }
+"replace" = "anchor-replace"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -90,11 +90,11 @@
 [breadcrumb]
 "basic" = "bc-basic"
 "withIcon" = "bc-icon"
-"withParams" = { missing = true }
+"withParams" = "bc-with-params"
 "separator" = "bc-sep"
 "overlay" = "bc-overlay"
 "separator-component" = "bc-sep-ind"
-"debug-routes" = { missing = true }
+"debug-routes" = "bc-debug-routes"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -148,31 +148,31 @@
 "basic" = "car-basic"
 "placement" = "car-placement"
 "autoplay" = "car-autoplay"
-"fade" = { missing = true }
-"arrows" = { missing = true }
-"dot-duration" = { missing = true }
+"fade" = "car-fade"
+"arrows" = "car-arrows"
+"dot-duration" = "car-dot-duration"
 
 [cascader]
 "basic" = "cas-basic"
-"default-value" = { missing = true }
-"custom-trigger" = { missing = true }
-"hover" = { missing = true }
+"default-value" = "cas-default-value"
+"custom-trigger" = "cas-custom-trigger"
+"hover" = "cas-hover"
 "disabled-option" = "cas-disabled"
-"change-on-select" = { missing = true }
+"change-on-select" = "cas-cos"
 "multiple" = "cas-multiple"
-"showCheckedStrategy" = { missing = true }
-"size" = { missing = true }
-"custom-render" = { missing = true }
-"search" = { missing = true }
-"lazy" = { missing = true }
-"fields-name" = { missing = true }
-"suffix" = { missing = true }
-"custom-dropdown" = { missing = true }
-"placement" = { missing = true }
+"showCheckedStrategy" = "cas-show-checked-strategy"
+"size" = "cas-size"
+"custom-render" = "cas-custom-render"
+"search" = "cas-search"
+"lazy" = "cas-lazy"
+"fields-name" = "cas-fields-name"
+"suffix" = "cas-suffix"
+"custom-dropdown" = "cas-custom-dropdown"
+"placement" = "cas-placement"
 "variant" = "cas-variants"
 "status" = "cas-status"
 "style-class" = { skip = "no-css-class-model" }
-"panel" = { missing = true }
+"panel" = "cas-panel"
 "_semantic" = { skip = "no-css-class-model" }
 
 [checkbox]
@@ -190,31 +190,31 @@
 "basic" = "col-basic"
 "size" = "col-size"
 "accordion" = "col-accordion"
-"mix" = { missing = true }
-"borderless" = { missing = true }
-"custom" = { missing = true }
-"icon" = { missing = true }
-"noarrow" = { missing = true }
-"extra" = { missing = true }
+"mix" = "col-mix"
+"borderless" = "col-borderless"
+"custom" = "col-custom"
+"icon" = "col-icon"
+"noarrow" = "col-noarrow"
+"extra" = "col-extra"
 "ghost" = "col-ghost"
-"collapsible" = { skip = "no-css-class-model" }
+"collapsible" = "col-collapsible"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
 [color-picker]
 "base" = "cp-basic"
 "size" = "cp-size"
-"controlled" = { missing = true }
-"line-gradient" = { missing = true }
+"controlled" = "cp-controlled"
+"line-gradient" = "cp-line-gradient"
 "text-render" = "cp-alpha-clear"
 "disabled" = "cp-size"
 "disabled-alpha" = "cp-alpha-clear"
 "allowClear" = "cp-alpha-clear"
-"trigger" = { missing = true }
-"trigger-event" = { missing = true }
+"trigger" = "cp-trigger"
+"trigger-event" = "cp-trigger-event"
 "format" = "cp-format"
 "presets" = "cp-presets"
-"panel-render" = { missing = true }
+"panel-render" = "cp-panel-render"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -276,15 +276,15 @@
 "_semantic" = { skip = "no-css-class-model" }
 
 [drawer]
-"basic-right" = { missing = true }
+"basic-right" = "drw-basic"
 "placement" = "drw-placement"
-"resizable" = { missing = true }
+"resizable" = "drw-resizable"
 "loading" = "drw-loading"
-"extra" = { missing = true }
-"render-in-current" = { missing = true }
-"form-in-drawer" = { missing = true }
+"extra" = "drw-extra"
+"render-in-current" = "drw-render-in-current"
+"form-in-drawer" = "drw-form"
 "user-profile" = { skip = "no-css-class-model" }
-"multi-level-drawer" = { missing = true }
+"multi-level-drawer" = "drw-multi-level"
 "size" = "drw-size"
 "mask" = "drw-mask"
 "closable-placement" = "drw-mask"
@@ -449,19 +449,19 @@
 
 [input-number]
 "basic" = "num-basic"
-"size" = { missing = true }
-"disabled" = { missing = true }
-"allow-clear" = { missing = true }
+"size" = "num-size"
+"disabled" = "num-disabled"
+"allow-clear" = "num-allow-clear"
 "digit" = "num-digit"
 "formatter" = "num-formatter"
 "keyboard" = "num-keyboard"
-"change-on-wheel" = { missing = true }
+"change-on-wheel" = "num-wheel"
 "variant" = "num-variants"
-"spinner" = { missing = true }
-"out-of-range" = { missing = true }
+"spinner" = "num-spinner"
+"out-of-range" = "num-out-of-range"
 "presuffix" = "num-presuffix"
 "status" = "num-status"
-"focus" = { missing = true }
+"focus" = "num-focus"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -517,13 +517,13 @@
 "basic" = "men-basic"
 "size" = "men-ro-size"
 "variant" = "men-variants"
-"async" = { skip = "no-css-class-model" }
-"form" = { missing = true }
+"async" = "men-async"
+"form" = "men-form"
 "prefix" = "men-prefix"
-"readonly" = { missing = true }
+"readonly" = "men-readonly"
 "placement" = "men-placement"
-"popupRender" = { missing = true }
-"allowClear" = { missing = true }
+"popupRender" = "men-popup-render"
+"allowClear" = "men-allow-clear"
 "autoSize" = "men-ro-size"
 "status" = "men-status"
 "style-class" = { skip = "no-css-class-model" }
@@ -544,47 +544,47 @@
 "_semantic" = { skip = "no-css-class-model" }
 
 [message]
-"hooks" = { missing = true }
-"other" = { missing = true }
+"hooks" = "msg-thenable"
+"other" = "msg-types"
 "duration" = "msg-duration"
-"stack" = { missing = true }
-"loading" = { missing = true }
-"thenable" = { missing = true }
+"stack" = "msg-stack"
+"loading" = "msg-thenable"
+"thenable" = "msg-thenable"
 "style-class" = { skip = "no-css-class-model" }
-"update" = { missing = true }
-"info" = { missing = true }
+"update" = "msg-thenable"
+"info" = "msg-types"
 "_semantic" = { skip = "no-css-class-model" }
 
 [modal]
 "basic" = "modal-basic"
 "async" = "modal-async"
 "footer" = "modal-pos-width"
-"mask" = { missing = true }
+"mask" = "modal-mask"
 "loading" = "modal-async"
-"footer-render" = { missing = true }
-"hooks" = { missing = true }
-"locale" = { missing = true }
-"manual" = { missing = true }
+"footer-render" = "modal-render"
+"hooks" = "modal-queue"
+"locale" = "modal-render"
+"manual" = "modal-queue"
 "position" = "modal-pos-width"
-"button-props" = { missing = true }
-"modal-render" = { missing = true }
+"button-props" = "modal-render"
+"modal-render" = "modal-render"
 "width" = "modal-pos-width"
 "static-info" = "modal-methods"
 "confirm" = "modal-methods"
-"confirm-router" = { missing = true }
+"confirm-router" = "modal-queue"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
 [notification]
-"hooks" = { missing = true }
-"duration" = { missing = true }
+"hooks" = "ntf-with-btn"
+"duration" = "ntf-progress"
 "with-icon" = "ntf-basic"
-"with-btn" = { missing = true }
-"custom-icon" = { missing = true }
+"with-btn" = "ntf-with-btn"
+"custom-icon" = "ntf-with-btn"
 "placement" = "ntf-placement"
-"update" = { missing = true }
-"stack" = { missing = true }
-"show-with-progress" = { missing = true }
+"update" = "ntf-progress"
+"stack" = "ntf-stack"
+"show-with-progress" = "ntf-with-btn"
 "basic" = "ntf-basic"
 "progress-color" = { skip = "no-css-class-model" }
 "style-class" = { skip = "no-css-class-model" }
@@ -608,13 +608,13 @@
 
 [popconfirm]
 "basic" = "popc-basic"
-"locale" = { missing = true }
+"locale" = "popc-locale"
 "placement" = "popc-placements"
-"shift" = { missing = true }
-"dynamic-trigger" = { missing = true }
+"shift" = "popc-shift"
+"dynamic-trigger" = "popc-cond"
 "icon" = "popc-icon"
-"async" = { missing = true }
-"promise" = { missing = true }
+"async" = "popc-promise"
+"promise" = "popc-promise"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -623,9 +623,9 @@
 "triggerType" = "pop-triggers"
 "placement" = "pop-placement"
 "arrow" = "pop-triggers"
-"shift" = { missing = true }
+"shift" = "pop-shift"
 "control" = "pop-basic"
-"hover-with-click" = { missing = true }
+"hover-with-click" = "pop-hover-with-click"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -635,16 +635,16 @@
 "line-mini" = "prog-circle"
 "circle-micro" = "prog-circle"
 "circle-mini" = "prog-circle"
-"dynamic" = { missing = true }
+"dynamic" = "prog-dynamic"
 "format" = "prog-format"
 "dashboard" = "prog-dashboard"
-"segment" = { missing = true }
+"segment" = "prog-segment"
 "linecap" = "prog-line"
 "gradient-line" = "prog-gradient"
 "steps" = "prog-steps"
 "circle-steps" = "prog-circle"
-"size" = { missing = true }
-"info-position" = { missing = true }
+"size" = "prog-size"
+"info-position" = "prog-info-position"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -668,9 +668,9 @@
 "radiogroup" = "radio-group"
 "radiogroup-more" = "radio-group"
 "radiogroup-block" = "radio-block"
-"radiogroup-options" = { missing = true }
+"radiogroup-options" = "radio-options"
 "radiobutton" = "radio-button"
-"radiogroup-with-name" = { missing = true }
+"radiogroup-with-name" = "radio-with-name"
 "size" = "radio-size"
 "radiobutton-solid" = "radio-button"
 "style-class" = { skip = "no-css-class-model" }
@@ -678,22 +678,22 @@
 "_semantic_group" = { skip = "no-css-class-model" }
 
 [rate]
-"basic" = { missing = true }
+"basic" = "rate-basic"
 "size" = "rate-size"
 "half" = "rate-half"
-"text" = { missing = true }
-"disabled" = { missing = true }
+"text" = "rate-tooltips"
+"disabled" = "rate-disabled"
 "clear" = "rate-clear"
-"character" = { missing = true }
-"character-function" = { missing = true }
+"character" = "rate-char"
+"character-function" = "rate-char-fn"
 
 [result]
-"success" = { missing = true }
-"info" = { missing = true }
-"warning" = { missing = true }
-"403" = { missing = true }
-"404" = { missing = true }
-"500" = { missing = true }
+"success" = "res-success"
+"info" = "res-info"
+"warning" = "res-warning"
+"403" = "res-403"
+"404" = "res-404"
+"500" = "res-500"
 "error" = { skip = "no-css-class-model" }
 "customIcon" = "res-custom"
 "style-class" = { skip = "no-css-class-model" }
@@ -703,55 +703,55 @@
 "basic" = "seg-basic"
 "vertical" = "seg-vertical"
 "block" = "seg-block-icon"
-"shape" = { missing = true }
-"disabled" = { missing = true }
-"controlled" = { missing = true }
-"custom" = { missing = true }
-"dynamic" = { missing = true }
-"size" = { missing = true }
-"with-icon" = { missing = true }
-"icon-only" = { missing = true }
-"with-name" = { missing = true }
+"shape" = "seg-shape"
+"disabled" = "seg-disabled"
+"controlled" = "seg-controlled"
+"custom" = "seg-custom"
+"dynamic" = "seg-dynamic"
+"size" = "seg-size"
+"with-icon" = "seg-with-icon"
+"icon-only" = "seg-icon-only"
+"with-name" = "seg-with-name"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
 [select]
 "basic" = "sel-single"
 "search" = "sel-single"
-"search-filter-option" = { missing = true }
-"search-multi-field" = { missing = true }
+"search-filter-option" = "sel-search-filter-option"
+"search-multi-field" = "sel-search-multi-field"
 "multiple" = "sel-multi"
 "size" = "sel-size-status"
-"option-render" = { missing = true }
-"search-sort" = { missing = true }
+"option-render" = "sel-option-render"
+"search-sort" = "sel-search-sort"
 "tags" = "sel-tags"
 "optgroup" = "sel-tags"
-"coordinate" = { missing = true }
-"label-in-value" = { missing = true }
-"automatic-tokenization" = { missing = true }
-"custom-tokenization" = { missing = true }
-"select-users" = { missing = true }
-"suffix" = { missing = true }
-"custom-dropdown-menu" = { missing = true }
-"hide-selected" = { missing = true }
+"coordinate" = "sel-coordinate"
+"label-in-value" = "sel-label-in-value"
+"automatic-tokenization" = "sel-automatic-tokenization"
+"custom-tokenization" = "sel-custom-tokenization"
+"select-users" = "sel-select-users"
+"suffix" = "sel-suffix"
+"custom-dropdown-menu" = "sel-custom-dropdown"
+"hide-selected" = "sel-hide-selected"
 "variant" = "sel-variants"
-"custom-tag-render" = { missing = true }
-"custom-label-render" = { missing = true }
-"responsive" = { missing = true }
-"big-data" = { missing = true }
+"custom-tag-render" = "sel-custom-tag-render"
+"custom-label-render" = "sel-custom-label-render"
+"responsive" = "sel-responsive"
+"big-data" = "sel-big-data"
 "status" = "sel-size-status"
-"placement" = { missing = true }
+"placement" = "sel-placement"
 "maxCount" = "sel-multi"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
 [skeleton]
-"basic" = { missing = true }
+"basic" = "skel-basic"
 "complex" = "skel-complex"
-"active" = { missing = true }
+"active" = "skel-active"
 "element" = "skel-element"
 "children" = "skel-sub"
-"list" = { missing = true }
+"list" = "skel-list"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 "_semantic_element" = { skip = "no-css-class-model" }
@@ -760,16 +760,16 @@
 "basic" = "sld-basic"
 "input-number" = "sld-input-sync"
 "icon-slider" = { skip = "no-css-class-model" }
-"tip-formatter" = { missing = true }
-"event" = { missing = true }
+"tip-formatter" = "sld-tip-formatter"
+"event" = "sld-event"
 "mark" = "sld-marks"
 "vertical" = "sld-vertical"
-"show-tooltip" = { missing = true }
+"show-tooltip" = "sld-show-tooltip"
 "reverse" = "sld-tip-reverse"
 "draggableTrack" = "sld-draggable-track"
-"multiple" = { missing = true }
-"editable" = { missing = true }
-"disabled-handle" = { missing = true }
+"multiple" = "sld-multiple"
+"editable" = "sld-editable"
+"disabled-handle" = "sld-disabled-handle"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -791,7 +791,7 @@
 "size" = "spin-sizes"
 "nested" = "spin-nested"
 "tip" = "spin-tip"
-"delayAndDebounce" = { missing = true }
+"delayAndDebounce" = "spin-delay"
 "custom-indicator" = "spin-custom-indicator"
 "percent" = "spin-percent"
 "style-class" = { skip = "no-css-class-model" }
@@ -906,9 +906,9 @@
 "popupRender-Search" = { skip = "no-css-class-model" }
 "card" = "tabs-card"
 "editable-card" = "tabs-editable"
-"custom-add-trigger" = { missing = true }
-"custom-tab-bar" = { missing = true }
-"custom-tab-bar-node" = { missing = true }
+"custom-add-trigger" = "tabs-custom-add-trigger"
+"custom-tab-bar" = "tabs-custom-tab-bar"
+"custom-tab-bar-node" = "tabs-custom-tab-bar-node"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -928,18 +928,18 @@
 [time-picker]
 "basic" = "tp-basic"
 "value" = "tp-basic"
-"size" = { missing = true }
-"need-confirm" = { missing = true }
-"disabled" = { missing = true }
-"hide-column" = { missing = true }
-"interval-options" = { missing = true }
-"addon" = { missing = true }
-"12hours" = { missing = true }
-"change-on-scroll" = { missing = true }
-"range-picker" = { missing = true }
+"size" = "tp-size"
+"need-confirm" = "tp-need-confirm"
+"disabled" = "tp-disabled"
+"hide-column" = "tp-hide-column"
+"interval-options" = "tp-interval-options"
+"addon" = "tp-addon"
+"12hours" = "tp-12hours"
+"change-on-scroll" = "tp-change-on-scroll"
+"range-picker" = "tp-range-picker"
 "variant" = "tp-variants"
 "status" = "tp-size-status"
-"suffix" = { missing = true }
+"suffix" = "tp-suffix"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -960,25 +960,25 @@
 
 [tooltip]
 "basic" = "tt-basic"
-"smooth-transition" = { missing = true }
+"smooth-transition" = "tt-smooth-transition"
 "placement" = "tt-basic"
 "arrow" = "tt-basic"
-"shift" = { missing = true }
-"force-align" = { missing = true }
+"shift" = "tt-shift"
+"force-align" = "tt-shift"
 "colorful" = "tt-colorful"
-"disabled" = { missing = true }
-"wrap-custom-component" = { missing = true }
+"disabled" = "tt-disabled"
+"wrap-custom-component" = "tt-disabled"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
 [tour]
 "basic" = "tour-basic"
-"non-modal" = { missing = true }
-"placement" = { missing = true }
-"mask" = { missing = true }
-"indicator" = { missing = true }
-"actions-render" = { missing = true }
-"gap" = { missing = true }
+"non-modal" = "tour-non-modal"
+"placement" = "tour-placement"
+"mask" = "tour-mask"
+"indicator" = "tour-indicator"
+"actions-render" = "tour-actions-render"
+"gap" = "tour-gap"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 
@@ -1015,15 +1015,15 @@
 [tree-select]
 "basic" = "ts-basic"
 "multiple" = "ts-multi"
-"treeData" = { missing = true }
+"treeData" = "ts-treedata"
 "checkable" = "ts-checkable"
-"async" = { missing = true }
+"async" = "ts-async"
 "treeLine" = "ts-checkable"
-"placement" = { missing = true }
+"placement" = "ts-placement"
 "variant" = "ts-variants"
-"status" = { missing = true }
+"status" = "ts-status"
 "maxCount" = "ts-multi"
-"suffix" = { missing = true }
+"suffix" = "ts-suffix"
 "style-class" = { skip = "no-css-class-model" }
 "_semantic" = { skip = "no-css-class-model" }
 

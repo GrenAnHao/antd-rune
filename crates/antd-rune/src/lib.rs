@@ -27,7 +27,7 @@ pub mod wave;
 pub use app_root::{
     AntApp, AppFeedback, AppModalDialog, configure_cx, default_font_families, default_font_smoothing,
 };
-pub use context::UiCtx;
+pub use context::{FieldScope, UiCtx};
 pub use data_display::*;
 pub use data_entry::*;
 pub use feedback::*;
@@ -65,7 +65,7 @@ pub mod prelude {
     pub use crate::app_root::{
         AntApp, AppFeedback, configure_cx, default_font_families, default_font_smoothing,
     };
-    pub use crate::context::UiCtx;
+    pub use crate::context::{FieldScope, UiCtx};
     pub use crate::data_display::*;
     pub use crate::data_entry::*;
     pub use crate::feedback::*;

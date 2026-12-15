@@ -1,5 +1,6 @@
-//! Dedicated doc pages for Data Display Part B (`popover`, `qrcode`, `segmented`, `statistic`,
-//! `table`, `tag`, `timeline`, `tooltip`, `tour`, `tree`).
+//! Dedicated doc pages for Data Display Part B (`qrcode`, `statistic`, `table`, `tag`,
+//! `timeline`, `tree`). `popover`, `segmented`, `tooltip`, and `tour` live in standalone
+//! `*_doc.rs` files.
 
 #[path = "display_b_table.rs"]
 mod display_b_table;
@@ -8,7 +9,7 @@ mod display_b_nav;
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{El, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -17,23 +18,15 @@ use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
 struct DisplayBDemoState {
-    pop_arrow: bool,
-    pop_active_place: Option<Placement>,
     qr_size: f32,
     qr_level: QrErrorLevel,
-    seg_shape_size: ComponentSize,
-    seg_vertical_val: String,
 }
 
 impl Default for DisplayBDemoState {
     fn default() -> Self {
         Self {
-            pop_arrow: true,
-            pop_active_place: None,
             qr_size: 160.0,
             qr_level: QrErrorLevel::H,
-            seg_shape_size: ComponentSize::Middle,
-            seg_vertical_val: "List".into(),
         }
     }
 }
@@ -48,227 +41,13 @@ fn mutate_b(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut DisplayBDemoSt
 
 pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     match meta.slug {
-        "popover" => doc_popover(meta, s, cx),
         "qrcode" => doc_qrcode(meta, s, cx),
-        "segmented" => doc_segmented(meta, s, cx),
         "statistic" => display_b_table::doc_statistic(meta, s, cx),
         "table" => display_b_table::doc_table(meta, s, cx),
         "tag" => display_b_table::doc_tag(meta, s, cx),
         "timeline" => display_b_nav::doc_timeline(meta, s, cx),
-        "tooltip" => display_b_nav::doc_tooltip(meta, s, cx),
-        "tour" => display_b_nav::doc_tour(meta, s, cx),
         _ => display_b_nav::doc_tree(meta, s, cx),
     }
-}
-
-fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
-    row()
-        .gap(6.0)
-        .center_y()
-        .child(sw)
-        .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
-}
-
-fn doc_popover(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
-    let theme = cx.theme();
-    let st = read_b(cx);
-    let sel_tint = theme.primary.base.alpha(0.22);
-
-    let content = col()
-        .w_full()
-        .gap(8.0)
-        .child(
-            text("支持多行自动折行与文本选择复制，定宽卡片确保内容永远不会溢出底部内边距。")
-                .w_full()
-                .font(theme.font_base())
-                .color(theme.color_text)
-                .selectable(true)
-                .selection_color(sel_tint)
-                .wrap(),
-        )
-        .child(
-            row().w_full().justify_end().child(
-                Button::new("Close")
-                    .key("pop-doc-inner-close")
-                    .size(ComponentSize::Small)
-                    .link_btn()
-                    .on_press(|g: &mut GalleryState| g.popover_open = false)
-                    .build(cx),
-            ),
-        );
-
-    let d_basic = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(
-            Popover::new(
-                "pop-doc-main",
-                Button::new("Click me 弹出气泡卡片")
-                    .key("pop-doc-btn")
-                    .primary()
-                    .on_press(|g: &mut GalleryState| g.popover_open = !g.popover_open)
-                    .build(cx),
-                content,
-            )
-            .title("Title · 气泡卡片标题")
-            .width(256.0)
-            .open(s.popover_open)
-            .on_close(|g: &mut GalleryState, _| g.popover_open = false)
-            .build(cx),
-        )
-        .child(
-            text("点击按钮打开气泡卡片，支持点击遮罩外部或按 Escape 键收起并自动归还焦点。")
-                .grow(1.0)
-                .min_w(0.0)
-                .font(theme.font_base())
-                .color(theme.color_text_secondary)
-                .wrap(),
-        );
-
-    let trigger_body = |msg: &'static str| {
-        col().gap(4.0).child(text(msg).font(theme.font_base()).color(theme.color_text).wrap())
-    };
-    let d_triggers = col()
-        .gap(12.0)
-        .child(labeled_switch(
-            Switch::new("pop-arr-sw", st.pop_arrow)
-                .label("显示指示箭头 (arrow)")
-                .on_change(|g: &mut GalleryState| mutate_b(g, "popover", |d| d.pop_arrow = !d.pop_arrow))
-                .build(cx),
-            "显示箭头 (arrow)",
-            theme,
-        ))
-        .child(
-            row()
-                .flex_wrap()
-                .gap(10.0)
-                .center_y()
-                .child(
-                    Popover::new(
-                        "pop-trig-hover",
-                        Button::new("Hover me").key("pop-t-hov-btn").build(cx),
-                        trigger_body("悬停 / 点击触发的气泡内容。"),
-                    )
-                    .title("Hover Trigger")
-                    .arrow(st.pop_arrow)
-                    .trigger_mode(PopoverTrigger::Hover)
-                    .build(cx),
-                )
-                .child(
-                    Popover::new(
-                        "pop-trig-focus",
-                        Button::new("Focus me").key("pop-t-foc-btn").build(cx),
-                        trigger_body("聚焦 / 点击触发的气泡内容。"),
-                    )
-                    .title("Focus Trigger")
-                    .arrow(st.pop_arrow)
-                    .trigger_mode(PopoverTrigger::Focus)
-                    .build(cx),
-                )
-                .child(
-                    Popover::new(
-                        "pop-trig-click",
-                        Button::new("Click me").key("pop-t-clk-btn").build(cx),
-                        trigger_body("非受控点击切换，Escape 或点击遮罩关闭。"),
-                    )
-                    .title("Click Trigger")
-                    .arrow(st.pop_arrow)
-                    .trigger_mode(PopoverTrigger::Click)
-                    .build(cx),
-                ),
-        );
-
-    let place_btn = |key: &str, lbl: &str, pl: Placement| {
-        let is_open = st.pop_active_place == Some(pl);
-        let btn = Button::new(lbl)
-            .key(format!("pop-pl-btn-{key}"))
-            .size(ComponentSize::Small)
-            .on_press(move |g: &mut GalleryState| {
-                mutate_b(g, "popover", |d| {
-                    d.pop_active_place = if d.pop_active_place == Some(pl) { None } else { Some(pl) };
-                });
-            })
-            .build(cx)
-            .w(76.0);
-        Popover::new(
-            format!("pop-pl-{key}"),
-            btn,
-            col()
-                .gap(4.0)
-                .child(text(format!("Placement: {pl:?}")).font(theme.font_base()).color(theme.color_text))
-                .child(text("使用 .anchored_fit(...) 防止视口裁切。").font(theme.font_sm()).color(theme.color_text_secondary).wrap()),
-        )
-        .title("Title")
-        .width(210.0)
-        .placement(pl)
-        .arrow(st.pop_arrow)
-        .open(is_open)
-        .on_close(|g: &mut GalleryState, _| mutate_b(g, "popover", |d| d.pop_active_place = None))
-        .build(cx)
-    };
-
-    let d_placement = col()
-        .w_full()
-        .items_center()
-        .gap(8.0)
-        .child(
-            row()
-                .gap(8.0)
-                .child(place_btn("tl", "TL", Placement::TopLeft))
-                .child(place_btn("top", "Top", Placement::Top))
-                .child(place_btn("tr", "TR", Placement::TopRight)),
-        )
-        .child(
-            row()
-                .w(360.0)
-                .justify_between()
-                .child(
-                    col()
-                        .gap(8.0)
-                        .child(place_btn("lt", "LT", Placement::LeftTop))
-                        .child(place_btn("left", "Left", Placement::Left))
-                        .child(place_btn("lb", "LB", Placement::LeftBottom)),
-                )
-                .child(
-                    col()
-                        .gap(8.0)
-                        .child(place_btn("rt", "RT", Placement::RightTop))
-                        .child(place_btn("right", "Right", Placement::Right))
-                        .child(place_btn("rb", "RB", Placement::RightBottom)),
-                ),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .child(place_btn("bl", "BL", Placement::BottomLeft))
-                .child(place_btn("bot", "Bottom", Placement::Bottom))
-                .child(place_btn("br", "BR", Placement::BottomRight)),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        cx,
-        true,
-        vec![
-            CodeBoxSpec::new("pop-basic", "基本气泡卡片与浮层内关闭", "触发器紧贴按钮零漂移，支持多行折行、文本选择、浮层内 Close 按钮与 Escape 退出。", "Popover::new(\"pop\", trigger, content).title(\"Title\").width(256.0).open(s.open).on_close(...).build(&theme, &mut layer)", d_basic),
-            CodeBoxSpec::new("pop-triggers", "触发方式与箭头显隐 (Click / Hover / Focus)", "支持三种触发语义、arrow 开关及省略 .open(...) 时的非受控点击回退。", "Popover::new(\"pop\", trigger, content).trigger_mode(PopoverTrigger::Click).arrow(true).build(&theme, &mut layer)", d_triggers),
-            CodeBoxSpec::new("pop-placement", "12 种锚定方位 (Placement)", "点击任意方位按钮预览对应箭头方向与 .anchored_fit(...) 贴边自适应。", "Popover::new(\"pop\", trigger, content).placement(Placement::TopRight).build(&theme, &mut layer)", d_placement),
-        ],
-        vec![
-            ApiRow::new("title / width", "卡片粗体标题与定宽（最小 177px）", "String / f32", "None / 240.0"),
-            ApiRow::new("placement", "12 种气泡锚定位置与箭头对齐", "Placement", "Top"),
-            ApiRow::new("trigger_mode", "触发方式语义（Click | Hover | Focus）", "PopoverTrigger", "Click"),
-            ApiRow::new("arrow", "是否显示 8×8 旋转指示箭头", "bool", "true"),
-            ApiRow::new("open / on_close", "受控可见性与关闭回调（省略 open 时自动非受控切换）", "Option<bool> / Fn", "None"),
-        ],
-        vec![
-            TokenRow::new("titleMinWidth", "气泡卡片标题区最小宽度", "f32", "177.0"),
-            TokenRow::new("color_bg_elevated", "气泡卡片浮层底色", "Color", "#FFFFFF / #1F1F1F"),
-            TokenRow::new("border_radius_lg", "气泡卡片圆角", "f32", "8.0"),
-        ],
-    )
 }
 
 fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
@@ -449,196 +228,6 @@ fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         vec![
             TokenRow::new("QRCodeCoverBackgroundColor", "过期/加载遮罩底色", "Color", "colorBgContainer @ 96%"),
             TokenRow::new("padding_sm / border_radius_lg", "静区内边距与外框圆角", "f32", "12.0 / 8.0"),
-        ],
-    )
-}
-
-fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
-    let st = read_b(cx);
-    let sz_key = match st.seg_shape_size {
-        ComponentSize::Small => "small",
-        ComponentSize::Middle => "middle",
-        ComponentSize::Large => "large",
-    };
-
-    let d_basic = col()
-        .gap(12.0)
-        .child(
-            Segmented::new(
-                "seg-doc-1",
-                vec![
-                    SegmentedOption::new("Daily", "Daily"),
-                    SegmentedOption::new("Weekly", "Weekly"),
-                    SegmentedOption::new("Monthly", "Monthly"),
-                    SegmentedOption::new("Yearly", "Yearly").disabled(true),
-                ],
-                s.segmented_val.clone(),
-            )
-            .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-            .build(cx),
-        )
-        .child(
-            Segmented::new(
-                "seg-doc-disabled-all",
-                vec![
-                    SegmentedOption::new("Map", "Map"),
-                    SegmentedOption::new("Transit", "Transit"),
-                    SegmentedOption::new("Satellite", "Satellite"),
-                ],
-                "Map",
-            )
-            .disabled(true)
-            .build(cx),
-        )
-        .child(
-            row()
-                .flex_wrap()
-                .gap(10.0)
-                .center_y()
-                .child(
-                    Segmented::new(
-                        "seg-doc-sm",
-                        vec![SegmentedOption::new("Daily", "Small"), SegmentedOption::new("Weekly", "Option")],
-                        s.segmented_val.clone(),
-                    )
-                    .size(ComponentSize::Small)
-                    .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-                    .build(cx),
-                )
-                .child(
-                    Segmented::new(
-                        "seg-doc-lg",
-                        vec![SegmentedOption::new("Daily", "Large"), SegmentedOption::new("Weekly", "Option")],
-                        s.segmented_val.clone(),
-                    )
-                    .size(ComponentSize::Large)
-                    .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-                    .build(cx),
-                ),
-        );
-
-    let d_block_icon = col()
-        .gap(12.0)
-        .child(
-            Segmented::new(
-                "seg-doc-ic",
-                vec![
-                    SegmentedOption::new("Daily", "List").icon(&icons::TABLE_ICON),
-                    SegmentedOption::new("Weekly", "Kanban").icon(&icons::APPSTORE),
-                    SegmentedOption::new("Monthly", "Timeline").icon(&icons::CLOCK_CIRCLE),
-                ],
-                s.segmented_val.clone(),
-            )
-            .block(true)
-            .on_change(|g: &mut GalleryState, v, _| g.segmented_val = v.to_owned())
-            .build(cx),
-        )
-        .child(
-            row()
-                .flex_wrap()
-                .gap(12.0)
-                .center_y()
-                .child(
-                    Segmented::new(
-                        "seg-doc-icon-only",
-                        vec![
-                            SegmentedOption::icon_only("list", &icons::UNORDERED_LIST),
-                            SegmentedOption::icon_only("kanban", &icons::APPSTORE),
-                        ],
-                        "list",
-                    )
-                    .build(cx),
-                )
-                .child(
-                    Segmented::new(
-                        "seg-doc-round",
-                        vec![
-                            SegmentedOption::icon_only("light", &icons::SUN),
-                            SegmentedOption::icon_only("dark", &icons::MOON),
-                        ],
-                        "light",
-                    )
-                    .shape(SegmentedShape::Round)
-                    .size(st.seg_shape_size)
-                    .build(cx),
-                )
-                .child(
-                    Segmented::new(
-                        "seg-round-sz",
-                        vec![
-                            SegmentedOption::new("small", "Small"),
-                            SegmentedOption::new("middle", "Middle"),
-                            SegmentedOption::new("large", "Large"),
-                        ],
-                        sz_key,
-                    )
-                    .size(ComponentSize::Small)
-                    .on_change(|g: &mut GalleryState, v, _| {
-                        mutate_b(g, "segmented", |d| {
-                            d.seg_shape_size = match v {
-                                "small" => ComponentSize::Small,
-                                "large" => ComponentSize::Large,
-                                _ => ComponentSize::Middle,
-                            };
-                        });
-                    })
-                    .build(cx),
-                ),
-        );
-
-    let d_vertical = row()
-        .flex_wrap()
-        .gap(20.0)
-        .items_start()
-        .child(
-            Segmented::new(
-                "seg-doc-vert-ic",
-                vec![
-                    SegmentedOption::icon_only("List", &icons::UNORDERED_LIST),
-                    SegmentedOption::icon_only("Kanban", &icons::APPSTORE),
-                ],
-                st.seg_vertical_val.clone(),
-            )
-            .vertical(true)
-            .on_change(|g: &mut GalleryState, v, _| mutate_b(g, "segmented", |d| d.seg_vertical_val = v.to_owned()))
-            .build(cx),
-        )
-        .child(
-            Segmented::new(
-                "seg-doc-vert-txt",
-                vec![
-                    SegmentedOption::new("List", "List View").icon(&icons::UNORDERED_LIST),
-                    SegmentedOption::new("Kanban", "Kanban Board").icon(&icons::APPSTORE),
-                    SegmentedOption::new("Calendar", "Calendar").icon(&icons::CALENDAR),
-                ],
-                st.seg_vertical_val.clone(),
-            )
-            .vertical(true)
-            .on_change(|g: &mut GalleryState, v, _| mutate_b(g, "segmented", |d| d.seg_vertical_val = v.to_owned()))
-            .build(cx),
-        );
-
-    render_doc_page(
-        meta,
-        s,
-        cx,
-        true,
-        vec![
-            CodeBoxSpec::new("seg-basic", "基本、整体/单项禁用与三种尺寸", "支持整体 disabled(true) 与单项禁用，Small / Middle / Large 三档圆角与高度自动匹配。", "Segmented::new(\"seg\", options, s.val.clone()).size(ComponentSize::Small).build(&theme)", d_basic),
-            CodeBoxSpec::new("seg-block-icon", "Block 撑满、图标、纯图标与胶囊形状 (Round)", "支持 block(true) 等宽均分、SegmentedOption::icon_only 纯图标项及 SegmentedShape::Round 胶囊外形。", "Segmented::new(\"seg-r\", opts, \"light\").shape(SegmentedShape::Round).build(&theme)", d_block_icon),
-            CodeBoxSpec::new("seg-vertical", "垂直方向 (vertical)", "开启 .vertical(true) 纵向排布分段选项（支持纯图标与图标+文本）。", "Segmented::new(\"seg-v\", opts, val).vertical(true).build(&theme)", d_vertical).ribbon("5.21.0"),
-        ],
-        vec![
-            ApiRow::new("block / vertical", "宽度撑满父容器 / 垂直方向堆叠", "bool", "false"),
-            ApiRow::new("shape", "形状（Default 圆角矩形 | Round 胶囊形）", "SegmentedShape", "Default"),
-            ApiRow::new("size", "尺寸规格（Small | Middle | Large）", "ComponentSize", "Middle"),
-            ApiRow::new("disabled / SegmentedOption::disabled", "整体禁用或禁用单个分段项", "bool", "false"),
-            ApiRow::new("on_change", "选中项变化回调（省略时自动启用非受控回退）", "Fn(&mut S, &str, &mut Tx)", "-"),
-        ],
-        vec![
-            TokenRow::new("trackBg / trackPadding", "分段轨道背景色与内边距", "Color / f32", "colorFillTertiary / 2.0"),
-            TokenRow::new("itemSelectedBg / itemSelectedColor", "激活滑块背景色与文字色", "Color", "colorBgElevated / colorText"),
-            TokenRow::new("box_shadow_tertiary", "激活滑块轻微投影", "[Shadow; 3]", "0 1px 2px rgba(0,0,0,0.05)"),
         ],
     )
 }
