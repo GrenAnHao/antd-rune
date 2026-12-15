@@ -1,13 +1,13 @@
 //! Shared trigger chrome, palette, clear button, and popup container helpers for `Select`
 //! and `AutoComplete` (plus `navigation/pagination_parts.rs`).
 
-use rune::{Color, Cursor, El, Transition, col, el};
+use rune::{Color, Cursor, El, col, el};
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::{IconSource, PopupFrame};
+use crate::primitives::{IconSource, MotionPrimitives, PopupFrame};
 use crate::theme::AntTheme;
-use crate::types::{ComponentSize, ValidateStatus, Variant};
+use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
 pub(crate) fn measured_or_width(cx: &UiCtx, trigger_key: &str, explicit: Option<f32>) -> f32 {
     PopupFrame::measured_trigger_width(cx, trigger_key)
@@ -194,30 +194,33 @@ pub(crate) fn clear_button_with_icon(
     clr
 }
 
-pub(crate) fn popup_frame(
+pub(crate) fn popup_frame_placed(
     cx: &UiCtx,
     popup_key: String,
     anchor_key: String,
+    placement: Placement,
+    explicit_min_w: Option<f32>,
     on_close: Option<rune::TxHandler>,
 ) -> El {
     let theme = cx.theme();
-    let pop_w = measured_trigger_width(cx, &anchor_key);
-    let pop_trans = if theme.motion {
-        Transition::offset(0.0, -4.0).combined(Transition::opacity())
-    } else {
-        Transition::none()
-    };
+    let (side, align) = placement.to_side_align();
     let mut popup = col()
         .key(popup_key)
         .role("listbox")
-        .min_w(pop_w)
         .padding(4.0)
         .gap(2.0)
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)
-        .transition(pop_trans)
-        .anchored_fit(anchor_key.clone(), rune::Side::Bottom, rune::Align::Start, 4.0)
-        .focus_return(anchor_key);
+        .anchored_fit(anchor_key.clone(), side, align, 4.0)
+        .focus_return(anchor_key.clone());
+    if let Some(min_w) = explicit_min_w {
+        if min_w > 0.0 {
+            popup = popup.min_w(min_w);
+        }
+    } else {
+        popup = popup.min_w(measured_trigger_width(cx, &anchor_key));
+    }
+    popup = MotionPrimitives::popup_transition(popup, placement, theme);
     if theme.dark {
         popup = popup.border(1.0, theme.color_border_secondary);
     }
