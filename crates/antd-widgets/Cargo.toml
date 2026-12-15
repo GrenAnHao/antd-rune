@@ -1,0 +1,49 @@
+[package]
+name = "antd-widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "All 71 standard Ant Design v6 components and SVG icon assets for antd-rune"
+
+[features]
+default = ["widgets-full", "full-icons"]
+
+# Public category & asset features
+general = ["dep:rune-headless"]
+layout = ["dep:rune-headless"]
+navigation = ["general", "__tooltip", "__pagination", "dep:rune-headless"]
+data-entry = ["general", "feedback", "__choice", "__tag", "dep:rune-headless"]
+data-display = ["general", "layout", "feedback", "__choice", "__tooltip", "__pagination", "dep:rune-headless"]
+feedback = ["general", "dep:rune-headless"]
+other = []
+tree-transfer = ["data-display", "data-entry"]
+widgets-full = [
+    "general",
+    "layout",
+    "navigation",
+    "data-entry",
+    "data-display",
+    "feedback",
+    "other",
+]
+full-icons = []
+native-host = ["antd-primitives/native-host"]
+testing = ["antd-primitives/testing"]
+
+# Internal non-cyclic leaf sub-features breaking cross-category Cargo feature cycles
+__choice = ["dep:rune-headless"]
+__tooltip = ["dep:rune-headless"]
+__pagination = ["general"]
+__tag = ["dep:rune-headless"]
+
+[dependencies]
+antd-primitives.workspace = true
+antd-tokens.workspace = true
+rune.workspace = true
+rune-headless = { workspace = true, optional = true }
+
+[dev-dependencies]
+antd-primitives = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

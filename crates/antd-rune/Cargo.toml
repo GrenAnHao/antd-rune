@@ -6,14 +6,35 @@ license.workspace = true
 description = "Native GPU-rendered Ant Design (v5/v6) component library for Rune"
 
 [features]
-default = []
-native-host = ["antd-primitives/native-host"]
-testing = ["antd-primitives/testing"]
+default = ["widgets-full", "desktop", "full-icons"]
+general = ["antd-widgets/general"]
+layout = ["antd-widgets/layout"]
+navigation = ["general", "antd-widgets/navigation"]
+data-entry = ["general", "feedback", "antd-widgets/data-entry"]
+data-display = ["general", "layout", "feedback", "antd-widgets/data-display"]
+feedback = ["general", "antd-widgets/feedback"]
+other = ["antd-widgets/other"]
+tree-transfer = ["data-display", "data-entry", "antd-widgets/tree-transfer"]
+widgets-full = [
+    "general",
+    "layout",
+    "navigation",
+    "data-entry",
+    "data-display",
+    "feedback",
+    "other",
+    "antd-widgets/widgets-full",
+]
+desktop = ["dep:antd-desktop"]
+full-icons = ["antd-widgets/full-icons"]
+native-host = ["antd-primitives/native-host", "antd-widgets/native-host"]
+testing = ["antd-primitives/testing", "antd-widgets/testing", "antd-desktop?/testing"]
 
 [dependencies]
-antd-desktop.workspace = true
+antd-desktop = { workspace = true, optional = true }
 antd-primitives.workspace = true
 antd-tokens.workspace = true
+antd-widgets = { workspace = true, default-features = false }
 rune.workspace = true
 rune-headless.workspace = true
 serde.workspace = true

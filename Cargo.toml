@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/antd-tokens",
     "crates/antd-primitives",
+    "crates/antd-widgets",
     "crates/antd-desktop",
     "crates/antd-rune",
     "examples/antd-gallery",
@@ -17,6 +18,7 @@ license = "MIT"
 [workspace.dependencies]
 antd-tokens = { path = "crates/antd-tokens" }
 antd-primitives = { path = "crates/antd-primitives" }
+antd-widgets = { path = "crates/antd-widgets" }
 antd-desktop = { path = "crates/antd-desktop" }
 antd-rune = { path = "crates/antd-rune" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
@@ -55,6 +57,9 @@ strip = "debuginfo"
 opt-level = 1
 
 [profile.test-quick.package.antd-primitives]
+opt-level = 1
+
+[profile.test-quick.package.antd-widgets]
 opt-level = 1
 
 [profile.test-quick.package.antd-desktop]
