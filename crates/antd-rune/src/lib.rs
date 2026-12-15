@@ -43,6 +43,13 @@ pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
 pub use navigation::*;
 pub use other::*;
 pub use overlay::{OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier};
+pub use primitives::{
+    CircularArc, CircularArcCap, ConcentricRing, DragAxis, DragOutcome, DragSession,
+    DrawerEdge, DrawerTransition, FieldChrome, FieldChromePalette, IconSource, ModalTransition,
+    MotionPrimitives, OpenChangeFn, PartModifierFn, PartModifiers, PopupFrame,
+    PopupTriggerController, PopupTriggerMode, PopupTriggerState, PopupWidthMode,
+    SelectionKeyOutcome, SelectionMode, SelectionModel, Slot,
+};
 pub use store::WidgetStore;
 pub use theme::{
     AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, CustomToken, DensityProfile,
@@ -75,6 +82,13 @@ pub mod prelude {
     pub use crate::other::*;
     pub use crate::overlay::{
         OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier,
+    };
+    pub use crate::primitives::{
+        CircularArc, CircularArcCap, ConcentricRing, DragAxis, DragOutcome, DragSession,
+        DrawerEdge, DrawerTransition, FieldChrome, FieldChromePalette, IconSource, ModalTransition,
+        MotionPrimitives, OpenChangeFn, PartModifierFn, PartModifiers, PopupFrame,
+        PopupTriggerController, PopupTriggerMode, PopupTriggerState, PopupWidthMode,
+        SelectionKeyOutcome, SelectionMode, SelectionModel, Slot,
     };
     pub use crate::store::WidgetStore;
     pub use crate::theme::{
