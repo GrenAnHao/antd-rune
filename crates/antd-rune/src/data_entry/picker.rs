@@ -2,7 +2,7 @@
 //! Modularized 1:1 implementation covering all 5 modes (`date`/`week`/`month`/`quarter`/`year`),
 //! `multiple` tag mode, `show_time`, `need_confirm`, `format`/`mask`, `buddhist_era`,
 //! `disabled_date`/`disabled_time`, `cell_render`, `custom_panel`, `presets`, `extra_footer`,
-//! 4-variant focus/open trigger chrome, 4-corner placement, and semantic `styles`.
+//! 4-variant focus/open trigger chrome, 4-corner placement, lazy `cx.locale()`, and semantic `styles`.
 
 #[path = "picker_chrome.rs"]
 mod picker_chrome_mod;
@@ -14,6 +14,8 @@ mod picker_panel_mod;
 mod picker_panel_extra_mod;
 #[path = "picker_panel_matrix.rs"]
 mod picker_panel_matrix_mod;
+#[path = "picker_panel_week.rs"]
+mod picker_panel_week_mod;
 #[path = "picker_range.rs"]
 mod picker_range_mod;
 #[path = "picker_range_popup.rs"]
@@ -25,23 +27,27 @@ use std::rc::Rc;
 
 use rune::{El, TextEdit, Tx, TxHandler, el, row, text};
 
+use crate::context::UiCtx;
 use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
+pub use crate::data_entry::time_picker::{TimePicker, TimeValue};
+use crate::primitives::IconSource;
+use crate::theme::AntTheme;
+use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
+pub(crate) use picker_chrome_mod::{
+    finish_picker_popup, picker_clear_btn, style_picker_trigger,
+};
 use picker_chrome_mod::{
     PickerAffix, build_picker_affix, build_suffix_with_clear, get_date_ui, picker_prefix_color,
     picker_suffix_color, style_picker_trigger_styled, update_date_ui,
 };
-pub(crate) use picker_chrome_mod::{
-    finish_picker_popup, picker_clear_btn, style_picker_trigger,
+use picker_date_mod::{
+    CellRenderFn, CustomPanelFn, DateChangeCb, DateFormatFn, DateTimeChangeCb, DateViewCb,
+    DisabledDateFn, DisabledTimeFn, ExtraFooterFn, MultiDateChangeCb, PickerStylesFn,
 };
-pub use picker_chrome_mod::clear_picker_state_cache;
 pub use picker_date_mod::{
     CalendarDate, CustomPanelContext, DatePreset, DisabledDateInfo, DisabledTime, PickerCellInfo,
     PickerMode, PickerPanelMode, PickerPopupStyles, PickerStyleInfo, PickerStyles, RangePart,
     RangePreset, ShowTimeConfig,
-};
-use picker_date_mod::{
-    CellRenderFn, CustomPanelFn, DateChangeCb, DateFormatFn, DateTimeChangeCb, DateViewCb,
-    DisabledDateFn, DisabledTimeFn, ExtraFooterFn, MultiDateChangeCb, PickerStylesFn,
 };
 pub use picker_panel_extra_mod::{DatePanel, push_external_panel};
 pub use picker_range_mod::RangePicker;
@@ -49,11 +55,6 @@ use picker_single_ui_mod::{
     DatePopupCfg, EmitCommitFn, EmitMultiFn, build_mask_trigger_inner, build_multi_trigger_inner,
     push_date_popup,
 };
-pub use crate::data_entry::time_picker::{TimePicker, TimeValue, clear_time_picker_cache};
-
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
-use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
 /// Interactive Ant Design `DatePicker` (single, multiple, week/month/quarter/year, showTime, mask).
 pub struct DatePicker {
@@ -250,8 +251,8 @@ impl DatePicker {
         self.prefix = Some(PickerAffix::Text(txt.into()));
         self
     }
-    pub fn prefix_icon(mut self, glyph: &'static rune::Icon) -> Self {
-        self.prefix = Some(PickerAffix::Icon(glyph));
+    pub fn prefix_icon(mut self, glyph: impl Into<IconSource>) -> Self {
+        self.prefix = Some(PickerAffix::Icon(glyph.into()));
         self
     }
     pub fn suffix(mut self, suf: El) -> Self { self.suffix = Some(PickerAffix::Custom(suf)); self }
@@ -259,8 +260,8 @@ impl DatePicker {
         self.suffix = Some(PickerAffix::Text(txt.into()));
         self
     }
-    pub fn suffix_icon(mut self, glyph: &'static rune::Icon) -> Self {
-        self.suffix = Some(PickerAffix::Icon(glyph));
+    pub fn suffix_icon(mut self, glyph: impl Into<IconSource>) -> Self {
+        self.suffix = Some(PickerAffix::Icon(glyph.into()));
         self
     }
     pub fn block(mut self, block: bool) -> Self { self.block = block; self }
@@ -309,11 +310,15 @@ impl DatePicker {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
-        let snap = get_date_ui(&self.key);
+        let snap = get_date_ui(cx, &self.key);
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
 
@@ -387,15 +392,18 @@ impl DatePicker {
                 d.format_pattern(&eff_fmt, t, self.buddhist_era)
             }
         };
-        let ph = self
-            .placeholder
-            .clone()
-            .unwrap_or_else(|| self.mode.default_placeholder().into());
+        let ph = self.placeholder.clone().unwrap_or_else(|| {
+            self.mode
+                .localized_placeholder(&cx.locale().date_picker)
+                .to_owned()
+        });
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = TxHandler::from_erased(move |s, tx| {
-            update_date_ui(&k_cl, |st| {
+            update_date_ui(&store_cl, &scope_cl, &k_cl, |st| {
                 st.open = false;
                 st.pending = None;
                 st.pending_time = None;
@@ -410,8 +418,10 @@ impl DatePicker {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(TxHandler::from_erased(move |_, _| {
-                update_date_ui(&k_tog, |st| {
+                update_date_ui(&store_tog, &scope_tog, &k_tog, |st| {
                     st.open = !st.open;
                     if !st.open {
                         st.pending = None;
@@ -429,12 +439,14 @@ impl DatePicker {
         let user_change_dt = self.on_change_dt.clone();
         let mask_sync_fmt = self.mask_mode.then(|| eff_fmt.clone());
         let mask_buddhist = self.buddhist_era;
+        let store_chg = store.clone();
+        let scope_chg = scope.to_owned();
         let emit_commit: EmitCommitFn = Rc::new(move |mut s, d, t, tx| {
             if let Some(mfmt) = &mask_sync_fmt {
                 let formatted = d.map_or_else(String::new, |dv| {
                     dv.format_pattern(mfmt, t, mask_buddhist)
                 });
-                update_date_ui(&k_chg, |st| {
+                update_date_ui(&store_chg, &scope_chg, &k_chg, |st| {
                     st.mask_edit = Some(TextEdit::new(formatted));
                 });
             }
@@ -443,7 +455,7 @@ impl DatePicker {
             } else if let Some(cb) = &user_change {
                 cb(s, d, tx);
             } else {
-                update_date_ui(&k_chg, |st| {
+                update_date_ui(&store_chg, &scope_chg, &k_chg, |st| {
                     st.value = Some(d);
                     if let Some(tv) = t {
                         st.time = Some(tv);
@@ -454,34 +466,39 @@ impl DatePicker {
 
         let k_mul = self.key.clone();
         let user_multi = self.on_change_multi.clone();
+        let store_mul = store.clone();
+        let scope_mul = scope.to_owned();
         let emit_multi: EmitMultiFn = Rc::new(move |s, next, tx| {
             if let Some(cb) = &user_multi {
                 cb(s, next, tx);
             } else {
-                update_date_ui(&k_mul, |st| st.values = Some(next));
+                update_date_ui(&store_mul, &scope_mul, &k_mul, |st| st.values = Some(next));
             }
         });
 
         let k_vw = self.key.clone();
         let user_view = self.on_view_change.clone();
+        let store_vw = store.clone();
+        let scope_vw = scope.to_owned();
         let emit_view: DateViewCb = Rc::new(move |s, d, tx| {
             if let Some(cb) = &user_view {
                 cb(s, d, tx);
             } else {
-                update_date_ui(&k_vw, |st| st.view_month = Some(d));
+                update_date_ui(&store_vw, &scope_vw, &k_vw, |st| st.view_month = Some(d));
             }
         });
 
         let label_font = if resolved_styles.input_italic { font.italic() } else { font };
         let pre_el = self
             .prefix
-            .map(|p| build_picker_affix(p, font, pre_c, None, theme));
+            .map(|p| build_picker_affix(cx, p, font, pre_c, None));
         let suf_el = build_picker_affix(
-            self.suffix.unwrap_or(PickerAffix::Icon(&crate::icons::CALENDAR)),
+            cx,
+            self.suffix
+                .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
             font,
             suf_c,
             resolved_styles.suffix_opacity,
-            theme,
         );
 
         let target_w = self.width.or(resolved_styles.root_width);
@@ -497,6 +514,7 @@ impl DatePicker {
         let cur_val_formatted = cur_val.map(|d| format_val(d, has_time.then_some(cur_time)));
         trigger = if self.multiple {
             build_multi_trigger_inner(
+                cx,
                 trigger,
                 &self.key,
                 size,
@@ -514,10 +532,10 @@ impl DatePicker {
                 pre_el,
                 &format_val,
                 &emit_multi,
-                theme,
             )
         } else if self.mask_mode {
             build_mask_trigger_inner(
+                cx,
                 trigger,
                 &self.key,
                 size,
@@ -536,7 +554,6 @@ impl DatePicker {
                 pre_el,
                 &emit_commit,
                 &emit_view,
-                theme,
             )
         } else {
             trigger = trigger.h(h).px(field_pad_x(size)).gap(theme.padding_xxs);
@@ -564,7 +581,7 @@ impl DatePicker {
             trigger.child(disp.font(label_font).color(val_c).motion(rune::Spring::NONE))
         };
 
-        let enter_tween = crate::motion::sync_picker_open_motion(&self.key, is_open, theme.motion);
+        let enter_tween = crate::motion::sync_picker_open_motion(cx, &self.key, is_open);
 
         let has_any_val = if self.multiple { !cur_multi.is_empty() } else { cur_val.is_some() };
         let clear_btn = (self.allow_clear && !self.disabled && has_any_val).then(|| {
@@ -575,12 +592,12 @@ impl DatePicker {
                 let ec = emit_commit.clone();
                 TxHandler::from_erased(move |s, tx| ec(s, None, None, tx))
             };
-            picker_clear_btn(format!("{}/clear", self.key), "Clear date", clear_h, theme)
+            picker_clear_btn(cx, format!("{}/clear", self.key), "Clear date", clear_h)
         });
         trigger = trigger.child(build_suffix_with_clear(suf_el, clear_btn, is_open));
         trigger = style_picker_trigger_styled(
+            cx,
             trigger,
-            theme,
             self.variant,
             self.status,
             self.disabled,
@@ -627,8 +644,7 @@ impl DatePicker {
                     user_ok: self.on_ok.take(),
                     close_handler,
                 },
-                theme,
-                layer,
+                cx,
             );
         }
         trigger

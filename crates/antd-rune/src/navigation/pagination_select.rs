@@ -48,6 +48,7 @@ pub(super) fn build_size_changer(
 
     let format_option = |sz: usize| -> String {
         match items_per_page_override {
+            Some(suf) if suf.starts_with(' ') => format!("{sz}{suf}"),
             Some(suf) => format!("{sz} {suf}"),
             None => pg_loc.format_items_per_page(sz),
         }

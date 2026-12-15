@@ -19,7 +19,7 @@ use crate::theme::{AntTheme, ConfigProvider};
 fn find_el<S: 'static>(rt: &Runtime<S>, key: &str) -> Option<rune::ElementInfo> {
     rt.elements()
         .into_iter()
-        .find(|e| e.key.as_deref() == Some(key))
+        .find(|e| !e.exiting && e.key.as_deref() == Some(key))
 }
 
 #[test]
@@ -105,6 +105,10 @@ fn button_supports_icon_source_part_modifiers_and_store_backed_wave() {
     rt.frame(0.016);
     assert!(find_el(&rt, "part-load").is_some());
     assert!(find_el(&rt, "part-ic").is_none());
+    for _ in 0..20 {
+        rt.frame(0.02);
+    }
+    assert!(rt.elements().into_iter().all(|e| e.key.as_deref() != Some("part-ic")));
 
     // Unmounting button lets epoch GC reclaim wave state cleanly.
     rt.update(|st, _| st.mount_btn = false);

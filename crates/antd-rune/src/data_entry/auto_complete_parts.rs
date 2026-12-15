@@ -1,30 +1,29 @@
-//! Data models, state store, filtering, uncontrolled caret editing, and popup row helpers for
-//! Ant Design `AutoComplete`.
+//! Data models, `WidgetStore` state, filtering, uncontrolled caret editing, and popup row helpers
+//! for Ant Design `AutoComplete`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
-    AnyPressHandler, Color, Cursor, El, Icon, KeyEvent, ScrollSpec, Span, Spring, SpringPair,
+    AnyPressHandler, Color, Cursor, El, KeyEvent, ScrollSpec, Span, Spring, SpringPair,
     TextEdit, Transition, Tx, TxHandler, col, row, text,
 };
 use rune_headless::StrHandler;
 
-use crate::data_entry::input::{apply_uncontrolled_text_key_diff, clear_textarea_heights};
+use crate::context::UiCtx;
+use crate::data_entry::input::apply_uncontrolled_text_key_diff;
 use crate::data_entry::select::{measured_or_width, popup_frame};
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, Variant};
 
 /// Rich option entry for [`crate::AutoComplete`].
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AutoCompleteOption {
     pub value: String,
     pub label: Option<String>,
     pub link_prefix: Option<String>,
     pub link_text: Option<String>,
-    pub right_icon: Option<&'static Icon>,
+    pub right_icon: Option<IconSource>,
     pub right_text: Option<String>,
     pub disabled: bool,
 }
@@ -53,8 +52,8 @@ impl AutoCompleteOption {
         self
     }
 
-    pub fn right_icon(mut self, icon: &'static Icon) -> Self {
-        self.right_icon = Some(icon);
+    pub fn right_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.right_icon = Some(icon.into());
         self
     }
 
@@ -82,7 +81,7 @@ impl From<&str> for AutoCompleteOption {
 }
 
 /// Option group category for [`crate::AutoComplete`].
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct AutoCompleteGroup {
     pub title: String,
     pub extra_link: Option<String>,
@@ -178,16 +177,6 @@ pub(crate) struct AutoUiState {
     pub(crate) active_idx: Option<usize>,
     pub(crate) edit: Option<TextEdit>,
     pub(crate) box_rect: Option<[f32; 4]>,
-}
-
-thread_local! {
-    pub(crate) static AUTO_UI: RefCell<HashMap<String, AutoUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `AutoComplete` state caches (useful for isolated tests).
-pub fn clear_autocomplete_cache() {
-    AUTO_UI.with(|m| m.borrow_mut().clear());
-    clear_textarea_heights();
 }
 
 pub(crate) enum FilteredEntry {
@@ -302,7 +291,9 @@ pub(crate) fn step_enabled_idx(
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_search_button(
+    cx: &UiCtx,
     key: &str,
     h: f32,
     r: f32,
@@ -310,12 +301,12 @@ pub(crate) fn build_search_button(
     enter_button: Option<&Option<String>>,
     disabled: bool,
     on_press: Option<rune::TxHandler>,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let mut btn = row()
         .key(format!("{key}/search-btn"))
         .role("button")
-        .label("Search")
+        .label(cx.locale().common.search.clone())
         .h(h)
         .center()
         .gap(6.0)
@@ -340,7 +331,7 @@ pub(crate) fn build_search_button(
             if !disabled {
                 btn = btn.hover_fill(theme.primary.hover).press_fill(theme.primary.active);
             }
-            btn = btn.child(AntIcon::new(&crate::icons::SEARCH).size(15.0).color(fg).build(theme));
+            btn = btn.child(AntIcon::new(&crate::icons::SEARCH).size(15.0).color(fg).build(cx));
         }
         None => {
             let icon_c = if disabled { theme.color_text_disabled } else { theme.color_text_secondary };
@@ -360,7 +351,7 @@ pub(crate) fn build_search_button(
                     .size(15.0)
                     .color(icon_c)
                     .group_color(if disabled { icon_c } else { theme.primary.hover })
-                    .build(theme),
+                    .build(cx),
             );
         }
     }
@@ -372,6 +363,7 @@ pub(crate) fn build_search_button(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn render_option_row(
+    cx: &UiCtx,
     ac_key: &str,
     idx: usize,
     opt: AutoCompleteOption,
@@ -380,8 +372,8 @@ pub(crate) fn render_option_row(
     styles: &AutoCompleteStyles,
     emit_select: StrHandler,
     close_handler: rune::TxHandler,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let display = opt.label.clone().unwrap_or_else(|| opt.value.clone());
     let flat_display = display.replace(['\r', '\n'], " ");
     let left_pad = styles.option_indent_left.unwrap_or(if grouped { 24.0 } else { 12.0 });
@@ -430,7 +422,7 @@ pub(crate) fn render_option_row(
         let mut right_box = row().center_y().gap(4.0).shrink_by(0.0);
         let right_c = if opt.disabled { theme.color_text_disabled } else { theme.color_text_secondary };
         if let Some(ic) = opt.right_icon {
-            right_box = right_box.child(AntIcon::new(ic).size(12.0).color(right_c).build(theme));
+            right_box = right_box.child(AntIcon::new(ic).size(12.0).color(right_c).build(cx));
         }
         if let Some(rt) = opt.right_text {
             right_box = right_box.child(text(rt).font(theme.font_sm()).color(right_c));
@@ -459,22 +451,19 @@ pub(crate) fn render_option_row(
 
     if !opt.disabled {
         let k_hov = ac_key.to_owned();
+        let store_hov = cx.store().clone();
+        let scope_hov = cx.scope().to_owned();
         opt_row = opt_row.on_hover_change_any(move |hovered, tx| {
-            let changed = AUTO_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_hov.clone()).or_default();
+            let mut changed = false;
+            store_hov.update(&scope_hov, &k_hov, AutoUiState::default, |st| {
                 if hovered {
-                    if st.active_idx == Some(idx) {
-                        false
-                    } else {
+                    if st.active_idx != Some(idx) {
                         st.active_idx = Some(idx);
-                        true
+                        changed = true;
                     }
                 } else if st.active_idx == Some(idx) {
                     st.active_idx = None;
-                    true
-                } else {
-                    false
+                    changed = true;
                 }
             });
             if !changed {
@@ -492,6 +481,7 @@ pub(crate) fn render_option_row(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_popup(
+    cx: &UiCtx,
     ac_key: &str,
     anchor_key: &str,
     width: Option<f32>,
@@ -503,15 +493,17 @@ pub(crate) fn build_popup(
     resolved_styles: &AutoCompleteStyles,
     emit_select: StrHandler,
     close_handler: TxHandler,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let k_any = ac_key.to_owned();
     let cl_any = close_handler.clone();
+    let store_any = cx.store().clone();
+    let scope_any = cx.scope().to_owned();
     let mut popup = popup_frame(
+        cx,
         format!("{ac_key}/popup"),
         anchor_key.to_owned(),
         Some(close_handler.clone()),
-        theme,
     )
     .gap(0.0)
     .hit()
@@ -520,8 +512,9 @@ pub(crate) fn build_popup(
     .focus_return(ac_key.to_owned())
     .on_any_press_handler(AnyPressHandler::from_erased(move |s, _btn, ev, tx| {
         let in_popup = ev.x >= 0.0 && ev.y >= 0.0 && ev.x <= ev.w && ev.y <= ev.h;
-        let in_box = AUTO_UI
-            .with(|m| m.borrow().get(&k_any).and_then(|st| st.box_rect))
+        let in_box = store_any
+            .get::<AutoUiState>(&scope_any, &k_any)
+            .and_then(|st| st.box_rect)
             .is_some_and(|[x, y, w, h]| {
                 ev.window_x >= x && ev.window_x <= x + w && ev.window_y >= y && ev.window_y <= y + h
             });
@@ -541,7 +534,7 @@ pub(crate) fn build_popup(
     };
     popup = popup.transition(pop_trans);
     popup = match popup_match_select_width {
-        PopupMatchWidth::MatchTrigger => popup.w(measured_or_width(anchor_key, width)),
+        PopupMatchWidth::MatchTrigger => popup.w(measured_or_width(cx, anchor_key, width)),
         PopupMatchWidth::MinTrigger => popup,
         PopupMatchWidth::Fixed(w) => popup.min_w(0.0).w(w),
     };
@@ -576,6 +569,7 @@ pub(crate) fn build_popup(
                 }
                 FilteredEntry::Option { idx, option, grouped } => {
                     list = list.child(render_option_row(
+                        cx,
                         ac_key,
                         idx,
                         option,
@@ -584,7 +578,6 @@ pub(crate) fn build_popup(
                         resolved_styles,
                         emit_select.clone(),
                         close_handler.clone(),
-                        theme,
                     ));
                 }
             }

@@ -1,26 +1,25 @@
 //! Ant Design `Select` (`Single`, `Multiple`, `Tags`) with uncontrolled fallback, keyboard
 //! navigation (`ArrowUp`/`ArrowDown`/`Enter`/`Escape`), search filtering, option groups,
-//! `max_count`, `max_tag_count`, `loading`, `prefix`, clear, and focus return.
+//! `max_count`, `max_tag_count`, `loading`, `prefix`, clear, lazy i18n, and focus return.
 
 #[path = "select_chrome.rs"]
 mod select_chrome;
 
 pub(crate) use select_chrome::{
     apply_field_frame, clear_button, clear_button_with_icon, measured_or_width, popup_frame,
-    record_trigger_width, select_palette, size_radius,
+    select_palette, size_radius,
 };
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, ScrollSpec, TextEdit, Tx, col, el, row, text};
 use rune_headless::{EditActs, StrHandler};
 
+use crate::context::UiCtx;
 pub use crate::data_entry::auto_complete::AutoComplete;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::locale::is_zh_cn_tag;
+use crate::primitives::{FieldChrome, PopupFrame};
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 #[derive(Clone, Debug, Default)]
@@ -29,16 +28,6 @@ struct SelectUiState {
     selected: Option<Vec<String>>,
     active_idx: Option<usize>,
     query: String,
-}
-
-thread_local! {
-    /// Uncontrolled open/selected/search/keyboard-highlight state per `Select` key.
-    static SELECT_UI: RefCell<HashMap<String, SelectUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears internal `Select` UI caches (useful for isolated tests).
-pub fn clear_select_cache() {
-    SELECT_UI.with(|m| m.borrow_mut().clear());
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -94,14 +83,15 @@ fn step_enabled(enabled: &[usize], cur: Option<usize>, delta: isize) -> Option<u
 
 /// Ant Design `Select` supporting `Single`, `Multiple`, and `Tags` modes with search, clear,
 /// option groups, `max_count`, `max_tag_count`, `loading`, `prefix`, keyboard navigation,
-/// and uncontrolled fallback.
+/// lazy `cx.locale()`, and uncontrolled fallback.
 pub struct Select<'a> {
     key: String,
     options: Vec<SelectOption>,
     selected: Vec<String>,
     mode: SelectMode,
     open: Option<bool>,
-    placeholder: String,
+    placeholder: Option<String>,
+    not_found_content: Option<String>,
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
@@ -131,7 +121,8 @@ impl<'a> Select<'a> {
             selected: Vec::new(),
             mode: SelectMode::Single,
             open: None,
-            placeholder: "Please select".into(),
+            placeholder: None,
+            not_found_content: None,
             size: None,
             variant: Variant::Outlined,
             status: None,
@@ -162,7 +153,8 @@ impl<'a> Select<'a> {
     pub fn values(mut self, values: Vec<String>) -> Self { self.selected = values; self }
     pub fn mode(mut self, mode: SelectMode) -> Self { self.mode = mode; self }
     pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
-    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
+    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = Some(ph.into()); self }
+    pub fn not_found_content(mut self, msg: impl Into<String>) -> Self { self.not_found_content = Some(msg.into()); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
@@ -213,7 +205,25 @@ impl<'a> Select<'a> {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let placeholder = self
+            .placeholder
+            .unwrap_or_else(|| locale.select.placeholder.clone());
+        let search_placeholder = locale.select.search_placeholder.clone();
+        let tags_search_placeholder = if is_zh_cn_tag(locale.lang_tag()) {
+            "搜索或输入新标签...".to_owned()
+        } else {
+            "Search or type new tag...".to_owned()
+        };
+        let empty_text = self
+            .not_found_content
+            .unwrap_or_else(|| locale.select.not_found.clone());
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
@@ -224,7 +234,10 @@ impl<'a> Select<'a> {
         let has_builtin_search = self.search_edit.is_none() && (self.searchable || self.mode == SelectMode::Tags);
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let ui_snap = SELECT_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_default());
+        let _ = PopupFrame::measured_trigger_width(cx, &trigger_key);
+        let ui_snap = store
+            .get::<SelectUiState>(scope, &self.key)
+            .unwrap_or_default();
         let is_open = self.open.unwrap_or(ui_snap.open) && !self.disabled;
         let cur_selected = if self.on_choose.is_some() {
             self.selected.clone()
@@ -232,20 +245,19 @@ impl<'a> Select<'a> {
             ui_snap.selected.clone().unwrap_or_else(|| self.selected.clone())
         };
         let at_max = is_multi && self.max_count.is_some_and(|mc| cur_selected.len() >= mc);
-        let pal = select_palette(theme, self.variant, self.status, self.disabled, is_open);
 
         // Unified uncontrolled + controlled emitters
         let k_ch = self.key.clone();
         let init_sel = cur_selected.clone();
         let max_c = self.max_count;
         let user_choose = self.on_choose.clone();
+        let store_ch = store.clone();
+        let scope_ch = scope.to_owned();
         let emit_choose: StrHandler = Rc::new(move |s, val, tx| {
             if let Some(cb) = &user_choose {
                 cb(s, val, tx);
             } else {
-                SELECT_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_ch.clone()).or_default();
+                store_ch.update(&scope_ch, &k_ch, SelectUiState::default, |st| {
                     let list = st.selected.get_or_insert_with(|| init_sel.clone());
                     if is_multi {
                         if let Some(p) = list.iter().position(|x| x == val) {
@@ -263,37 +275,41 @@ impl<'a> Select<'a> {
 
         let k_clr = self.key.clone();
         let user_clear = self.on_clear.take();
+        let store_clr = store.clone();
+        let scope_clr = scope.to_owned();
         let emit_clear = rune::TxHandler::from_erased(move |s, tx| {
             if let Some(cl) = &user_clear {
                 cl.call(s, tx);
             } else {
-                SELECT_UI.with(|m| {
-                    m.borrow_mut().entry(k_clr.clone()).or_default().selected = Some(Vec::new());
+                store_clr.update(&scope_clr, &k_clr, SelectUiState::default, |st| {
+                    st.selected = Some(Vec::new());
                 });
             }
         });
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            SELECT_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_cl.clone()).or_default();
+            store_cl.update(&scope_cl, &k_cl, SelectUiState::default, |st| {
                 st.open = false;
                 st.active_idx = None;
                 st.query.clear();
             });
-            if let Some(cl) = &user_close { cl.call(s, tx); }
+            if let Some(cl) = &user_close {
+                cl.call(s, tx);
+            }
         });
 
         let toggle_handler = if let Some(t) = self.on_toggle.take() {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(rune::TxHandler::from_erased(move |_, _| {
-                SELECT_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_tog.clone()).or_default();
+                store_tog.update(&scope_tog, &k_tog, SelectUiState::default, |st| {
                     st.open = !st.open;
                     if !st.open {
                         st.active_idx = None;
@@ -341,10 +357,13 @@ impl<'a> Select<'a> {
         let kb_choose = emit_choose.clone();
         let kb_close = close_handler.clone();
         let kb_toggle = toggle_handler.clone();
+        let kb_store = store.clone();
+        let kb_scope = scope.to_owned();
         let make_key_handler = move |open_now: bool, capture_text: bool| {
-            let (k_id, vals, en, ch, cl, tog) = (
+            let (k_id, vals, en, ch, cl, tog, st_ref, sc_ref) = (
                 kb_key.clone(), kb_values.clone(), kb_enabled.clone(),
                 kb_choose.clone(), kb_close.clone(), kb_toggle.clone(),
+                kb_store.clone(), kb_scope.clone(),
             );
             KeyHandler::from_erased(move |mut s, ev: &KeyEvent, tx| match &ev.key {
                 Key::Down | Key::Up => {
@@ -353,9 +372,7 @@ impl<'a> Select<'a> {
                         return true;
                     }
                     let delta = if ev.key == Key::Down { 1 } else { -1 };
-                    SELECT_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k_id.clone()).or_default();
+                    st_ref.update(&sc_ref, &k_id, SelectUiState::default, |st| {
                         st.active_idx = step_enabled(&en, st.active_idx, delta);
                     });
                     true
@@ -365,8 +382,9 @@ impl<'a> Select<'a> {
                         if let Some(t) = &tog { t.call(s, tx); }
                         return true;
                     }
-                    let pick_i = SELECT_UI
-                        .with(|m| m.borrow().get(&k_id).and_then(|st| st.active_idx))
+                    let pick_i = st_ref
+                        .get::<SelectUiState>(&sc_ref, &k_id)
+                        .and_then(|st| st.active_idx)
                         .filter(|i| en.contains(i))
                         .or_else(|| en.first().copied());
                     if let Some(idx) = pick_i && let Some(v) = vals.get(idx) {
@@ -377,9 +395,7 @@ impl<'a> Select<'a> {
                 }
                 Key::Text(txt) if capture_text && open_now => {
                     if !txt.chars().all(char::is_control) {
-                        SELECT_UI.with(|m| {
-                            let mut map = m.borrow_mut();
-                            let st = map.entry(k_id.clone()).or_default();
+                        st_ref.update(&sc_ref, &k_id, SelectUiState::default, |st| {
                             st.query.push_str(txt);
                             st.active_idx = None;
                         });
@@ -389,9 +405,7 @@ impl<'a> Select<'a> {
                     false
                 }
                 Key::Backspace if capture_text && open_now => {
-                    SELECT_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k_id.clone()).or_default();
+                    st_ref.update(&sc_ref, &k_id, SelectUiState::default, |st| {
                         st.query.pop();
                         st.active_idx = None;
                     });
@@ -415,7 +429,7 @@ impl<'a> Select<'a> {
         let tag_font = if size == ComponentSize::Small { theme.font_sm() } else { theme.font_base() };
 
         let content_el = if cur_selected.is_empty() {
-            text(self.placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
+            text(placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
         } else if !is_multi {
             let val = &cur_selected[0];
             let lbl = self.options.iter().find(|o| &o.value == val).map_or(val.as_str(), |o| o.label.as_str());
@@ -441,7 +455,7 @@ impl<'a> Select<'a> {
                         .w(14.0).h(14.0).center().hover_group_pointer().cursor(Cursor::Pointer)
                         .focusable(true).keyboard_focus_only()
                         .on_press(rune::TxHandler::from_erased(move |s, tx| ch(s, &v, tx)))
-                        .child(AntIcon::new(&crate::icons::CLOSE).size(10.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme));
+                        .child(AntIcon::new(&crate::icons::CLOSE).size(10.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(cx));
                     chip = chip.child(x);
                 }
                 tags = tags.child(chip);
@@ -459,19 +473,14 @@ impl<'a> Select<'a> {
         };
 
         let multi_py = ((h - tag_h) * 0.5 - 1.0).max(2.0);
-        let key_for_layout = trigger_key.clone();
         let mut trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder).expanded(is_open)
+            .key(trigger_key.clone()).role("combobox").label(placeholder).expanded(is_open)
             .min_h(h)
             .pl(if is_multi && !cur_selected.is_empty() && self.prefix.is_none() { 4.0 } else { pad_x }).pr(pad_x)
             .py(if is_multi && !cur_selected.is_empty() { multi_py } else { 0.0 })
-            .gap(6.0).center_y().corners(self.corners_override.unwrap_or([radius; 4])).focusable(!self.disabled).keyboard_focus_only()
-            .on_layout_any(move |rect, tx| {
-                let changed = record_trigger_width(key_for_layout.clone(), rect[2]);
-                if !(is_open && changed) {
-                    tx.live_only();
-                }
-            });
+            .gap(6.0).center_y().corners(self.corners_override.unwrap_or([radius; 4]))
+            .focusable(!self.disabled).keyboard_focus_only();
+        trigger = PopupFrame::attach_trigger_width_observer(trigger, cx, trigger_key.clone(), is_open);
         trigger = if let Some(w) = self.width { trigger.w(w) } else { trigger.w_full() };
 
         if let Some(pre) = self.prefix {
@@ -492,7 +501,7 @@ impl<'a> Select<'a> {
         }
 
         if self.allow_clear && !self.disabled && !cur_selected.is_empty() {
-            trigger = trigger.child(clear_button(format!("{}/clear", self.key), "Clear selection", Some(emit_clear), theme));
+            trigger = trigger.child(clear_button(cx, format!("{}/clear", self.key), "Clear selection", Some(emit_clear)));
         }
 
         let suffix_icon = if self.loading {
@@ -500,7 +509,7 @@ impl<'a> Select<'a> {
                 .size(12.0)
                 .color(theme.color_text_quaternary)
                 .spin(true)
-                .build(theme)
+                .build(cx)
         } else {
             let suffix_glyph = if is_open && (self.search_edit.is_some() || has_builtin_search) {
                 &crate::icons::SEARCH
@@ -512,17 +521,22 @@ impl<'a> Select<'a> {
             AntIcon::new(suffix_glyph)
                 .size(12.0)
                 .color(if self.disabled { theme.color_text_disabled } else { theme.color_text_quaternary })
-                .build(theme)
+                .build(cx)
         };
         trigger = trigger.child(el().w(14.0).h(14.0).center().child(suffix_icon));
 
-        trigger = apply_field_frame(trigger, theme, self.variant, &pal, self.disabled, is_open);
-        if let Some(sides) = self.border_sides_override
-            && self.variant != Variant::Underlined
-            && let Some(b) = pal.border
-        {
-            trigger = trigger.border_sides(sides, b).border_layout();
+        let mut fc = FieldChrome::new(trigger_key.clone())
+            .variant(self.variant)
+            .size(size)
+            .status(self.status)
+            .disabled(self.disabled)
+            .focused(is_open)
+            .track_focus_within(false)
+            .corners(self.corners_override.unwrap_or([radius; 4]));
+        if let Some(sides) = self.border_sides_override {
+            fc = fc.border_sides(sides);
         }
+        trigger = fc.apply(trigger, cx);
         if !self.disabled {
             trigger = trigger.cursor(Cursor::Pointer).on_key_handler(make_key_handler(is_open, has_builtin_search));
             if let Some(t) = toggle_handler {
@@ -536,8 +550,8 @@ impl<'a> Select<'a> {
         }
 
         if is_open {
-            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
-            let mut popup = popup_frame(format!("{}/popup", self.key), trigger_key, Some(close_handler.clone()), theme)
+            cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            let mut popup = popup_frame(cx, format!("{}/popup", self.key), trigger_key, Some(close_handler.clone()))
                 .on_key_handler(make_key_handler(true, has_builtin_search));
 
             if let (Some(edit), Some(acts)) = (self.search_edit, self.on_search_edit) {
@@ -545,14 +559,14 @@ impl<'a> Select<'a> {
                     .key(format!("{}/search", self.key)).label("Search options").single_line()
                     .grow(1.0).min_w(0.0).h_full().align_y(rune::Align::Center)
                     .color(theme.color_text).caret(theme.primary.base, theme.primary.base.alpha(0.22))
-                    .placeholder("Search...", theme.color_text_placeholder);
+                    .placeholder(search_placeholder.clone(), theme.color_text_placeholder);
                 si = acts.apply(si, false).on_escape_handler(close_handler.clone()).on_key_handler(make_key_handler(true, false));
                 let search_box = row()
                     .w_full().h(28.0).px(8.0).gap(6.0).center_y()
                     .fill(theme.color_bg_container).border(1.0, theme.color_border_secondary).border_layout()
                     .hover_border(theme.primary.hover).focus_within_ring(2.0, 0.0, theme.primary.base.alpha(0.20))
                     .radius(theme.border_radius_sm)
-                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_quaternary).build(theme))
+                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_quaternary).build(cx))
                     .child(si);
                 popup = popup.child(el().w_full().padding(4.0).child(search_box));
             } else if has_builtin_search {
@@ -573,10 +587,10 @@ impl<'a> Select<'a> {
                     .on_press(rune::TxHandler::any(move |tx: &mut Tx| tx.focus(&focus_sk, false)))
                     .on_key_handler(make_key_handler(true, true))
                     .on_escape_handler(close_handler.clone())
-                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_quaternary).build(theme))
+                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_quaternary).build(cx))
                     .child(
                         text(if ui_snap.query.is_empty() {
-                            if self.mode == SelectMode::Tags { "Search or type new tag...".into() } else { "Search...".into() }
+                            if self.mode == SelectMode::Tags { tags_search_placeholder } else { search_placeholder }
                         } else {
                             ui_snap.query.clone()
                         })
@@ -585,14 +599,18 @@ impl<'a> Select<'a> {
                     );
                 if !ui_snap.query.is_empty() {
                     let k_q = self.key.clone();
+                    let store_q = store.clone();
+                    let scope_q = scope.to_owned();
                     search_box = search_box.child(clear_button(
+                        cx,
                         format!("{}/search-clear", self.key),
                         "Clear search",
                         Some(rune::TxHandler::from_erased(move |_, tx| {
-                            SELECT_UI.with(|m| { m.borrow_mut().entry(k_q.clone()).or_default().query.clear(); });
+                            store_q.update(&scope_q, &k_q, SelectUiState::default, |st| {
+                                st.query.clear();
+                            });
                             tx.instant();
                         })),
-                        theme,
                     ));
                 }
                 popup = popup.child(el().w_full().padding(4.0).child(search_box));
@@ -604,7 +622,7 @@ impl<'a> Select<'a> {
                 list = list.child(
                     col().w_full().py(16.0).center().gap(4.0)
                         .child(rune::icon(crate::icons::empty_simple(theme.dark), 40.0))
-                        .child(text("No Data").font(theme.font_sm()).color(theme.color_text_disabled)),
+                        .child(text(empty_text).font(theme.font_sm()).color(theme.color_text_disabled)),
                 );
             } else {
                 let mut last_group: Option<String> = None;
@@ -643,7 +661,7 @@ impl<'a> Select<'a> {
                         );
                     if sel {
                         let ck_c = if row_dis { theme.color_text_disabled } else { theme.primary.base };
-                        opt_row = opt_row.child(AntIcon::new(&crate::icons::CHECK).size(12.0).color(ck_c).build(theme));
+                        opt_row = opt_row.child(AntIcon::new(&crate::icons::CHECK).size(12.0).color(ck_c).build(cx));
                     }
                     if !row_dis {
                         let ch = emit_choose.clone();
@@ -662,7 +680,7 @@ impl<'a> Select<'a> {
                     list = list.child(opt_row);
                 }
             }
-            layer.push_popup(popup.child(list));
+            cx.push_popup(popup.child(list));
         }
 
         trigger

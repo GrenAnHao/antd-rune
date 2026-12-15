@@ -26,10 +26,10 @@ pub use color_mentions::Mentions;
 pub use color_picker::{ColorFormat, ColorPicker};
 pub use form::{Form, FormItem, FormLayout};
 pub use input::{
-    CountConfig, FocusCursor, Input, InputStyleInfo, InputStyles, OtpInput, OtpStyleInfo,
-    OtpStyles, PasswordInput, SearchInput, SearchStyleInfo, SearchStyles, TextArea,
-    TextAreaStyleInfo, TextAreaStyles, clear_input_cache, count_graphemes, focus_edit,
-    focus_uncontrolled_input, truncate_graphemes,
+    CountConfig, FocusCursor, Input, InputPart, InputStyleInfo, InputStyles, OtpInput,
+    OtpStyleInfo, OtpStyles, PasswordInput, SearchInput, SearchStyleInfo, SearchStyles, TextArea,
+    TextAreaStyleInfo, TextAreaStyles, count_graphemes, focus_edit, focus_uncontrolled_input,
+    truncate_graphemes,
 };
 pub use input_number::InputNumber;
 pub use picker::{
@@ -41,3 +41,6 @@ pub use picker::{
 pub use select::{AutoComplete, Select, SelectMode, SelectOption};
 pub use slider_rate::{Rate, Slider};
 pub use transfer_upload::{Transfer, TransferItem, TransferState, Upload, UploadFile, UploadStatus};
+
+#[cfg(test)]
+mod tests;

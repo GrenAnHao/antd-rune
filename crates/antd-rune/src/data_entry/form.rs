@@ -3,8 +3,9 @@
 
 use rune::{El, LiveRegion, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::locale::is_zh_cn_tag;
 use crate::types::{ComponentSize, ValidateStatus};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -44,6 +45,7 @@ pub struct FormItem {
     label: Option<String>,
     required: bool,
     required_mark: RequiredMark,
+    optional_text: Option<String>,
     colon: bool,
     layout: FormLayout,
     label_align: FormLabelAlign,
@@ -67,6 +69,7 @@ impl FormItem {
             label: None,
             required: false,
             required_mark: RequiredMark::Default,
+            optional_text: None,
             colon: true,
             layout: FormLayout::Vertical,
             label_align: FormLabelAlign::End,
@@ -87,6 +90,7 @@ impl FormItem {
     pub fn label(mut self, label: impl Into<String>) -> Self { self.label = Some(label.into()); self }
     pub fn required(mut self, required: bool) -> Self { self.required = required; self }
     pub fn required_mark(mut self, mark: RequiredMark) -> Self { self.required_mark = mark; self }
+    pub fn optional_label(mut self, label: impl Into<String>) -> Self { self.optional_text = Some(label.into()); self }
     pub fn colon(mut self, colon: bool) -> Self { self.colon = colon; self }
     pub fn layout(mut self, layout: FormLayout) -> Self { self.layout = layout; self }
     pub fn label_align(mut self, align: FormLabelAlign) -> Self { self.label_align = align; self }
@@ -105,6 +109,15 @@ impl FormItem {
         if let Some(msg) = err {
             self.status = Some(ValidateStatus::Error);
             self.help = Some(msg.to_owned());
+        }
+        self
+    }
+
+    /// Flags `Error` with `cx.locale().form.format_required(...)` when `missing` is true
+    /// and no explicit error message was supplied.
+    pub fn required_error(mut self, missing: bool) -> Self {
+        if missing && self.status.is_none() {
+            self.status = Some(ValidateStatus::Error);
         }
         self
     }
@@ -135,10 +148,12 @@ impl FormItem {
 
     pub fn extra(mut self, extra: impl Into<String>) -> Self { self.extra = Some(extra.into()); self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
         if self.no_style {
             return self.control;
         }
+        let theme = cx.theme();
+        let locale = cx.locale();
         let size = self.size.unwrap_or(theme.component_size);
         let control_h = theme.size_height(size);
         // Official Ant Design v6: horizontal layout stacks vertically at viewport width < 576px.
@@ -149,6 +164,21 @@ impl FormItem {
         };
         let show_colon = self.colon && effective_layout != FormLayout::Vertical;
         let lbl_color = if self.disabled { theme.color_text_disabled } else { theme.color_text };
+
+        let resolved_help = if self.help.is_none()
+            && self.required
+            && self.status == Some(ValidateStatus::Error)
+        {
+            Some(
+                locale
+                    .form
+                    .format_required(self.label.as_deref().unwrap_or(""))
+                    .trim()
+                    .to_owned(),
+            )
+        } else {
+            self.help
+        };
 
         let label_el = self.label.map(|lbl| {
             let mut r = row().center_y().gap(0.0);
@@ -162,10 +192,21 @@ impl FormItem {
                     );
                 }
                 RequiredMark::Customize => {
+                    let is_zh = is_zh_cn_tag(locale.lang_tag());
                     let (tag_txt, tag_bg, tag_border, tag_fg) = if self.required {
-                        ("Required", theme.error.bg, theme.error.border, theme.error.base)
+                        (
+                            if is_zh { "必填" } else { "Required" },
+                            theme.error.bg,
+                            theme.error.border,
+                            theme.error.base,
+                        )
                     } else {
-                        ("optional", theme.warning.bg, theme.warning.border, theme.warning.base)
+                        (
+                            if is_zh { "可选" } else { "optional" },
+                            theme.warning.bg,
+                            theme.warning.border,
+                            theme.warning.base,
+                        )
                     };
                     r = r.child(
                         el().px(6.0).h(20.0).center().mr(6.0)
@@ -178,8 +219,9 @@ impl FormItem {
             }
             r = r.child(text(lbl).font(theme.font_base()).color(lbl_color));
             if self.required_mark == RequiredMark::Optional && !self.required {
+                let opt_lbl = self.optional_text.unwrap_or_else(|| locale.form.optional.clone());
                 r = r.child(
-                    text("(optional)")
+                    text(opt_lbl)
                         .font(theme.font_sm())
                         .color(theme.color_text_tertiary)
                         .pl(theme.margin_xxs),
@@ -191,7 +233,7 @@ impl FormItem {
                         AntIcon::new(&crate::icons::QUESTION_CIRCLE)
                             .size(13.0)
                             .color(theme.color_text_tertiary)
-                            .build(theme),
+                            .build(cx),
                     ),
                 );
             }
@@ -226,7 +268,7 @@ impl FormItem {
                     ValidateStatus::Validating => (&crate::icons::LOADING, theme.primary.base, true),
                 };
                 el().key(format!("{}/feedback", self.key)).w(20.0).h(control_h).center().child(
-                    AntIcon::new(glyph).size(14.0).color(color).spin(spin).build(theme),
+                    AntIcon::new(glyph).size(14.0).color(color).spin(spin).build(cx),
                 )
             })
         } else {
@@ -245,7 +287,7 @@ impl FormItem {
         };
 
         let mut field_col = col().grow(1.0).min_w(0.0).gap(2.0).child(control_row);
-        if let Some(help) = self.help {
+        if let Some(help) = resolved_help {
             let help_c = match self.status {
                 Some(ValidateStatus::Error) => theme.error.base,
                 Some(ValidateStatus::Warning) => theme.warning.base,
@@ -337,7 +379,8 @@ impl Form {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let _ = (self.required_mark, self.size);
         let gap = self
             .gap

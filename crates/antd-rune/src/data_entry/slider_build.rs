@@ -1,7 +1,5 @@
 //! Rendering & 1:1 drag math helpers for horizontal/vertical single & dual-thumb `Slider`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
@@ -9,6 +7,7 @@ use rune::{
     el, row, text,
 };
 
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 
 pub(crate) const HANDLE_SZ: f32 = 14.0;
@@ -16,16 +15,21 @@ pub(crate) const HANDLE_R: f32 = HANDLE_SZ * 0.5;
 pub(crate) const DOT_SZ: f32 = 8.0;
 pub(crate) const DOT_INSET: f32 = HANDLE_R - DOT_SZ * 0.5;
 
-thread_local! {
-    /// Last laid-out `[x, y, w, h]` of each mounted `Slider` bar keyed by `self.key`.
-    pub(crate) static SLIDER_RECTS: RefCell<HashMap<String, [f32; 4]>> = RefCell::new(HashMap::new());
-    /// Uncontrolled fallback values for single-thumb `Slider`.
-    pub(crate) static SLIDER_SINGLE_UI: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
-    /// Uncontrolled fallback `(low, high)` values for dual-thumb range `Slider`.
-    pub(crate) static SLIDER_RANGE_UI: RefCell<HashMap<String, (f32, f32)>> = RefCell::new(HashMap::new());
-    /// Active thumb index (`0` = low, `1` = high) for keyboard stepping in dual-thumb range mode.
-    pub(crate) static SLIDER_ACTIVE_THUMB: RefCell<HashMap<String, usize>> = RefCell::new(HashMap::new());
-}
+/// Last laid-out `[x, y, w, h]` of each mounted `Slider` bar keyed by `self.key`.
+#[derive(Clone, Copy)]
+pub(crate) struct SliderRect(pub(crate) [f32; 4]);
+
+/// Uncontrolled fallback values for single-thumb `Slider`.
+#[derive(Clone, Copy)]
+pub(crate) struct SliderSingleUi(pub(crate) f32);
+
+/// Uncontrolled fallback `(low, high)` values for dual-thumb range `Slider`.
+#[derive(Clone, Copy)]
+pub(crate) struct SliderRangeUi(pub(crate) (f32, f32));
+
+/// Active thumb index (`0` = low, `1` = high) for keyboard stepping in dual-thumb range mode.
+#[derive(Clone, Copy)]
+pub(crate) struct SliderActiveThumb(pub(crate) usize);
 
 pub(crate) struct SliderMark {
     pub(crate) value: f32,
@@ -242,8 +246,15 @@ pub(crate) fn build_slider(
     single_val: f32,
     single_emit: SingleEmit,
     range_emit: RangeEmit,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
+    let store = cx.store();
+    let scope = cx.scope();
+    // Keep persistent layout rect and active-thumb entries alive across frames for WidgetStore GC.
+    let _ = store.get::<SliderRect>(scope, &spec.key);
+    let _ = store.get::<SliderActiveThumb>(scope, &spec.key);
+
     let (min_v, max_v, step) = (spec.min, spec.max, spec.step);
     let mark_vals: Vec<f32> = spec.marks.iter().map(|m| m.value).collect();
     let is_range = range_vals.is_some();
@@ -306,6 +317,8 @@ pub(crate) fn build_slider(
     };
 
     let key_for_layout = spec.key.clone();
+    let store_layout = store.clone();
+    let scope_layout = scope.to_owned();
     let aria_label = if is_range {
         format!(
             "Slider {} - {}",
@@ -323,9 +336,7 @@ pub(crate) fn build_slider(
         .focusable(!spec.disabled)
         .keyboard_focus_only()
         .on_layout_any(move |rect, tx| {
-            SLIDER_RECTS.with(|m| {
-                m.borrow_mut().insert(key_for_layout.clone(), rect);
-            });
+            store_layout.set(&scope_layout, &key_for_layout, SliderRect(rect));
             tx.live_only();
         })
         .child(rail);
@@ -450,13 +461,20 @@ pub(crate) fn build_slider(
             let emit_key = range_emit.clone();
             let k_thumb_kb = spec.key.clone();
             let k_thumb_drag = spec.key.clone();
+            let store_kb = store.clone();
+            let scope_kb = scope.to_owned();
+            let store_drag = store.clone();
+            let scope_drag = scope.to_owned();
             let mv_kb = mark_vals.clone();
             let dir_sign: isize = if rev { -1 } else { 1 };
             bar = bar
                 .on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| {
-                    let active = SLIDER_ACTIVE_THUMB.with(|m| m.borrow().get(&k_thumb_kb).copied()).unwrap_or(1);
+                    let active = store_kb
+                        .get::<SliderActiveThumb>(&scope_kb, &k_thumb_kb)
+                        .map(|t| t.0)
+                        .unwrap_or(1);
                     if matches!(&ev.key, Key::Text(t) if t == " ") {
-                        SLIDER_ACTIVE_THUMB.with(|m| { m.borrow_mut().insert(k_thumb_kb.clone(), 1 - active); });
+                        store_kb.set(&scope_kb, &k_thumb_kb, SliderActiveThumb(1 - active));
                         return true;
                     }
                     let (cur, other) = if active == 0 { (v_low, v_high) } else { (v_high, v_low) };
@@ -472,9 +490,9 @@ pub(crate) fn build_slider(
                 }))
                 .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
                 if d.phase == Phase::Down {
-                    let measured = SLIDER_RECTS
-                        .with(|m| m.borrow().get(&key_for_drag).copied())
-                        .map(|r| if vert { r[3] } else { r[2] })
+                    let measured = store_drag
+                        .get::<SliderRect>(&scope_drag, &key_for_drag)
+                        .map(|r| if vert { r.0[3] } else { r.0[2] })
                         .filter(|&len| len > HANDLE_SZ + 1.0)
                         .unwrap_or_else(|| (if vert { d.h } else { d.w }).max(HANDLE_SZ + 1.0));
                     let usable = (measured - HANDLE_SZ).max(1.0);
@@ -500,10 +518,10 @@ pub(crate) fn build_slider(
                     d.set_data_rect([v_low, v_high, usable, mode]);
                     tx.focus(&focus_key, false);
                     if mode < 0.5 {
-                        SLIDER_ACTIVE_THUMB.with(|m| { m.borrow_mut().insert(k_thumb_drag.clone(), 0); });
+                        store_drag.set(&scope_drag, &k_thumb_drag, SliderActiveThumb(0));
                         emit_drag(s, clicked.min(v_high), clicked.max(v_high), tx);
                     } else if mode < 1.5 {
-                        SLIDER_ACTIVE_THUMB.with(|m| { m.borrow_mut().insert(k_thumb_drag.clone(), 1); });
+                        store_drag.set(&scope_drag, &k_thumb_drag, SliderActiveThumb(1));
                         emit_drag(s, clicked.min(v_low), clicked.max(v_low), tx);
                     }
                     return;
@@ -538,6 +556,8 @@ pub(crate) fn build_slider(
         } else {
             let (cb_step, cb_key, cb_drag) = (single_emit.clone(), single_emit.clone(), single_emit.clone());
             let (mv_step, mv_key) = (mark_vals.clone(), mark_vals.clone());
+            let store_drag = store.clone();
+            let scope_drag = scope.to_owned();
             let dir_sign: isize = if rev { -1 } else { 1 };
             bar = bar
                 .on_step_handler(StepHandler::from_erased(move |s, delta, tx| {
@@ -558,9 +578,9 @@ pub(crate) fn build_slider(
                 }))
                 .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
                     if d.phase == Phase::Down {
-                        let measured = SLIDER_RECTS
-                            .with(|m| m.borrow().get(&key_for_drag).copied())
-                            .map(|r| if vert { r[3] } else { r[2] })
+                        let measured = store_drag
+                            .get::<SliderRect>(&scope_drag, &key_for_drag)
+                            .map(|r| if vert { r.0[3] } else { r.0[2] })
                             .filter(|&len| len > HANDLE_SZ + 1.0)
                             .unwrap_or_else(|| (if vert { d.h } else { d.w }).max(HANDLE_SZ + 1.0));
                         let usable = (measured - HANDLE_SZ).max(1.0);

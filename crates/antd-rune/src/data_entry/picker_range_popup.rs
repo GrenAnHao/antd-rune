@@ -4,9 +4,7 @@ use std::rc::Rc;
 
 use rune::{Align, Cursor, Side, Tx, TxHandler, el, row, text};
 
-use super::picker_chrome_mod::{
-    get_range_ui, update_range_ui,
-};
+use super::picker_chrome_mod::{get_range_ui_scoped, update_range_ui};
 use super::picker_date_mod::{
     CalendarDate, CellRenderFn, DateChangeCb, DateViewCb, DisabledDateFn, DisabledRangeTimeFn,
     DisabledTime, ExtraFooterFn, PickerMode, PickerPanelMode, PickerPopupStyles, RangePart,
@@ -16,9 +14,8 @@ use super::picker_panel_extra_mod::{build_range_presets_rail, build_time_subpane
 use super::picker_panel_mod::{
     CalendarPanelOpts, DualSide, PanelExtraOpts, build_calendar_panel, dual_right_view,
 };
+use crate::context::UiCtx;
 use crate::data_entry::time_picker::TimeValue;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 use crate::types::Placement;
 
 pub(crate) type EmitRangeFn = Rc<
@@ -70,11 +67,12 @@ pub(crate) struct RangePopupCfg<'a> {
     pub(crate) close_handler: TxHandler,
 }
 
-pub(crate) fn push_range_popup(
-    cfg: RangePopupCfg<'_>,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
-) {
+pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
+    let theme = cx.theme();
+    let ok_label = &cx.locale().date_picker.ok;
+    let store = cx.store();
+    let scope = cx.scope();
+
     let k_pk = cfg.key.to_owned();
     let user_pick = cfg.user_pick;
     let dis_p = cfg.disabled_pair;
@@ -84,6 +82,8 @@ pub(crate) fn push_range_popup(
     let er_pick = cfg.emit_range.clone();
     let need_conf = cfg.need_conf;
     let close_after_pick = cfg.close_handler.clone();
+    let store_pk = store.clone();
+    let scope_pk = scope.to_owned();
 
     let emit_pick: DateChangeCb = Rc::new(move |mut s, d, tx| {
         let Some(date) = d else { return; };
@@ -133,7 +133,7 @@ pub(crate) fn push_range_popup(
                 }
             }
         };
-        update_range_ui(&k_pk, |st| {
+        update_range_ui(&store_pk, &scope_pk, &k_pk, |st| {
             if st.open_snapshot.is_none() {
                 st.open_snapshot = Some((cur_start, cur_end));
             }
@@ -143,24 +143,28 @@ pub(crate) fn push_range_popup(
         let complete = !need_conf && (dis_p != [false, false] || (na.is_some() && nb.is_some()));
         er_pick(s.reborrow(), na, nb, None, tx);
         if complete {
-            update_range_ui(&k_pk, |st| st.open_snapshot = None);
+            update_range_ui(&store_pk, &scope_pk, &k_pk, |st| st.open_snapshot = None);
             close_after_pick.call(s, tx);
         }
     });
 
     let k_vw = cfg.key.to_owned();
     let user_view = cfg.user_view;
+    let store_vw = store.clone();
+    let scope_vw = scope.to_owned();
     let emit_view: DateViewCb = Rc::new(move |s, d, tx| {
         if let Some(cb) = &user_view {
             cb(s, d, tx);
         } else {
-            update_range_ui(&k_vw, |st| st.view_month = Some(d));
+            update_range_ui(&store_vw, &scope_vw, &k_vw, |st| st.view_month = Some(d));
         }
     });
 
     let k_pm = cfg.key.to_owned();
+    let store_pm = store.clone();
+    let scope_pm = scope.to_owned();
     let on_pm = Rc::new(move |m: PickerPanelMode| {
-        update_range_ui(&k_pm, |st| st.panel_mode = Some(m));
+        update_range_ui(&store_pm, &scope_pm, &k_pm, |st| st.panel_mode = Some(m));
     });
 
     let hover_from = match (active_part, cur_start, cur_end) {
@@ -169,9 +173,11 @@ pub(crate) fn push_range_popup(
         _ => None,
     };
     let k_hov = cfg.key.to_owned();
+    let store_hov = store.clone();
+    let scope_hov = scope.to_owned();
     let on_hover: Option<Rc<dyn Fn(CalendarDate, bool, &mut Tx)>> = hover_from.is_some().then(|| {
         Rc::new(move |d: CalendarDate, entered: bool, tx: &mut Tx| {
-            let cur = get_range_ui(&k_hov).hover_date;
+            let cur = get_range_ui_scoped(&store_hov, &scope_hov, &k_hov).hover_date;
             let next = if entered {
                 Some(d)
             } else if cur == Some(d) {
@@ -182,7 +188,7 @@ pub(crate) fn push_range_popup(
             if cur == next {
                 tx.live_only();
             } else {
-                update_range_ui(&k_hov, |st| st.hover_date = next);
+                update_range_ui(&store_hov, &scope_hov, &k_hov, |st| st.hover_date = next);
             }
         }) as Rc<dyn Fn(CalendarDate, bool, &mut Tx)>
     });
@@ -218,7 +224,7 @@ pub(crate) fn push_range_popup(
         disabled_date: cfg.disabled_date,
         cell_render: cfg.cell_render,
         custom_panel: None,
-        theme,
+        cx,
         on_view_change: Some(emit_view.clone()),
         on_panel_mode_change: Some(on_pm.clone()),
         on_hover_cell: on_hover.clone(),
@@ -278,7 +284,7 @@ pub(crate) fn push_range_popup(
             disabled_date: cfg.disabled_date,
             cell_render: cfg.cell_render,
             custom_panel: None,
-            theme,
+            cx,
             on_view_change: Some(emit_view.clone()),
             on_panel_mode_change: Some(on_pm),
             on_hover_cell: on_hover,
@@ -314,7 +320,7 @@ pub(crate) fn push_range_popup(
         let mut ok_btn = el()
             .key(format!("{}/ok", cfg.key))
             .role("button")
-            .label("OK")
+            .label(ok_label.clone())
             .h(24.0)
             .px(8.0)
             .center()
@@ -327,29 +333,31 @@ pub(crate) fn push_range_popup(
                 .border(1.0, theme.color_border)
                 .border_layout()
                 .cursor(Cursor::NotAllowed)
-                .child(text("OK").font(theme.font_sm()).color(theme.color_text_disabled));
+                .child(text(ok_label.clone()).font(theme.font_sm()).color(theme.color_text_disabled));
         } else {
             let k_ok = cfg.key.to_owned();
             let u_ok = cfg.user_ok;
             let cl_ok = cfg.close_handler.clone();
+            let store_ok = store.clone();
+            let scope_ok = scope.to_owned();
             let ok_h = TxHandler::from_erased(move |mut s, tx| {
                 if let Some(cb) = &u_ok {
                     cb.call(s.reborrow(), tx);
                 }
-                let confirmed_start = get_range_ui(&k_ok).confirmed_start_in_session;
+                let confirmed_start = get_range_ui_scoped(&store_ok, &scope_ok, &k_ok).confirmed_start_in_session;
                 if active_part == RangePart::Start && !dis_p[1] && (cur_end.is_none() || !confirmed_start) {
-                    update_range_ui(&k_ok, |st| {
+                    update_range_ui(&store_ok, &scope_ok, &k_ok, |st| {
                         st.active_part = RangePart::End;
                         st.confirmed_start_in_session = true;
                         st.hover_date = None;
                     });
                 } else if active_part == RangePart::End && !dis_p[0] && cur_start.is_none() {
-                    update_range_ui(&k_ok, |st| {
+                    update_range_ui(&store_ok, &scope_ok, &k_ok, |st| {
                         st.active_part = RangePart::Start;
                         st.hover_date = None;
                     });
                 } else {
-                    update_range_ui(&k_ok, |st| {
+                    update_range_ui(&store_ok, &scope_ok, &k_ok, |st| {
                         st.open_snapshot = None;
                         st.confirmed_start_in_session = false;
                     });
@@ -362,7 +370,7 @@ pub(crate) fn push_range_popup(
                 .press_fill(theme.primary.active)
                 .cursor(Cursor::Pointer)
                 .on_press(ok_h)
-                .child(text("OK").font(theme.font_sm()).color(theme.color_text_light_solid));
+                .child(text(ok_label.clone()).font(theme.font_sm()).color(theme.color_text_light_solid));
         }
         main_col = main_col.child(
             row().w_full()
@@ -470,6 +478,10 @@ pub(crate) fn push_range_popup(
     let k_any = cfg.key.to_owned();
     let k_flip = cfg.key.to_owned();
     let cl_any = cfg.close_handler.clone();
+    let store_flip = store.clone();
+    let scope_flip = scope.to_owned();
+    let store_any = store.clone();
+    let scope_any = scope.to_owned();
     let mut outer = rune::col().key(format!("{}/popup", cfg.key)).child(card);
     outer = if is_top { outer.pb(6.0) } else { outer.pt(6.0) };
     outer = outer
@@ -479,12 +491,14 @@ pub(crate) fn push_range_popup(
         .focus_return(cfg.trigger_key)
         .on_escape_handler(cfg.close_handler)
         .on_layout_any(move |pop_rect, tx| {
-            let st = get_range_ui(&k_flip);
+            let st = get_range_ui_scoped(&store_flip, &scope_flip, &k_flip);
             if let Some(tr_rect) = st.box_rect {
                 let actually_above = pop_rect[1] + pop_rect[3] <= tr_rect[1] + 2.0;
                 let cur_top = st.popup_flipped_top.unwrap_or(default_top);
                 if cur_top != actually_above {
-                    update_range_ui(&k_flip, |u| u.popup_flipped_top = Some(actually_above));
+                    update_range_ui(&store_flip, &scope_flip, &k_flip, |u| {
+                        u.popup_flipped_top = Some(actually_above);
+                    });
                     return;
                 }
             }
@@ -493,12 +507,14 @@ pub(crate) fn push_range_popup(
         .on_any_press_handler(rune::AnyPressHandler::from_erased(
             move |s, _btn, ev, tx| {
                 let in_popup = ev.x >= 0.0 && ev.y >= 0.0 && ev.x <= ev.w && ev.y <= ev.h;
-                let in_box = get_range_ui(&k_any).box_rect.is_some_and(|[x, y, w, h]| {
-                    ev.window_x >= x
-                        && ev.window_x <= x + w
-                        && ev.window_y >= y
-                        && ev.window_y <= y + h
-                });
+                let in_box = get_range_ui_scoped(&store_any, &scope_any, &k_any)
+                    .box_rect
+                    .is_some_and(|[x, y, w, h]| {
+                        ev.window_x >= x
+                            && ev.window_x <= x + w
+                            && ev.window_y >= y
+                            && ev.window_y <= y + h
+                    });
                 if !in_popup && !in_box {
                     cl_any.call(s, tx);
                 } else {
@@ -512,5 +528,5 @@ pub(crate) fn push_range_popup(
         theme,
         cfg.enter_tween.as_ref(),
     );
-    layer.push_popup(outer);
+    cx.push_popup(outer);
 }

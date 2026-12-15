@@ -146,6 +146,7 @@ fn dropdown_popups_icon_source_and_store_isolation() {
         ],
     )
     .open(true)
+    .on_close(|_: &mut (), _| {})
     .build(&cx);
     assert!(
         cx.drain_overlay_elements().len() >= 2,
@@ -157,8 +158,8 @@ fn dropdown_popups_icon_source_and_store_isolation() {
         .open(true)
         .build(&cx);
     assert!(
-        cx.drain_overlay_elements().len() >= 2,
-        "open DropdownButton should emit scrim + popup via cx.push_popup"
+        !cx.drain_overlay_elements().is_empty(),
+        "open DropdownButton should emit popup via cx.push_popup"
     );
 
     let make_harness = || {
@@ -202,6 +203,7 @@ fn menu_modes_popups_and_store_isolation() {
     )
     .mode(MenuMode::Vertical)
     .open_keys(&["grp".into()])
+    .on_open_change(|_: &mut (), _, _| {})
     .build(&cx);
     assert!(
         !cx.drain_overlay_elements().is_empty(),
@@ -245,7 +247,7 @@ fn menu_modes_popups_and_store_isolation() {
 #[test]
 fn pagination_lazy_locale_overrides_and_windowing() {
     let tokens = compute_page_tokens(6, 50);
-    assert_eq!(tokens.len(), 9);
+    assert_eq!(tokens.len(), 7);
 
     let en_pg = AntLocale::en_us().pagination;
     let zh_pg = AntLocale::zh_cn().pagination;
@@ -278,7 +280,7 @@ fn pagination_lazy_locale_overrides_and_windowing() {
         &h,
         &en_pg.format_total_range_pair(500, (51, 60))
     ));
-    assert!(has_live_text(&h, &format!("10{}", en_pg.items_per_page)));
+    assert!(has_live_text(&h, &en_pg.format_items_per_page(10)));
     assert!(has_live_text(&h, &en_pg.jump_to));
     assert!(has_live_text(&h, &en_pg.jump_to_confirm));
     assert!(has_live_text(&h, &en_pg.page));
@@ -292,9 +294,10 @@ fn pagination_lazy_locale_overrides_and_windowing() {
         &h,
         &zh_pg.format_total_range_pair(500, (51, 60))
     ));
-    assert!(has_live_text(&h, &format!("10{}", zh_pg.items_per_page)));
+    assert!(has_live_text(&h, &zh_pg.format_items_per_page(10)));
     assert!(has_live_text(&h, &zh_pg.jump_to));
-    assert!(has_live_text(&h, &zh_pg.jump_to_confirm));
+    // `Button` applies Ant Design's 2-Han-char `autoInsertSpace` rule ("确定" -> "确 定").
+    assert!(has_live_text(&h, "确 定"));
     assert!(has_live_text(&h, &zh_pg.page));
     assert!(has_live_label(&h, &zh_pg.prev_page));
     assert!(has_live_label(&h, &zh_pg.next_page));

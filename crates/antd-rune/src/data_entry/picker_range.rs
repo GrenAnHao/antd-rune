@@ -1,15 +1,16 @@
 //! Ant Design `RangePicker` (`Data Entry`) — dual-panel range selection across all 5 `PickerMode`s,
 //! `SwapRightOutlined` separator, 2px active Start/End bar, `show_time`, partial `disabled_pair`,
-//! `allow_empty`, `disabled_date` with `from`, hover range preview band, `presets`, and `styles`.
+//! `allow_empty`, `disabled_date` with `from`, hover range preview band, `presets`, lazy `cx.locale()`,
+//! and `styles`.
 
 use std::rc::Rc;
 
 use rune::{Cursor, El, Tx, TxHandler, el, row, text};
 
-use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
 use super::picker_chrome_mod::{
-    PickerAffix, build_picker_affix, build_suffix_with_clear, get_range_ui, picker_clear_btn,
-    picker_prefix_color, picker_suffix_color, style_picker_trigger_styled, update_range_ui,
+    PickerAffix, build_picker_affix, build_suffix_with_clear, get_range_ui, get_range_ui_scoped,
+    picker_clear_btn, picker_prefix_color, picker_suffix_color, style_picker_trigger_styled,
+    update_range_ui,
 };
 use super::picker_date_mod::{
     CalendarDate, CellRenderFn, DateFormatFn, DateViewCb, DisabledDateFn, DisabledDateInfo,
@@ -18,9 +19,12 @@ use super::picker_date_mod::{
     ShowTimeConfig,
 };
 use super::picker_range_popup_mod::{EmitRangeFn, RangePopupCfg, push_range_popup};
+use crate::context::UiCtx;
+use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
 use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
+use crate::locale::is_zh_cn_tag;
+use crate::primitives::IconSource;
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
@@ -200,8 +204,8 @@ impl RangePicker {
         self.prefix = Some(PickerAffix::Text(txt.into()));
         self
     }
-    pub fn prefix_icon(mut self, glyph: &'static rune::Icon) -> Self {
-        self.prefix = Some(PickerAffix::Icon(glyph));
+    pub fn prefix_icon(mut self, glyph: impl Into<IconSource>) -> Self {
+        self.prefix = Some(PickerAffix::Icon(glyph.into()));
         self
     }
     pub fn suffix(mut self, suf: El) -> Self { self.suffix = Some(PickerAffix::Custom(suf)); self }
@@ -209,8 +213,8 @@ impl RangePicker {
         self.suffix = Some(PickerAffix::Text(txt.into()));
         self
     }
-    pub fn suffix_icon(mut self, glyph: &'static rune::Icon) -> Self {
-        self.suffix = Some(PickerAffix::Icon(glyph));
+    pub fn suffix_icon(mut self, glyph: impl Into<IconSource>) -> Self {
+        self.suffix = Some(PickerAffix::Icon(glyph.into()));
         self
     }
     pub fn separator(mut self, sep: El) -> Self { self.separator = Some(sep); self }
@@ -270,12 +274,16 @@ impl RangePicker {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
         let all_disabled = self.disabled_pair[0] && self.disabled_pair[1];
-        let snap = get_range_ui(&self.key);
+        let snap = get_range_ui(cx, &self.key);
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
         let controlled_val = self.on_pick.is_some()
             || self.on_range_change.is_some()
@@ -355,9 +363,9 @@ impl RangePicker {
             (RangePart::Start, None, Some(b)) => Some(b),
             _ => None,
         };
-        let (def_ph_s, def_ph_e) = self.mode.default_range_placeholders();
-        let ph_s = self.placeholder_start.clone().unwrap_or_else(|| def_ph_s.into());
-        let ph_e = self.placeholder_end.clone().unwrap_or_else(|| def_ph_e.into());
+        let (def_ph_s, def_ph_e) = self.mode.localized_range_placeholders(&cx.locale().date_picker);
+        let ph_s = self.placeholder_start.clone().unwrap_or_else(|| def_ph_s.to_owned());
+        let ph_e = self.placeholder_end.clone().unwrap_or_else(|| def_ph_e.to_owned());
         let s_txt = cur_start
             .map(|d| format_val(d, cur_st_t))
             .or_else(|| {
@@ -386,10 +394,12 @@ impl RangePicker {
         let user_rc = self.on_range_change.clone();
         let user_dt = self.on_range_dt_change.clone();
         let user_pk = self.on_pick.clone();
+        let store_rc = store.clone();
+        let scope_rc = scope.to_owned();
         let emit_range: EmitRangeFn = Rc::new(
             move |mut s, a, b, times, tx| {
                 if let Some((ta, tb)) = times {
-                    update_range_ui(&k_rc, |st| st.times = (Some(ta), Some(tb)));
+                    update_range_ui(&store_rc, &scope_rc, &k_rc, |st| st.times = (Some(ta), Some(tb)));
                 }
                 if let Some(dt_cb) = &user_dt {
                     let (ta, tb) = times.unwrap_or((cur_st_t, cur_en_t));
@@ -404,7 +414,7 @@ impl RangePicker {
                         pk(s, db, tx);
                     }
                 } else {
-                    update_range_ui(&k_rc, |st| st.range = Some((a, b)));
+                    update_range_ui(&store_rc, &scope_rc, &k_rc, |st| st.range = Some((a, b)));
                 }
             },
         );
@@ -413,8 +423,10 @@ impl RangePicker {
         let user_close = self.on_close.take();
         let allow_empty = self.allow_empty;
         let er_close = emit_range.clone();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = TxHandler::from_erased(move |mut s, tx| {
-            let ui_now = get_range_ui(&k_cl);
+            let ui_now = get_range_ui_scoped(&store_cl, &scope_cl, &k_cl);
             let live_pair = if controlled_val {
                 (cur_start, cur_end)
             } else {
@@ -427,7 +439,7 @@ impl RangePicker {
             } else {
                 None
             };
-            update_range_ui(&k_cl, |st| {
+            update_range_ui(&store_cl, &scope_cl, &k_cl, |st| {
                 st.open = false;
                 st.hover_date = None;
                 st.panel_mode = None;
@@ -447,8 +459,10 @@ impl RangePicker {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(TxHandler::from_erased(move |_, _| {
-                update_range_ui(&k_tog, |st| {
+                update_range_ui(&store_tog, &scope_tog, &k_tog, |st| {
                     let opening = !st.open;
                     st.open = opening;
                     if opening {
@@ -524,8 +538,10 @@ impl RangePicker {
                     .on_press(TxHandler::any(|tx: &mut Tx| tx.live_only()));
             } else if !all_disabled && !controlled_open {
                 let k_p = self.key.clone();
+                let store_p = store.clone();
+                let scope_p = scope.to_owned();
                 half = half.cursor(Cursor::Pointer).on_press(TxHandler::from_erased(move |_, _| {
-                    update_range_ui(&k_p, |st| {
+                    update_range_ui(&store_p, &scope_p, &k_p, |st| {
                         if !st.open {
                             st.open_snapshot = Some((cur_start, cur_end));
                             st.confirmed_start_in_session = false;
@@ -544,24 +560,30 @@ impl RangePicker {
             AntIcon::new(&crate::icons::SWAP_RIGHT)
                 .size(16.0)
                 .color(if is_open { theme.color_text_tertiary } else { theme.color_text_quaternary })
-                .build(theme)
+                .build(cx)
         });
         let has_prefix = self.prefix.is_some();
         let pre_el = self
             .prefix
-            .map(|p| build_picker_affix(p, font, pre_c, None, theme));
+            .map(|p| build_picker_affix(cx, p, font, pre_c, None));
         let suf_el = build_picker_affix(
-            self.suffix.unwrap_or(PickerAffix::Icon(&crate::icons::CALENDAR)),
+            cx,
+            self.suffix
+                .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
             font,
             suf_c,
             resolved_styles.suffix_opacity,
-            theme,
         );
 
+        let range_aria = if is_zh_cn_tag(cx.locale().lang_tag()) {
+            "选择日期范围"
+        } else {
+            "Select date range"
+        };
         let mut trigger = row()
             .key(trigger_key.clone())
             .role("combobox")
-            .label("Select date range")
+            .label(range_aria)
             .expanded(is_open)
             .shrink()
             .h(h)
@@ -597,8 +619,10 @@ impl RangePicker {
                 } else {
                     let k_clr = self.key.clone();
                     let dis_p = self.disabled_pair;
+                    let store_clr = store.clone();
+                    let scope_clr = scope.to_owned();
                     Some(TxHandler::from_erased(move |_, _| {
-                        update_range_ui(&k_clr, |st| {
+                        update_range_ui(&store_clr, &scope_clr, &k_clr, |st| {
                             let (a, b) = st.range.unwrap_or((None, None));
                             st.range = Some((if dis_p[0] { a } else { None }, if dis_p[1] { b } else { None }));
                             st.open_snapshot = None;
@@ -607,11 +631,11 @@ impl RangePicker {
                 }
             })
             .flatten()
-            .map(|ch| picker_clear_btn(format!("{}/clear", self.key), "Clear date range", ch, theme));
+            .map(|ch| picker_clear_btn(cx, format!("{}/clear", self.key), "Clear date range", ch));
         trigger = trigger.child(build_suffix_with_clear(suf_el, clear_btn, is_open).ml(4.0));
         trigger = style_picker_trigger_styled(
+            cx,
             trigger,
-            theme,
             self.variant,
             self.status,
             all_disabled,
@@ -620,12 +644,14 @@ impl RangePicker {
             &resolved_styles,
         );
         let k_lay = self.key.clone();
+        let store_lay = store.clone();
+        let scope_lay = scope.to_owned();
         trigger = trigger.on_layout_any(move |rect, tx| {
-            update_range_ui(&k_lay, |st| st.box_rect = Some(rect));
+            update_range_ui(&store_lay, &scope_lay, &k_lay, |st| st.box_rect = Some(rect));
             tx.live_only();
         });
 
-        let enter_tween = crate::motion::sync_picker_open_motion(&self.key, is_open, theme.motion);
+        let enter_tween = crate::motion::sync_picker_open_motion(cx, &self.key, is_open);
 
         if is_open {
             let pad_x = field_pad_x(size);
@@ -676,8 +702,7 @@ impl RangePicker {
                     emit_range,
                     close_handler,
                 },
-                theme,
-                layer,
+                cx,
             );
         }
         trigger

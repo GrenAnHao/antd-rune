@@ -6,25 +6,17 @@ mod rate;
 #[path = "slider_build.rs"]
 mod slider_build;
 
-pub use rate::{Rate, clear_rate_cache};
+pub use rate::Rate;
 
 use std::rc::Rc;
 
 use rune::{Color, El, Tx};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 use slider_build::{
-    RangeEmit, SLIDER_ACTIVE_THUMB, SLIDER_RANGE_UI, SLIDER_SINGLE_UI, SingleEmit, SliderMark,
-    SliderRenderSpec, TipFormatter, TooltipMode, build_slider,
+    RangeEmit, SingleEmit, SliderMark, SliderRangeUi, SliderRenderSpec, SliderSingleUi,
+    TipFormatter, TooltipMode, build_slider,
 };
-
-/// Clears uncontrolled `Slider` and `Rate` caches (useful for isolated tests).
-pub fn clear_slider_cache() {
-    SLIDER_SINGLE_UI.with(|m| m.borrow_mut().clear());
-    SLIDER_RANGE_UI.with(|m| m.borrow_mut().clear());
-    SLIDER_ACTIVE_THUMB.with(|m| m.borrow_mut().clear());
-    clear_rate_cache();
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Slider
@@ -229,45 +221,50 @@ impl Slider {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let store = cx.store();
+        let scope = cx.scope();
+
         let cur_single = if self.on_change.is_some() {
             self.value
         } else {
-            SLIDER_SINGLE_UI
-                .with(|m| m.borrow().get(&self.key).copied())
+            store
+                .get::<SliderSingleUi>(scope, &self.key)
+                .map(|v| v.0)
                 .unwrap_or(self.value)
         };
         let cur_range = self.range_values.map(|(lo, hi)| {
             if self.on_range_change.is_some() {
                 (lo.min(hi), lo.max(hi))
             } else {
-                SLIDER_RANGE_UI
-                    .with(|m| m.borrow().get(&self.key).copied())
+                store
+                    .get::<SliderRangeUi>(scope, &self.key)
+                    .map(|v| v.0)
                     .unwrap_or((lo.min(hi), lo.max(hi)))
             }
         });
 
         let k_s = self.key.clone();
         let user_single = self.on_change;
+        let store_s = store.clone();
+        let scope_s = scope.to_owned();
         let single_emit: SingleEmit = Rc::new(move |s, v, tx| {
             if let Some(cb) = &user_single {
                 cb(s, v, tx);
             } else {
-                SLIDER_SINGLE_UI.with(|m| {
-                    m.borrow_mut().insert(k_s.clone(), v);
-                });
+                store_s.set(&scope_s, &k_s, SliderSingleUi(v));
             }
         });
 
         let k_r = self.key.clone();
         let user_range = self.on_range_change;
+        let store_r = store.clone();
+        let scope_r = scope.to_owned();
         let range_emit: RangeEmit = Rc::new(move |s, lo, hi, tx| {
             if let Some(cb) = &user_range {
                 cb(s, lo, hi, tx);
             } else {
-                SLIDER_RANGE_UI.with(|m| {
-                    m.borrow_mut().insert(k_r.clone(), (lo, hi));
-                });
+                store_r.set(&scope_r, &k_r, SliderRangeUi((lo, hi)));
             }
         });
 
@@ -289,7 +286,7 @@ impl Slider {
             tip_formatter: self.tip_formatter,
             marks: self.marks,
         };
-        build_slider(spec, cur_range, cur_single, single_emit, range_emit, theme)
+        build_slider(spec, cur_range, cur_single, single_emit, range_emit, cx)
     }
 }
 
@@ -302,11 +299,15 @@ mod tests {
         CalendarDate, ChoiceOption, DatePicker, Input, InputNumber, RadioGroup, RadioOptionType,
         RangePicker, SearchInput, Switch, TimePicker, TimeValue, Transfer, TransferItem, TransferState,
     };
-    use crate::overlay::OverlayLayer;
+    use crate::host::HeadlessHost;
+    use crate::locale::AntLocale;
+    use crate::store::WidgetStore;
+    use crate::theme::AntTheme;
     use crate::types::PresetColor;
     use rune::{AppSpec, Cx, Env, Key, KeyEvent, TextEdit, col, el};
 
     struct AuditState {
+        store: WidgetStore,
         txt: TextEdit, num: f64, radio: String, sw: bool, slider: f32, rate: f32,
         date: Option<CalendarDate>, date_view: CalendarDate, date_open: bool,
         r_start: Option<CalendarDate>, r_end: Option<CalendarDate>, r_open: bool,
@@ -316,6 +317,7 @@ mod tests {
 
     fn init_state() -> AuditState {
         AuditState {
+            store: WidgetStore::new(),
             txt: TextEdit::default(), num: 0.0, radio: "a".into(), sw: false, slider: 10.0, rate: 1.5,
             date: None, date_view: CalendarDate::new(2026, 6, 1), date_open: false,
             r_start: None, r_end: None, r_open: false, time: None, time_open: false,
@@ -324,25 +326,29 @@ mod tests {
     }
 
     fn view_audit(s: &AuditState, _cx: &mut Cx<AuditState>) -> El {
-        let theme = AntTheme::light();
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            AntTheme::light(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let rows: Vec<(&'static str, &'static str)> = vec![("r1", "Alpha"), ("r2", "Beta")];
 
         let page = col()
             .w(500.0)
             .gap(8.0)
-            .child(Input::new("a-inp", &s.txt).addon_before("https://").addon_after(".com").on_edit(|st: &mut AuditState| &mut st.txt).build(&theme))
-            .child(SearchInput::new("a-search", &s.txt).enter_button("Go").on_edit(|st: &mut AuditState| &mut st.txt).build(&theme))
-            .child(InputNumber::new("a-num", s.num).min(-50.0).max(100.0).step(5.0).on_change(|st: &mut AuditState, v, _| st.num = v).build(&theme))
+            .child(Input::new("a-inp", &s.txt).addon_before("https://").addon_after(".com").on_edit(|st: &mut AuditState| &mut st.txt).build(&ui_cx))
+            .child(SearchInput::new("a-search", &s.txt).enter_button("Go").on_edit(|st: &mut AuditState| &mut st.txt).build(&ui_cx))
+            .child(InputNumber::new("a-num", s.num).min(-50.0).max(100.0).step(5.0).on_change(|st: &mut AuditState, v, _| st.num = v).build(&ui_cx))
             .child(
                 RadioGroup::new("a-rg", vec![ChoiceOption::new("a", "A"), ChoiceOption::new("b", "B"), ChoiceOption::new("c", "C")], s.radio.clone())
                     .option_type(RadioOptionType::Button)
                     .on_change(|st: &mut AuditState, v, _| st.radio = v.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(Switch::new("a-sw", s.sw).on_change(|st: &mut AuditState| st.sw = !st.sw).build(&theme))
-            .child(Slider::new("a-sl", s.slider).width(200.0).step(10.0).on_change(|st: &mut AuditState, v, _| st.slider = v).build(&theme))
-            .child(Rate::new("a-rate", s.rate).allow_half(true).on_change(|st: &mut AuditState, v, _| st.rate = v).build(&theme))
+            .child(Switch::new("a-sw", s.sw).on_change(|st: &mut AuditState| st.sw = !st.sw).build(&ui_cx))
+            .child(Slider::new("a-sl", s.slider).width(200.0).step(10.0).on_change(|st: &mut AuditState, v, _| st.slider = v).build(&ui_cx))
+            .child(Rate::new("a-rate", s.rate).allow_half(true).on_change(|st: &mut AuditState, v, _| st.rate = v).build(&ui_cx))
             .child(
                 DatePicker::new("a-dp", s.date, s.date_view)
                     .open(s.date_open)
@@ -350,7 +356,7 @@ mod tests {
                     .on_close(|st: &mut AuditState, _| st.date_open = false)
                     .on_change(|st: &mut AuditState, d, _| st.date = d)
                     .on_view_change(|st: &mut AuditState, v, _| st.date_view = v)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 RangePicker::new("a-rp", s.r_start, s.r_end, CalendarDate::new(2026, 12, 1))
@@ -360,7 +366,7 @@ mod tests {
                     .on_pick(|st: &mut AuditState, d, _| {
                         if st.r_start.is_none() || st.r_end.is_some() { (st.r_start, st.r_end) = (Some(d), None); } else { st.r_end = Some(d); }
                     })
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 TimePicker::new("a-tp", s.time)
@@ -368,7 +374,7 @@ mod tests {
                     .on_toggle(|st: &mut AuditState| st.time_open = !st.time_open)
                     .on_close(|st: &mut AuditState, _| st.time_open = false)
                     .on_change(|st: &mut AuditState, t, _| st.time = Some(t))
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Transfer::new("a-tr", vec![TransferItem::new("k1", "One"), TransferItem::new("k2", "Two")])
@@ -383,7 +389,7 @@ mod tests {
                         }
                     })
                     .on_move(|st: &mut AuditState, to_r, _| if to_r { st.transfer.move_to_right() } else { st.transfer.move_to_left() })
-                    .build(&s.transfer, &theme),
+                    .build(&s.transfer, &ui_cx),
             )
             .child(
                 Table::new("a-tbl", vec![TableColumn::text("name", "Name", ColumnWidth::Flex(1.0), |r: &(&str, &str)| r.1.into()).sortable(true)], &rows, |r| r.0.into())
@@ -394,13 +400,13 @@ mod tests {
                         if let Some(p) = st.tbl_sel.iter().position(|x| x == k) { st.tbl_sel.remove(p); } else { st.tbl_sel.push(k.to_owned()); }
                     })
                     .on_sort(|st: &mut AuditState, _, _| st.tbl_sort = Some(("name", SortOrder::Ascend)))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(Tag::new("v6.7.0").key("a-tag").preset(PresetColor::Green).build(&theme))
-            .child(Badge::count(5, el().w(32.0).h(32.0)).key("a-badge").build(&theme))
-            .child(QrCode::new("a-qr", "https://ant.design").status(QrStatus::Expired).on_refresh(|st: &mut AuditState| st.qr_refreshed += 1).build(&theme));
+            .child(Tag::new("v6.7.0").key("a-tag").preset(PresetColor::Green).build(&ui_cx))
+            .child(Badge::count(5, el().w(32.0).h(32.0)).key("a-badge").build(&ui_cx))
+            .child(QrCode::new("a-qr", "https://ant.design").status(QrStatus::Expired).on_refresh(|st: &mut AuditState| st.qr_refreshed += 1).build(&ui_cx));
 
-        AntApp::new(page, layer).build(&theme)
+        AntApp::new(page).build(&ui_cx)
     }
 
     #[test]
@@ -474,10 +480,15 @@ mod tests {
 
     #[test]
     fn slider_tracks_mouse_one_to_one_at_arbitrary_width_and_cancels_on_escape() {
-        struct S { val: f32, rate: f32 }
+        struct S { store: WidgetStore, val: f32, rate: f32 }
         fn view(s: &S, _cx: &mut Cx<S>) -> El {
-            let theme = AntTheme::light();
-            col().w_full().h_full().items_start().child(
+            let ui_cx = UiCtx::new(
+                AntTheme::light(),
+                AntLocale::en_us(),
+                s.store.clone(),
+                Rc::new(HeadlessHost::new()),
+            );
+            let out = col().w_full().h_full().items_start().child(
                 col()
                     .w(480.0)
                     .padding(20.0)
@@ -487,13 +498,15 @@ mod tests {
                             .step(0.1)
                             .marks(vec![(0.0, "0"), (50.0, "50"), (100.0, "100")])
                             .on_change(|st: &mut S, v, _| st.val = v)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
-                    .child(Rate::new("kb-rate", s.rate).allow_half(true).on_change(|st: &mut S, v, _| st.rate = v).build(&theme)),
-            )
+                    .child(Rate::new("kb-rate", s.rate).allow_half(true).on_change(|st: &mut S, v, _| st.rate = v).build(&ui_cx)),
+            );
+            let _ = ui_cx.finish_frame();
+            out
         }
 
-        let app = rune::App::new(AppSpec::new("sl-1to1", (640.0, 240.0), || S { val: 25.0, rate: 2.0 }, view));
+        let app = rune::App::new(AppSpec::new("sl-1to1", (640.0, 240.0), || S { store: WidgetStore::new(), val: 25.0, rate: 2.0 }, view));
         let mut rt = app.headless_runtime((640.0, 240.0), Env::new(true, 1.0));
         rt.frame(0.0);
         rt.frame(0.016);

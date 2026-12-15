@@ -1,19 +1,17 @@
-//! Shared picker state caches, 4-variant focus/open trigger chrome, placement anchoring,
+//! Shared `WidgetStore` picker state, 4-variant focus/open trigger chrome, placement anchoring,
 //! mask editing, and format resolution for `DatePicker`, `RangePicker`, and `TimePicker`.
-
-use std::cell::RefCell;
-use std::collections::HashMap;
 
 use rune::{Color, Cursor, El, Shadow, TextEdit, TextStyle, Tx, el};
 
-use crate::data_entry::input::{
-    field_colors, field_focus_halo, field_hover_border,
-};
 use super::picker_date_mod::{
     CalendarDate, PickerPanelMode, PickerPopupStyles, PickerStyles, RangePart,
 };
-use crate::data_entry::time_picker::{TimeValue, clear_time_picker_cache};
+use crate::context::UiCtx;
+use crate::data_entry::input::{field_colors, field_focus_halo, field_hover_border};
+use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
+use crate::primitives::IconSource;
+use crate::store::WidgetStore;
 use crate::theme::AntTheme;
 use crate::types::{Placement, ValidateStatus, Variant};
 
@@ -45,42 +43,44 @@ pub(crate) struct RangeUiState {
     pub(crate) popup_flipped_top: Option<bool>,
 }
 
-thread_local! {
-    pub(crate) static DATE_UI: RefCell<HashMap<String, DateUiState>> = RefCell::new(HashMap::new());
-    pub(crate) static RANGE_UI: RefCell<HashMap<String, RangeUiState>> = RefCell::new(HashMap::new());
+pub(crate) fn get_date_ui(cx: &UiCtx, key: &str) -> DateUiState {
+    cx.store().get::<DateUiState>(cx.scope(), key).unwrap_or_default()
 }
 
-/// Clears uncontrolled `DatePicker` / `RangePicker` / `TimePicker` state caches (for tests).
-pub fn clear_picker_state_cache() {
-    DATE_UI.with(|m| m.borrow_mut().clear());
-    RANGE_UI.with(|m| m.borrow_mut().clear());
-    clear_time_picker_cache();
-    crate::motion::clear_picker_motion_cache();
+pub(crate) fn update_date_ui(
+    store: &WidgetStore,
+    scope: &str,
+    key: &str,
+    f: impl FnOnce(&mut DateUiState),
+) {
+    store.update(scope, key, DateUiState::default, f);
 }
 
-pub(crate) fn get_date_ui(key: &str) -> DateUiState {
-    DATE_UI.with(|m| m.borrow().get(key).cloned().unwrap_or_default())
+pub(crate) fn get_range_ui(cx: &UiCtx, key: &str) -> RangeUiState {
+    cx.store().get::<RangeUiState>(cx.scope(), key).unwrap_or_default()
 }
 
-pub(crate) fn update_date_ui(key: &str, f: impl FnOnce(&mut DateUiState)) {
-    DATE_UI.with(|m| f(m.borrow_mut().entry(key.to_owned()).or_default()));
+pub(crate) fn get_range_ui_scoped(store: &WidgetStore, scope: &str, key: &str) -> RangeUiState {
+    store.get::<RangeUiState>(scope, key).unwrap_or_default()
 }
 
-pub(crate) fn get_range_ui(key: &str) -> RangeUiState {
-    RANGE_UI.with(|m| m.borrow().get(key).copied().unwrap_or_default())
-}
-
-pub(crate) fn update_range_ui(key: &str, f: impl FnOnce(&mut RangeUiState)) {
-    RANGE_UI.with(|m| f(m.borrow_mut().entry(key.to_owned()).or_default()));
+pub(crate) fn update_range_ui(
+    store: &WidgetStore,
+    scope: &str,
+    key: &str,
+    f: impl FnOnce(&mut RangeUiState),
+) {
+    store.update(scope, key, RangeUiState::default, f);
 }
 
 /// Shared Ant Design close-circle clear button inside picker triggers (`allow_clear`).
 pub(crate) fn picker_clear_btn(
+    cx: &UiCtx,
     key: String,
     label: &'static str,
     on_press: rune::TxHandler,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     el().key(key)
         .role("button")
         .label(label)
@@ -97,14 +97,14 @@ pub(crate) fn picker_clear_btn(
                 .size(12.0)
                 .color(theme.color_text_quaternary)
                 .group_color(theme.color_text_tertiary)
-                .build(theme),
+                .build(cx),
         )
 }
 
 /// Applies exact Ant Design v6 4-variant trigger chrome (`TimePicker` compatibility wrapper).
 pub(crate) fn style_picker_trigger(
+    cx: &UiCtx,
     trigger: El,
-    theme: &AntTheme,
     variant: Variant,
     status: Option<ValidateStatus>,
     disabled: bool,
@@ -112,8 +112,8 @@ pub(crate) fn style_picker_trigger(
     on_toggle: Option<rune::TxHandler>,
 ) -> El {
     style_picker_trigger_styled(
+        cx,
         trigger,
-        theme,
         variant,
         status,
         disabled,
@@ -126,8 +126,8 @@ pub(crate) fn style_picker_trigger(
 /// Applies exact Ant Design v6 4-variant trigger chrome plus semantic [`PickerStyles`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn style_picker_trigger_styled(
+    cx: &UiCtx,
     mut trigger: El,
-    theme: &AntTheme,
     variant: Variant,
     status: Option<ValidateStatus>,
     disabled: bool,
@@ -135,6 +135,7 @@ pub(crate) fn style_picker_trigger_styled(
     on_toggle: Option<rune::TxHandler>,
     styles: &PickerStyles,
 ) -> El {
+    let theme = cx.theme();
     let (rest_bg, rest_border, accent, rest_hover_bg) =
         field_colors(theme, variant, status, disabled);
     let hover_b = field_hover_border(theme, status);
@@ -231,14 +232,15 @@ pub(crate) fn style_picker_trigger_styled(
 
 /// Anchors and styles a picker popup with explicit `Placement` and semantic [`PickerPopupStyles`].
 pub(crate) fn finish_picker_popup_placed(
+    cx: &UiCtx,
     mut popup: El,
     trigger_key: String,
     placement: Placement,
-    theme: &AntTheme,
     on_close: Option<rune::TxHandler>,
     popup_styles: &PickerPopupStyles,
     enter_tween: Option<&rune::Tween<f32>>,
 ) -> El {
+    let theme = cx.theme();
     let (side, align) = placement.to_side_align();
     let radius = popup_styles.container_radius.unwrap_or(theme.border_radius_lg);
     let bg = popup_styles.container_bg.unwrap_or(theme.color_bg_elevated);
@@ -268,17 +270,17 @@ pub(crate) fn finish_picker_popup_placed(
 }
 
 pub(crate) fn finish_picker_popup(
+    cx: &UiCtx,
     popup: El,
     trigger_key: String,
-    theme: &AntTheme,
     on_close: Option<rune::TxHandler>,
     enter_tween: Option<&rune::Tween<f32>>,
 ) -> El {
     finish_picker_popup_placed(
+        cx,
         popup,
         trigger_key,
         Placement::BottomLeft,
-        theme,
         on_close,
         &PickerPopupStyles::default(),
         enter_tween,
@@ -289,7 +291,7 @@ pub(crate) fn finish_picker_popup(
 pub(crate) enum PickerAffix {
     Custom(El),
     Text(String),
-    Icon(&'static rune::Icon),
+    Icon(IconSource),
 }
 
 pub(crate) fn picker_prefix_color(
@@ -335,14 +337,14 @@ pub(crate) fn wrap_picker_affix(content: El, color: Color, opacity: Option<f32>)
 
 /// Builds a picker prefix or suffix node with explicit icon/text color cascade and optional opacity.
 pub(crate) fn build_picker_affix(
+    cx: &UiCtx,
     affix: PickerAffix,
     font: TextStyle,
     color: Color,
     opacity: Option<f32>,
-    theme: &AntTheme,
 ) -> El {
     let mut node = match affix {
-        PickerAffix::Icon(g) => AntIcon::new(g).size(14.0).color(color).build(theme),
+        PickerAffix::Icon(g) => AntIcon::new(g).size(14.0).color(color).build(cx),
         PickerAffix::Text(s) => rune::text(s).font(font).color(color),
         PickerAffix::Custom(el) => wrap_picker_affix(el, color, None),
     };
@@ -381,7 +383,6 @@ pub(crate) fn apply_mask_edit(prev: &str, next_raw: &str, pattern: &str) -> Stri
     let seps: Vec<(usize, char)> = mask_separators(pattern);
     let max_digits = pattern_digit_count(pattern);
     let mut digits: String = next_raw.chars().filter(|c| c.is_ascii_digit()).take(max_digits).collect();
-    // Allow natural Backspace across a separator: if user deleted a trailing separator, pop 1 digit.
     let prev_digits: String = prev.chars().filter(|c| c.is_ascii_digit()).collect();
     if next_raw.len() < prev.len() && digits.len() == prev_digits.len() && !digits.is_empty() {
         digits.pop();

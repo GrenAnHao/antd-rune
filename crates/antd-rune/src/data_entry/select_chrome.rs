@@ -1,38 +1,23 @@
 //! Shared trigger chrome, palette, clear button, and popup container helpers for `Select`
-//! and `AutoComplete`.
-
-use std::cell::RefCell;
-use std::collections::HashMap;
+//! and `AutoComplete` (plus `navigation/pagination_parts.rs`).
 
 use rune::{Color, Cursor, El, Transition, col, el};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::{IconSource, PopupFrame};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
-thread_local! {
-    /// Last laid-out width of each mounted `Select` / `AutoComplete` trigger keyed by trigger key.
-    static SELECT_TRIGGER_WIDTHS: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
-}
-
-pub(crate) fn record_trigger_width(trigger_key: String, width: f32) -> bool {
-    SELECT_TRIGGER_WIDTHS.with(|m| {
-        let mut map = m.borrow_mut();
-        let prev = map.insert(trigger_key, width);
-        prev.is_none_or(|p| (p - width).abs() > 0.5)
-    })
-}
-
-pub(crate) fn measured_or_width(trigger_key: &str, explicit: Option<f32>) -> f32 {
-    SELECT_TRIGGER_WIDTHS
-        .with(|m| m.borrow().get(trigger_key).copied())
+pub(crate) fn measured_or_width(cx: &UiCtx, trigger_key: &str, explicit: Option<f32>) -> f32 {
+    PopupFrame::measured_trigger_width(cx, trigger_key)
         .filter(|&w| w > 40.0)
         .or(explicit)
         .unwrap_or(200.0)
 }
 
-pub(crate) fn measured_trigger_width(trigger_key: &str) -> f32 {
-    measured_or_width(trigger_key, None)
+pub(crate) fn measured_trigger_width(cx: &UiCtx, trigger_key: &str) -> f32 {
+    measured_or_width(cx, trigger_key, None)
 }
 
 pub(crate) fn size_radius(theme: &AntTheme, size: ComponentSize, variant: Variant) -> f32 {
@@ -160,29 +145,30 @@ pub(crate) fn apply_field_frame(
 }
 
 pub(crate) fn clear_button(
+    cx: &UiCtx,
     key: String,
     label: &'static str,
     on_clear: Option<rune::TxHandler>,
-    theme: &AntTheme,
 ) -> El {
     clear_button_with_icon(
+        cx,
         key,
         label,
         &crate::icons::CLOSE_CIRCLE_FILLED,
         true,
         on_clear,
-        theme,
     )
 }
 
 pub(crate) fn clear_button_with_icon(
+    cx: &UiCtx,
     key: String,
     label: &'static str,
-    icon_glyph: &'static rune::Icon,
+    icon_glyph: impl Into<IconSource>,
     focusable: bool,
     on_clear: Option<rune::TxHandler>,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let mut clr = el()
         .key(key)
         .role("button")
@@ -200,7 +186,7 @@ pub(crate) fn clear_button_with_icon(
                 .size(12.0)
                 .color(theme.color_text_quaternary)
                 .group_color(theme.color_text_tertiary)
-                .build(theme),
+                .build(cx),
         );
     if let Some(h) = on_clear {
         clr = clr.on_press(h);
@@ -209,12 +195,18 @@ pub(crate) fn clear_button_with_icon(
 }
 
 pub(crate) fn popup_frame(
+    cx: &UiCtx,
     popup_key: String,
     anchor_key: String,
     on_close: Option<rune::TxHandler>,
-    theme: &AntTheme,
 ) -> El {
-    let pop_w = measured_trigger_width(&anchor_key);
+    let theme = cx.theme();
+    let pop_w = measured_trigger_width(cx, &anchor_key);
+    let pop_trans = if theme.motion {
+        Transition::offset(0.0, -4.0).combined(Transition::opacity())
+    } else {
+        Transition::none()
+    };
     let mut popup = col()
         .key(popup_key)
         .role("listbox")
@@ -223,7 +215,7 @@ pub(crate) fn popup_frame(
         .gap(2.0)
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)
-        .transition(Transition::offset(0.0, -4.0).combined(Transition::opacity()))
+        .transition(pop_trans)
         .anchored_fit(anchor_key.clone(), rune::Side::Bottom, rune::Align::Start, 4.0)
         .focus_return(anchor_key);
     if theme.dark {

@@ -1,5 +1,5 @@
-//! Time subpanel, presets rails, footer bar, and standalone embeddable `DatePanel` / `RangePanel`
-//! for `DatePicker` & `RangePicker`.
+//! Time subpanel, presets rails, footer bar, and standalone embeddable `DatePanel` /
+//! `push_external_panel` for `DatePicker` & `RangePicker`.
 
 use std::rc::Rc;
 
@@ -14,8 +14,8 @@ use super::picker_date_mod::{
 use super::picker_panel_mod::{
     CalendarPanelOpts, DualSide, PanelExtraOpts, build_calendar_panel,
 };
+use crate::context::UiCtx;
 use crate::data_entry::time_picker::TimeValue;
-use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 
 pub(crate) fn build_time_subpanel(
@@ -247,7 +247,9 @@ pub(crate) struct FooterOpts {
     pub(crate) on_ok: Option<TxHandler>,
 }
 
-pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, theme: &AntTheme) -> El {
+pub(crate) fn append_panel_footer(cx: &UiCtx, mut panel: El, key: &str, opts: FooterOpts) -> El {
+    let theme = cx.theme();
+    let dp_loc = &cx.locale().date_picker;
     if let Some(extra) = opts.extra_footer {
         let mut ex_row = row()
             .w_full()
@@ -287,7 +289,7 @@ pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, th
         let mut now_btn = el()
             .key(format!("{key}/now"))
             .role("button")
-            .label("Now")
+            .label(dp_loc.now.clone())
             .py(4.0)
             .px(8.0)
             .radius(theme.border_radius_sm)
@@ -295,7 +297,7 @@ pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, th
             .cursor(Cursor::Pointer)
             .keyboard_focus_only()
             .child(
-                text("Now")
+                text(dp_loc.now.clone())
                     .font(theme.font_base())
                     .color(theme.primary.base)
                     .group_color(theme.primary.hover),
@@ -308,13 +310,13 @@ pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, th
         let mut today_btn = el()
             .key(format!("{key}/today"))
             .role("button")
-            .label("Today")
+            .label(dp_loc.today.clone())
             .py(4.0)
             .px(8.0)
             .radius(theme.border_radius_sm)
             .keyboard_focus_only()
             .child(
-                text("Today")
+                text(dp_loc.today.clone())
                     .font(theme.font_base())
                     .color(if opts.today_disabled {
                         theme.color_text_disabled
@@ -344,7 +346,7 @@ pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, th
         let mut ok_btn = el()
             .key(format!("{key}/ok"))
             .role("button")
-            .label("OK")
+            .label(dp_loc.ok.clone())
             .h(24.0)
             .px(8.0)
             .center()
@@ -357,14 +359,14 @@ pub(crate) fn append_panel_footer(mut panel: El, key: &str, opts: FooterOpts, th
                 .border(1.0, theme.color_border)
                 .border_layout()
                 .cursor(Cursor::NotAllowed)
-                .child(text("OK").font(theme.font_sm()).color(theme.color_text_disabled));
+                .child(text(dp_loc.ok.clone()).font(theme.font_sm()).color(theme.color_text_disabled));
         } else {
             ok_btn = ok_btn
                 .fill(theme.primary.base)
                 .hover_fill(theme.primary.hover)
                 .press_fill(theme.primary.active)
                 .cursor(Cursor::Pointer)
-                .child(text("OK").font(theme.font_sm()).color(theme.color_text_light_solid));
+                .child(text(dp_loc.ok.clone()).font(theme.font_sm()).color(theme.color_text_light_solid));
             if let Some(ok_h) = opts.on_ok {
                 ok_btn = ok_btn.on_press(ok_h);
             }
@@ -426,17 +428,25 @@ impl DatePanel {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        let ui = get_date_ui(&self.key);
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let ui = get_date_ui(cx, &self.key);
         let view = ui.view_month.unwrap_or(self.view_month);
         let pmode = ui.panel_mode.unwrap_or_else(|| self.mode.as_panel_mode());
         let k_vw = self.key.clone();
+        let store_vw = store.clone();
+        let scope_vw = scope.to_owned();
         let on_vw: DateViewCb = Rc::new(move |_, m, _| {
-            update_date_ui(&k_vw, |st| st.view_month = Some(m));
+            update_date_ui(&store_vw, &scope_vw, &k_vw, |st| st.view_month = Some(m));
         });
         let k_pm = self.key.clone();
+        let store_pm = store.clone();
+        let scope_pm = scope.to_owned();
         let on_pm = Rc::new(move |m: PickerPanelMode| {
-            update_date_ui(&k_pm, |st| st.panel_mode = Some(m));
+            update_date_ui(&store_pm, &scope_pm, &k_pm, |st| st.panel_mode = Some(m));
         });
         let user_sel = self.on_select;
         let on_pick: DateChangeCb = Rc::new(move |s, d, tx| {
@@ -463,7 +473,7 @@ impl DatePanel {
             disabled_date: self.disabled_date.as_ref(),
             cell_render: self.cell_render.as_ref(),
             custom_panel: self.custom_panel.as_ref(),
-            theme,
+            cx,
             on_view_change: Some(on_vw),
             on_panel_mode_change: Some(on_pm),
             on_hover_cell: None,
@@ -492,22 +502,21 @@ impl DatePanel {
     }
 }
 
-/// Anchors a pre-built [`OverlayLayer`] popup for external trigger controls (`external-panel.tsx`).
+/// Anchors a pre-built popup via `cx.push_popup` for external trigger controls (`external-panel.tsx`).
 pub fn push_external_panel(
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
     trigger_key: impl Into<String>,
     scrim_key: impl Into<String>,
     content: El,
-    theme: &AntTheme,
     on_close: TxHandler,
 ) {
     let trig = trigger_key.into();
-    layer.push_popup(rune_headless::scrim_handler(scrim_key.into(), on_close.clone()));
-    layer.push_popup(finish_picker_popup_placed(
+    cx.push_popup(rune_headless::scrim_handler(scrim_key.into(), on_close.clone()));
+    cx.push_popup(finish_picker_popup_placed(
+        cx,
         content.hit().on_press(TxHandler::any(|tx: &mut Tx| tx.live_only())),
         trig,
         crate::types::Placement::BottomLeft,
-        theme,
         Some(on_close),
         &PickerPopupStyles::default(),
         None,

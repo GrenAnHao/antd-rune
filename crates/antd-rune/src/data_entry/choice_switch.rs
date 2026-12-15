@@ -1,23 +1,15 @@
 //! Ant Design `Switch` toggle (`Data Entry`) with 0.2s ease-in-out handle & inner-label glide,
 //! click `<Wave />` diffused halo, text & icon children, loading spinner, sizes, and uncontrolled fallback.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use rune::{Anim, Cursor, Curve, Easing, El, Shadow, Spring, Tx, TxHandler, col, el, row, text};
 
-use rune::{Anim, Cursor, Curve, Easing, El, Icon, Shadow, Spring, Tx, TxHandler, col, el, row, text};
-
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, hex, rgba};
 
-thread_local! {
-    static SWITCH_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Switch` caches (useful for isolated tests).
-pub fn clear_switch_cache() {
-    SWITCH_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Copy)]
+struct SwitchUiState(bool);
 
 /// Ant Design `Switch` toggle with 0.2s ease-in-out handle & label glide, diffused `<Wave />`
 /// click halo, text/icon children, loading spinner, and official `Middle` / `Small` sizes.
@@ -30,8 +22,8 @@ pub struct Switch {
     wave: bool,
     checked_text: Option<String>,
     unchecked_text: Option<String>,
-    checked_icon: Option<&'static Icon>,
-    unchecked_icon: Option<&'static Icon>,
+    checked_icon: Option<IconSource>,
+    unchecked_icon: Option<IconSource>,
     label: Option<String>,
     has_handler: bool,
     press_handlers: Vec<TxHandler>,
@@ -92,13 +84,13 @@ impl Switch {
         self
     }
 
-    pub fn checked_icon(mut self, icon: &'static Icon) -> Self {
-        self.checked_icon = Some(icon);
+    pub fn checked_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.checked_icon = Some(icon.into());
         self
     }
 
-    pub fn unchecked_icon(mut self, icon: &'static Icon) -> Self {
-        self.unchecked_icon = Some(icon);
+    pub fn unchecked_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.unchecked_icon = Some(icon.into());
         self
     }
 
@@ -125,11 +117,18 @@ impl Switch {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let cur_checked = if self.has_handler {
             self.checked
         } else {
-            SWITCH_UI.with(|m| m.borrow().get(&self.key).copied()).unwrap_or(self.checked)
+            store
+                .get::<SwitchUiState>(scope, &self.key)
+                .map(|s| s.0)
+                .unwrap_or(self.checked)
         };
 
         let pad = 2.0;
@@ -193,14 +192,14 @@ impl Switch {
             || self.unchecked_icon.is_some();
         if has_inner {
             let inner_font = rune::TextStyle::new(theme.font_size_sm, 400.0).lh(h);
-            let build_slot = |txt: Option<String>, ic: Option<&'static Icon>| -> El {
+            let build_slot = |txt: Option<String>, ic: Option<IconSource>| -> El {
                 let mut slot = row().h(h).gap(4.0).center().shrink_by(0.0);
                 if let Some(glyph) = ic {
                     slot = slot.child(
                         AntIcon::new(glyph)
                             .size(icon_sz)
                             .color(theme.color_text_light_solid)
-                            .build(theme),
+                            .build(cx),
                     );
                 }
                 if let Some(lbl) = txt {
@@ -278,7 +277,7 @@ impl Switch {
                     .size(loading_icon_sz)
                     .color(ring_c)
                     .spin(true)
-                    .build(theme),
+                    .build(cx),
             );
         }
         track = track.child(knob);
@@ -290,14 +289,7 @@ impl Switch {
             } else {
                 hex(0x8C8C8C)
             };
-            if let Some(wave_el) = crate::wave::overlay(
-                &self.key,
-                wave_color,
-                [h * 0.5; 4],
-                [0.0; 4],
-                theme.dark,
-                theme.motion,
-            ) {
+            if let Some(wave_el) = crate::wave::overlay(cx, &self.key, wave_color, [h * 0.5; 4], [0.0; 4]) {
                 track = track.child(wave_el);
             }
         }
@@ -306,18 +298,17 @@ impl Switch {
             let wave_key = self.key;
             let has_handler = self.has_handler;
             let handlers = self.press_handlers;
+            let store = store.clone();
+            let scope = scope.to_owned();
             track = track
                 .hover_fill(hover_bg)
                 .cursor(Cursor::Pointer)
                 .on_press(TxHandler::from_erased(move |mut s, tx| {
                     if wave_enabled {
-                        crate::wave::trigger(&wave_key);
+                        crate::wave::trigger_scoped(&store, &scope, &wave_key);
                     }
                     if !has_handler {
-                        let next_val = !cur_checked;
-                        SWITCH_UI.with(|m| {
-                            m.borrow_mut().insert(wave_key.clone(), next_val);
-                        });
+                        store.set(&scope, &wave_key, SwitchUiState(!cur_checked));
                     }
                     for h in &handlers {
                         h.call(s.reborrow(), tx);

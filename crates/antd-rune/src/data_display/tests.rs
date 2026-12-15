@@ -116,10 +116,10 @@ fn table_custom_cell_embeds_popover_and_filter_dropdown_routes_via_cx_popup() {
     assert!(has_text(&h, &en.table.filter_reset));
 
     // Lazy locale switch updates filter dropdown action labels immediately.
+    // `Button` applies Ant Design's 2-Han-char `autoInsertSpace` rule ("确定" -> "确 定", "重置" -> "重 置").
     h.set_locale(AntLocale::zh_cn());
-    let zh = AntLocale::zh_cn();
-    assert!(has_text(&h, &zh.table.filter_confirm));
-    assert!(has_text(&h, &zh.table.filter_reset));
+    assert!(has_text(&h, "确 定"));
+    assert!(has_text(&h, "重 置"));
 
     // Pick single-select filter "done" and confirm: row r2 disappears, popup closes.
     h.click_key("tbl/filter-opt-status-done");
@@ -210,7 +210,7 @@ fn lazy_locale_resolution_and_explicit_override_precedence() {
     assert!(has_text(&h, "CustomToday"));
     assert!(has_label(&h, "img-def/thumb", &format!("{} Hero", en.image.preview)));
     assert!(has_label(&h, "img-ovr/thumb", "Inspect Hero"));
-    assert!(has_label(&h, "tree-loc/sw-p1", &en.typography.expand));
+    assert!(has_label(&h, "tree-loc/exp-p1", &en.typography.expand));
     assert!(h.find("tour-def/prev").is_some());
     assert!(has_text(&h, &en.tour.previous));
     assert!(has_text(&h, &en.tour.finish));
@@ -228,7 +228,7 @@ fn lazy_locale_resolution_and_explicit_override_precedence() {
     assert!(has_text(&h, "CustomToday"));
     assert!(has_label(&h, "img-def/thumb", &format!("{} Hero", zh.image.preview)));
     assert!(has_label(&h, "img-ovr/thumb", "Inspect Hero"));
-    assert!(has_label(&h, "tree-loc/sw-p1", &zh.typography.expand));
+    assert!(has_label(&h, "tree-loc/exp-p1", &zh.typography.expand));
     assert!(has_text(&h, &zh.tour.previous));
     assert!(has_text(&h, &zh.tour.finish));
     assert!(has_text(&h, "Back"));
@@ -274,8 +274,10 @@ fn widget_store_isolation_and_unmount_gc_across_display_components() {
             .click_toggle(true)
             .build(cx);
 
-        el()
+        rune::col()
             .key("mounted-root")
+            .padding(64.0)
+            .gap(12.0)
             .child(card)
             .child(collapse)
             .child(carousel)
@@ -290,15 +292,15 @@ fn widget_store_isolation_and_unmount_gc_across_display_components() {
     h1.click_key("card-iso/tab-t2");
     h1.click_key("col-iso/hdr-p1");
     h1.click_key("car-iso/next");
-    h1.click_key("seg-iso/opt-b");
+    h1.click_key("seg-iso/b");
     h1.click_key("ctag-iso");
-    h1.click_key("tip-iso/trigger");
+    h1.click_key("tip-iso/hit");
 
     assert!(h1.store().active_entry_count() > 0);
     // Second independent harness must never see h1's WidgetStore entries or tooltip overlay.
     assert_eq!(h2.store().active_entry_count(), 0);
-    assert!(h1.find("tip-iso/card").is_some());
-    assert!(h2.find("tip-iso/card").is_none());
+    assert!(h1.find("tip-iso/tip").is_some());
+    assert!(h2.find("tip-iso/tip").is_none());
 
     h1.assert_no_duplicate_keys();
     h1.assert_no_sticky_mouse_focus();

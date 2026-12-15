@@ -75,7 +75,8 @@ impl MatrixCellState {
 
 pub(crate) fn build_month_grid(opts: &CalendarPanelOpts<'_>) -> El {
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
+    let dp_loc = &opts.cx.locale().date_picker;
     let active_range = active_matrix_range(opts, |d| d.month_index());
 
     let mut grid = col().w_full().px(8.0).py(4.0);
@@ -99,7 +100,7 @@ pub(crate) fn build_month_grid(opts: &CalendarPanelOpts<'_>) -> El {
 
             let pill = build_matrix_pill(
                 format!("{}/m-{month}", opts.key),
-                CalendarDate::month_name(month).to_owned(),
+                dp_loc.short_month(month).to_owned(),
                 60.0,
                 state,
                 theme,
@@ -119,7 +120,7 @@ pub(crate) fn build_month_grid(opts: &CalendarPanelOpts<'_>) -> El {
 
 pub(crate) fn build_quarter_grid(opts: &CalendarPanelOpts<'_>) -> El {
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
     let q_idx = |d: CalendarDate| d.year * 4 + d.quarter() as i32 - 1;
     let active_range = active_matrix_range(opts, q_idx);
 
@@ -159,7 +160,7 @@ pub(crate) fn build_quarter_grid(opts: &CalendarPanelOpts<'_>) -> El {
 
 pub(crate) fn build_year_grid(opts: &CalendarPanelOpts<'_>) -> El {
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
     let ds = view.decade_start();
     let active_range = active_matrix_range(opts, |d| d.year);
 
@@ -205,7 +206,7 @@ pub(crate) fn build_year_grid(opts: &CalendarPanelOpts<'_>) -> El {
 
 pub(crate) fn build_decade_grid(opts: &CalendarPanelOpts<'_>) -> El {
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
     let cs = view.century_start();
 
     let mut grid = col().w_full().px(8.0).py(4.0);

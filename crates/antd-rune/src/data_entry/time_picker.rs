@@ -1,33 +1,22 @@
 //! Ant Design `TimePicker` (`Data Entry`): `HH:mm:ss` / `HH:mm` / 12-hour `hh:mm:ss AM/PM`
 //! trigger + scrollable column popup (`56px` wide × `224px` tall, `28px` cells), step intervals,
-//! `"Now"` / `"OK"` footer, `allow_clear`, uncontrolled fallback, and `focus_return`.
+//! `"Now"` / `"OK"` footer, `allow_clear`, lazy `cx.locale()`, uncontrolled fallback, and `focus_return`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, ScrollSpec, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::data_entry::input::{field_affix_color, field_pad_x, field_radius, field_text_color};
 use crate::data_entry::picker::{finish_picker_popup, picker_clear_btn, style_picker_trigger};
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 #[derive(Clone, Copy, Debug, Default)]
 struct TimeUiState {
     open: bool,
     value: Option<Option<TimeValue>>,
-}
-
-thread_local! {
-    static TIME_UI: RefCell<HashMap<String, TimeUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `TimePicker` state caches (useful for isolated tests).
-pub fn clear_time_picker_cache() {
-    TIME_UI.with(|m| m.borrow_mut().clear());
 }
 
 /// Pure-Rust `HH:MM:SS` value for `TimePicker`.
@@ -57,7 +46,7 @@ impl TimeValue {
 }
 
 /// `TimePicker`: `HH:mm:ss` / `HH:mm` / 12-hour trigger + scrollable column popup with
-/// step intervals, `"Now"` / `"OK"` footer, `allow_clear`, and uncontrolled fallback.
+/// step intervals, `"Now"` / `"OK"` footer, `allow_clear`, lazy `cx.locale()`, and uncontrolled fallback.
 pub struct TimePicker {
     key: String,
     value: Option<TimeValue>,
@@ -70,8 +59,9 @@ pub struct TimePicker {
     second_step: u8,
     need_confirm: bool,
     show_now: bool,
-    placeholder: String,
+    placeholder: Option<String>,
     prefix: Option<String>,
+    suffix_icon: Option<IconSource>,
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
@@ -97,8 +87,9 @@ impl TimePicker {
             second_step: 1,
             need_confirm: true,
             show_now: true,
-            placeholder: "Select time".into(),
+            placeholder: None,
             prefix: None,
+            suffix_icon: None,
             size: None,
             variant: Variant::Outlined,
             status: None,
@@ -120,8 +111,9 @@ impl TimePicker {
     pub fn second_step(mut self, step: u8) -> Self { self.second_step = step.max(1); self }
     pub fn need_confirm(mut self, confirm: bool) -> Self { self.need_confirm = confirm; self }
     pub fn show_now(mut self, show: bool) -> Self { self.show_now = show; self }
-    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
+    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = Some(ph.into()); self }
     pub fn prefix(mut self, pre: impl Into<String>) -> Self { self.prefix = Some(pre.into()); self }
+    pub fn suffix_icon(mut self, icon: impl Into<IconSource>) -> Self { self.suffix_icon = Some(icon.into()); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
@@ -140,7 +132,17 @@ impl TimePicker {
         self.on_clear = Some(rune::TxHandler::new(f)); self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let tp_loc = &cx.locale().time_picker;
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let placeholder = self
+            .placeholder
+            .unwrap_or_else(|| tp_loc.placeholder.clone());
+        let now_label = tp_loc.now.clone();
+        let ok_label = tp_loc.ok.clone();
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
@@ -149,7 +151,7 @@ impl TimePicker {
         let affix_c = field_affix_color(theme, self.status, self.disabled);
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let snap = TIME_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
+        let snap = store.get::<TimeUiState>(scope, &self.key).unwrap_or_default();
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
         let cur_opt = if self.on_change.is_some() { self.value } else { snap.value.unwrap_or(self.value) };
         let cur = cur_opt.unwrap_or_default();
@@ -163,8 +165,12 @@ impl TimePicker {
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            TIME_UI.with(|m| { m.borrow_mut().entry(k_cl.clone()).or_default().open = false; });
+            store_cl.update(&scope_cl, &k_cl, TimeUiState::default, |st| {
+                st.open = false;
+            });
             if let Some(cl) = &user_close { cl.call(s, tx); }
         });
 
@@ -172,10 +178,10 @@ impl TimePicker {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(rune::TxHandler::from_erased(move |_, _| {
-                TIME_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_tog.clone()).or_default();
+                store_tog.update(&scope_tog, &k_tog, TimeUiState::default, |st| {
                     st.open = !st.open;
                 });
             }))
@@ -185,22 +191,26 @@ impl TimePicker {
 
         let k_chg = self.key.clone();
         let user_change = self.on_change.clone();
+        let store_chg = store.clone();
+        let scope_chg = scope.to_owned();
         let emit_change: Rc<dyn Fn(rune::StateAccess<'_>, TimeValue, &mut Tx)> = Rc::new(move |s, v, tx| {
             if let Some(cb) = &user_change {
                 cb(s, v, tx);
             } else {
-                TIME_UI.with(|m| { m.borrow_mut().entry(k_chg.clone()).or_default().value = Some(Some(v)); });
+                store_chg.update(&scope_chg, &k_chg, TimeUiState::default, |st| {
+                    st.value = Some(Some(v));
+                });
             }
         });
 
         let mut trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(is_open)
+            .key(trigger_key.clone()).role("combobox").label(placeholder.clone()).expanded(is_open)
             .w_full().min_w(132.0).shrink().h(h).px(field_pad_x(size)).gap(theme.padding_xxs).center_y().radius(radius);
         if let Some(pre) = self.prefix {
             trigger = trigger.child(text(pre).font(font).color(affix_c));
         }
         trigger = trigger.child(
-            text(formatted.unwrap_or_else(|| self.placeholder.clone()))
+            text(formatted.unwrap_or(placeholder))
                 .grow(1.0).truncate().font(font)
                 .color(if cur_opt.is_some() { fg } else { theme.color_text_placeholder })
                 .motion(rune::Spring::NONE),
@@ -210,22 +220,29 @@ impl TimePicker {
                 Some(cb)
             } else if self.on_change.is_none() {
                 let k_clr = self.key.clone();
+                let store_clr = store.clone();
+                let scope_clr = scope.to_owned();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    TIME_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().value = Some(None); });
+                    store_clr.update(&scope_clr, &k_clr, TimeUiState::default, |st| {
+                        st.value = Some(None);
+                    });
                 }))
             } else {
                 None
             };
             if let Some(ch) = clear_h {
-                trigger = trigger.child(picker_clear_btn(format!("{}/clear", self.key), "Clear time", ch, theme));
+                trigger = trigger.child(picker_clear_btn(cx, format!("{}/clear", self.key), "Clear time", ch));
             }
         }
-        trigger = trigger.child(AntIcon::new(&crate::icons::CLOCK_CIRCLE).size(14.0).color(affix_c).build(theme));
-        trigger = style_picker_trigger(trigger, theme, self.variant, self.status, self.disabled, is_open, toggle_handler);
-        let enter_tween = crate::motion::sync_picker_open_motion(&self.key, is_open, theme.motion);
+        let suf_icon = self
+            .suffix_icon
+            .unwrap_or_else(|| IconSource::from(&crate::icons::CLOCK_CIRCLE));
+        trigger = trigger.child(AntIcon::new(suf_icon).size(14.0).color(affix_c).build(cx));
+        trigger = style_picker_trigger(cx, trigger, self.variant, self.status, self.disabled, is_open, toggle_handler);
+        let enter_tween = crate::motion::sync_picker_open_motion(cx, &self.key, is_open);
 
         if is_open {
-            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
             let col_h = 360.0;
             let cell_h = 22.0;
             let is_pm = cur.hour >= 12;
@@ -308,32 +325,32 @@ impl TimePicker {
                     let now_val = self.now;
                     let (chg_now, cl_now) = (emit_change.clone(), close_handler.clone());
                     let now_btn = el()
-                        .key(format!("{}/now", self.key)).role("button").label("Now").px(6.0).h(24.0).center()
+                        .key(format!("{}/now", self.key)).role("button").label(now_label.clone()).px(6.0).h(24.0).center()
                         .radius(theme.border_radius_sm).hover_group_pointer().cursor(Cursor::Pointer).keyboard_focus_only()
                         .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
                             chg_now(s.reborrow(), now_val, tx);
                             cl_now.call(s, tx);
                         }))
-                        .child(text("Now").font(theme.font_base()).color(theme.primary.base).group_color(theme.primary.hover));
+                        .child(text(now_label).font(theme.font_base()).color(theme.primary.base).group_color(theme.primary.hover));
                     footer = footer.child(now_btn);
                 } else {
                     footer = footer.child(el().w(1.0).h(1.0));
                 }
                 if self.need_confirm {
                     let ok_btn = el()
-                        .key(format!("{}/ok", self.key)).role("button").label("OK").px(8.0).h(24.0).center()
+                        .key(format!("{}/ok", self.key)).role("button").label(ok_label.clone()).px(8.0).h(24.0).center()
                         .radius(theme.border_radius_sm).fill(theme.primary.base).hover_fill(theme.primary.hover)
                         .press_fill(theme.primary.active).cursor(Cursor::Pointer).keyboard_focus_only()
                         .on_press(close_handler.clone())
-                        .child(text("OK").font(theme.font_sm()).color(theme.components.button_primary_color));
+                        .child(text(ok_label).font(theme.font_sm()).color(theme.components.button_primary_color));
                     footer = footer.child(ok_btn);
                 }
                 popup = popup.child(footer);
             }
-            layer.push_popup(finish_picker_popup(
+            cx.push_popup(finish_picker_popup(
+                cx,
                 popup,
                 trigger_key,
-                theme,
                 Some(close_handler),
                 enter_tween.as_ref(),
             ));

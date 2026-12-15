@@ -7,9 +7,8 @@ use rune::{
     TextStyle, Transition, Tx, TxHandler, el, row, text, text_input,
 };
 
-use crate::data_entry::input::{apply_uncontrolled_text_key_diff, field_pad_x};
 use super::picker_chrome_mod::{
-    apply_mask_edit, finish_picker_popup_placed, get_date_ui, update_date_ui,
+    DateUiState, apply_mask_edit, finish_picker_popup_placed, update_date_ui,
 };
 use super::picker_date_mod::{
     CalendarDate, CellRenderFn, CustomPanelFn, DateChangeCb, DatePreset, DateViewCb,
@@ -20,10 +19,10 @@ use super::picker_panel_extra_mod::{
     FooterOpts, append_panel_footer, build_date_presets_rail, build_time_subpanel,
 };
 use super::picker_panel_mod::{CalendarPanelOpts, DualSide, PanelExtraOpts, build_calendar_panel};
+use crate::context::UiCtx;
+use crate::data_entry::input::{apply_uncontrolled_text_key_diff, field_pad_x};
 use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement, Variant};
 
 pub(crate) type EmitCommitFn =
@@ -32,6 +31,7 @@ pub(crate) type EmitMultiFn = Rc<dyn Fn(rune::StateAccess<'_>, Vec<CalendarDate>
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_multi_trigger_inner(
+    cx: &UiCtx,
     mut trigger: El,
     key: &str,
     size: ComponentSize,
@@ -49,8 +49,8 @@ pub(crate) fn build_multi_trigger_inner(
     prefix: Option<El>,
     format_val: &dyn Fn(CalendarDate, Option<TimeValue>) -> String,
     emit_multi: &EmitMultiFn,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let (tag_h, base_pad, cont_pad) = match size {
         ComponentSize::Small => (16.0, 3.0, 2.0),
         ComponentSize::Large => (32.0, 3.0, 2.0),
@@ -130,7 +130,7 @@ pub(crate) fn build_multi_trigger_inner(
                                 .size(10.0)
                                 .color(theme.color_text_tertiary)
                                 .group_color(theme.color_text)
-                                .build(theme),
+                                .build(cx),
                         ),
                 );
             }
@@ -176,6 +176,7 @@ pub(crate) fn build_multi_trigger_inner(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_mask_trigger_inner(
+    cx: &UiCtx,
     mut trigger: El,
     key: &str,
     size: ComponentSize,
@@ -194,8 +195,8 @@ pub(crate) fn build_mask_trigger_inner(
     prefix: Option<El>,
     emit_commit: &EmitCommitFn,
     emit_view: &DateViewCb,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let constrained = target_w.is_some() || block;
     trigger = trigger.h(h).px(field_pad_x(size)).gap(theme.padding_xxs);
     trigger = if let Some(w) = target_w {
@@ -234,17 +235,21 @@ pub(crate) fn build_mask_trigger_inner(
         .read_only(disabled);
     if !disabled {
         let init_seed = init_ed;
+        let store_p = cx.store().clone();
+        let scope_p = cx.scope().to_owned();
+        let store_k = cx.store().clone();
+        let scope_k = cx.scope().to_owned();
         field = field
             .focusable(true)
             .on_input_press_handler(InputPressHandler::from_erased(move |_, _, tx| {
-                update_date_ui(&k_press, |st| st.open = true);
+                update_date_ui(&store_p, &scope_p, &k_press, |st| st.open = true);
                 tx.focus(&fkey_press, false);
                 true
             }))
             .on_input_key_handler(KeyHandler::from_erased(move |mut s, ev: &KeyEvent, tx| {
                 let mut changed_masked: Option<String> = None;
                 let mut caret_changed = false;
-                update_date_ui(&k_mk, |st| {
+                update_date_ui(&store_k, &scope_k, &k_mk, |st| {
                     let ed = st.mask_edit.get_or_insert_with(|| init_seed.clone());
                     let prev = ed.text.clone();
                     let (tc, cc) = apply_uncontrolled_text_key_diff(ed, ev, false, None);
@@ -312,8 +317,12 @@ pub(crate) struct DatePopupCfg<'a> {
     pub(crate) close_handler: TxHandler,
 }
 
-pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &mut OverlayLayer) {
-    layer.push_popup(rune_headless::scrim_handler(
+pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
+    let theme = cx.theme();
+    let store = cx.store();
+    let scope = cx.scope();
+
+    cx.push_popup(rune_headless::scrim_handler(
         format!("{}/scrim", cfg.key),
         cfg.close_handler.clone(),
     ));
@@ -340,8 +349,10 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         })
     } else if need_conf {
         let k_p = cfg.key.to_owned();
+        let store_p = store.clone();
+        let scope_p = scope.to_owned();
         Rc::new(move |_, d, _| {
-            update_date_ui(&k_p, |st| st.pending = d);
+            update_date_ui(&store_p, &scope_p, &k_p, |st| st.pending = d);
         })
     } else {
         let ec = cfg.emit_commit.clone();
@@ -353,8 +364,12 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         let cl = cfg.close_handler.clone();
         let k_ok = cfg.key.to_owned();
         let u_ok = cfg.user_ok;
+        let store_ok = store.clone();
+        let scope_ok = scope.to_owned();
         TxHandler::from_erased(move |mut s, tx| {
-            let ui = get_date_ui(&k_ok);
+            let ui = store_ok
+                .get::<DateUiState>(&scope_ok, &k_ok)
+                .unwrap_or_default();
             let chosen_d = ui.pending.or(shown_sel);
             let chosen_t = ui.pending_time.unwrap_or(shown_time);
             if let Some(d) = chosen_d {
@@ -373,9 +388,11 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         let cl = cfg.close_handler.clone();
         let t = cfg.today;
         let k_n = cfg.key.to_owned();
+        let store_n = store.clone();
+        let scope_n = scope.to_owned();
         TxHandler::from_erased(move |mut s, tx| {
             let now_tv = TimeValue::new(12, 0, 0);
-            update_date_ui(&k_n, |st| {
+            update_date_ui(&store_n, &scope_n, &k_n, |st| {
                 st.pending = Some(t);
                 st.pending_time = Some(now_tv);
             });
@@ -386,8 +403,10 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
     });
 
     let k_pm = cfg.key.to_owned();
+    let store_pm = store.clone();
+    let scope_pm = scope.to_owned();
     let on_pm = Rc::new(move |m: PickerPanelMode| {
-        update_date_ui(&k_pm, |st| st.panel_mode = Some(m));
+        update_date_ui(&store_pm, &scope_pm, &k_pm, |st| st.panel_mode = Some(m));
     });
 
     let extra_el = cfg.extra_footer.map(|f| f(cfg.pmode, theme));
@@ -431,7 +450,7 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         disabled_date: cfg.disabled_date,
         cell_render: cfg.cell_render,
         custom_panel: cfg.custom_panel,
-        theme,
+        cx,
         on_view_change: Some(cfg.emit_view.clone()),
         on_panel_mode_change: Some(on_pm),
         on_hover_cell: None,
@@ -458,8 +477,10 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         let k_pt = cfg.key.to_owned();
         let ec_t = cfg.emit_commit.clone();
         let cur_d_for_time = shown_sel.unwrap_or(cfg.today);
+        let store_pt = store.clone();
+        let scope_pt = scope.to_owned();
         let on_time_chg = Rc::new(move |s: rune::StateAccess<'_>, tv: TimeValue, tx: &mut Tx| {
-            update_date_ui(&k_pt, |st| {
+            update_date_ui(&store_pt, &scope_pt, &k_pt, |st| {
                 st.pending = Some(cur_d_for_time);
                 st.pending_time = Some(tv);
             });
@@ -480,6 +501,7 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         );
         let dt_row = row().key(format!("{}/datetime", cfg.key)).gap(0.0).child(panel).child(time_sub);
         append_panel_footer(
+            cx,
             rune::col().child(dt_row),
             cfg.key,
             FooterOpts {
@@ -494,7 +516,6 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
                 on_now: outer_now,
                 on_ok: outer_ok,
             },
-            theme,
         )
     } else {
         panel
@@ -520,11 +541,11 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, theme: &AntTheme, layer: &m
         row().key(format!("{}/popup", cfg.key)).gap(0.0).child(rail).child(core)
     };
 
-    layer.push_popup(finish_picker_popup_placed(
+    cx.push_popup(finish_picker_popup_placed(
+        cx,
         popup_body,
         cfg.trigger_key,
         cfg.placement,
-        theme,
         Some(cfg.close_handler),
         &cfg.styles.popup,
         cfg.enter_tween.as_ref(),

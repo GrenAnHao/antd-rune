@@ -1,5 +1,5 @@
 //! Calendar panel headers and interactive grids for `Date`, `Week`, `Month`, `Quarter`,
-//! `Year`, and `Decade` modes (`Ant Design v6` parity).
+//! `Year`, and `Decade` modes (`Ant Design v6` parity + lazy `cx.locale()`).
 
 use std::rc::Rc;
 
@@ -14,8 +14,9 @@ use super::picker_panel_extra_mod::{FooterOpts, append_panel_footer};
 use super::picker_panel_matrix_mod::{
     build_decade_grid, build_month_grid, build_quarter_grid, build_year_grid,
 };
+use super::picker_panel_week_mod::build_week_grid;
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DualSide {
@@ -55,7 +56,7 @@ pub(crate) struct CalendarPanelOpts<'a> {
     pub(crate) disabled_date: Option<&'a DisabledDateFn>,
     pub(crate) cell_render: Option<&'a CellRenderFn>,
     pub(crate) custom_panel: Option<&'a CustomPanelFn>,
-    pub(crate) theme: &'a AntTheme,
+    pub(crate) cx: &'a UiCtx,
     pub(crate) on_view_change: Option<DateViewCb>,
     pub(crate) on_panel_mode_change: Option<Rc<dyn Fn(PickerPanelMode)>>,
     pub(crate) on_hover_cell: Option<Rc<dyn Fn(CalendarDate, bool, &mut Tx)>>,
@@ -74,7 +75,7 @@ pub(crate) fn dual_right_view(mode: PickerMode, base: CalendarDate) -> CalendarD
 pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
     let key = opts.key;
     let pmode = opts.panel_mode;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
     let popup_styles = opts.extra.popup_styles;
 
     if let Some(custom) = opts.custom_panel {
@@ -164,6 +165,7 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
 
     let show_today = opts.extra.show_today && pmode == PickerPanelMode::Date;
     panel = append_panel_footer(
+        opts.cx,
         panel,
         key,
         FooterOpts {
@@ -178,7 +180,6 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
             on_now: opts.extra.on_now_pick,
             on_ok: opts.extra.on_confirm,
         },
-        theme,
     );
     panel.instant_changes()
 }
@@ -186,7 +187,8 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
 fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
     let key = opts.key;
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
+    let dp_loc = &opts.cx.locale().date_picker;
     let pmode = opts.panel_mode;
 
     let step_months_big = match pmode {
@@ -216,7 +218,7 @@ fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
                     .size(11.0)
                     .color(theme.color_text_tertiary)
                     .group_color(theme.color_text)
-                    .build(theme),
+                    .build(opts.cx),
             );
         if let Some(vh) = opts.on_view_change.clone() {
             let target = view.add_months(delta_months);
@@ -227,14 +229,19 @@ fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
 
     let mut left_group = row().key(format!("{key}/hdr-l-{show_month_arrows}")).gap(2.0).center_y();
     if show_left {
+        let prev_big_lbl = match pmode {
+            PickerPanelMode::Year => dp_loc.previous_decade.as_str(),
+            PickerPanelMode::Decade => dp_loc.previous_century.as_str(),
+            _ => dp_loc.previous_year.as_str(),
+        };
         left_group = left_group.child(nav_btn(
             "py",
-            "Previous year",
+            prev_big_lbl,
             &crate::icons::DOUBLE_LEFT,
             -step_months_big,
         ));
         if show_month_arrows {
-            left_group = left_group.child(nav_btn("pm", "Previous month", &crate::icons::LEFT, -1));
+            left_group = left_group.child(nav_btn("pm", &dp_loc.previous_month, &crate::icons::LEFT, -1));
         }
     } else {
         left_group = left_group.w(if show_month_arrows { 50.0 } else { 24.0 }).h(24.0);
@@ -242,13 +249,18 @@ fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
 
     let mut right_group = row().key(format!("{key}/hdr-r-{show_month_arrows}")).gap(2.0).center_y();
     if show_right {
+        let next_big_lbl = match pmode {
+            PickerPanelMode::Year => dp_loc.next_decade.as_str(),
+            PickerPanelMode::Decade => dp_loc.next_century.as_str(),
+            _ => dp_loc.next_year.as_str(),
+        };
         if show_month_arrows {
             right_group =
-                right_group.child(nav_btn("nm", "Next month", &crate::icons::RIGHT, 1));
+                right_group.child(nav_btn("nm", &dp_loc.next_month, &crate::icons::RIGHT, 1));
         }
         right_group = right_group.child(nav_btn(
             "ny",
-            "Next year",
+            next_big_lbl,
             &crate::icons::DOUBLE_RIGHT,
             step_months_big,
         ));
@@ -256,10 +268,15 @@ fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
         right_group = right_group.w(if show_month_arrows { 50.0 } else { 24.0 }).h(24.0);
     }
 
-    let year_label = if opts.buddhist_era {
-        view.buddhist_year().to_string()
+    let yr_num = if opts.buddhist_era {
+        view.buddhist_year()
     } else {
-        view.year.to_string()
+        view.year
+    };
+    let year_label = if opts.buddhist_era {
+        yr_num.to_string()
+    } else {
+        dp_loc.format_year(yr_num)
     };
 
     let hdr_btn = |sub: &str, label: String, next_mode: PickerPanelMode| {
@@ -286,15 +303,19 @@ fn build_panel_header(opts: &CalendarPanelOpts<'_>) -> El {
     };
 
     let center_view = match pmode {
-        PickerPanelMode::Date | PickerPanelMode::Week => row()
-            .gap(4.0)
-            .center_y()
-            .child(hdr_btn(
+        PickerPanelMode::Date | PickerPanelMode::Week => {
+            let month_btn = hdr_btn(
                 "month-btn",
-                CalendarDate::month_name(view.month).to_owned(),
+                dp_loc.short_month(view.month).to_owned(),
                 PickerPanelMode::Month,
-            ))
-            .child(hdr_btn("year-btn", year_label, PickerPanelMode::Year)),
+            );
+            let year_btn = hdr_btn("year-btn", year_label, PickerPanelMode::Year);
+            if dp_loc.month_before_year {
+                row().gap(4.0).center_y().child(month_btn).child(year_btn)
+            } else {
+                row().gap(4.0).center_y().child(year_btn).child(month_btn)
+            }
+        }
         PickerPanelMode::Month | PickerPanelMode::Quarter => {
             row().center_y().child(hdr_btn("year-btn", year_label, PickerPanelMode::Year))
         }
@@ -378,9 +399,10 @@ pub(crate) fn ordered_range(a: Option<CalendarDate>, b: Option<CalendarDate>) ->
 
 fn build_date_grid(opts: &CalendarPanelOpts<'_>) -> El {
     let view = opts.view_month;
-    let theme = opts.theme;
+    let theme = opts.cx.theme();
+    let dp_loc = &opts.cx.locale().date_picker;
     let week_hdr = row().w_full().children(
-        ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].into_iter().map(|d| {
+        dp_loc.ordered_short_weekdays().into_iter().map(|d| {
             el().w(36.0)
                 .h(28.0)
                 .center()
@@ -389,8 +411,8 @@ fn build_date_grid(opts: &CalendarPanelOpts<'_>) -> El {
     );
 
     let first_of_month = CalendarDate::new(view.year, view.month, 1);
-    let first_wd = first_of_month.weekday() as i32;
-    let start_date = first_of_month.add_days(-first_wd);
+    let first_offset = dp_loc.leading_weekday_offset(first_of_month.weekday()) as i32;
+    let start_date = first_of_month.add_days(-first_offset);
     let committed = ordered_range(opts.selected_start, opts.selected_end);
     let hover_band = if committed.is_none() {
         ordered_range(opts.hover_from, opts.hover_date)
@@ -565,141 +587,4 @@ fn build_date_grid(opts: &CalendarPanelOpts<'_>) -> El {
     }
 
     col().w_full().px(18.0).py(8.0).gap(2.0).child(week_hdr).child(grid)
-}
-
-fn build_week_grid(opts: &CalendarPanelOpts<'_>) -> El {
-    let view = opts.view_month;
-    let theme = opts.theme;
-    let week_hdr = row()
-        .w_full()
-        .child(el().w(30.0).h(28.0).center())
-        .children(["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].into_iter().map(|d| {
-            el().w(34.0)
-                .h(28.0)
-                .center()
-                .child(text(d).font(theme.font_sm()).color(theme.color_text))
-        }));
-
-    let first_of_month = CalendarDate::new(view.year, view.month, 1);
-    let first_wd = first_of_month.weekday() as i32;
-    let start_date = first_of_month.add_days(-first_wd);
-    let range = ordered_range(
-        opts.selected_start.map(|d| d.start_of_week()),
-        opts.selected_end.map(|d| d.start_of_week()),
-    );
-    let hover_wk_range = if range.is_none() {
-        ordered_range(
-            opts.hover_from.map(|d| d.start_of_week()),
-            opts.hover_date.map(|d| d.start_of_week()),
-        )
-    } else {
-        None
-    };
-    let active_range = range.or(hover_wk_range);
-    let sel_start_wk = opts.selected_start.map(|d| d.start_of_week());
-    let sel_end_wk = opts.selected_end.map(|d| d.start_of_week());
-
-    let mut grid = col().w_full().gap(0.0);
-    for wk in 0..6 {
-        let wk_start = start_date.add_days(wk * 7);
-        let wk_num = wk_start.week_of_year();
-        let wk_end = wk_start.end_of_week();
-        let wk_disabled = (0..7).all(|i| {
-            is_cell_disabled(
-                wk_start.add_days(i),
-                PickerPanelMode::Week,
-                opts.min_date,
-                opts.max_date,
-                opts.disabled_date,
-                opts.hover_from,
-            )
-        });
-        let is_selected = !wk_disabled
-            && (sel_start_wk == Some(wk_start)
-                || sel_end_wk == Some(wk_start)
-                || active_range.is_some_and(|(lo, hi)| wk_start == lo || wk_start == hi));
-        let in_range =
-            !wk_disabled && active_range.is_some_and(|(lo, hi)| lo < wk_start && wk_start < hi);
-
-        let row_bg = if wk_disabled {
-            Color::TRANSPARENT
-        } else if is_selected {
-            theme.primary.base
-        } else if in_range {
-            theme.primary.bg
-        } else {
-            Color::TRANSPARENT
-        };
-
-        let mut day_cells = row().w_full().h(24.0).radius(theme.border_radius_sm).fill(row_bg);
-        if !wk_disabled && !is_selected {
-            day_cells = day_cells.hover_fill(if in_range {
-                theme.primary.bg_hover
-            } else {
-                theme.color_fill_tertiary
-            });
-        }
-        day_cells = day_cells.child(
-            el().w(30.0).h(24.0).center().child(
-                text(wk_num.to_string()).font(theme.font_sm()).color(if is_selected {
-                    theme.color_text_light_solid.alpha(0.65)
-                } else {
-                    theme.color_text_disabled
-                }),
-            ),
-        );
-
-        for wd in 0..7 {
-            let d = wk_start.add_days(wd);
-            let in_view = d.year == view.year && d.month == view.month;
-            let tc = if wk_disabled {
-                theme.color_text_disabled
-            } else if is_selected {
-                theme.color_text_light_solid
-            } else if !in_view {
-                theme.color_text_disabled
-            } else {
-                theme.color_text
-            };
-            let mut dc = el().w(34.0).h(24.0).center().child(
-                text(d.day.to_string()).font(theme.font_base()).color(tc),
-            );
-            if in_view {
-                dc = dc.key(format!("{}/d-{}", opts.key, d.day));
-            }
-            day_cells = day_cells.child(dc);
-        }
-
-        let mut wk_wrap = row()
-            .key(format!("{}/w-{wk}", opts.key))
-            .role("button")
-            .label(format!("{} ~ {}", wk_start.format_iso(), wk_end.format_iso()))
-            .w_full()
-            .h(30.0)
-            .center_y()
-            .keyboard_focus_only()
-            .child(day_cells);
-        if wk_disabled {
-            wk_wrap = wk_wrap.disabled(true).cursor(Cursor::NotAllowed);
-        } else {
-            wk_wrap = wk_wrap.cursor(Cursor::Pointer);
-            if let Some(hov) = opts.on_hover_cell.clone() {
-                wk_wrap = wk_wrap.on_hover_change_any(move |entered, tx| {
-                    hov(wk_start, entered, tx);
-                });
-            }
-            if let Some(pick) = opts.on_pick.clone() {
-                let cl = (!opts.extra.need_confirm).then(|| opts.extra.on_close.clone()).flatten();
-                wk_wrap = wk_wrap.on_press(TxHandler::from_erased(move |mut s, tx| {
-                    pick(s.reborrow(), Some(wk_start), tx);
-                    if let Some(c) = &cl {
-                        c.call(s, tx);
-                    }
-                }));
-            }
-        }
-        grid = grid.child(wk_wrap);
-    }
-
-    col().w_full().px(10.0).py(8.0).gap(2.0).child(week_hdr).child(grid)
 }

@@ -103,7 +103,11 @@ mod tests {
         assert_eq!(resting.fill, rune::Color::TRANSPARENT);
 
         rt.update(|st, _| *st = true);
-        rt.frame(0.016);
+        for _ in 0..25 {
+            if !rt.frame(0.02) {
+                break;
+            }
+        }
         let pinned = rt
             .elements()
             .into_iter()

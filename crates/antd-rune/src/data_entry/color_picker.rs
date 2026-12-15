@@ -2,15 +2,14 @@
 //! draggable rainbow hue & alpha sliders, editable HEX/RGB/HSB input & controlled `format`,
 //! clear button, custom trigger text, and grouped custom or recommended preset swatches.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_4;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Side, TextEdit, Tx, col, el, row, text};
 use rune_headless::EditActs;
 
-use crate::overlay::OverlayLayer;
+use crate::context::UiCtx;
+use crate::store::WidgetStore;
 use crate::theme::AntTheme;
 use crate::theme::palette::{hsv_to_rgb, rgb_to_hsv};
 use crate::types::{ComponentSize, hex, linear_to_srgb, to_hex};
@@ -68,15 +67,6 @@ impl Default for PickerUiState {
     }
 }
 
-thread_local! {
-    pub(crate) static PICKER_UI: RefCell<HashMap<String, PickerUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears internal `ColorPicker` UI caches (useful for isolated tests).
-pub fn clear_picker_cache() {
-    PICKER_UI.with(|m| m.borrow_mut().clear());
-}
-
 /// Formats `color` as `HEX`, `RGB`, or `HSB` string matching official Ant Design `Color`.
 pub fn format_color_text(c: Color, fmt: ColorFormat, include_alpha: bool) -> String {
     if c.a <= 0.001 {
@@ -119,27 +109,28 @@ fn colors_close(a: Color, b: Color) -> bool {
 }
 
 /// Resolves stable `(h, s, v)` for `color` without losing hue on pure black/white/gray/transparent.
-pub(crate) fn resolve_hsv(key: &str, color: Color) -> (f32, f32, f32) {
+pub(crate) fn resolve_hsv(
+    store: &WidgetStore,
+    scope: &str,
+    key: &str,
+    color: Color,
+) -> (f32, f32, f32) {
     let (h, s, v) = rgb_to_hsv(color);
-    PICKER_UI.with(|map| {
-        let mut m = map.borrow_mut();
-        let st = m.entry(key.to_owned()).or_default();
+    let st = store.update::<PickerUiState>(scope, key, PickerUiState::default, |st| {
         if color.a <= 0.001 || colors_close(hsv_to_rgb(st.hue, st.sat, st.val), color) {
-            return (st.hue, st.sat, st.val);
+            return;
         }
         if s > 0.01 && v > 0.01 {
             st.hue = h;
         }
         st.sat = s;
         st.val = v;
-        (st.hue, st.sat, st.val)
-    })
+    });
+    (st.hue, st.sat, st.val)
 }
 
-pub(crate) fn store_hsv(key: &str, h: f32, s: f32, v: f32) {
-    PICKER_UI.with(|map| {
-        let mut m = map.borrow_mut();
-        let st = m.entry(key.to_owned()).or_default();
+pub(crate) fn store_hsv(store: &WidgetStore, scope: &str, key: &str, h: f32, s: f32, v: f32) {
+    let _ = store.update::<PickerUiState>(scope, key, PickerUiState::default, |st| {
         st.hue = ((h % 360.0) + 360.0) % 360.0;
         st.sat = s.clamp(0.0, 1.0);
         st.val = v.clamp(0.0, 1.0);
@@ -305,7 +296,10 @@ impl<'a> ColorPicker<'a> {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let (swatch_sz, trigger_r, swatch_r) = match size {
@@ -317,7 +311,7 @@ impl<'a> ColorPicker<'a> {
         let trigger_key = format!("{}/trigger", self.key);
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let ui_snap = PICKER_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
+        let ui_snap = store.get::<PickerUiState>(scope, &self.key).unwrap_or_default();
         let is_open = self.open.unwrap_or(ui_snap.open) && !self.disabled;
         let cur_color = if self.on_change.is_some() {
             self.value
@@ -335,21 +329,30 @@ impl<'a> ColorPicker<'a> {
         let trigger_text = self.custom_text.clone().unwrap_or_else(|| display_str.clone());
 
         let key_emit = self.key.clone();
+        let st_emit = store.clone();
+        let sc_emit = scope.to_owned();
         let user_change = self.on_change.clone();
         let emit_color: ColorEmit = Rc::new(move |s, c, tx| {
             if let Some(cb) = &user_change {
                 cb(s, c, tx);
             } else {
-                PICKER_UI.with(|m| {
-                    m.borrow_mut().entry(key_emit.clone()).or_default().uncontrolled_color = Some(c);
-                });
+                let _ = st_emit.update::<PickerUiState>(
+                    &sc_emit,
+                    &key_emit,
+                    PickerUiState::default,
+                    |st| st.uncontrolled_color = Some(c),
+                );
             }
         });
 
         let key_cl = self.key.clone();
+        let st_cl = store.clone();
+        let sc_cl = scope.to_owned();
         let user_close = self.on_close.clone();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            PICKER_UI.with(|m| m.borrow_mut().entry(key_cl.clone()).or_default().open = false);
+            let _ = st_cl.update::<PickerUiState>(&sc_cl, &key_cl, PickerUiState::default, |st| {
+                st.open = false;
+            });
             if let Some(cl) = &user_close {
                 cl.call(s, tx);
             }
@@ -385,12 +388,15 @@ impl<'a> ColorPicker<'a> {
                 trigger = trigger.on_press(t);
             } else if !controlled_open {
                 let k_tog = self.key.clone();
+                let st_tog = store.clone();
+                let sc_tog = scope.to_owned();
                 trigger = trigger.on_press(rune::TxHandler::from_erased(move |_, _| {
-                    PICKER_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let e = map.entry(k_tog.clone()).or_default();
-                        e.open = !e.open;
-                    });
+                    let _ = st_tog.update::<PickerUiState>(
+                        &sc_tog,
+                        &k_tog,
+                        PickerUiState::default,
+                        |e| e.open = !e.open,
+                    );
                 }));
             }
         } else {
@@ -398,13 +404,13 @@ impl<'a> ColorPicker<'a> {
         }
 
         if is_open {
-            layer.push_popup(rune_headless::scrim_handler(
+            cx.push_popup(rune_headless::scrim_handler(
                 format!("{}/scrim", self.key),
                 close_handler.clone(),
             ));
             let popup = color_picker_panel::build_popup(
                 self,
-                theme,
+                cx,
                 trigger_key,
                 cur_color,
                 cur_alpha,
@@ -414,7 +420,7 @@ impl<'a> ColorPicker<'a> {
                 emit_color,
                 close_handler,
             );
-            layer.push_popup(popup);
+            cx.push_popup(popup);
         }
 
         trigger
