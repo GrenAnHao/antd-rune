@@ -12,8 +12,9 @@ use super::steps_parts::{
     build_nav_ink, build_step_indicator, build_step_rail_h, build_step_rail_v, make_step_label,
     resolve_step_palette,
 };
-use super::steps_styles::{DisplayStep, StepsCurrentState, StepsStyles};
+use super::steps_styles::{DisplayStep, StepsCurrentState, StepsPart, StepsStyles};
 use super::{StepStatus, StepsVariant};
+use crate::primitives::PartModifiers;
 
 pub(super) struct StepsBuildEnv<'a> {
     pub key: &'a str,
@@ -41,6 +42,7 @@ pub(super) struct StepsBuildEnv<'a> {
     pub sub_ov: Option<Color>,
     pub rail_ov: Option<Color>,
     pub eff_styles: &'a StepsStyles,
+    pub parts: &'a PartModifiers<StepsPart>,
     pub title_font: TextStyle,
     pub sub_font: TextStyle,
     pub desc_font: TextStyle,
@@ -68,24 +70,28 @@ pub(super) fn append_step_item(
     let hover_text_c = (clickable && !is_active).then_some(pal.hover_text);
 
     let step_key = format!("{}/{}", env.key, ds.key_suffix);
-    let ind = build_step_indicator(
-        &step_key,
-        &ds.item,
-        ds.origin_index,
-        status,
-        is_active,
-        env.is_nav,
-        clickable,
-        env.initial,
-        env.small,
-        env.is_dot,
-        env.is_inline,
-        env.icon_sz,
-        env.heading_h,
-        env.eff_percent,
-        env.eff_styles.item_icon_radius_pct,
-        &pal,
-        cx,
+    let ind = env.parts.apply_part(
+        StepsPart::Icon,
+        build_step_indicator(
+            &step_key,
+            &ds.item,
+            ds.origin_index,
+            status,
+            is_active,
+            env.is_nav,
+            clickable,
+            env.initial,
+            env.small,
+            env.is_dot,
+            env.is_inline,
+            env.icon_sz,
+            env.heading_h,
+            env.eff_percent,
+            env.eff_styles.item_icon_radius_pct,
+            &pal,
+            cx,
+        ),
+        theme,
     );
 
     let title_c = env.title_ov.unwrap_or_else(|| {
@@ -102,35 +108,47 @@ pub(super) fn append_step_item(
             pal.subtitle
         }
     });
-    let has_title = !ds.item.title.is_empty();
-    let mut title_txt = text(ds.item.title.clone())
-        .key(format!("{step_key}/title"))
-        .font(env.title_font)
-        .color(title_c);
-    if env.ellipsis || env.is_inline {
-        title_txt = title_txt.truncate();
-    }
-    if let Some(hc) = hover_text_c {
-        title_txt = title_txt.group_color(hc);
-    }
+    let has_title = !ds.item.title.is_empty() || ds.item.title_slot.is_some();
+    let title_inner = if let Some(ref slot) = ds.item.title_slot {
+        slot.render_styled(cx, env.title_font, title_c)
+            .key(format!("{step_key}/title"))
+    } else {
+        let mut t = text(ds.item.title.clone())
+            .key(format!("{step_key}/title"))
+            .font(env.title_font)
+            .color(title_c);
+        if env.ellipsis || env.is_inline {
+            t = t.truncate();
+        }
+        if let Some(hc) = hover_text_c {
+            t = t.group_color(hc);
+        }
+        t
+    };
+    let title_txt = env.parts.apply_part(StepsPart::Title, title_inner, theme);
 
     let title_rail_gap = if env.small { theme.margin_xs } else { theme.margin };
     let title_header = if env.is_inline {
         let mut hcol = col().items_center().gap(0.0).child(title_txt);
-        if let Some(sub) = ds.item.sub_title {
-            hcol = hcol.child(
-                text(sub)
+        if ds.item.sub_title_slot.is_some() || ds.item.sub_title.is_some() {
+            let sub_el = if let Some(ref slot) = ds.item.sub_title_slot {
+                slot.render_styled(cx, env.sub_font, sub_c)
+                    .key(format!("{step_key}/sub"))
+            } else {
+                text(ds.item.sub_title.as_deref().unwrap_or_default())
                     .key(format!("{step_key}/sub"))
                     .font(env.sub_font)
                     .color(sub_c)
-                    .truncate(),
-            );
+                    .truncate()
+            };
+            hcol = hcol.child(env.parts.apply_part(StepsPart::SubTitle, sub_el, theme));
         }
         hcol
     } else {
+        let has_sub = ds.item.sub_title_slot.is_some() || ds.item.sub_title.is_some();
         let mut trow = row()
             .center_y()
-            .gap(if has_title || ds.item.sub_title.is_some() { 8.0 } else { 0.0 });
+            .gap(if has_title || has_sub { 8.0 } else { 0.0 });
         if has_title {
             trow = trow.child(title_txt);
         }
@@ -140,19 +158,25 @@ pub(super) fn append_step_item(
         if !env.is_nav && !env.vert_label && (!is_last || !env.horizontal) {
             trow = trow.w_full();
         }
-        if let Some(sub) = ds.item.sub_title {
-            let mut sub_txt = text(sub)
-                .key(format!("{step_key}/sub"))
-                .font(env.sub_font)
-                .color(sub_c);
-            sub_txt = if env.ellipsis {
-                sub_txt.truncate()
-            } else if env.is_nav {
-                sub_txt.wrap()
+        if has_sub {
+            let sub_el = if let Some(ref slot) = ds.item.sub_title_slot {
+                slot.render_styled(cx, env.sub_font, sub_c)
+                    .key(format!("{step_key}/sub"))
             } else {
+                let mut sub_txt = text(ds.item.sub_title.as_deref().unwrap_or_default())
+                    .key(format!("{step_key}/sub"))
+                    .font(env.sub_font)
+                    .color(sub_c);
+                sub_txt = if env.ellipsis {
+                    sub_txt.truncate()
+                } else if env.is_nav {
+                    sub_txt.wrap()
+                } else {
+                    sub_txt
+                };
                 sub_txt
             };
-            trow = trow.child(sub_txt);
+            trow = trow.child(env.parts.apply_part(StepsPart::SubTitle, sub_el, theme));
         }
         if env.horizontal && !is_last && !env.is_nav && !env.vert_label {
             let mut rail_el = build_step_rail_h(
@@ -170,7 +194,7 @@ pub(super) fn append_step_item(
             if has_title {
                 rail_el = rail_el.ml(title_rail_gap);
             }
-            trow = trow.child(rail_el);
+            trow = trow.child(env.parts.apply_part(StepsPart::Rail, rail_el, theme));
         }
         trow
     };
@@ -188,28 +212,33 @@ pub(super) fn append_step_item(
     text_col = text_col.child(title_header);
 
     let desc_for_tooltip = ds.item.description.clone();
-    if let Some(desc) = ds.item.description
-        && !env.is_inline
-    {
-        let mut desc_txt = text(desc)
-            .key(format!("{step_key}/desc"))
-            .font(env.desc_font)
-            .color(env.eff_styles.item_content_color.unwrap_or_else(|| {
-                if is_active && status != StepStatus::Error {
-                    theme.color_text
-                } else {
-                    pal.content
-                }
-            }));
-        desc_txt = if env.ellipsis {
-            desc_txt.truncate()
+    if (ds.item.description_slot.is_some() || ds.item.description.is_some()) && !env.is_inline {
+        let desc_c = env.eff_styles.item_content_color.unwrap_or_else(|| {
+            if is_active && status != StepStatus::Error {
+                theme.color_text
+            } else {
+                pal.content
+            }
+        });
+        let desc_el = if let Some(ref slot) = ds.item.description_slot {
+            slot.render_styled(cx, env.desc_font, desc_c)
+                .key(format!("{step_key}/desc"))
         } else {
-            desc_txt.wrap()
+            let mut desc_txt = text(ds.item.description.unwrap_or_default())
+                .key(format!("{step_key}/desc"))
+                .font(env.desc_font)
+                .color(desc_c);
+            desc_txt = if env.ellipsis {
+                desc_txt.truncate()
+            } else {
+                desc_txt.wrap()
+            };
+            if let Some(hc) = hover_text_c {
+                desc_txt = desc_txt.group_color(hc);
+            }
+            desc_txt
         };
-        if let Some(hc) = hover_text_c {
-            desc_txt = desc_txt.group_color(hc);
-        }
-        text_col = text_col.child(desc_txt);
+        text_col = text_col.child(env.parts.apply_part(StepsPart::Description, desc_el, theme));
     }
 
     let mut step_el = if env.horizontal {
@@ -226,7 +255,13 @@ pub(super) fn append_step_item(
                 .gap(8.0)
                 .child(ind)
                 .child(text_col)
-                .children(is_active.then(|| build_nav_ink(env.key, &step_key, true, theme)))
+                .children(is_active.then(|| {
+                    env.parts.apply_part(
+                        StepsPart::NavIndicator,
+                        build_nav_ink(env.key, &step_key, true, theme),
+                        theme,
+                    )
+                }))
         } else if env.vert_label {
             let rail_gap = if env.is_inline { 0.0 } else { 4.0 };
             let prev_status = if idx > 0 {
@@ -234,22 +269,30 @@ pub(super) fn append_step_item(
             } else {
                 StepStatus::Wait
             };
-            let rail_l = build_step_rail_h(
-                format!("{step_key}/rail-l"),
-                prev_status,
-                Some(status),
-                env.rail_ov,
-                env.rail_thick,
-                idx > 0,
+            let rail_l = env.parts.apply_part(
+                StepsPart::Rail,
+                build_step_rail_h(
+                    format!("{step_key}/rail-l"),
+                    prev_status,
+                    Some(status),
+                    env.rail_ov,
+                    env.rail_thick,
+                    idx > 0,
+                    theme,
+                ),
                 theme,
             );
-            let rail_r = build_step_rail_h(
-                format!("{step_key}/rail-r"),
-                status,
-                next_status,
-                env.rail_ov,
-                env.rail_thick,
-                !is_last,
+            let rail_r = env.parts.apply_part(
+                StepsPart::Rail,
+                build_step_rail_h(
+                    format!("{step_key}/rail-r"),
+                    status,
+                    next_status,
+                    env.rail_ov,
+                    env.rail_thick,
+                    !is_last,
+                    theme,
+                ),
                 theme,
             );
             let col_inner = if env.is_inline {
@@ -318,7 +361,13 @@ pub(super) fn append_step_item(
             .gap(8.0)
             .child(ind)
             .child(text_col)
-            .children(is_active.then(|| build_nav_ink(env.key, &step_key, false, theme)))
+            .children(is_active.then(|| {
+                env.parts.apply_part(
+                    StepsPart::NavIndicator,
+                    build_nav_ink(env.key, &step_key, false, theme),
+                    theme,
+                )
+            }))
     } else {
         let rail_col_w = if env.is_dot { 12.0 } else { env.outer_icon_sz };
         let left_rail = col()
@@ -328,12 +377,16 @@ pub(super) fn append_step_item(
             .pt(((env.heading_h - env.outer_icon_sz) * 0.5).max(0.0))
             .child(ind)
             .children((!is_last).then(|| {
-                build_step_rail_v(
-                    format!("{step_key}/rail"),
-                    status,
-                    next_status,
-                    env.rail_ov,
-                    env.rail_thick,
+                env.parts.apply_part(
+                    StepsPart::Rail,
+                    build_step_rail_v(
+                        format!("{step_key}/rail"),
+                        status,
+                        next_status,
+                        env.rail_ov,
+                        env.rail_thick,
+                        theme,
+                    ),
                     theme,
                 )
             }));
@@ -399,6 +452,7 @@ pub(super) fn append_step_item(
             .w(0.0)
             .min_w(0.0);
     }
+    step_el = env.parts.apply_part(StepsPart::Item, step_el, theme);
 
     container = container.child(step_el);
     if env.horizontal && env.is_nav && !is_last {

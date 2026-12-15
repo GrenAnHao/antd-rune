@@ -8,9 +8,10 @@ use rune::{
 };
 use rune_headless::StrHandler;
 
-use super::menu_model::{MenuItem, MenuMode, MenuTheme, MenuTooltip, MenuTriggerAction, MenuUiState};
+use super::menu_model::{MenuItem, MenuMode, MenuPart, MenuTheme, MenuTooltip, MenuTriggerAction, MenuUiState};
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 
 pub(crate) const OVERFLOW_SUBMENU_KEY: &str = "__antd_menu_overflow";
@@ -156,6 +157,7 @@ pub(crate) struct PopupMenuCtx {
     pub(crate) open_delay: f32,
     pub(crate) close_delay: f32,
     pub(crate) selected_keys: Vec<String>,
+    pub(crate) parts: PartModifiers<MenuPart>,
     pub(crate) on_select: Option<StrHandler>,
     pub(crate) on_click: Option<StrHandler>,
     pub(crate) on_open_change: Option<StrHandler>,
@@ -311,16 +313,19 @@ fn build_popup_item(
     let dark = pop_theme == MenuTheme::Dark;
 
     if item.is_divider {
-        return el()
-            .key(format!("{}/pop-div-{}", ctx.menu_key, item.key))
-            .w_full()
-            .h(1.0)
-            .my(theme.margin_xxs)
-            .fill(if dark {
-                Color::WHITE.alpha(0.12)
-            } else {
-                theme.color_split
-            });
+        return ctx.parts.apply_part(
+            MenuPart::Divider,
+            el().key(format!("{}/pop-div-{}", ctx.menu_key, item.key))
+                .w_full()
+                .h(1.0)
+                .my(theme.margin_xxs)
+                .fill(if dark {
+                    Color::WHITE.alpha(0.12)
+                } else {
+                    theme.color_split
+                }),
+            theme,
+        );
     }
 
     if item.is_group {
@@ -333,13 +338,18 @@ fn build_popup_item(
         } else {
             theme.color_text_tertiary
         };
-        g = g.child(
+        let gt_lbl = if let Some(ref slot) = item.label_slot {
+            slot.render_styled(cx, theme.font_base(), title_c)
+        } else {
             text(item.label.clone())
-                .px(16.0)
-                .py(8.0)
                 .font(theme.font_base())
-                .color(title_c),
-        );
+                .color(title_c)
+        };
+        g = g.child(ctx.parts.apply_part(
+            MenuPart::GroupTitle,
+            gt_lbl.px(16.0).py(8.0),
+            theme,
+        ));
         for child in &item.children {
             g = g.child(build_popup_item(
                 cx,
@@ -399,14 +409,19 @@ fn build_popup_item(
         }
         r = r.child(ic_b.build(cx));
     }
-    let mut lbl = text(item.label.clone())
-        .grow(1.0)
-        .truncate()
-        .font(theme.font_base())
-        .color(fg);
-    if let Some(hc) = hover_fg {
-        lbl = lbl.group_color(hc);
-    }
+    let lbl = if let Some(ref slot) = item.label_slot {
+        slot.render_styled(cx, theme.font_base(), fg).grow(1.0)
+    } else {
+        let mut t = text(item.label.clone())
+            .grow(1.0)
+            .truncate()
+            .font(theme.font_base())
+            .color(fg);
+        if let Some(hc) = hover_fg {
+            t = t.group_color(hc);
+        }
+        t
+    };
     r = r.child(lbl);
 
     if has_children {
@@ -423,8 +438,9 @@ fn build_popup_item(
         );
     }
 
+    let part_kind = if has_children { MenuPart::SubMenuTitle } else { MenuPart::Item };
     if item.disabled {
-        return r.disabled(true).cursor(Cursor::NotAllowed);
+        return ctx.parts.apply_part(part_kind, r.disabled(true).cursor(Cursor::NotAllowed), theme);
     }
 
     let ease = menu_hover_anim(theme);
@@ -436,7 +452,7 @@ fn build_popup_item(
         .cursor(Cursor::Pointer)
         .focus_ring(3.0, 1.0, theme.primary.border);
 
-    if has_children {
+    let built = if has_children {
         attach_popup_trigger(
             cx,
             r,
@@ -480,7 +496,8 @@ fn build_popup_item(
                 h(s, &k, tx);
             }
         }))
-    }
+    };
+    ctx.parts.apply_part(part_kind, built, theme)
 }
 
 fn build_submenu_card(
@@ -540,7 +557,7 @@ fn build_submenu_card(
             });
         }));
     }
-    card
+    ctx.parts.apply_part(MenuPart::Popup, card, theme)
 }
 
 fn attach_hover_track(el: El, cx: &UiCtx, ctx: &PopupMenuCtx, sub_key: &str) -> El {

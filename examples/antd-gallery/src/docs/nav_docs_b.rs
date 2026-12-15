@@ -2,7 +2,7 @@
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{Cursor, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -16,6 +16,10 @@ struct TabsLocal {
     ind_align: TabIndicatorAlign,
     show_left: bool,
     show_right: bool,
+    cust_tabs: Vec<(String, String)>,
+    cust_active: String,
+    cust_next: usize,
+    node_order: Vec<&'static str>,
 }
 
 impl Default for TabsLocal {
@@ -26,6 +30,13 @@ impl Default for TabsLocal {
             ind_align: TabIndicatorAlign::Center,
             show_left: true,
             show_right: true,
+            cust_tabs: vec![
+                ("ca-1".into(), "Tab 1".into()),
+                ("ca-2".into(), "Tab 2".into()),
+            ],
+            cust_active: "ca-1".into(),
+            cust_next: 3,
+            node_order: vec!["n1", "n2", "n3"],
         }
     }
 }
@@ -231,17 +242,151 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         })
         .build(cx);
 
+    // 6. Custom Add Trigger (demo/custom-add-trigger.tsx)
+    let cust_panes: Vec<TabPane> = local
+        .cust_tabs
+        .iter()
+        .map(|(k, lbl)| {
+            TabPane::new(
+                k.clone(),
+                lbl.clone(),
+                pane_body(&format!("Content of {lbl} · hide_add(true) 配合外部自定义 ADD 按钮触发新增。")),
+            )
+        })
+        .collect();
+    let d_cust_add = col()
+        .w_full()
+        .gap(12.0)
+        .child(
+            row().child(
+                Button::new("ADD")
+                    .key("tabs-doc-cust-add-btn")
+                    .on_press(|st: &mut GalleryState| {
+                        mutate_doc::<TabsLocal>(st, "tabs", "state", |l| {
+                            let idx = l.cust_next;
+                            l.cust_next += 1;
+                            let k = format!("ca-{idx}");
+                            l.cust_tabs.push((k.clone(), format!("New Tab {idx}")));
+                            l.cust_active = k;
+                        });
+                    })
+                    .build(cx),
+            ),
+        )
+        .child(
+            Tabs::new("tabs-doc-cust-add", local.cust_active.clone(), cust_panes)
+                .tabs_type(TabsType::EditableCard)
+                .hide_add(true)
+                .on_change(|st: &mut GalleryState, k, _| {
+                    mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.cust_active = k.to_owned());
+                })
+                .on_close(|st: &mut GalleryState, k, _| {
+                    mutate_doc::<TabsLocal>(st, "tabs", "state", |l| {
+                        if l.cust_tabs.len() > 1 {
+                            l.cust_tabs.retain(|(tk, _)| tk != k);
+                            if l.cust_active == k {
+                                if let Some((first, _)) = l.cust_tabs.first() {
+                                    l.cust_active = first.clone();
+                                }
+                            }
+                        }
+                    });
+                })
+                .build(cx),
+        );
+
+    // 7. Custom Tab Bar (`demo/custom-tab-bar.tsx`)
+    let d_cust_bar = Tabs::new(
+        "tabs-doc-cust-bar",
+        "tb1",
+        vec![
+            TabPane::new("tb1", "Tab 1", el().h(96.0).child(pane_body("Content of Tab Pane 1 · custom_tab_bar 支持替换或包裹默认页签栏。"))),
+            TabPane::new("tb2", "Tab 2", el().h(96.0).child(pane_body("Content of Tab Pane 2 · 通过 TabsBarContext 获取 active_key 与总页签数。"))),
+            TabPane::new("tb3", "Tab 3", el().h(96.0).child(pane_body("Content of Tab Pane 3 · 自定义栏内支持附加统计标签与背景表面。"))),
+        ],
+    )
+    .custom_tab_bar(|ctx, default_bar, cx| {
+        let th = cx.theme();
+        row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .px(8.0)
+            .radius(th.border_radius)
+            .fill(th.color_fill_quaternary)
+            .child(el().grow(1.0).min_w(0.0).child(default_bar))
+            .child(
+                Tag::new(format!("{} / {} tabs", ctx.active_key, ctx.panes.len()))
+                    .preset(PresetColor::Blue)
+                    .build(cx),
+            )
+    })
+    .build(cx);
+
+    // 8. Custom Tab Node (`demo/custom-tab-bar-node.tsx`)
+    let node_panes: Vec<TabPane> = local
+        .node_order
+        .iter()
+        .map(|&k| {
+            let label = match k {
+                "n1" => "Tab 1",
+                "n2" => "Tab 2",
+                _ => "Tab 3",
+            };
+            TabPane::new(
+                k,
+                label,
+                pane_body(&format!("Content of {label} · 每个节点经 render_tab_node 包装为可重排插槽。")),
+            )
+        })
+        .collect();
+    let d_cust_node = col()
+        .w_full()
+        .gap(10.0)
+        .child(
+            row().gap(8.0).center_y().child(
+                Button::new("轮换页签顺序")
+                    .key("tabs-doc-node-rotate")
+                    .size(ComponentSize::Small)
+                    .icon(&icons::SWAP)
+                    .on_press(|st: &mut GalleryState| {
+                        mutate_doc::<TabsLocal>(st, "tabs", "state", |l| {
+                            if !l.node_order.is_empty() {
+                                l.node_order.rotate_left(1);
+                            }
+                        });
+                    })
+                    .build(cx),
+            ),
+        )
+        .child(
+            Tabs::new("tabs-doc-cust-node", "n1", node_panes)
+                .render_tab_node(|_key, node, cx| {
+                    let th = cx.theme();
+                    row()
+                        .gap(4.0)
+                        .center_y()
+                        .cursor(Cursor::Grab)
+                        .child(AntIcon::new(&icons::MENU).size(12.0).color(th.color_text_quaternary).build(cx))
+                        .child(node)
+                })
+                .build(cx),
+        );
+
     render_doc_page(
         meta,
         s,
         cx,
         false,
         vec![
-            CodeBoxSpec::new("tabs-line", "线条式标签页、图标与左右附加内容", "官方 32px 标签间距与底部 2px #1677FF 墨水指示条，支持前置图标、禁用项与 extra_left / extra 左右附加插槽。", "Tabs::new(\"tabs\", active, panes).extra_left(left).extra(right).build(&theme)", d_line_box),
-            CodeBoxSpec::new("tabs-centered", "居中标签与自定义指示条 (centered & indicator)", "开启 centered(true) 居中排布，并通过 indicator_size(20.0) 与 indicator_align 自定义指示条长度与对齐方式。", "Tabs::new(\"c\", \"c1\", panes).centered(true).indicator_size(20.0).indicator_align(TabIndicatorAlign::Center).build(&theme)", d_centered_ind).ribbon("5.13.0"),
-            CodeBoxSpec::new("tabs-size-pos", "尺寸与停靠方位 (Small/Middle/Large × Top/Bottom/Left/Right)", "实时切换页签尺寸及四向停靠位置，垂直模式自动切换 2px 侧边墨水条。", "Tabs::new(\"p\", \"p1\", panes).size(size).position(pos).build(&theme)", d_size_pos),
-            CodeBoxSpec::new("tabs-card", "卡片式标签页 (Card)", "40px 高度卡片页签、8px 顶部圆角、2px 卡片间距，激活页签自动取消底边实现与面板无缝融合。", "Tabs::new(\"card-tabs\", active, panes).tabs_type(TabsType::Card).build(&theme)", d_card),
-            CodeBoxSpec::new("tabs-editable", "新增和关闭卡片页签 (EditableCard)", "支持点击右侧 40×40 `+` 按钮动态创建标签页，以及点击页签内 `×` 图标关闭。", "Tabs::new(\"edit-tabs\", active, panes).tabs_type(TabsType::EditableCard).on_add(...).on_close(...).build(&theme)", d_edit),
+            CodeBoxSpec::new("tabs-line", "线条式标签页、图标与左右附加内容", "官方 32px 标签间距与底部 2px #1677FF 墨水指示条，支持前置图标、禁用项与 extra_left / extra 左右附加插槽。", "Tabs::new(\"tabs\", active, panes).extra_left(left).extra(right).build(cx)", d_line_box),
+            CodeBoxSpec::new("tabs-centered", "居中标签与自定义指示条 (centered & indicator)", "开启 centered(true) 居中排布，并通过 indicator_size(20.0) 与 indicator_align 自定义指示条长度与对齐方式。", "Tabs::new(\"c\", \"c1\", panes).centered(true).indicator_size(20.0).indicator_align(TabIndicatorAlign::Center).build(cx)", d_centered_ind).ribbon("5.13.0"),
+            CodeBoxSpec::new("tabs-size-pos", "尺寸与停靠方位 (Small/Middle/Large × Top/Bottom/Left/Right)", "实时切换页签尺寸及四向停靠位置，垂直模式自动切换 2px 侧边墨水条。", "Tabs::new(\"p\", \"p1\", panes).size(size).position(pos).build(cx)", d_size_pos),
+            CodeBoxSpec::new("tabs-card", "卡片式标签页 (Card)", "40px 高度卡片页签、8px 顶部圆角、2px 卡片间距，激活页签自动取消底边实现与面板无缝融合。", "Tabs::new(\"card-tabs\", active, panes).tabs_type(TabsType::Card).build(cx)", d_card),
+            CodeBoxSpec::new("tabs-editable", "新增和关闭卡片页签 (EditableCard)", "支持点击右侧 40×40 `+` 按钮动态创建标签页，以及点击页签内 `×` 图标关闭。", "Tabs::new(\"edit-tabs\", active, panes).tabs_type(TabsType::EditableCard).on_add(...).on_close(...).build(cx)", d_edit),
+            CodeBoxSpec::new("tabs-custom-add-trigger", "自定义新增页签触发器 (custom-add-trigger)", "对照官方 custom-add-trigger.tsx：通过 hide_add(true) 隐藏默认新增按钮并由外部 ADD 按钮驱动新增。", "Tabs::new(\"ca\", active, panes).tabs_type(TabsType::EditableCard).hide_add(true).build(cx)", d_cust_add),
+            CodeBoxSpec::new("tabs-custom-tab-bar", "自定义页签头 (renderTabBar / custom_tab_bar)", "对照官方 custom-tab-bar.tsx：包裹或自定义渲染标签页头并读取 TabsBarContext 状态。", "Tabs::new(\"cb\", \"tb1\", panes).custom_tab_bar(|ctx, bar, cx| ...).build(cx)", d_cust_bar),
+            CodeBoxSpec::new("tabs-custom-tab-bar-node", "定制页签节点插槽 (render_tab_node)", "对照官方 custom-tab-bar-node.tsx：通过 render_tab_node 定制单个页签渲染包装并结合动态顺序重排。", "Tabs::new(\"cn\", \"n1\", panes).render_tab_node(|k, node, cx| ...).build(cx)", d_cust_node),
         ],
         vec![
             ApiRow::new("tabs_type", "页签基本样式", "TabsType (Line | Card | EditableCard)", "Line"),
@@ -250,7 +395,9 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             ApiRow::new("centered / tab_bar_gutter", "是否居中展示 / 自定义页签间距", "bool / Option<f32>", "false / 32.0"),
             ApiRow::new("indicator_size / indicator_align", "自定义指示条宽度与对齐方式 (5.13.0)", "Option<f32> / TabIndicatorAlign", "None / Center"),
             ApiRow::new("extra_left / extra", "页签条左、右侧附加内容", "Option<El>", "None"),
-            ApiRow::new("hide_add / add_icon / remove_icon", "隐藏新增按钮 / 自定义增删图标", "bool / &'static Icon", "false / PLUS / CLOSE"),
+            ApiRow::new("hide_add / add_icon_slot / remove_icon_slot", "隐藏新增按钮 / 自定义增删 Slot", "bool / Slot", "false / PLUS / CLOSE"),
+            ApiRow::new("custom_tab_bar / render_tab_node", "自定义标签栏容器与单标签节点渲染钩子", "Fn(&TabsBarContext, El, &UiCtx)", "None"),
+            ApiRow::new("parts", "语义化结构样式覆盖", "PartModifiers<TabsPart>", "Default"),
             ApiRow::new("on_change / on_add / on_close", "切换、新增、关闭回调（省略 on_change 自动非受控）", "Fn(&mut S, ...)", "-"),
         ],
         vec![

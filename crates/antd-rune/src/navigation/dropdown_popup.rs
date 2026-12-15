@@ -8,10 +8,11 @@ use rune::{
 };
 use rune_headless::StrHandler;
 
-use super::dropdown::DropdownItem;
+use super::dropdown::{DropdownItem, DropdownPart};
 use super::dropdown_menu::DropdownRtState;
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 
 fn menu_item_colors(
@@ -102,10 +103,15 @@ fn build_leaf_row(
         }
         row_el = row_el.child(ic_b.build(cx));
     }
-    let mut lbl = text(item.label).grow(1.0).font(theme.font_base()).color(fg);
-    if let Some(hfg) = hover_fg {
-        lbl = lbl.group_color(hfg);
-    }
+    let lbl = if let Some(ref slot) = item.label_slot {
+        slot.render_styled(cx, theme.font_base(), fg).grow(1.0)
+    } else {
+        let mut t = text(item.label).grow(1.0).font(theme.font_base()).color(fg);
+        if let Some(hfg) = hover_fg {
+            t = t.group_color(hfg);
+        }
+        t
+    };
     row_el = row_el.child(lbl);
 
     if let Some(extra) = item.extra {
@@ -271,33 +277,52 @@ pub(super) fn build_menu_list(
     leave_delay: f32,
     on_select: &Option<StrHandler>,
     effective_close: &rune::TxHandler,
+    parts: &PartModifiers<DropdownPart>,
     submenu_out: &mut Option<(String, Vec<DropdownItem>)>,
 ) -> El {
     let theme = cx.theme();
     let mut list = col().w_full().min_w(152.0).gap(2.0);
     for (idx, item) in items.into_iter().enumerate() {
         if item.divider_before {
-            list = list.child(el().w_full().h(1.0).my(theme.margin_xxs).fill(theme.color_split));
+            let div = parts.apply_part(
+                DropdownPart::Divider,
+                el().w_full().h(1.0).my(theme.margin_xxs).fill(theme.color_split),
+                theme,
+            );
+            list = list.child(div);
         }
         if item.is_group {
-            list = list.child(
+            let gt_inner = if let Some(ref slot) = item.label_slot {
+                slot.render_styled(cx, theme.font_base(), theme.color_text_tertiary)
+            } else {
+                text(item.label)
+                    .font(theme.font_base())
+                    .color(theme.color_text_tertiary)
+            };
+            let gt = parts.apply_part(
+                DropdownPart::GroupTitle,
                 el().w_full()
                     .px(theme.padding_sm)
                     .py(5.0)
-                    .child(text(item.label).font(theme.font_base()).color(theme.color_text_tertiary)),
+                    .child(gt_inner),
+                theme,
             );
+            list = list.child(gt);
             let mut g_col = col().w_full().pl(theme.margin_xs).gap(2.0);
             for (gidx, child) in item.children.into_iter().enumerate() {
                 if child.divider_before {
-                    g_col = g_col.child(
+                    let div = parts.apply_part(
+                        DropdownPart::Divider,
                         el().w_full()
                             .h(1.0)
                             .my(theme.margin_xxs)
                             .fill(theme.color_split),
+                        theme,
                     );
+                    g_col = g_col.child(div);
                 }
                 let rkey = format!("{root_key}/{item_key_prefix}-{idx}-{gidx}");
-                g_col = g_col.child(build_leaf_row(
+                let leaf = build_leaf_row(
                     cx,
                     root_key,
                     rkey,
@@ -305,7 +330,8 @@ pub(super) fn build_menu_list(
                     auto_close,
                     on_select,
                     effective_close,
-                ));
+                );
+                g_col = g_col.child(parts.apply_part(DropdownPart::Item, leaf, theme));
             }
             list = list.child(g_col);
         } else if !item.children.is_empty() {
@@ -316,10 +342,10 @@ pub(super) fn build_menu_list(
             if is_active {
                 *submenu_out = Some((sk, item.children));
             }
-            list = list.child(row_el);
+            list = list.child(parts.apply_part(DropdownPart::Item, row_el, theme));
         } else {
             let rkey = format!("{root_key}/{item_key_prefix}-{idx}");
-            list = list.child(build_leaf_row(
+            let leaf = build_leaf_row(
                 cx,
                 root_key,
                 rkey,
@@ -327,7 +353,8 @@ pub(super) fn build_menu_list(
                 auto_close,
                 on_select,
                 effective_close,
-            ));
+            );
+            list = list.child(parts.apply_part(DropdownPart::Item, leaf, theme));
         }
     }
     list

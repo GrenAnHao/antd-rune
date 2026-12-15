@@ -10,6 +10,19 @@ use super::{StepItem, StepStatus, StepsDirection, StepsStyle, StepsVariant};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct StepsCurrentState(pub usize);
 
+/// Semantic part identifiers for `Steps` styling overrides via `PartModifiers<StepsPart>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StepsPart {
+    Root,
+    Item,
+    Icon,
+    Title,
+    SubTitle,
+    Description,
+    Rail,
+    NavIndicator,
+}
+
 /// Normalized visible step produced by `compute_display_steps` (`maxCount` collapsing).
 #[derive(Clone)]
 pub struct DisplayStep {

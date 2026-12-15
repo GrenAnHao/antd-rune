@@ -6,13 +6,14 @@ use rune::{Color, Curve, Easing, El, Tx, col, row};
 use rune_headless::StrHandler;
 
 use super::menu_horiz::{HorizBuildCfg, build_horizontal};
-pub use super::menu_model::{MenuItem, MenuMode, MenuTheme, MenuTooltip, MenuTriggerAction};
+pub use super::menu_model::{MenuItem, MenuMode, MenuPart, MenuTheme, MenuTooltip, MenuTriggerAction};
 use super::menu_model::MenuUiState;
 use super::menu_popup::{
     PopupMenuCtx, build_local_submenu_popups, menu_hover_anim, push_collapsed_tooltip,
     push_submenu_popups,
 };
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
 
 /// Ant Design `Menu` supporting `Inline`, `Vertical`, and `Horizontal` modes, `Light`/`Dark`
 /// palettes (plus per-submenu theme override), floating popup submenus, collapsed tooltips,
@@ -37,6 +38,7 @@ pub struct Menu {
     pub(super) close_delay: f32,
     pub(super) tooltip: MenuTooltip,
     pub(super) popup_in_parent: bool,
+    pub(super) parts: PartModifiers<MenuPart>,
     pub(super) on_select: Option<StrHandler>,
     pub(super) on_click: Option<StrHandler>,
     pub(super) on_open_change: Option<StrHandler>,
@@ -64,6 +66,7 @@ impl Menu {
             close_delay: 0.1,
             tooltip: MenuTooltip::Auto,
             popup_in_parent: false,
+            parts: PartModifiers::default(),
             on_select: None,
             on_click: None,
             on_open_change: None,
@@ -169,8 +172,15 @@ impl Menu {
 
     /// Renders open vertical/collapsed submenu popups inline beside the menu instead of `UiCtx::push_popup`
     /// (mirrors `getPopupContainer={(node) => node.parentNode}`).
+    /// Keeps inline/vertical popup submenus mounted locally alongside the menu container instead of pushing to root overlay.
     pub fn popup_in_parent(mut self, in_parent: bool) -> Self {
         self.popup_in_parent = in_parent;
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<MenuPart>`].
+    pub fn parts(mut self, parts: PartModifiers<MenuPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -274,9 +284,11 @@ impl Menu {
                 on_select: &self.on_select,
                 on_click: &self.on_click,
                 on_open_change: &self.on_open_change,
+                parts: &self.parts,
                 ctx,
             };
-            build_horizontal(&cfg, cx)
+            let h_root = self.parts.apply_part(MenuPart::Root, build_horizontal(&cfg, cx), theme);
+            self.parts.apply_root(h_root, theme)
         } else {
             self.build_vertical_inline(
                 cx,
@@ -369,14 +381,19 @@ impl Menu {
         if collapsed {
             push_collapsed_tooltip(&self.key, &self.items, hovered_tooltip, self.tooltip, cx);
         }
-        if use_popup && self.popup_in_parent && !popup_path.is_empty() {
+        let out = if use_popup && self.popup_in_parent && !popup_path.is_empty() {
             let ctx = self.popup_ctx(sel_controlled, open_controlled, selected_keys);
             let local_popups = build_local_submenu_popups(&ctx, &self.items, popup_path, cx);
             if !local_popups.is_empty() {
-                return row().items_start().gap(4.0).child(list).children(local_popups);
+                row().items_start().gap(4.0).child(list).children(local_popups)
+            } else {
+                list
             }
-        }
-        list
+        } else {
+            list
+        };
+        let out = self.parts.apply_part(MenuPart::Root, out, theme);
+        self.parts.apply_root(out, theme)
     }
 
     fn popup_ctx(
@@ -397,6 +414,7 @@ impl Menu {
             open_delay: self.open_delay,
             close_delay: self.close_delay,
             selected_keys: selected_keys.to_vec(),
+            parts: self.parts.clone(),
             on_select: self.on_select.clone(),
             on_click: self.on_click.clone(),
             on_open_change: self.on_open_change.clone(),

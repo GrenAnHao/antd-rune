@@ -231,8 +231,9 @@ pub fn doc_pagination(
             ApiRow::new("size / responsive", "组件尺寸 (32px / 24px / 40px) / 窄屏自动切换 Small", "ComponentSize / bool", "Middle / false"),
             ApiRow::new("disabled / hide_on_single_page", "禁用分页 / 只有一页时隐藏分页器", "bool", "false"),
             ApiRow::new("show_less_items / show_title", "精简页码窗口 (±3) / 原生悬停提示", "bool", "false / true"),
-            ApiRow::new("show_total / show_total_fn", "总量文案或区间回调 (total, (start, end))", "String / Fn", "None"),
-            ApiRow::new("prev_next_text / custom_size_changer", "自定义上一页/下一页文案 / 自定义页数切换器组件 (6.6.0)", "(&str, &str) / El", "None"),
+            ApiRow::new("show_total / show_total_fn / show_total_slot", "总量文案、区间回调或自定义 Slot", "String / Fn / Slot", "None"),
+            ApiRow::new("prev_next_text / item_render / custom_size_changer", "前后页文案 / 页码项渲染钩子 / 自定义切换器 (6.6.0)", "(&str, &str) / ItemRenderFn / El", "None"),
+            ApiRow::new("parts", "语义化结构样式覆盖", "PartModifiers<PaginationPart>", "Default"),
             ApiRow::new("on_change / on_page_size_change", "页码或每页条数变化回调", "Fn", "None"),
         ],
         vec![

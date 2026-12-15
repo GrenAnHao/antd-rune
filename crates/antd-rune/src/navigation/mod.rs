@@ -17,16 +17,19 @@ pub mod tabs;
 #[cfg(test)]
 mod tests;
 
-pub use anchor::{Anchor, AnchorDirection, AnchorLink};
-pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
-pub use dropdown::{Dropdown, DropdownButton, DropdownItem, DropdownOpenSource, DropdownTrigger};
-pub use menu::{Menu, MenuItem, MenuMode, MenuTheme, MenuTooltip, MenuTriggerAction};
+pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorPart};
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem, BreadcrumbPart};
+pub use dropdown::{
+    Dropdown, DropdownButton, DropdownItem, DropdownOpenSource, DropdownPart, DropdownPopupRenderFn,
+    DropdownTrigger,
+};
+pub use menu::{Menu, MenuItem, MenuMode, MenuPart, MenuTheme, MenuTooltip, MenuTriggerAction};
 pub use pagination::{
-    PageChangeHandler, PageSizeChangeHandler, PageToken, Pagination, PaginationAlign,
-    TotalRenderFn, compute_page_tokens,
+    ItemRenderFn, PageChangeHandler, PageSizeChangeHandler, PageToken, Pagination, PaginationAlign,
+    PaginationPart, TotalRenderFn, compute_page_tokens,
 };
 pub use steps::{
-    DisplayStep, StepItem, StepStatus, Steps, StepsDirection, StepsStyle, StepsStyleInfo,
-    StepsStyles, StepsTitlePlacement, StepsVariant, compute_display_steps,
+    DisplayStep, StepItem, StepStatus, Steps, StepsDirection, StepsPart, StepsStyle,
+    StepsStyleInfo, StepsStyles, StepsTitlePlacement, StepsVariant, compute_display_steps,
 };
-pub use tabs::{TabIndicatorAlign, TabPane, TabPosition, Tabs, TabsType};
+pub use tabs::{TabIndicatorAlign, TabPane, TabPosition, Tabs, TabsBarContext, TabsPart, TabsType};

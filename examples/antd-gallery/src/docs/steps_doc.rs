@@ -498,10 +498,10 @@ pub fn doc_steps(
             ApiRow::new("orientation / title_placement", "步骤条方向 (Horizontal | Vertical) / 标题位置", "StepsDirection / StepsTitlePlacement", "Horizontal / Horizontal"),
             ApiRow::new("status / percent", "指定当前步骤状态 / 进行中圆环进度百分比 (0..=100)", "Option<StepStatus> / Option<f32>", "None / None"),
             ApiRow::new("max_count / ellipsis / offset", "最大展示步骤数 (>=3) / 文本省略 / Inline 偏移槽位", "Option<usize> / bool / usize", "None / false / 0"),
-            ApiRow::new("styles / styles_fn", "自定义各语义化结构样式对象与状态回调 (6.0.0)", "StepsStyles / Fn(&StepsStyleInfo) -> StepsStyles", "-"),
+            ApiRow::new("styles / styles_fn / parts", "结构样式对象、状态回调 (6.0.0) 与 PartModifiers<StepsPart>", "StepsStyles / Fn / PartModifiers", "-"),
             ApiRow::new("small / responsive", "迷你尺寸 (24px) / 窄屏 (<576px) 自动转垂直", "bool / bool", "false / true"),
             ApiRow::new("on_change / clickable", "步骤切换回调 / 无回调时允许非受控点击切换", "Fn(&mut S, usize, &mut Tx) / bool", "None / false"),
-            ApiRow::new("StepItem::{icon, icon_spin, status, disabled, sub_title, content}", "单步图标、旋转、状态覆盖、禁用与描述文案", "StepItem", "-"),
+            ApiRow::new("StepItem::{icon, icon_spin, status, disabled, *_slot}", "单步图标、旋转、状态覆盖、禁用与自定义 Slot", "StepItem", "-"),
         ],
         vec![
             TokenRow::new("control_height / control_height_sm", "标准 / 迷你步骤序号圆圈直径 (iconSize)", "f32", "32.0 / 24.0"),

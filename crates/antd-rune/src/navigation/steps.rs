@@ -15,10 +15,12 @@ use rune::{Color, El, TextStyle, Tx, col, el, row};
 
 use crate::context::UiCtx;
 use crate::layout::Breakpoint;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers, Slot};
 
 use steps_item::{StepsBuildEnv, append_step_item};
-pub use steps_styles::{DisplayStep, StepsStyleInfo, StepsStyles, compute_display_steps};
+pub use steps_styles::{
+    DisplayStep, StepsPart, StepsStyleInfo, StepsStyles, compute_display_steps,
+};
 use steps_styles::{StepsCurrentState, apply_root_styles};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -69,6 +71,9 @@ pub struct StepItem {
     pub title: String,
     pub sub_title: Option<String>,
     pub description: Option<String>,
+    pub title_slot: Option<Slot>,
+    pub sub_title_slot: Option<Slot>,
+    pub description_slot: Option<Slot>,
     pub icon: Option<IconSource>,
     pub icon_spin: bool,
     pub status: Option<StepStatus>,
@@ -76,11 +81,17 @@ pub struct StepItem {
 }
 
 impl StepItem {
-    pub fn new(title: impl Into<String>) -> Self {
+    pub fn new(title: impl Into<Slot>) -> Self {
+        let slot = title.into();
+        let plain = slot.search_text().unwrap_or("").to_owned();
+        let title_slot = (!matches!(slot, Slot::Text(_))).then_some(slot);
         Self {
-            title: title.into(),
+            title: plain,
             sub_title: None,
             description: None,
+            title_slot,
+            sub_title_slot: None,
+            description_slot: None,
             icon: None,
             icon_spin: false,
             status: None,
@@ -88,20 +99,23 @@ impl StepItem {
         }
     }
 
-    pub fn sub_title(mut self, sub: impl Into<String>) -> Self {
-        self.sub_title = Some(sub.into());
+    pub fn sub_title(mut self, sub: impl Into<Slot>) -> Self {
+        let slot = sub.into();
+        self.sub_title = Some(slot.search_text().unwrap_or("").to_owned());
+        self.sub_title_slot = (!matches!(slot, Slot::Text(_))).then_some(slot);
         self
     }
 
-    pub fn description(mut self, desc: impl Into<String>) -> Self {
-        self.description = Some(desc.into());
+    pub fn description(mut self, desc: impl Into<Slot>) -> Self {
+        let slot = desc.into();
+        self.description = Some(slot.search_text().unwrap_or("").to_owned());
+        self.description_slot = (!matches!(slot, Slot::Text(_))).then_some(slot);
         self
     }
 
     /// Ant Design v6 canonical alias for `description`.
-    pub fn content(mut self, desc: impl Into<String>) -> Self {
-        self.description = Some(desc.into());
-        self
+    pub fn content(self, desc: impl Into<Slot>) -> Self {
+        self.description(desc)
     }
 
     /// Custom icon replacing the default step number/check circle.
@@ -149,6 +163,7 @@ pub struct Steps {
     rail_color: Option<Color>,
     styles: StepsStyles,
     styles_fn: Option<Rc<dyn Fn(&StepsStyleInfo) -> StepsStyles>>,
+    parts: PartModifiers<StepsPart>,
     clickable_uncontrolled: bool,
     on_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, usize, &mut Tx)>>,
 }
@@ -176,6 +191,7 @@ impl Steps {
             rail_color: None,
             styles: StepsStyles::default(),
             styles_fn: None,
+            parts: PartModifiers::default(),
             clickable_uncontrolled: false,
             on_change: None,
         }
@@ -282,6 +298,12 @@ impl Steps {
         self
     }
 
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<StepsPart>`].
+    pub fn parts(mut self, parts: PartModifiers<StepsPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     /// Enables uncontrolled step switching when clicked without passing `on_change`.
     pub fn clickable(mut self, clickable: bool) -> Self {
         self.clickable_uncontrolled = clickable;
@@ -353,9 +375,11 @@ impl Steps {
                 self.clickable_uncontrolled,
                 controlled,
                 self.on_change,
+                &self.parts,
                 cx,
             );
-            return apply_root_styles(panel, &eff_styles);
+            let panel_root = self.parts.apply_part(StepsPart::Root, apply_root_styles(panel, &eff_styles), theme);
+            return self.parts.apply_root(panel_root, theme);
         }
 
         let eff_percent = if is_inline { None } else { self.percent };
@@ -456,6 +480,7 @@ impl Steps {
             sub_ov,
             rail_ov,
             eff_styles: &eff_styles,
+            parts: &self.parts,
             title_font,
             sub_font,
             desc_font,
@@ -466,6 +491,7 @@ impl Steps {
             container = append_step_item(container, idx, ds, &env, cx);
         }
 
-        container
+        let container = self.parts.apply_part(StepsPart::Root, container, theme);
+        self.parts.apply_root(container, theme)
     }
 }
