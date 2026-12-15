@@ -1,0 +1,28 @@
+input-number/basic:
+  - name: step_with_keyboard
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-input-number", rune_key: "num-doc-main" }
+      - capture: hover
+      - click: { web_selector: ".ant-input-number-input", rune_key: "num-doc-main" }
+      - key: ArrowUp
+      - capture: incremented
+
+input-number/disabled:
+  - name: toggle_disabled
+    steps:
+      - capture: initial_disabled
+      - click: { text: "Toggle disabled", rune_key: "num-doc-dis-btn" }
+      - capture: enabled
+      - click: { text: "Toggle disabled", rune_key: "num-doc-dis-btn" }
+      - capture: disabled_again
+
+input-number/spinner:
+  - name: hover_and_step
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-input-number", rune_key: "num-doc-spin-out" }
+      - capture: hover
+      - click: { web_selector: ".ant-input-number-input", rune_key: "num-doc-spin-out" }
+      - key: ArrowUp
+      - capture: stepped

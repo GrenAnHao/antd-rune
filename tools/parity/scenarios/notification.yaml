@@ -1,0 +1,20 @@
+notification/basic:
+  - name: open_notification
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "ntf-ok" }
+      - capture: { name: open_notice, at_ms: [0, 80, 180, 260] }
+
+notification/with-btn:
+  - name: open_with_actions
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "ntf-with-btn" }
+      - capture: open
+
+notification/stack:
+  - name: open_stacked
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "ntf-stk-open" }
+      - capture: open

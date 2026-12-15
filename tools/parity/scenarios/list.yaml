@@ -1,0 +1,11 @@
+list/pagination:
+  - name: paginate_list_items
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-radio-button-wrapper", text: "top", rune_key: "list-doc-pagination/pager/page-2" }
+      - capture: after_interaction
+
+list/simple:
+  - name: render_simple_list
+    steps:
+      - capture: initial

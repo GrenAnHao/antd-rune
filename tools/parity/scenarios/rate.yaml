@@ -1,0 +1,22 @@
+rate/basic:
+  - name: hover_and_select
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-rate-star", index: 2, rune_key: "rate-doc-basic" }
+      - capture: hover
+      - click: { web_selector: ".ant-rate-star", index: 2, rune_key: "rate-doc-basic" }
+      - capture: selected
+
+rate/half:
+  - name: select_and_keyboard_step
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-rate-star", index: 2, rune_key: "rate-doc-half" }
+      - capture: selected
+
+rate/clear:
+  - name: clearable_star
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-rate-star", index: 2, rune_key: "rate-doc-clr-yes" }
+      - capture: toggled

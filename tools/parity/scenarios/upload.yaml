@@ -1,0 +1,18 @@
+upload/basic:
+  - name: hover_upload_trigger
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-upload button", index: 0, rune_key: "up-doc-basic/btn" }
+      - capture: hovered
+
+upload/drag:
+  - name: hover_dragger_area
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-upload-drag", index: 0, rune_key: "up-doc-drag" }
+      - capture: hovered
+
+upload/avatar:
+  - name: render_avatar_upload
+    steps:
+      - capture: initial

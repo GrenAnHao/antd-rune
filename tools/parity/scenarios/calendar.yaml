@@ -1,0 +1,11 @@
+calendar/customize-header:
+  - name: render_custom_header_calendar
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-radio-button-wrapper", index: 1, text: "Year" }
+      - capture: year_mode
+
+calendar/select:
+  - name: render_selectable_calendar
+    steps:
+      - capture: initial

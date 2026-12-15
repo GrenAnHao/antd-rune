@@ -1,0 +1,18 @@
+table/row-selection:
+  - name: switch_selection_mode
+    steps:
+      - capture: checkbox_mode
+      - click: { web_selector: ".ant-radio-wrapper, .ant-radio-button-wrapper", index: 1, rune_key: "tbl-doc-sel-ty/radio" }
+      - capture: radio_mode
+
+table/size:
+  - name: render_table_sizes
+    steps:
+      - capture: initial
+
+table/expand:
+  - name: inspect_expandable_rows
+    steps:
+      - capture: collapsed
+      - hover: { web_selector: ".ant-table-row-expand-icon", index: 0, rune_key: "tbl-doc-expand" }
+      - capture: hovered

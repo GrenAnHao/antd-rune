@@ -1,0 +1,17 @@
+tour/basic:
+  - name: start_and_escape_tour
+    steps:
+      - capture: initial
+      - click: { text: "Begin Tour", rune_key: "tour-doc-start" }
+      - capture: { name: step1_open, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed
+
+tour/non-modal:
+  - name: open_non_modal_tour
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "tour-nm-start" }
+      - capture: open
+      - key: Escape
+      - capture: closed

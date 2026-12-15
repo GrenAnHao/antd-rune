@@ -1,0 +1,20 @@
+tag/checkable:
+  - name: toggle_checkable_tag
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-tag-checkable", index: 1, rune_key: "tag-chk-solo-1" }
+      - capture: toggled
+
+tag/control:
+  - name: open_new_tag_input
+    steps:
+      - capture: initial
+      - click: { text: "New Tag", rune_key: "tag-ctrl-add" }
+      - capture: input_open
+
+tag/draggable:
+  - name: drag_reorder_tags
+    steps:
+      - capture: initial
+      - drag: { target: "Tag 1", dx: 110, dy: 0, dur_ms: 200 }
+      - capture: reordered

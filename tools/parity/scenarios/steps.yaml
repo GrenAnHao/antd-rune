@@ -1,0 +1,8 @@
+steps/clickable:
+  - name: click_steps_forward
+    steps:
+      - capture: step1
+      - click: "Step 2"
+      - capture: { name: step2, at_ms: [0, 80, 180] }
+      - click: "Step 3"
+      - capture: step3

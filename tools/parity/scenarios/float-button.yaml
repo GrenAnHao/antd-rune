@@ -1,0 +1,13 @@
+float-button/controlled:
+  - name: toggle_controlled_group
+    steps:
+      - capture: closed
+      - click: { web_selector: ".ant-switch", index: 0, rune_key: "fb-doc-ctrl-sw" }
+      - capture: { name: group_open, at_ms: [0, 80, 180, 260] }
+
+float-button/draggable:
+  - name: drag_and_escape_rollback
+    steps:
+      - capture: initial
+      - drag: { target: { web_selector: ".ant-float-btn", index: 0, rune_key: "fb-doc-drag" }, dx: 40, dy: -40, dur_ms: 200, cancel_escape: true }
+      - capture: rolled_back
