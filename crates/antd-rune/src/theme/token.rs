@@ -4,6 +4,15 @@ use std::rc::Rc;
 
 use rune::{Color, El, Shadow, TextStyle};
 
+#[derive(Clone)]
+pub struct RenderEmptyHook(Rc<dyn Fn(&str, &UiCtx) -> El>);
+
+impl std::fmt::Debug for RenderEmptyHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RenderEmptyHook(..)")
+    }
+}
+
 use super::algorithm::{AlgorithmFlags, SurfaceTokens, ThemeAlgorithm, derive_shadows};
 use super::density::DensityProfile;
 use super::ext::{CustomToken, ThemeExtensions};
@@ -120,6 +129,11 @@ pub struct AntTheme {
 
     // Open custom extension tokens
     pub extensions: ThemeExtensions,
+
+    // Wave behavior & ConfigProvider renderEmpty hook
+    pub wave_disabled: bool,
+    pub wave_inset: bool,
+    pub render_empty: Option<RenderEmptyHook>,
 }
 
 /// Component-specific resolved tokens (matching Ant Design's Component Token layer).
@@ -139,6 +153,9 @@ pub struct ResolvedComponentTokens {
     pub layout_sider_bg: Color,
     pub layout_header_bg: Color,
     pub layout_header_height: f32,
+    pub button_default_bg_disabled: Option<Color>,
+    pub button_dashed_bg_disabled: Option<Color>,
+    pub button_default_border_disabled: Option<Color>,
 }
 
 impl Default for AntTheme {
@@ -237,6 +254,9 @@ impl AntTheme {
             layout_sider_bg: ov.layout_sider_bg.unwrap_or_else(|| hex(0x001529)),
             layout_header_bg: ov.layout_header_bg.unwrap_or(surf.color_bg_container),
             layout_header_height: ov.layout_header_height.unwrap_or(m.layout_header_height),
+            button_default_bg_disabled: None,
+            button_dashed_bg_disabled: None,
+            button_default_border_disabled: None,
         };
 
         let mut theme = Self {
@@ -320,9 +340,17 @@ impl AntTheme {
             components,
             extensions: ThemeExtensions::from_registry(&cfg.extensions),
             viewport_width: 1280.0,
+            wave_disabled: false,
+            wave_inset: false,
+            render_empty: None,
         };
         cfg.extensions.derive_into(&mut theme);
         theme
+    }
+
+    /// Invokes a custom `ConfigProvider::render_empty` hook if registered on this theme.
+    pub fn try_render_empty(&self, component_name: &str, cx: &UiCtx) -> Option<El> {
+        self.render_empty.as_ref().map(|hook| (hook.0)(component_name, cx))
     }
 
     /// Attaches live window width (`cx.window_size().0`) for responsive `Grid` and layouts.
@@ -442,6 +470,12 @@ pub struct ConfigProvider {
     config: ThemeConfig,
     locale: Option<AntLocale>,
     theme_overridden: bool,
+    wave_disabled: Option<bool>,
+    wave_inset: Option<bool>,
+    render_empty: Option<Option<RenderEmptyHook>>,
+    button_default_bg_disabled: Option<Color>,
+    button_dashed_bg_disabled: Option<Color>,
+    button_default_border_disabled: Option<Color>,
 }
 
 impl Default for ConfigProvider {
@@ -457,10 +491,16 @@ impl ConfigProvider {
             config: ThemeConfig::default(),
             locale: None,
             theme_overridden: false,
+            wave_disabled: None,
+            wave_inset: None,
+            render_empty: None,
+            button_default_bg_disabled: None,
+            button_dashed_bg_disabled: None,
+            button_default_border_disabled: None,
         }
     }
 
-    /// Inherits seed, algorithms, density, and registered extension derivers from `theme`.
+    /// Inherits seed, algorithms, density, wave/empty hooks, and registered extension derivers from `theme`.
     pub fn from_theme(theme: &AntTheme) -> Self {
         let mut algorithms = Vec::new();
         if theme.dark {
@@ -487,6 +527,12 @@ impl ConfigProvider {
             },
             locale: None,
             theme_overridden: true,
+            wave_disabled: Some(theme.wave_disabled),
+            wave_inset: Some(theme.wave_inset),
+            render_empty: theme.render_empty.as_ref().map(|h| Some(h.clone())),
+            button_default_bg_disabled: theme.components.button_default_bg_disabled,
+            button_dashed_bg_disabled: theme.components.button_dashed_bg_disabled,
+            button_default_border_disabled: theme.components.button_default_border_disabled,
         }
     }
 
@@ -547,9 +593,77 @@ impl ConfigProvider {
     pub fn component_size(mut self, size: ComponentSize) -> Self { self.config.component_size = size; self.theme_overridden = true; self }
     pub fn components(mut self, f: impl FnOnce(&mut ComponentTokenOverrides)) -> Self { f(&mut self.config.components); self.theme_overridden = true; self }
 
+    /// Configures `<ConfigProvider wave={{ disabled }}>` (`config-provider/demo/wave.tsx`).
+    pub fn wave_disabled(mut self, disabled: bool) -> Self {
+        self.wave_disabled = Some(disabled);
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Configures inset wave emphasis (`config-provider/demo/wave.tsx`).
+    pub fn wave_inset(mut self, inset: bool) -> Self {
+        self.wave_inset = Some(inset);
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Configures `<ConfigProvider renderEmpty={...}>` (`empty/demo/config-provider.tsx`).
+    pub fn render_empty(mut self, f: impl Fn(&str, &UiCtx) -> El + 'static) -> Self {
+        self.render_empty = Some(Some(RenderEmptyHook(Rc::new(f))));
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Resets any inherited `render_empty` override back to built-in `Empty`.
+    pub fn clear_render_empty(mut self) -> Self {
+        self.render_empty = Some(None);
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Overrides disabled `Default` button background (`button/demo/custom-disabled-bg.tsx`).
+    pub fn button_default_bg_disabled(mut self, bg: Color) -> Self {
+        self.button_default_bg_disabled = Some(bg);
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Overrides disabled `Dashed` button background (`button/demo/custom-disabled-bg.tsx`).
+    pub fn button_dashed_bg_disabled(mut self, bg: Color) -> Self {
+        self.button_dashed_bg_disabled = Some(bg);
+        self.theme_overridden = true;
+        self
+    }
+
+    /// Overrides disabled `Default`/`Dashed` button border color.
+    pub fn button_default_border_disabled(mut self, border: Color) -> Self {
+        self.button_default_border_disabled = Some(border);
+        self.theme_overridden = true;
+        self
+    }
+
     /// Resolves the configured `AntTheme`.
     pub fn resolve(&self) -> AntTheme {
-        AntTheme::from_config(&self.config)
+        let mut theme = AntTheme::from_config(&self.config);
+        if let Some(d) = self.wave_disabled {
+            theme.wave_disabled = d;
+        }
+        if let Some(ins) = self.wave_inset {
+            theme.wave_inset = ins;
+        }
+        if let Some(ref hook_opt) = self.render_empty {
+            theme.render_empty = hook_opt.clone();
+        }
+        if let Some(c) = self.button_default_bg_disabled {
+            theme.components.button_default_bg_disabled = Some(c);
+        }
+        if let Some(c) = self.button_dashed_bg_disabled {
+            theme.components.button_dashed_bg_disabled = Some(c);
+        }
+        if let Some(c) = self.button_default_border_disabled {
+            theme.components.button_default_border_disabled = Some(c);
+        }
+        theme
     }
 
     /// Returns the configured locale override if one was set on this provider.
@@ -599,95 +713,5 @@ impl ConfigProvider {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::{rgba, to_hex};
-
-    #[test]
-    fn default_light_and_dark_tokens_match_antd_v6() {
-        let light = AntTheme::light();
-        assert_eq!(to_hex(light.color_bg_base), "#FFFFFF");
-        assert_eq!(to_hex(light.color_bg_container), "#FFFFFF");
-        assert_eq!(to_hex(light.color_bg_elevated), "#FFFFFF");
-        assert_eq!(to_hex(light.color_bg_layout), "#F5F5F5");
-        assert_eq!(light.color_bg_spotlight, rgba(0, 0, 0, 0.85));
-        assert_eq!(light.color_bg_mask, rgba(0, 0, 0, 0.45));
-        assert_eq!(to_hex(light.color_border), "#D9D9D9");
-        assert_eq!(to_hex(light.color_border_secondary), "#F0F0F0");
-        assert_eq!(light.color_split, rgba(5, 5, 5, 0.06));
-        assert_eq!(light.color_fill, rgba(0, 0, 0, 0.15));
-        assert_eq!(light.color_fill_secondary, rgba(0, 0, 0, 0.06));
-        assert_eq!(light.color_fill_tertiary, rgba(0, 0, 0, 0.04));
-        assert_eq!(light.color_fill_quaternary, rgba(0, 0, 0, 0.02));
-        assert_eq!(to_hex(light.color_fill_alter), "#FAFAFA");
-        assert_eq!(light.color_text, rgba(0, 0, 0, 0.88));
-        assert_eq!(light.color_text_secondary, rgba(0, 0, 0, 0.65));
-        assert_eq!(light.color_text_tertiary, rgba(0, 0, 0, 0.45));
-        assert_eq!(light.color_text_quaternary, rgba(0, 0, 0, 0.25));
-        assert_eq!(to_hex(light.primary.base), "#1677FF");
-        assert_eq!(light.control_height, 32.0);
-        assert_eq!(
-            (light.border_radius_xs, light.border_radius_sm, light.border_radius, light.border_radius_lg),
-            (2.0, 4.0, 6.0, 8.0)
-        );
-        assert_eq!((light.font_size_sm, light.line_height_sm), (12.0, 20.0));
-        assert_eq!((light.font_size, light.line_height_base), (14.0, 22.0));
-        assert_eq!((light.font_size_lg, light.line_height_lg), (16.0, 24.0));
-        assert_eq!(
-            (
-                light.font_size_heading_1,
-                light.font_size_heading_2,
-                light.font_size_heading_3,
-                light.font_size_heading_4,
-                light.font_size_heading_5,
-                light.font_weight_strong,
-            ),
-            (38.0, 30.0, 24.0, 20.0, 16.0, 600.0)
-        );
-        assert_eq!(light.box_shadow_tertiary.len(), 3);
-        assert_eq!(light.box_shadow_secondary.len(), 3);
-        assert_eq!(light.box_shadow.len(), 3);
-        assert_eq!(light.box_shadow_card.len(), 3);
-
-        let dark = AntTheme::dark();
-        assert!(dark.dark);
-        assert_eq!(to_hex(dark.color_bg_base), "#000000");
-        assert_eq!(to_hex(dark.color_bg_layout), "#000000");
-        assert_eq!(to_hex(dark.color_bg_container), "#141414");
-        assert_eq!(to_hex(dark.color_bg_elevated), "#1F1F1F");
-        assert_eq!(to_hex(dark.color_bg_spotlight), "#424242");
-        assert_eq!(to_hex(dark.color_border), "#424242");
-        assert_eq!(to_hex(dark.color_border_secondary), "#303030");
-        assert_eq!(dark.color_split, rgba(253, 253, 253, 0.12));
-        assert_eq!(dark.color_fill, rgba(255, 255, 255, 0.18));
-        assert_eq!(dark.color_fill_secondary, rgba(255, 255, 255, 0.12));
-        assert_eq!(dark.color_fill_tertiary, rgba(255, 255, 255, 0.08));
-        assert_eq!(dark.color_fill_quaternary, rgba(255, 255, 255, 0.04));
-        assert_eq!(to_hex(dark.color_fill_alter), "#1D1D1D");
-        assert_eq!(dark.color_text, rgba(255, 255, 255, 0.85));
-        assert_eq!(dark.color_text_secondary, rgba(255, 255, 255, 0.65));
-        assert_eq!(dark.color_text_tertiary, rgba(255, 255, 255, 0.45));
-        assert_eq!(dark.color_text_quaternary, rgba(255, 255, 255, 0.25));
-
-        let compact = AntTheme::compact();
-        assert!(compact.compact);
-        assert_eq!(compact.control_height, 28.0);
-        assert_eq!(compact.font_size, 13.0);
-    }
-
-    #[test]
-    fn config_provider_derives_custom_seed_and_component_tokens() {
-        let theme = ConfigProvider::new()
-            .primary(hex(0x722ED1))
-            .dark(true)
-            .compact(true)
-            .border_radius(8.0)
-            .components(|c| {
-                c.table_header_bg = Some(hex(0x262626));
-            })
-            .resolve();
-        assert!(theme.dark && theme.compact);
-        assert_eq!(theme.border_radius, 8.0);
-        assert_eq!(to_hex(theme.components.table_header_bg), "#262626");
-    }
-}
+#[path = "token_tests.rs"]
+mod tests;

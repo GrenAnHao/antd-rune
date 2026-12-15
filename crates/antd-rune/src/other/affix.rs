@@ -1,26 +1,46 @@
 //! Ant Design `Affix` sticky container helper (`Other`).
 
-use rune::{El, col};
+use std::rc::Rc;
+
+use rune::{El, Tx, col};
 
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
 
-/// Sticky/pinned container wrapper with optional elevated affixed chrome.
+/// Semantic sub-parts of [`Affix`] customisable via [`PartModifiers<AffixPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AffixPart {
+    Root,
+}
+
+type AffixChangeFn = Rc<dyn Fn(rune::StateAccess<'_>, bool, &mut Tx)>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct AffixTrackedState(bool);
+
+/// Sticky/pinned container wrapper with optional elevated affixed chrome, scroll threshold, and `on_change`.
 pub struct Affix {
     key: Option<String>,
-    affixed: bool,
+    affixed: Option<bool>,
+    scroll_offset: Option<f32>,
     offset_top: Option<f32>,
     offset_bottom: Option<f32>,
+    on_change: Option<AffixChangeFn>,
     child: El,
+    parts: PartModifiers<AffixPart>,
 }
 
 impl Affix {
     pub fn new(child: El) -> Self {
         Self {
             key: None,
-            affixed: false,
+            affixed: None,
+            scroll_offset: None,
             offset_top: Some(0.0),
             offset_bottom: None,
+            on_change: None,
             child,
+            parts: PartModifiers::default(),
         }
     }
 
@@ -30,7 +50,13 @@ impl Affix {
     }
 
     pub fn affixed(mut self, affixed: bool) -> Self {
-        self.affixed = affixed;
+        self.affixed = Some(affixed);
+        self
+    }
+
+    /// Evaluates sticky pinned state from a parent scroll offset (`y >= offset_top`).
+    pub fn scroll_offset(mut self, y: f32) -> Self {
+        self.scroll_offset = Some(y);
         self
     }
 
@@ -46,13 +72,56 @@ impl Affix {
         self
     }
 
+    /// Registers a change handler invoked when programmatic/controlled affix transitions occur (`affix/demo/on-change.tsx`).
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, bool, &mut Tx) + 'static) -> Self {
+        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, v, tx| {
+            f(s.downcast::<S>(), v, tx);
+        }));
+        self
+    }
+
+    /// Customises semantic sub-parts (`Root`).
+    pub fn parts(mut self, parts: PartModifiers<AffixPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
+    /// Computes whether the affix bar is currently pinned given optional scroll offset.
+    pub fn is_affixed(&self) -> bool {
+        if let Some(a) = self.affixed {
+            return a;
+        }
+        if let (Some(y), Some(top)) = (self.scroll_offset, self.offset_top) {
+            return y >= top;
+        }
+        false
+    }
+
+    /// Emits `on_change` if `next` differs from the previously recorded state in `cx.store()`.
+    pub fn dispatch_if_changed(&self, cx: &UiCtx, s: rune::StateAccess<'_>, next: bool, tx: &mut Tx) {
+        let store = cx.store();
+        let scope = cx.scope();
+        let k = self.key.as_deref().unwrap_or("affix");
+        let prev = store.get::<AffixTrackedState>(scope, k).map_or(false, |st| st.0);
+        if prev != next {
+            store.set(scope, k, AffixTrackedState(next));
+            if let Some(cb) = &self.on_change {
+                cb(s, next, tx);
+            }
+        }
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
+        let pinned = self.is_affixed();
+        if let Some(ref k) = self.key {
+            cx.store().set(cx.scope(), k, AffixTrackedState(pinned));
+        }
         let mut wrap = col().child(self.child);
         if let Some(key) = self.key {
             wrap = wrap.key(key);
         }
-        if self.affixed {
+        if pinned {
             let edge_sides = if self.offset_bottom.is_some() {
                 [1.0, 0.0, 0.0, 0.0]
             } else {
@@ -68,8 +137,8 @@ impl Affix {
                 .border_sides(edge_sides, split_c);
             wrap = theme.apply_shadow(wrap, &theme.box_shadow_tertiary);
         }
-        let _ = (self.offset_top, self.offset_bottom);
-        wrap
+        let root = self.parts.apply_part(AffixPart::Root, wrap, theme);
+        self.parts.apply_root(root, theme)
     }
 }
 

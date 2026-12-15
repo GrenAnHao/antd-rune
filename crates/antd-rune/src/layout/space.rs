@@ -4,7 +4,16 @@ use rune::{El, col, el, row, text};
 
 use super::flex::{FlexAlign, FlexGap};
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
 use crate::types::ComponentSize;
+
+/// Semantic sub-parts of [`Space`] customisable via [`PartModifiers<SpacePart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SpacePart {
+    Root,
+    Item,
+    Separator,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SpaceDirection {
@@ -23,7 +32,9 @@ pub struct Space {
     wrap: bool,
     split: bool,
     separator_text: Option<String>,
+    separator_el: Option<El>,
     children: Vec<El>,
+    parts: PartModifiers<SpacePart>,
 }
 
 impl Space {
@@ -37,7 +48,9 @@ impl Space {
             wrap: false,
             split: false,
             separator_text: None,
+            separator_el: None,
             children: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -91,6 +104,18 @@ impl Space {
         self
     }
 
+    /// Inserts a custom element separator between consecutive children (`space/demo/separator.tsx`).
+    pub fn separator(mut self, sep: El) -> Self {
+        self.separator_el = Some(sep);
+        self
+    }
+
+    /// Customises semantic sub-parts (`Root`, `Item`, `Separator`).
+    pub fn parts(mut self, parts: PartModifiers<SpacePart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn child(mut self, child: El) -> Self {
         self.children.push(child);
         self
@@ -124,16 +149,24 @@ impl Space {
             FlexAlign::Baseline => container.items_baseline(),
         };
 
-        if !self.split && self.separator_text.is_none() {
-            return container.children(self.children);
+        if !self.split && self.separator_text.is_none() && self.separator_el.is_none() {
+            let items: Vec<El> = self
+                .children
+                .into_iter()
+                .map(|c| self.parts.apply_part(SpacePart::Item, c, theme))
+                .collect();
+            let root = self.parts.apply_part(SpacePart::Root, container.children(items), theme);
+            return self.parts.apply_root(root, theme);
         }
 
         let len = self.children.len();
         let mut items = Vec::with_capacity(len * 2);
         for (idx, child) in self.children.into_iter().enumerate() {
-            items.push(child);
+            items.push(self.parts.apply_part(SpacePart::Item, child, theme));
             if idx + 1 < len {
-                let sep = if let Some(ref sep_txt) = self.separator_text {
+                let sep = if let Some(ref sep_el) = self.separator_el {
+                    sep_el.clone()
+                } else if let Some(ref sep_txt) = self.separator_text {
                     text(sep_txt.clone()).font(theme.font_base()).color(theme.color_text_tertiary)
                 } else {
                     match self.direction {
@@ -141,10 +174,11 @@ impl Space {
                         SpaceDirection::Vertical => el().w_full().h(1.0).fill(theme.color_split),
                     }
                 };
-                items.push(sep);
+                items.push(self.parts.apply_part(SpacePart::Separator, sep, theme));
             }
         }
-        container.children(items)
+        let root = self.parts.apply_part(SpacePart::Root, container.children(items), theme);
+        self.parts.apply_root(root, theme)
     }
 }
 

@@ -355,7 +355,8 @@ impl Button {
                 self.icon.as_ref().and_then(IconSource::name).unwrap_or("")
             )
         });
-        let wave_enabled = interactive && self.wave && tokens.wave_color.is_some();
+        let wave_enabled =
+            interactive && self.wave && !theme.wave_disabled && tokens.wave_color.is_some();
 
         let icon_only = self.label.as_ref().is_none_or(|s| s.trim().is_empty());
         let mut container = row()

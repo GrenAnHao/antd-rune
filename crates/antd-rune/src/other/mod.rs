@@ -3,5 +3,5 @@
 pub mod affix;
 pub mod border_beam;
 
-pub use affix::Affix;
-pub use border_beam::BorderBeam;
+pub use affix::{Affix, AffixPart};
+pub use border_beam::{BorderBeam, BorderBeamItem, BorderBeamPart};

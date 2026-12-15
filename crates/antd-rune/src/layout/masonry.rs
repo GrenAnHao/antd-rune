@@ -4,7 +4,16 @@ use rune::{El, col, row};
 
 use super::grid::Breakpoint;
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
+
+/// Semantic sub-parts of [`Masonry`] customisable via [`PartModifiers<MasonryPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MasonryPart {
+    Root,
+    Column,
+    Item,
+}
 
 struct MasonryEntry {
     el: El,
@@ -21,6 +30,7 @@ pub struct Masonry {
     gutter_x: f32,
     gutter_y: f32,
     items: Vec<MasonryEntry>,
+    parts: PartModifiers<MasonryPart>,
 }
 
 impl Masonry {
@@ -32,6 +42,7 @@ impl Masonry {
             gutter_x: 16.0,
             gutter_y: 16.0,
             items: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -96,6 +107,12 @@ impl Masonry {
         self
     }
 
+    /// Customises semantic sub-parts (`Root`, `Column`, `Item`).
+    pub fn parts(mut self, parts: PartModifiers<MasonryPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn resolve_columns(&self, theme: &AntTheme) -> usize {
         if let Some((xs, sm, md, lg, xl)) = self.responsive_cols {
             match theme.breakpoint() {
@@ -111,7 +128,8 @@ impl Masonry {
     }
 
     pub fn build(self, cx: &UiCtx) -> El {
-        let col_count = self.resolve_columns(cx.theme()).max(1);
+        let theme = cx.theme();
+        let col_count = self.resolve_columns(theme).max(1);
         let mut buckets: Vec<Vec<El>> = (0..col_count).map(|_| Vec::new()).collect();
         let mut col_heights: Vec<f32> = vec![0.0; col_count];
         let any_heights = self.items.iter().any(|e| e.height_hint.is_some());
@@ -134,7 +152,7 @@ impl Masonry {
                 col_heights[target_col] += self.gutter_y;
             }
             col_heights[target_col] += h;
-            buckets[target_col].push(entry.el);
+            buckets[target_col].push(self.parts.apply_part(MasonryPart::Item, entry.el, theme));
         }
 
         let mut r = row().w_full().gap(self.gutter_x).items_start();
@@ -144,15 +162,20 @@ impl Masonry {
         let key_prefix = self.key.as_deref().unwrap_or("masonry");
         for (c_idx, bucket) in buckets.into_iter().enumerate() {
             r = r.child(
-                col()
-                    .key(format!("{key_prefix}-col-{c_idx}"))
-                    .w(0.0)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(self.gutter_y)
-                    .children(bucket),
+                self.parts.apply_part(
+                    MasonryPart::Column,
+                    col()
+                        .key(format!("{key_prefix}-col-{c_idx}"))
+                        .w(0.0)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .gap(self.gutter_y)
+                        .children(bucket),
+                    theme,
+                ),
             );
         }
-        r
+        let r = self.parts.apply_part(MasonryPart::Root, r, theme);
+        self.parts.apply_root(r, theme)
     }
 }
