@@ -1,0 +1,25 @@
+[package]
+name = "antd-pro-kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Enterprise composite patterns (SchemaForm, ProToolbar, CrudToolbar) and ProLocale for antd-rune"
+
+[features]
+default = []
+testing = ["antd-primitives/testing", "antd-widgets/testing", "antd-desktop/testing"]
+
+[dependencies]
+antd-desktop.workspace = true
+antd-primitives.workspace = true
+antd-tokens.workspace = true
+antd-widgets = { workspace = true, default-features = false, features = ["general", "layout", "navigation", "data-entry", "data-display", "feedback"] }
+rune.workspace = true
+
+[dev-dependencies]
+antd-primitives = { workspace = true, features = ["testing"] }
+antd-pro-kit = { workspace = true, features = ["testing"] }
+rune-headless.workspace = true
+
+[lints]
+workspace = true

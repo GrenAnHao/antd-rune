@@ -5,6 +5,7 @@ members = [
     "crates/antd-primitives",
     "crates/antd-widgets",
     "crates/antd-desktop",
+    "crates/antd-pro-kit",
     "crates/antd-rune",
     "examples/antd-gallery",
     "examples/antd-pro",
@@ -20,6 +21,7 @@ antd-tokens = { path = "crates/antd-tokens" }
 antd-primitives = { path = "crates/antd-primitives" }
 antd-widgets = { path = "crates/antd-widgets" }
 antd-desktop = { path = "crates/antd-desktop" }
+antd-pro-kit = { path = "crates/antd-pro-kit" }
 antd-rune = { path = "crates/antd-rune" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
 rune-headless = { git = "https://github.com/anomalyco/rune", rev = "a87b9ea0019e962026148e7c13fd2cd8b6b77c7a" }
@@ -63,6 +65,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.test-quick.package.antd-desktop]
+opt-level = 1
+
+[profile.test-quick.package.antd-pro-kit]
 opt-level = 1
 
 [profile.test-quick.package.antd-rune]

@@ -146,6 +146,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "antd-pro-kit"
+version = "0.1.0"
+dependencies = [
+ "antd-desktop",
+ "antd-primitives",
+ "antd-pro-kit",
+ "antd-tokens",
+ "antd-widgets",
+ "rune",
+ "rune-headless",
+]
+
+[[package]]
 name = "antd-rune"
 version = "0.1.0"
 dependencies = [
