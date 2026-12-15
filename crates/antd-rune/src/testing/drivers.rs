@@ -59,6 +59,23 @@ pub fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
     click_at(rt, x, y);
 }
 
+/// Move to `pos`, perform a secondary (right) mouse press, and release over realistic frames.
+pub fn right_click_at<S: 'static>(rt: &mut Runtime<S>, pos: (f32, f32)) {
+    let (x, y) = pos;
+    rt.pointer_move(x, y);
+    let _ = rt.frame(DEFAULT_FRAME_DT);
+    rt.secondary_down(x, y);
+    let _ = rt.frame(DEFAULT_FRAME_DT);
+    rt.secondary_up(x, y);
+    let _ = rt.frame(DEFAULT_FRAME_DT);
+}
+
+/// Secondary-click (right-click) the center of keyed element `key`.
+pub fn right_click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
+    let pos = key_center(rt, key);
+    right_click_at(rt, pos);
+}
+
 /// Simulate a multi-frame human click: move -> pointer_down -> step `hold_frames` at `dt`
 /// -> pointer_up -> step once. Exposes popup focus-loss / premature close bugs when
 /// `.preserve_focus_on_press(true)` is omitted.
@@ -224,6 +241,16 @@ impl<S: 'static> RuneTestHarness<S> {
     /// Click explicit coordinates `(x, y)`.
     pub fn click_at(&mut self, x: f32, y: f32) {
         click_at(self.runtime_mut(), x, y);
+    }
+
+    /// Secondary-click (right-click) the center of keyed element `key`.
+    pub fn right_click_key(&mut self, key: &str) {
+        right_click_key(self.runtime_mut(), key);
+    }
+
+    /// Move to `pos` and secondary-click (right-click) over realistic frames.
+    pub fn right_click_at(&mut self, pos: (f32, f32)) {
+        right_click_at(self.runtime_mut(), pos);
     }
 
     /// Perform a realistic multi-frame press-hold-release on `key`.
@@ -466,5 +493,37 @@ mod tests {
         h.press_key(Key::Enter);
         assert_eq!(h.state().typed, "abc");
         assert!(h.state().submitted);
+    }
+
+    #[derive(Clone, Default)]
+    struct RightClickState {
+        hits: Vec<[f32; 2]>,
+    }
+
+    #[test]
+    fn right_click_at_and_key_dispatch_secondary_press_coords() {
+        let mut h = RuneTestHarness::new(
+            RightClickState::default(),
+            |_state, _ui| {
+                row().padding(20.0).child(
+                    row()
+                        .key("ctx-target")
+                        .size(120.0, 40.0)
+                        .on_secondary_press_local_handler(rune::PointerHandler::from_erased(
+                            |s, ev, _tx| {
+                                let p = ev.window();
+                                s.downcast::<RightClickState>().hits.push([p.x, p.y]);
+                            },
+                        )),
+                )
+            },
+            (300.0, 200.0),
+        );
+
+        h.right_click_at((35.0, 32.0));
+        h.right_click_key("ctx-target");
+        assert_eq!(h.state().hits.len(), 2);
+        assert!((h.state().hits[0][0] - 35.0).abs() < 0.5 && (h.state().hits[0][1] - 32.0).abs() < 0.5);
+        assert!((h.state().hits[1][0] - 80.0).abs() < 0.5 && (h.state().hits[1][1] - 40.0).abs() < 0.5);
     }
 }
