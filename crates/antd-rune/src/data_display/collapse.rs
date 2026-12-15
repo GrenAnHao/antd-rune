@@ -1,24 +1,17 @@
 //! Ant Design `Collapse` (`Data Display`) with accordion mode, sizes, ghost/borderless variants,
 //! disabled panels, custom arrow placement, and uncontrolled fallback.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::ComponentSize;
 
-thread_local! {
-    static COLLAPSE_UI: RefCell<HashMap<String, Vec<String>>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Collapse` state cache (for tests).
-pub fn clear_collapse_cache() {
-    COLLAPSE_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct CollapseState(Vec<String>);
 
 /// One expandable panel in `Collapse`.
 pub struct CollapsePanel {
@@ -68,6 +61,7 @@ pub struct Collapse {
     accordion: bool,
     size: ComponentSize,
     expand_icon_end: bool,
+    expand_icon: Option<IconSource>,
     on_toggle: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
 }
 
@@ -82,6 +76,7 @@ impl Collapse {
             accordion: false,
             size: ComponentSize::Middle,
             expand_icon_end: false,
+            expand_icon: None,
             on_toggle: None,
         }
     }
@@ -123,6 +118,12 @@ impl Collapse {
         self
     }
 
+    /// Customizes the expand/collapse indicator icon (defaults to `RightOutlined`).
+    pub fn expand_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.expand_icon = Some(icon.into());
+        self
+    }
+
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(move |s: rune::StateAccess<'_>, k, tx| {
             f(s.downcast::<S>(), k, tx);
@@ -130,16 +131,17 @@ impl Collapse {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let effective_active = if self.on_toggle.is_some() {
             self.active_keys.clone()
         } else {
-            COLLAPSE_UI.with(|m| {
-                m.borrow()
-                    .get(&self.key)
-                    .cloned()
-                    .unwrap_or_else(|| self.active_keys.clone())
-            })
+            store
+                .get::<CollapseState>(scope, &self.key)
+                .map(|st| st.0)
+                .unwrap_or_else(|| self.active_keys.clone())
         };
 
         let (hdr_px, hdr_py, body_pad) = match self.size {
@@ -171,6 +173,7 @@ impl Collapse {
         let len = self.items.len();
         let accordion = self.accordion;
         let init_keys = self.active_keys;
+        let base_expand_ic: IconSource = self.expand_icon.unwrap_or_else(|| (&crate::icons::RIGHT).into());
         for (idx, item) in self.items.into_iter().enumerate() {
             let expanded = effective_active.iter().any(|k| k == &item.key);
             let k = item.key.clone();
@@ -181,11 +184,11 @@ impl Collapse {
             let arrow_fg = if item.disabled { theme.color_text_disabled } else { theme.color_text_tertiary };
 
             let arrow_el = item.show_arrow.then(|| {
-                let mut ic = AntIcon::new(&crate::icons::RIGHT)
+                let mut ic = AntIcon::new(base_expand_ic.clone())
                     .size(12.0)
                     .color(arrow_fg)
                     .rotate(if expanded { 90.0 } else { 0.0 })
-                    .build(theme);
+                    .build(cx);
                 if theme.motion {
                     ic = ic.animated_changes();
                 }
@@ -234,11 +237,12 @@ impl Collapse {
                 if let Some(h) = toggle_h {
                     hdr = hdr.on_press(rune::TxHandler::from_erased(move |s, tx| h(s, &k, tx)));
                 } else {
+                    let st = store.clone();
+                    let sc = scope.to_owned();
                     hdr = hdr.on_press(rune::TxHandler::from_erased(move |_, _| {
-                        COLLAPSE_UI.with(|m| {
-                            let mut map = m.borrow_mut();
-                            let entry = map.entry(col_key.clone()).or_insert_with(|| init_clone.clone());
-                            Self::toggle_key(entry, &k, accordion);
+                        let init = init_clone.clone();
+                        st.update(&sc, &col_key, || CollapseState(init), |entry| {
+                            Self::toggle_key(&mut entry.0, &k, accordion);
                         });
                     }));
                 }

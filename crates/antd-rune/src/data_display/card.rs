@@ -1,23 +1,17 @@
 //! Ant Design `Card`, `CardMeta`, `CardType` (`Default` / `Inner`), and interactive `CardTab` bar (`Data Display`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
+use crate::icons::AntIcon;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, Variant};
 
-thread_local! {
-    static CARD_TAB_UI: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Card` tab state cache (for tests).
-pub fn clear_card_cache() {
-    CARD_TAB_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CardTabState(String);
 
 /// Surface nesting style of `Card` (`Default` or `Inner` matching Ant Design `type="inner"`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -32,6 +26,7 @@ pub enum CardType {
 pub struct CardTab {
     pub key: String,
     pub label: String,
+    pub icon: Option<IconSource>,
     pub disabled: bool,
 }
 
@@ -40,8 +35,14 @@ impl CardTab {
         Self {
             key: key.into(),
             label: label.into(),
+            icon: None,
             disabled: false,
         }
+    }
+
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -173,7 +174,10 @@ impl Card {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let is_sm = self.size == ComponentSize::Small;
         let is_inner = self.card_type == CardType::Inner;
         let pad = if is_sm { 12.0 } else { theme.components.card_padding_lg };
@@ -240,13 +244,11 @@ impl Card {
                 let active_tab = if self.on_tab_change.is_some() {
                     self.active_tab_key.clone().unwrap_or(default_tab)
                 } else {
-                    CARD_TAB_UI.with(|m| {
-                        m.borrow()
-                            .get(&card_key_str)
-                            .cloned()
-                            .or_else(|| self.active_tab_key.clone())
-                            .unwrap_or(default_tab)
-                    })
+                    store
+                        .get::<CardTabState>(scope, &card_key_str)
+                        .map(|st| st.0)
+                        .or_else(|| self.active_tab_key.clone())
+                        .unwrap_or(default_tab)
                 };
 
                 let mut tab_bar = row().w_full().px(pad).gap(24.0).center_y().justify_between();
@@ -260,11 +262,13 @@ impl Card {
                     } else {
                         theme.color_text
                     };
-                    let mut btn = el()
+                    let mut btn = row()
                         .key(format!("{card_key_str}/tab-{}", tab.key))
                         .role("tab")
                         .label(tab.label.clone())
                         .a11y_selected(is_act)
+                        .gap(6.0)
+                        .center_y()
                         .py(if is_sm { 8.0 } else { 12.0 })
                         .border_sides(
                             [0.0, 0.0, 2.0, 0.0],
@@ -272,6 +276,13 @@ impl Card {
                         )
                         .focusable(!tab.disabled)
                         .keyboard_focus_only();
+                    if let Some(ic) = tab.icon {
+                        let mut ic_b = AntIcon::new(ic).size(if is_sm { 13.0 } else { 14.0 }).color(fg);
+                        if !tab.disabled && !is_act {
+                            ic_b = ic_b.group_color(theme.primary.hover);
+                        }
+                        btn = btn.child(ic_b.build(cx));
+                    }
                     let mut lbl = text(tab.label)
                         .font(if is_sm { theme.font_base() } else { theme.font_lg() })
                         .color(fg);
@@ -286,11 +297,11 @@ impl Card {
                         if let Some(cb) = self.on_tab_change.clone() {
                             btn = btn.on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, &tk, tx)));
                         } else {
+                            let st = store.clone();
+                            let sc = scope.to_owned();
                             let ck = card_key_str.clone();
                             btn = btn.on_press(rune::TxHandler::from_erased(move |_, _| {
-                                CARD_TAB_UI.with(|m| {
-                                    m.borrow_mut().insert(ck.clone(), tk.clone());
-                                });
+                                st.set(&sc, &ck, CardTabState(tk.clone()));
                             }));
                         }
                     }
@@ -376,7 +387,8 @@ impl CardMeta {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let sel_tint = theme.primary.base.alpha(0.22);
         let mut info = col().grow(1.0).min_w(0.0).gap(6.0).selection_group(true).child(
             text(self.title)

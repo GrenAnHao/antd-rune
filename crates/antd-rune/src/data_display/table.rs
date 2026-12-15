@@ -1,153 +1,30 @@
-//! Ant Design `Table` (`Data Display`) supporting sort, row selection, bordered mode, sizes,
+//! Ant Design `Table` (`Data Display`) supporting sort with lazy `cx.locale()` tooltips,
+//! column filter dropdowns via `cx.push_popup(...)`, row selection, bordered mode, sizes,
 //! responsive columns, horizontal scroll (`scroll_x`), ellipsis tooltips, header title/footer/summary,
 //! loading mask, empty state, and pagination.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Align, Cursor, El, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::data_display::collapse_desc::Empty;
+use crate::data_display::table_column::screen_matches;
+use crate::data_display::table_filter::{
+    TableFilterHandler, TableFilterUiState, build_filter_trigger_and_popup,
+};
 use crate::data_entry::choice::Checkbox;
 use crate::feedback::Spin;
 use crate::icons::AntIcon;
-use crate::layout::{Breakpoint, ScreenMap};
 use crate::navigation::pagination::{PageChangeHandler, Pagination};
-use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
-fn screen_matches(screens: ScreenMap, bp: Breakpoint) -> bool {
-    match bp {
-        Breakpoint::Xs => screens.xs,
-        Breakpoint::Sm => screens.sm,
-        Breakpoint::Md => screens.md,
-        Breakpoint::Lg => screens.lg,
-        Breakpoint::Xl => screens.xl,
-        Breakpoint::Xxl => screens.xxl,
-    }
-}
+pub use crate::data_display::table_column::{ColumnWidth, SortOrder, TableColumn};
+pub use crate::data_display::table_filter::TableFilterOption;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SortOrder {
-    Ascend,
-    Descend,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ColumnWidth {
-    Fixed(f32),
-    Flex(f32),
-}
-
-/// Column definition for `Table<T>`.
-pub struct TableColumn<T> {
-    pub key: String,
-    pub title: String,
-    pub width: ColumnWidth,
-    pub align: Align,
-    pub sortable: bool,
-    pub ellipsis: bool,
-    pub responsive: Option<Vec<Breakpoint>>,
-    pub render: Rc<dyn Fn(&T, usize, &AntTheme) -> El>,
-}
-
-impl<T> TableColumn<T> {
-    pub fn text(
-        key: impl Into<String>,
-        title: impl Into<String>,
-        width: ColumnWidth,
-        extract: impl Fn(&T) -> String + 'static,
-    ) -> Self {
-        Self {
-            key: key.into(),
-            title: title.into(),
-            width,
-            align: Align::Start,
-            sortable: false,
-            ellipsis: false,
-            responsive: None,
-            render: Rc::new(move |row, _, theme| {
-                text(extract(row))
-                    .font(theme.font_base())
-                    .color(theme.color_text)
-                    .selectable(true)
-                    .selection_color(theme.primary.base.alpha(0.22))
-                    .truncate()
-            }),
-        }
-    }
-
-    /// Single-line truncated text column with automatic hover tooltip (`table/demo/ellipsis.tsx`).
-    pub fn ellipsis_text(
-        key: impl Into<String>,
-        title: impl Into<String>,
-        width: ColumnWidth,
-        extract: impl Fn(&T) -> String + 'static,
-    ) -> Self {
-        Self {
-            key: key.into(),
-            title: title.into(),
-            width,
-            align: Align::Start,
-            sortable: false,
-            ellipsis: true,
-            responsive: None,
-            render: Rc::new(move |row, _, theme| {
-                let s = extract(row);
-                text(s.clone())
-                    .w_full()
-                    .font(theme.font_base())
-                    .color(theme.color_text)
-                    .selectable(true)
-                    .selection_color(theme.primary.base.alpha(0.22))
-                    .help(s)
-                    .truncate()
-            }),
-        }
-    }
-
-    pub fn custom(
-        key: impl Into<String>,
-        title: impl Into<String>,
-        width: ColumnWidth,
-        render: impl Fn(&T, usize, &AntTheme) -> El + 'static,
-    ) -> Self {
-        Self {
-            key: key.into(),
-            title: title.into(),
-            width,
-            align: Align::Start,
-            sortable: false,
-            ellipsis: false,
-            responsive: None,
-            render: Rc::new(render),
-        }
-    }
-
-    pub fn sortable(mut self, sortable: bool) -> Self {
-        self.sortable = sortable;
-        self
-    }
-
-    pub fn ellipsis(mut self, ellipsis: bool) -> Self {
-        self.ellipsis = ellipsis;
-        self
-    }
-
-    pub fn align(mut self, align: Align) -> Self {
-        self.align = align;
-        self
-    }
-
-    /// Official Ant Design `column.responsive`: column is displayed only when at least one
-    /// configured [`Breakpoint`] is active in `theme.screens()`. Unset (`None`) is always visible.
-    pub fn responsive(mut self, breakpoints: impl Into<Vec<Breakpoint>>) -> Self {
-        self.responsive = Some(breakpoints.into());
-        self
-    }
-}
-
-/// Ant Design `Table<T>` supporting sorting, row selection checkboxes, pagination, bordered/title/footer,
-/// loading mask, ellipsis columns, and sizes (`Small`, `Middle`, `Large`).
+/// Ant Design `Table<T>` supporting sorting, column filtering, row selection checkboxes, pagination,
+/// bordered/title/footer, loading mask, ellipsis columns, lazy `cx.locale()` labels, and sizes.
 pub struct Table<'a, T> {
     key: String,
     columns: Vec<TableColumn<T>>,
@@ -156,14 +33,18 @@ pub struct Table<'a, T> {
     size: ComponentSize,
     bordered: bool,
     loading: bool,
+    show_sorter_tooltip: bool,
+    empty_text: Option<String>,
     scroll_x: Option<f32>,
     title: Option<El>,
     footer: Option<El>,
     summary: Option<El>,
     sort: Option<(&'a str, SortOrder)>,
+    filtered_values: Option<&'a HashMap<String, Vec<String>>>,
     selected_keys: Option<&'a [String]>,
     pagination: Option<(usize, usize, usize)>,
     on_sort: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
+    on_filter: Option<TableFilterHandler>,
     on_toggle_row: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
     on_toggle_all: Option<rune::TxHandler>,
     on_page_change: Option<PageChangeHandler>,
@@ -184,14 +65,18 @@ impl<'a, T> Table<'a, T> {
             size: ComponentSize::Middle,
             bordered: false,
             loading: false,
+            show_sorter_tooltip: true,
+            empty_text: None,
             scroll_x: None,
             title: None,
             footer: None,
             summary: None,
             sort: None,
+            filtered_values: None,
             selected_keys: None,
             pagination: None,
             on_sort: None,
+            on_filter: None,
             on_toggle_row: None,
             on_toggle_all: None,
             on_page_change: None,
@@ -210,6 +95,18 @@ impl<'a, T> Table<'a, T> {
 
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
+        self
+    }
+
+    /// Controls hover sort hint tooltips on sortable headers (default `true`).
+    pub fn show_sorter_tooltip(mut self, show: bool) -> Self {
+        self.show_sorter_tooltip = show;
+        self
+    }
+
+    /// Overrides the empty-data description (defaults to `cx.locale().table.empty_text`).
+    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+        self.empty_text = Some(text.into());
         self
     }
 
@@ -248,6 +145,12 @@ impl<'a, T> Table<'a, T> {
         self
     }
 
+    /// Controlled map of active filter values keyed by column key.
+    pub fn filtered_values(mut self, values: &'a HashMap<String, Vec<String>>) -> Self {
+        self.filtered_values = Some(values);
+        self
+    }
+
     pub fn row_selection(mut self, selected: &'a [String]) -> Self {
         self.selected_keys = Some(selected);
         self
@@ -261,6 +164,17 @@ impl<'a, T> Table<'a, T> {
     pub fn on_sort<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_sort = Some(Rc::new(move |s: rune::StateAccess<'_>, k, tx| {
             f(s.downcast::<S>(), k, tx);
+        }));
+        self
+    }
+
+    /// Callback invoked when a column filter dropdown confirms selected filter values.
+    pub fn on_filter<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, &str, &[String], &mut Tx) + 'static,
+    ) -> Self {
+        self.on_filter = Some(Rc::new(move |s: rune::StateAccess<'_>, col_k, vals, tx| {
+            f(s.downcast::<S>(), col_k, vals, tx);
         }));
         self
     }
@@ -284,7 +198,15 @@ impl<'a, T> Table<'a, T> {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let table_loc = &cx.locale().table;
+        let filter_ui = cx
+            .store()
+            .get::<TableFilterUiState>(cx.scope(), &self.key)
+            .unwrap_or_default();
+        let filter_controlled = self.filtered_values.is_some() || self.on_filter.is_some();
+
         let (pad_x, pad_y) = match self.size {
             ComponentSize::Small => (8.0, 8.0),
             ComponentSize::Middle => (16.0, 12.0),
@@ -353,16 +275,43 @@ impl<'a, T> Table<'a, T> {
             .collect();
         let col_len = visible_cols.len();
 
+        let effective_rows: Vec<(usize, &T)> = if self.on_filter.is_none() {
+            self.rows
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| {
+                    self.columns.iter().all(|c| {
+                        let Some(matcher) = &c.filter_match else {
+                            return true;
+                        };
+                        let active = self
+                            .filtered_values
+                            .and_then(|m| m.get(&c.key))
+                            .or_else(|| filter_ui.applied_keys.get(&c.key));
+                        match active {
+                            Some(vals) if !vals.is_empty() => vals.iter().any(|v| matcher(item, v)),
+                            _ => true,
+                        }
+                    })
+                })
+                .collect()
+        } else {
+            self.rows.iter().enumerate().collect()
+        };
+
         if let Some(sel_keys) = self.selected_keys {
-            let total_rows = self.rows.len();
-            let visible_row_keys: Vec<String> = self.rows.iter().map(|r| (self.row_key)(r)).collect();
+            let total_rows = effective_rows.len();
+            let visible_row_keys: Vec<String> = effective_rows
+                .iter()
+                .map(|(_, r)| (self.row_key)(r))
+                .collect();
             let selected_visible = visible_row_keys.iter().filter(|rk| sel_keys.contains(rk)).count();
             let all_chk = total_rows > 0 && selected_visible == total_rows;
             let indet = selected_visible > 0 && selected_visible < total_rows;
 
             let mut cb = Checkbox::new(format!("{}/sel-all", self.key), all_chk)
                 .indeterminate(indet)
-                .aria_label("Select all rows");
+                .aria_label(table_loc.select_all.clone());
             if let Some(h) = self.on_toggle_all {
                 cb = cb.on_press_handler(h);
             } else if let Some(row_h) = self.on_toggle_row.clone() {
@@ -378,7 +327,13 @@ impl<'a, T> Table<'a, T> {
                 }));
             }
 
-            let mut sel_hdr_cell = col().w(48.0).py(pad_y).center().child(cb.build(theme));
+            let mut sel_hdr_cell = col()
+                .w(48.0)
+                .py(pad_y)
+                .center()
+                .help(table_loc.selection_all.clone())
+                .help_delay(0.1)
+                .child(cb.build(cx));
             if self.bordered && col_len > 0 {
                 sel_hdr_cell = sel_hdr_cell.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
             }
@@ -387,6 +342,7 @@ impl<'a, T> Table<'a, T> {
 
         for (ci, c) in visible_cols.iter().enumerate() {
             let active_sort = self.sort.filter(|(k, _)| *k == c.key.as_str()).map(|(_, o)| o);
+            let has_filter = c.filterable || !c.filters.is_empty();
             let mut title_el = text(c.title.clone())
                 .font(theme.font_strong())
                 .color(theme.color_text)
@@ -400,7 +356,7 @@ impl<'a, T> Table<'a, T> {
                     title_el = title_el.w_full();
                 }
             }
-            let mut title_row = if c.sortable && c.align == Align::Start {
+            let mut title_row = if (c.sortable || has_filter) && c.align == Align::Start {
                 row().w_full().min_w(0.0).justify_between().center_y().gap(6.0).child(title_el)
             } else if c.ellipsis {
                 row().w_full().min_w(0.0).gap(6.0).center_y().child(title_el)
@@ -425,41 +381,92 @@ impl<'a, T> Table<'a, T> {
                 title_row = title_row.child(
                     col()
                         .center_y()
-                        .child(el().w(10.0).h(5.5).center().child(up_ic.build(theme)))
-                        .child(el().w(10.0).h(5.5).center().child(dn_ic.build(theme))),
+                        .child(el().w(10.0).h(5.5).center().child(up_ic.build(cx)))
+                        .child(el().w(10.0).h(5.5).center().child(dn_ic.build(cx))),
                 );
             }
+
+            let sort_tip = match active_sort {
+                None => table_loc.trigger_asc.clone(),
+                Some(SortOrder::Ascend) => table_loc.trigger_desc.clone(),
+                Some(SortOrder::Descend) => table_loc.cancel_sort.clone(),
+            };
 
             let mut cell = row()
                 .key(format!("{}/col-{}", self.key, c.key))
                 .role("columnheader")
                 .px(pad_x)
                 .py(pad_y)
+                .gap(4.0)
                 .center_y()
-                .clip_x()
-                .child(title_row);
+                .clip_x();
+
+            if has_filter {
+                let active_applied = self
+                    .filtered_values
+                    .and_then(|m| m.get(&c.key))
+                    .or_else(|| filter_ui.applied_keys.get(&c.key))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let filter_el = build_filter_trigger_and_popup(
+                    cx,
+                    &self.key,
+                    &c.key,
+                    &c.filters,
+                    c.filter_multiple,
+                    c.filter_icon.clone(),
+                    active_applied,
+                    filter_controlled,
+                    self.on_filter.as_ref(),
+                    &filter_ui,
+                );
+                let mut sort_part = title_row.grow(1.0).min_w(0.0);
+                if c.sortable {
+                    sort_part = sort_part
+                        .label(format!("{}, {}", c.title, table_loc.sort_title))
+                        .hover_group_pointer()
+                        .cursor(Cursor::Pointer)
+                        .focusable(true)
+                        .keyboard_focus_only();
+                    if self.show_sorter_tooltip {
+                        sort_part = sort_part.help(sort_tip).help_delay(0.1);
+                    }
+                    if let Some(sh) = self.on_sort.clone() {
+                        let ck = c.key.clone();
+                        sort_part = sort_part.on_press(rune::TxHandler::from_erased(move |s, tx| sh(s, &ck, tx)));
+                    }
+                }
+                cell = cell.child(sort_part).child(filter_el);
+            } else {
+                cell = cell.child(title_row);
+                if c.sortable {
+                    if active_sort.is_some() {
+                        cell = cell.fill(theme.color_fill_secondary).hover_fill(sort_hover_bg);
+                    } else {
+                        cell = cell.hover_fill(theme.color_fill_secondary);
+                    }
+                    cell = cell
+                        .label(format!("{}, {}", c.title, table_loc.sort_title))
+                        .hover_group_pointer()
+                        .cursor(Cursor::Pointer)
+                        .focusable(true)
+                        .keyboard_focus_only();
+                    if self.show_sorter_tooltip {
+                        cell = cell.help(sort_tip).help_delay(0.1);
+                    }
+                    if let Some(sh) = self.on_sort.clone() {
+                        let ck = c.key.clone();
+                        cell = cell.on_press(rune::TxHandler::from_erased(move |s, tx| sh(s, &ck, tx)));
+                    }
+                }
+            }
+
             cell = apply_width(cell, c.width);
             cell = apply_row_align(cell, c.align);
             if self.bordered && ci + 1 < col_len {
                 cell = cell.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
             } else if !self.bordered && ci + 1 < col_len {
                 cell = cell.child(header_split());
-            }
-            if c.sortable {
-                if active_sort.is_some() {
-                    cell = cell.fill(theme.color_fill_secondary).hover_fill(sort_hover_bg);
-                } else {
-                    cell = cell.hover_fill(theme.color_fill_secondary);
-                }
-                cell = cell
-                    .hover_group_pointer()
-                    .cursor(Cursor::Pointer)
-                    .focusable(true)
-                    .keyboard_focus_only();
-                if let Some(sh) = self.on_sort.clone() {
-                    let ck = c.key.clone();
-                    cell = cell.on_press(rune::TxHandler::from_erased(move |s, tx| sh(s, &ck, tx)));
-                }
             }
             hdr = hdr.child(cell);
         }
@@ -481,10 +488,10 @@ impl<'a, T> Table<'a, T> {
                     .child(title_el),
             );
         }
-        let mut body_rows = Vec::with_capacity(self.rows.len());
-        if !self.rows.is_empty() {
-            let row_count = self.rows.len();
-            for (ri, item) in self.rows.iter().enumerate() {
+        let mut body_rows = Vec::with_capacity(effective_rows.len());
+        if !effective_rows.is_empty() {
+            let row_count = effective_rows.len();
+            for (pos, (ri, item)) in effective_rows.into_iter().enumerate() {
                 let rk = (self.row_key)(item);
                 let is_sel = self.selected_keys.is_some_and(|keys| keys.contains(&rk));
                 let row_bg = if is_sel { theme.primary.bg } else { theme.color_bg_container };
@@ -509,7 +516,7 @@ impl<'a, T> Table<'a, T> {
                     if let Some(th) = self.on_toggle_row.clone() {
                         cb = cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| th(s, &rk_cb, tx)));
                     }
-                    let mut sel_cell = col().w(48.0).py(pad_y).center().child(cb.build(theme));
+                    let mut sel_cell = col().w(48.0).py(pad_y).center().child(cb.build(cx));
                     if self.bordered && col_len > 0 {
                         sel_cell = sel_cell.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
                     }
@@ -523,7 +530,7 @@ impl<'a, T> Table<'a, T> {
                         .py(pad_y)
                         .justify_center()
                         .clip_x()
-                        .child((c.render)(item, ri, theme));
+                        .child((c.render)(item, ri, cx));
                     if is_sorted_col && !is_sel {
                         cell = cell
                             .fill(theme.components.table_header_bg)
@@ -537,12 +544,17 @@ impl<'a, T> Table<'a, T> {
                     r_el = r_el.child(cell);
                 }
 
-                if ri + 1 < row_count {
+                if pos + 1 < row_count {
                     r_el = r_el.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
                 }
                 body_rows.push(r_el);
             }
         }
+
+        let empty_desc = self
+            .empty_text
+            .unwrap_or_else(|| table_loc.empty_text.clone());
+        let has_rows = !body_rows.is_empty();
 
         if let Some(sx) = self.scroll_x {
             // Keep `scroll-inner` on `w_full()` without overriding `min_w`, so Rune's `scroll_x`
@@ -552,7 +564,7 @@ impl<'a, T> Table<'a, T> {
                 .w_full()
                 .child(el().w(sx).h(0.0))
                 .child(hdr);
-            if !body_rows.is_empty() {
+            if has_rows {
                 inner = inner.children(body_rows);
             }
             table_box = table_box.child(
@@ -562,22 +574,22 @@ impl<'a, T> Table<'a, T> {
                     .scroll_edge_fade(16.0)
                     .child(inner),
             );
-            if self.rows.is_empty() {
+            if !has_rows {
                 table_box = table_box.child(
                     el().w_full()
                         .py(32.0)
                         .center()
-                        .child(Empty::new().simple(true).build(theme)),
+                        .child(Empty::new().simple(true).description(empty_desc).build(cx)),
                 );
             }
         } else {
             table_box = table_box.child(hdr);
-            if self.rows.is_empty() {
+            if !has_rows {
                 table_box = table_box.child(
                     el().w_full()
                         .py(32.0)
                         .center()
-                        .child(Empty::new().simple(true).build(theme)),
+                        .child(Empty::new().simple(true).description(empty_desc).build(cx)),
                 );
             } else {
                 table_box = table_box.children(body_rows);
@@ -611,7 +623,7 @@ impl<'a, T> Table<'a, T> {
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .fill(theme.color_bg_container.alpha(0.65))
                     .center()
-                    .child(Spin::new().key(format!("{}/spin", self.key)).build(theme)),
+                    .child(Spin::new().key(format!("{}/spin", self.key)).build(cx)),
             );
         }
 
@@ -630,7 +642,7 @@ impl<'a, T> Table<'a, T> {
             .key(self.key)
             .w_full()
             .child(table_box)
-            .child(row().w_full().pt(16.0).justify_end().child(pager.build(theme)))
+            .child(row().w_full().pt(16.0).justify_end().child(pager.build(cx)))
     }
 }
 
@@ -638,6 +650,7 @@ impl<'a, T> Table<'a, T> {
 mod tests {
     use super::*;
     use crate::data_display::Tag;
+    use crate::theme::AntTheme;
     use rune::{Cx, Env, Runtime, TextStyle};
 
     #[test]
@@ -646,7 +659,7 @@ mod tests {
         struct R { id: &'static str, prop: &'static str, desc: &'static str, tag: &'static str }
 
         fn view(_: &(), _cx: &mut Cx<()>) -> El {
-            let th = AntTheme::light();
+            let ui = UiCtx::standalone(&AntTheme::light());
             let rows = vec![R {
                 id: "r1",
                 prop: "FormItem::error / warning / extra",
@@ -656,18 +669,22 @@ mod tests {
             Table::new(
                 "t",
                 vec![
-                    TableColumn::custom("prop", "属性", ColumnWidth::Fixed(196.0), |r: &R, _, t| {
-                        text(r.prop).key("c-prop").font(TextStyle::new(13.0, 600.0).mono()).color(t.color_text).wrap()
+                    TableColumn::custom("prop", "属性", ColumnWidth::Fixed(196.0), |r: &R, _, cx| {
+                        text(r.prop)
+                            .key("c-prop")
+                            .font(TextStyle::new(13.0, 600.0).mono())
+                            .color(cx.theme().color_text)
+                            .wrap()
                     }),
                     TableColumn::text("desc", "说明", ColumnWidth::Flex(2.0), |r: &R| r.desc.into()),
-                    TableColumn::custom("tag", "标签", ColumnWidth::Fixed(120.0), |r: &R, _, t| {
-                        Tag::new(r.tag).key("c-tag").build(t)
+                    TableColumn::custom("tag", "标签", ColumnWidth::Fixed(120.0), |r: &R, _, cx| {
+                        Tag::new(r.tag).key("c-tag").build(cx)
                     }),
                 ],
                 &rows,
                 |r| r.id.into(),
             )
-            .build(&th)
+            .build(&ui)
         }
 
         let mut rt = Runtime::new((), view, (720.0, 300.0), Env::new(true, 1.0));

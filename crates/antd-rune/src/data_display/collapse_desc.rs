@@ -2,7 +2,9 @@
 
 use rune::{Color, El, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::IconSource;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
@@ -37,6 +39,11 @@ impl DescriptionItem {
                 .wrap(),
             span: 1,
         }
+    }
+
+    /// Context-aware convenience constructor equivalent to [`Self::text`].
+    pub fn text_ctx(label: impl Into<String>, val: impl Into<String>, cx: &UiCtx) -> Self {
+        Self::text(label, val, cx.theme())
     }
 
     pub fn custom(label: impl Into<String>, value: El) -> Self {
@@ -121,7 +128,8 @@ impl Descriptions {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let sel_tint = theme.primary.base.alpha(0.22);
         let (cell_px, cell_py) = match self.size {
             ComponentSize::Small => (12.0, 8.0),
@@ -311,11 +319,13 @@ impl Descriptions {
 // Empty
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Ant Design `Empty` state placeholder with official vector illustration, custom image, or no-description mode.
+/// Ant Design `Empty` state placeholder with official vector illustration, custom image/icon, or no-description mode.
 pub struct Empty {
     key: Option<String>,
     description: Option<String>,
+    hide_description: bool,
     simple: bool,
+    icon: Option<IconSource>,
     custom_image: Option<El>,
     footer: Option<El>,
 }
@@ -324,8 +334,10 @@ impl Empty {
     pub fn new() -> Self {
         Self {
             key: None,
-            description: Some("No Data".into()),
+            description: None,
+            hide_description: false,
             simple: false,
+            icon: None,
             custom_image: None,
             footer: None,
         }
@@ -338,17 +350,24 @@ impl Empty {
 
     pub fn description(mut self, desc: impl Into<String>) -> Self {
         self.description = Some(desc.into());
+        self.hide_description = false;
         self
     }
 
     /// Hides the description line completely (official `Empty description={false}`).
     pub fn no_description(mut self) -> Self {
-        self.description = None;
+        self.hide_description = true;
         self
     }
 
     pub fn simple(mut self, simple: bool) -> Self {
         self.simple = simple;
+        self
+    }
+
+    /// Overrides the built-in vector illustration with a custom [`IconSource`].
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -363,9 +382,16 @@ impl Empty {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let illustration = if let Some(custom) = self.custom_image {
             custom
+        } else if let Some(ic) = self.icon {
+            let sz = if self.simple { 40.0 } else { 64.0 };
+            AntIcon::new(ic)
+                .size(sz)
+                .color(theme.color_text_quaternary)
+                .build(cx)
         } else {
             let svg_icon = if self.simple {
                 crate::icons::empty_simple(theme.dark)
@@ -376,13 +402,22 @@ impl Empty {
             el().w(box_w).h(box_h).center().child(rune::icon(svg_icon, icon_sz))
         };
 
+        let desc_text = if self.hide_description {
+            None
+        } else {
+            Some(
+                self.description
+                    .unwrap_or_else(|| cx.locale().empty.description.clone()),
+            )
+        };
+
         let mut c = col()
             .w_full()
             .py(if self.simple { 16.0 } else { 32.0 })
             .center()
             .gap(8.0)
             .child(illustration);
-        if let Some(desc) = self.description {
+        if let Some(desc) = desc_text {
             c = c.child(
                 text(desc)
                     .font(theme.font_base())
@@ -441,7 +476,7 @@ pub struct Statistic {
     title: String,
     value: String,
     value_color: Option<Color>,
-    prefix: Option<&'static rune::Icon>,
+    prefix: Option<IconSource>,
     prefix_text: Option<String>,
     suffix: Option<String>,
     loading: bool,
@@ -475,8 +510,8 @@ impl Statistic {
         self
     }
 
-    pub fn prefix(mut self, icon: &'static rune::Icon) -> Self {
-        self.prefix = Some(icon);
+    pub fn prefix(mut self, icon: impl Into<IconSource>) -> Self {
+        self.prefix = Some(icon.into());
         self
     }
 
@@ -495,7 +530,8 @@ impl Statistic {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let fg = self.value_color.unwrap_or(theme.color_text);
         let sel_tint = theme.primary.base.alpha(0.22);
         let val_node = if self.loading {
@@ -503,7 +539,7 @@ impl Statistic {
         } else {
             let mut val_row = row().center_y().gap(4.0);
             if let Some(ic) = self.prefix {
-                val_row = val_row.child(AntIcon::new(ic).size(20.0).color(fg).build(theme));
+                val_row = val_row.child(AntIcon::new(ic).size(20.0).color(fg).build(cx));
             }
             if let Some(pt) = self.prefix_text {
                 val_row = val_row.child(
@@ -557,7 +593,7 @@ pub struct Countdown {
     title: String,
     remaining_secs: u64,
     value_color: Option<Color>,
-    prefix: Option<&'static rune::Icon>,
+    prefix: Option<IconSource>,
     suffix: Option<String>,
     day_format: bool,
 }
@@ -585,8 +621,8 @@ impl Countdown {
         self
     }
 
-    pub fn prefix(mut self, icon: &'static rune::Icon) -> Self {
-        self.prefix = Some(icon);
+    pub fn prefix(mut self, icon: impl Into<IconSource>) -> Self {
+        self.prefix = Some(icon.into());
         self
     }
 
@@ -601,7 +637,7 @@ impl Countdown {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
         let days = self.remaining_secs / 86_400;
         let hrs = (self.remaining_secs % 86_400) / 3600;
         let mins = (self.remaining_secs % 3600) / 60;
@@ -626,6 +662,6 @@ impl Countdown {
         if let Some(s) = self.suffix {
             st = st.suffix(s);
         }
-        st.build(theme)
+        st.build(cx)
     }
 }

@@ -1,26 +1,18 @@
 //! Ant Design `List` (horizontal/vertical layout, loading, pagination) and `Listy`
 //! (v6.7 virtualized list with `row_hoverable` & header/footer) (`Data Display`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::data_display::collapse_desc::Empty;
 use crate::feedback::Spin;
 use crate::navigation::pagination::{PageChangeHandler, Pagination};
-use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
-thread_local! {
-    static LIST_PAGE_UI: RefCell<HashMap<String, usize>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `List` pagination cache (for tests).
-pub fn clear_list_cache() {
-    LIST_PAGE_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ListPageState(usize);
 
 /// Layout direction for `List` items (`Horizontal` default or `Vertical` with actions below description).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -163,7 +155,11 @@ impl List {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let (px, py) = match self.size {
             ComponentSize::Small => (16.0, 8.0),
             ComponentSize::Middle => (24.0, 12.0),
@@ -176,7 +172,9 @@ impl List {
             let p = if self.on_page_change.is_some() {
                 cur
             } else {
-                LIST_PAGE_UI.with(|m| m.borrow().get(&list_key).copied().unwrap_or(cur))
+                store
+                    .get::<ListPageState>(scope, &list_key)
+                    .map_or(cur, |st| st.0)
             };
             (p.max(1), ps, total)
         });
@@ -232,7 +230,7 @@ impl List {
                 el().w_full()
                     .padding(theme.padding)
                     .center()
-                    .child(Empty::new().simple(true).build(theme)),
+                    .child(Empty::new().simple(true).build(cx)),
             );
         } else {
             let count = visible_items.len();
@@ -319,7 +317,7 @@ impl List {
                 el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                     .fill(theme.color_bg_container.alpha(0.65))
                     .center()
-                    .child(Spin::new().key(format!("{list_key}/spin")).build(theme)),
+                    .child(Spin::new().key(format!("{list_key}/spin")).build(cx)),
             );
         }
 
@@ -333,18 +331,18 @@ impl List {
         if let Some(ph) = self.on_page_change {
             pager = pager.on_change_raw(ph);
         } else {
+            let st = store.clone();
+            let sc = scope.to_owned();
             let lk = list_key.clone();
             pager = pager.on_change_raw(Rc::new(move |_, p, _| {
-                LIST_PAGE_UI.with(|m| {
-                    m.borrow_mut().insert(lk.clone(), p);
-                });
+                st.set(&sc, &lk, ListPageState(p));
             }));
         }
 
         let mut wrap = col()
             .w_full()
             .child(root)
-            .child(row().w_full().pt(16.0).justify_end().child(pager.build(theme)));
+            .child(row().w_full().pt(16.0).justify_end().child(pager.build(cx)));
         if let Some(key) = self.key {
             wrap = wrap.key(key);
         }
@@ -414,7 +412,8 @@ impl<S: 'static> Listy<S> {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let hover_bg = theme.color_fill_tertiary;
         let row_hoverable = self.row_hoverable;
         let mut vp = col()
@@ -427,7 +426,7 @@ impl<S: 'static> Listy<S> {
             vp = vp.key(self.key.clone());
         }
         if self.count == 0 {
-            vp = vp.center().child(Empty::new().simple(true).build(theme));
+            vp = vp.center().child(Empty::new().simple(true).build(cx));
         } else {
             let rk = self.row_key;
             let rr = self.render_row;
