@@ -16,6 +16,7 @@ pub mod motion;
 pub mod navigation;
 pub mod other;
 pub mod overlay;
+pub mod primitives;
 pub mod store;
 pub mod theme;
 pub mod types;
