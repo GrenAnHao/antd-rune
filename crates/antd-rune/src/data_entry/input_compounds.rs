@@ -106,7 +106,10 @@ impl<'a> PasswordInput<'a> {
         self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.status = self.status.or(cx.field_status());
+        self.disabled = self.disabled || cx.field_disabled();
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();
@@ -320,7 +323,10 @@ impl<'a> TextArea<'a> {
         self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.status = self.status.or(cx.field_status());
+        self.disabled = self.disabled || cx.field_disabled();
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let size = self.size.unwrap_or(theme.component_size);
         let font = theme.size_font(size);

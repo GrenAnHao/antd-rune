@@ -289,6 +289,11 @@ impl RangePicker {
     }
 
     pub fn build(mut self, cx: &UiCtx) -> El {
+        self.status = self.status.or(cx.field_status());
+        if cx.field_disabled() {
+            self.disabled_pair = [true, true];
+        }
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();

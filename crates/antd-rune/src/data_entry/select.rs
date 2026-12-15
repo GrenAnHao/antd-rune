@@ -320,6 +320,9 @@ impl<'a> Select<'a> {
     }
 
     pub fn build(mut self, cx: &UiCtx) -> El {
+        self.status = self.status.or(cx.field_status());
+        self.disabled = self.disabled || cx.field_disabled();
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let locale = cx.locale();
         let store = cx.store();

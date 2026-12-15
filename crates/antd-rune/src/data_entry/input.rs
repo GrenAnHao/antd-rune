@@ -29,7 +29,7 @@ pub(crate) use input_parts::{
 };
 pub use input_parts::{
     CountConfig, FocusCursor, count_graphemes, focus_edit, focus_uncontrolled_input,
-    truncate_graphemes,
+    read_uncontrolled_input, truncate_graphemes, write_uncontrolled_input,
 };
 pub use input_search::SearchInput;
 pub use input_styles::{
@@ -182,7 +182,10 @@ impl<'a> Input<'a> {
         self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.status = self.status.or(cx.field_status());
+        self.disabled = self.disabled || cx.field_disabled();
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let size = self.size.unwrap_or(theme.component_size);
         let font = match self.font_size_override {

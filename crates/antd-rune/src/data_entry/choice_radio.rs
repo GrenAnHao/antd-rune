@@ -97,6 +97,7 @@ impl Radio {
     }
 
     pub(crate) fn build_inner(mut self, cx: &UiCtx, apply_root_mod: bool) -> El {
+        self.disabled = self.disabled || cx.field_disabled();
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();
@@ -247,7 +248,9 @@ impl RadioGroup {
         self.parts.push_root(f); self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.disabled = self.disabled || cx.field_disabled();
+        self.size = self.size.or(cx.field_size());
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();
