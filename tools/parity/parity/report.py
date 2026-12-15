@@ -100,10 +100,15 @@ def write_run_reports(
                     )
                     pix = st.get("pixel_metrics") or {}
                     pix_badge = f"dE>8: {pix.get('pct_delta_e_gt_8', '-')}%" if pix else ""
+                    ok_msg = (
+                        "✓ Tier-2 desktop check passed (Web Playwright skipped)"
+                        if demo.get("web_skipped")
+                        else "✓ All tree/style/motion thresholds passed"
+                    )
                     step_rows.append(
                         f"<div class='step'><h4>Step: {html.escape(st['name'])} <span class='badge'>{html.escape(pix_badge)}</span></h4>"
                         f"{img_html}"
-                        f"{'<ul>' + diffs_html + '</ul>' if diffs_html else '<p class=ok>✓ All tree/style/motion thresholds passed</p>'}"
+                        f"{'<ul>' + diffs_html + '</ul>' if diffs_html else f'<p class=ok>{ok_msg}</p>'}"
                         f"</div>"
                     )
                 sc_blocks.append(
