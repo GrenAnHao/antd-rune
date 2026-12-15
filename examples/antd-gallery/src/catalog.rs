@@ -62,7 +62,8 @@ pub fn find_component(slug: &str) -> Option<&'static ComponentMeta> {
     if slug == "border-beam" {
         Some(&crate::catalog_more::BORDER_BEAM_META)
     } else {
-        ALL_COMPONENTS.iter().find(|c| c.slug == slug)
+        let canon = if slug == "qr-code" { "qrcode" } else { slug };
+        ALL_COMPONENTS.iter().find(|c| c.slug == canon)
     }
 }
 

@@ -423,7 +423,7 @@ impl GalleryState {
 
     pub fn open_doc(&mut self, slug: &str) {
         self.top_mode = TopNavMode::Components;
-        self.active_doc = slug.to_owned();
+        self.active_doc = if slug == "qr-code" { "qrcode" } else { slug }.to_owned();
         self.active_anchor = "when-to-use".into();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
