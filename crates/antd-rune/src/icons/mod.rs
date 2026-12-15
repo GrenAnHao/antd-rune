@@ -7,11 +7,12 @@ pub mod outlined;
 
 pub use filled::{
     ALIPAY_CIRCLE_FILLED, APPLE_FILLED, BELL_FILLED, BUG_FILLED, BULB_FILLED, CARET_DOWN,
-    CARET_LEFT, CARET_RIGHT, CARET_UP, CHECK_CIRCLE_FILLED, CHECK_SQUARE_FILLED, CHROME_FILLED,
-    CLOSE_CIRCLE_FILLED, CLOSE_SQUARE_FILLED, CLOUD_FILLED, CROWN_FILLED, EXCLAMATION_CIRCLE_FILLED, EYE_TWO_TONE, FIRE_FILLED,
-    FLAG_FILLED, FOLDER_FILLED, GITHUB_FILLED, HEART_FILLED, HOME_FILLED, INFO_CIRCLE_FILLED,
-    LIKE_FILLED, LOCK_FILLED, MINUS_CIRCLE_FILLED, PLUS_CIRCLE_FILLED, QUESTION_CIRCLE_FILLED,
-    SETTING_FILLED, SMILE_FILLED, STAR_FILLED, THUNDERBOLT_FILLED, WARNING_FILLED, WECHAT_FILLED,
+    CARET_LEFT, CARET_RIGHT, CARET_UP, CHECK_CIRCLE_FILLED, CHECK_CIRCLE_TWO_TONE,
+    CHECK_SQUARE_FILLED, CHROME_FILLED, CLOSE_CIRCLE_FILLED, CLOSE_SQUARE_FILLED, CLOUD_FILLED,
+    CROWN_FILLED, EXCLAMATION_CIRCLE_FILLED, EYE_TWO_TONE, FIRE_FILLED, FLAG_FILLED, FOLDER_FILLED,
+    GITHUB_FILLED, HEART_FILLED, HEART_TWO_TONE, HOME_FILLED, INFO_CIRCLE_FILLED, LIKE_FILLED,
+    LOCK_FILLED, MINUS_CIRCLE_FILLED, PLUS_CIRCLE_FILLED, QUESTION_CIRCLE_FILLED, SETTING_FILLED,
+    SMILE_FILLED, SMILE_TWO_TONE, STAR_FILLED, THUNDERBOLT_FILLED, WARNING_FILLED, WECHAT_FILLED,
     WINDOWS_FILLED,
 };
 pub use illustrations::{
@@ -53,6 +54,7 @@ pub struct AntIcon {
     size: f32,
     color: Option<Color>,
     group_color: Option<Color>,
+    preserve_colors: bool,
     spin: bool,
     rotate_deg: Option<f32>,
     label: Option<String>,
@@ -65,9 +67,19 @@ impl AntIcon {
             size: 16.0,
             color: None,
             group_color: None,
+            preserve_colors: false,
             spin: false,
             rotate_deg: None,
             label: None,
+        }
+    }
+
+    /// Creates a multi-color / two-tone icon builder that preserves explicit SVG fill colors
+    /// instead of overriding them with monochrome `.color(...)`.
+    pub fn two_tone(source: impl Into<IconSource>) -> Self {
+        Self {
+            preserve_colors: true,
+            ..Self::new(source)
         }
     }
 
@@ -105,10 +117,17 @@ impl AntIcon {
     }
 
     pub fn build(self, cx: &UiCtx) -> El {
-        let color = self.color.unwrap_or(cx.theme().color_text);
-        let mut el = self
-            .source
-            .render_with_group_color(cx, self.size, color, self.group_color);
+        let mut el = if self.preserve_colors && self.color.is_none() {
+            match &self.source {
+                IconSource::Static(ic) => rune::icon(*ic, self.size),
+                IconSource::Dynamic(ow) => rune::icon(ow.clone(), self.size),
+                IconSource::Custom(_) => self.source.render(cx, self.size, cx.theme().color_text),
+            }
+        } else {
+            let color = self.color.unwrap_or(cx.theme().color_text);
+            self.source
+                .render_with_group_color(cx, self.size, color, self.group_color)
+        };
         if let Some(deg) = self.rotate_deg {
             el = el.icon_rotation(deg.to_radians());
         }
@@ -120,6 +139,23 @@ impl AntIcon {
         }
         el
     }
+}
+
+/// Builds a recolored two-tone [`IconSource`] from an official two-tone `Icon` asset (`icon/demo/two-tone.tsx`).
+pub fn recolor_two_tone(
+    name: &'static str,
+    icon: &'static Icon,
+    primary_hex: &str,
+    secondary_hex: &str,
+) -> IconSource {
+    let mut svg = icon.body.to_owned();
+    for pat in ["#1677FF", "#EB2F96", "#52C41A", "#333"] {
+        svg = svg.replace(pat, primary_hex);
+    }
+    for pat in ["#E6F4FF", "#FFF0F6", "#F6FFED", "#E6E6E6"] {
+        svg = svg.replace(pat, secondary_hex);
+    }
+    IconSource::svg(name, svg)
 }
 
 /// Returns the full built-in official Ant Design icon catalog `(AntDesignName, &Icon)`.

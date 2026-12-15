@@ -1,14 +1,63 @@
-//! Ant Design `Card`, `CardMeta`, `CardType` (`Default` / `Inner`), and interactive `CardTab` bar (`Data Display`).
+//! Ant Design `Card`, `CardMeta`, `CardGrid`, `CardPart`, `CardType` (`Default` / `Inner`), and interactive `CardTab` bar (`Data Display`).
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Tx, col, el, row, text};
+use rune::{Color, Cursor, El, Tx, col, el, row, spacer, text};
 use rune_headless::StrHandler;
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
 use crate::types::{ComponentSize, Variant};
+
+/// Semantic sub-parts of [`Card`] customisable via [`PartModifiers<CardPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CardPart {
+    Root,
+    Header,
+    Title,
+    Extra,
+    Cover,
+    Body,
+    Actions,
+    Tabs,
+}
+
+/// Grid cell entry inside a grid [`Card`] (`card/demo/grid-card.tsx`).
+#[derive(Clone)]
+pub struct CardGrid {
+    pub key: Option<String>,
+    pub width_pct: f32,
+    pub hoverable: bool,
+    pub child: El,
+}
+
+impl CardGrid {
+    pub fn new(child: El) -> Self {
+        Self {
+            key: None,
+            width_pct: 25.0,
+            hoverable: true,
+            child,
+        }
+    }
+
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Width percentage within a 100%-wide grid row (default `25.0` = 4 columns).
+    pub fn width_pct(mut self, pct: f32) -> Self {
+        self.width_pct = pct.clamp(5.0, 100.0);
+        self
+    }
+
+    pub fn hoverable(mut self, hoverable: bool) -> Self {
+        self.hoverable = hoverable;
+        self
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CardTabState(String);
@@ -68,6 +117,9 @@ pub struct Card {
     variant: Variant,
     hoverable: bool,
     loading: bool,
+    body_padding: Option<f32>,
+    grids: Vec<CardGrid>,
+    parts: PartModifiers<CardPart>,
 }
 
 impl Card {
@@ -88,6 +140,9 @@ impl Card {
             variant: Variant::Outlined,
             hoverable: false,
             loading: false,
+            body_padding: None,
+            grids: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -174,6 +229,30 @@ impl Card {
         self
     }
 
+    /// Overrides the card body padding (`0.0` for flush grid/cover layouts).
+    pub fn body_padding(mut self, pad: f32) -> Self {
+        self.body_padding = Some(pad.max(0.0));
+        self
+    }
+
+    /// Appends a [`CardGrid`] cell inside the card body (`card/demo/grid-card.tsx`).
+    pub fn grid(mut self, grid: CardGrid) -> Self {
+        self.grids.push(grid);
+        self
+    }
+
+    /// Appends multiple [`CardGrid`] cells inside the card body.
+    pub fn grids(mut self, grids: impl IntoIterator<Item = CardGrid>) -> Self {
+        self.grids.extend(grids);
+        self
+    }
+
+    /// Customises semantic sub-parts (`Root`, `Header`, `Title`, `Extra`, `Cover`, `Body`, `Actions`, `Tabs`).
+    pub fn parts(mut self, parts: PartModifiers<CardPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let store = cx.store();
@@ -223,20 +302,19 @@ impl Card {
                     .center_y()
                     .justify_between();
                 if let Some(t) = self.title {
-                    hdr = hdr.child(
-                        text(t)
-                            .font(if is_sm || is_inner { theme.font_strong() } else { theme.font_lg_strong() })
-                            .color(theme.color_text)
-                            .selectable(true)
-                            .selection_color(sel_tint),
-                    );
+                    let t_el = text(t)
+                        .font(if is_sm || is_inner { theme.font_strong() } else { theme.font_lg_strong() })
+                        .color(theme.color_text)
+                        .selectable(true)
+                        .selection_color(sel_tint);
+                    hdr = hdr.child(self.parts.apply_part(CardPart::Title, t_el, theme));
                 } else {
-                    hdr = hdr.child(rune::spacer());
+                    hdr = hdr.child(spacer());
                 }
                 if let Some(ex) = self.extra {
-                    hdr = hdr.child(ex);
+                    hdr = hdr.child(self.parts.apply_part(CardPart::Extra, ex, theme));
                 }
-                hdr_wrap = hdr_wrap.child(hdr);
+                hdr_wrap = hdr_wrap.child(self.parts.apply_part(CardPart::Header, hdr, theme));
             }
 
             if has_tabs {
@@ -311,28 +389,81 @@ impl Card {
                 if let Some(tex) = self.tab_extra {
                     tab_bar = tab_bar.child(tex);
                 }
-                hdr_wrap = hdr_wrap.child(tab_bar);
+                hdr_wrap = hdr_wrap.child(self.parts.apply_part(CardPart::Tabs, tab_bar, theme));
             }
             card = card.child(hdr_wrap);
         }
 
         if let Some(cover) = self.cover {
-            card = card.child(cover);
+            card = card.child(self.parts.apply_part(CardPart::Cover, cover, theme));
         }
 
+        let eff_pad = self.body_padding.unwrap_or(pad);
+        let eff_py = self.body_padding.unwrap_or(body_py);
         let body_el = if self.loading {
             col()
                 .w_full()
-                .px(pad)
-                .py(body_py)
+                .px(eff_pad)
+                .py(eff_py)
                 .gap(10.0)
                 .child(el().w(140.0).h(16.0).radius(4.0).fill(theme.color_fill_secondary))
                 .child(el().w_full().h(14.0).radius(4.0).fill(theme.color_fill_secondary))
                 .child(el().w(200.0).h(14.0).radius(4.0).fill(theme.color_fill_secondary))
+        } else if !self.grids.is_empty() {
+            let mut grid_rows: Vec<Vec<CardGrid>> = Vec::new();
+            let mut cur_row: Vec<CardGrid> = Vec::new();
+            let mut used_pct = 0.0f32;
+            for g in self.grids {
+                if !cur_row.is_empty() && used_pct + g.width_pct > 100.01 {
+                    grid_rows.push(std::mem::take(&mut cur_row));
+                    used_pct = 0.0;
+                }
+                used_pct += g.width_pct;
+                cur_row.push(g);
+            }
+            if !cur_row.is_empty() {
+                grid_rows.push(cur_row);
+            }
+            let total_rows = grid_rows.len();
+            let mut grid_col = col().w_full();
+            for (ri, r_cells) in grid_rows.into_iter().enumerate() {
+                let mut row_el = row().w_full().items_stretch();
+                let mut sum_pct = 0.0f32;
+                let row_len = r_cells.len();
+                for (ci, g) in r_cells.into_iter().enumerate() {
+                    sum_pct += g.width_pct;
+                    let right_b = if ci + 1 < row_len || sum_pct < 99.5 { 1.0 } else { 0.0 };
+                    let bot_b = if ri + 1 < total_rows { 1.0 } else { 0.0 };
+                    let mut cell = el()
+                        .w(0.0)
+                        .grow(g.width_pct)
+                        .min_w(0.0)
+                        .padding(24.0)
+                        .center()
+                        .fill(theme.color_bg_container)
+                        .border_sides([0.0, right_b, bot_b, 0.0], theme.color_border_secondary)
+                        .child(g.child);
+                    if let Some(gk) = g.key {
+                        cell = cell.key(gk);
+                    }
+                    if g.hoverable {
+                        cell = cell
+                            .hover_fill(theme.color_fill_quaternary)
+                            .hover_border(theme.primary.border_hover)
+                            .cursor(Cursor::Pointer);
+                    }
+                    row_el = row_el.child(cell);
+                }
+                if sum_pct < 99.5 {
+                    row_el = row_el.child(el().w(0.0).grow(100.0 - sum_pct).min_w(0.0));
+                }
+                grid_col = grid_col.child(row_el);
+            }
+            grid_col
         } else {
-            col().w_full().px(pad).py(body_py).gap(8.0).children(self.body)
+            col().w_full().px(eff_pad).py(eff_py).gap(8.0).children(self.body)
         };
-        card = card.child(body_el);
+        card = card.child(self.parts.apply_part(CardPart::Body, body_el, theme));
 
         if !self.actions.is_empty() {
             let len = self.actions.len();
@@ -349,9 +480,10 @@ impl Card {
                 }
                 act_row = act_row.child(cell);
             }
-            card = card.child(act_row);
+            card = card.child(self.parts.apply_part(CardPart::Actions, act_row, theme));
         }
-        card
+        let card = self.parts.apply_part(CardPart::Root, card, theme);
+        self.parts.apply_root(card, theme)
     }
 }
 

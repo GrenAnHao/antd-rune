@@ -60,15 +60,36 @@ pub(crate) fn resolve_button_tokens(
             variant,
             ButtonVariant::Solid | ButtonVariant::Outlined | ButtonVariant::Dashed | ButtonVariant::Filled
         ) && !ghost;
+        let bg = if !has_bg {
+            Color::TRANSPARENT
+        } else {
+            match variant {
+                ButtonVariant::Outlined => theme
+                    .components
+                    .button_default_bg_disabled
+                    .unwrap_or(theme.color_bg_container_disabled),
+                ButtonVariant::Dashed => theme
+                    .components
+                    .button_dashed_bg_disabled
+                    .or(theme.components.button_default_bg_disabled)
+                    .unwrap_or(theme.color_bg_container_disabled),
+                _ => theme.color_bg_container_disabled,
+            }
+        };
+        let border = matches!(variant, ButtonVariant::Outlined | ButtonVariant::Dashed).then_some(
+            theme
+                .components
+                .button_default_border_disabled
+                .unwrap_or(theme.color_border),
+        );
         return ButtonStyleTokens {
-            bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
-            hover_bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
-            active_bg: if has_bg { theme.color_bg_container_disabled } else { Color::TRANSPARENT },
+            bg,
+            hover_bg: bg,
+            active_bg: bg,
             fg: theme.color_text_disabled,
             hover_fg: theme.color_text_disabled,
             active_fg: theme.color_text_disabled,
-            border: matches!(variant, ButtonVariant::Outlined | ButtonVariant::Dashed)
-                .then_some(theme.color_border),
+            border,
             hover_border: None,
             active_border: None,
             shadow: None,

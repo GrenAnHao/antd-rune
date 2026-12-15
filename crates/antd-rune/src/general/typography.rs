@@ -1,19 +1,20 @@
 //! Ant Design `Typography`: `Title` and `Text` (`General`).
-//! (`Paragraph` and `Link` live in sibling `typography_extra.rs`.)
+//! (`Paragraph` and `Link` live in sibling `typography_extra.rs`, inline editing & shimmer in `typography_edit.rs`.)
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, LoopSpec, el, row, text};
+use rune::{Color, Cursor, El, el, row, text};
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
 use crate::types::{hex, rgba};
 
+pub use super::typography_edit::{ActionPlacement, EditTrigger, TypographyEditable, TypographyPart};
+use super::typography_edit::{apply_shimmer_shader, build_editable_display};
 pub use super::typography_extra::{Link, Paragraph};
 
-/// Private store key payload for uncontrolled `Typography` copied state in `WidgetStore`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct CopiedState(bool);
 
@@ -91,13 +92,15 @@ pub(crate) fn wrap_inline_decor(
     t
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_copy_button(
     key_prefix: &str,
     content_to_copy: String,
     copied_override: Option<bool>,
     icons: (IconSource, IconSource),
-    tooltips: (&str, &str),
+    tooltips: Option<(&str, &str)>,
     copy_h: Option<rune::TxHandler>,
+    parts: &PartModifiers<TypographyPart>,
     cx: &UiCtx,
 ) -> El {
     let theme = cx.theme();
@@ -113,9 +116,9 @@ pub(crate) fn build_copy_button(
             .is_some_and(|st| st.0),
     };
     let (glyph, icon_color, tip_label) = if is_copied {
-        (icons.1, theme.success.base, tooltips.1)
+        (icons.1, theme.success.base, tooltips.map(|t| t.1))
     } else {
-        (icons.0, theme.primary.base, tooltips.0)
+        (icons.0, theme.primary.base, tooltips.map(|t| t.0))
     };
     let store = cx.store().clone();
     let scope = cx.scope().to_owned();
@@ -134,11 +137,10 @@ pub(crate) fn build_copy_button(
             h.call(s, tx);
         }
     });
-    el()
+    let mut btn = el()
         .key(format!("{key_prefix}-copy"))
         .role("button")
-        .label(tip_label.to_owned())
-        .help(tip_label.to_owned())
+        .label(tip_label.unwrap_or("Copy").to_owned())
         .padding(3.0)
         .radius(theme.border_radius_sm)
         .hover_fill(theme.color_fill_secondary)
@@ -146,10 +148,14 @@ pub(crate) fn build_copy_button(
         .focusable(true)
         .keyboard_focus_only()
         .on_press(wrapped_press)
-        .child(AntIcon::new(glyph).size(13.0).color(icon_color).build(cx))
+        .child(AntIcon::new(glyph).size(13.0).color(icon_color).build(cx));
+    if let Some(tip) = tip_label {
+        btn = btn.help(tip.to_owned());
+    }
+    parts.apply_part(TypographyPart::CopyButton, btn, theme)
 }
 
-/// Ant Design heading (`h1` .. `h5`).
+/// Ant Design heading (`h1` .. `h5`) with inline `editable` and `TypographyPart` support.
 pub struct Title {
     key: Option<String>,
     content: String,
@@ -162,6 +168,8 @@ pub struct Title {
     mark: bool,
     code: bool,
     ellipsis_lines: Option<usize>,
+    editable: Option<TypographyEditable>,
+    parts: PartModifiers<TypographyPart>,
 }
 
 impl Title {
@@ -178,63 +186,40 @@ impl Title {
             mark: false,
             code: false,
             ellipsis_lines: None,
+            editable: None,
+            parts: PartModifiers::new(),
         }
     }
 
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
+    pub fn key(mut self, key: impl Into<String>) -> Self { self.key = Some(key.into()); self }
+    pub fn text_type(mut self, ty: TextType) -> Self { self.text_type = ty; self }
+    pub fn italic(mut self, italic: bool) -> Self { self.italic = italic; self }
+    pub fn underline(mut self, underline: bool) -> Self { self.underline = underline; self }
+    pub fn delete(mut self, delete: bool) -> Self { self.delete = delete; self }
+    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    pub fn mark(mut self, mark: bool) -> Self { self.mark = mark; self }
+    pub fn code(mut self, code: bool) -> Self { self.code = code; self }
+    pub fn ellipsis_lines(mut self, lines: usize) -> Self { self.ellipsis_lines = Some(lines.max(1)); self }
+
+    pub fn editable(mut self, enabled: bool) -> Self {
+        self.editable = enabled.then(TypographyEditable::default);
         self
     }
 
-    pub fn text_type(mut self, ty: TextType) -> Self {
-        self.text_type = ty;
+    pub fn editable_cfg(mut self, cfg: TypographyEditable) -> Self {
+        self.editable = Some(cfg);
         self
     }
 
-    pub fn italic(mut self, italic: bool) -> Self {
-        self.italic = italic;
-        self
-    }
-
-    pub fn underline(mut self, underline: bool) -> Self {
-        self.underline = underline;
-        self
-    }
-
-    pub fn delete(mut self, delete: bool) -> Self {
-        self.delete = delete;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    pub fn mark(mut self, mark: bool) -> Self {
-        self.mark = mark;
-        self
-    }
-
-    pub fn code(mut self, code: bool) -> Self {
-        self.code = code;
-        self
-    }
-
-    pub fn ellipsis_lines(mut self, lines: usize) -> Self {
-        self.ellipsis_lines = Some(lines.max(1));
-        self
-    }
+    pub fn parts(mut self, parts: PartModifiers<TypographyPart>) -> Self { self.parts = parts; self }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_root(f); self }
+    pub fn map_part(mut self, part: TypographyPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_part(part, f); self }
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let mut style = theme.heading(self.level);
-        if self.italic {
-            style = style.italic();
-        }
-        if self.code {
-            style = style.mono();
-        }
+        if self.italic { style = style.italic(); }
+        if self.code { style = style.mono(); }
         let fg = if self.disabled {
             theme.color_text_disabled
         } else if self.mark && theme.dark {
@@ -242,34 +227,51 @@ impl Title {
         } else {
             self.text_type.color(theme)
         };
-        let len = self.content.len();
-        let mut t = text(self.content)
-            .role("heading")
-            .level(u32::from(self.level))
-            .font(style)
-            .color(fg)
-            .selectable(!self.disabled)
-            .selection_color(theme.primary.base.alpha(0.22))
-            .wrap();
-        if let Some(lines) = self.ellipsis_lines {
-            t = t.max_lines(lines);
+
+        let make_el = |s_val: String| {
+            let len = s_val.len();
+            let mut t = text(s_val)
+                .role("heading")
+                .level(u32::from(self.level))
+                .font(style)
+                .color(fg)
+                .selectable(!self.disabled)
+                .selection_color(theme.primary.base.alpha(0.22))
+                .wrap();
+            if let Some(lines) = self.ellipsis_lines { t = t.max_lines(lines); }
+            if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+            if self.delete && len > 0 { t = t.strike(0, len, None); }
+            let t = wrap_inline_decor(t, self.code, false, self.mark, theme);
+            self.parts.apply_part(TypographyPart::Text, t, theme)
+        };
+
+        if let Some(edit_cfg) = self.editable {
+            let k = self.key.clone().unwrap_or_else(|| format!("title-h{}", self.level));
+            let (node, edit_btn) = build_editable_display(
+                cx,
+                &k,
+                &self.content,
+                edit_cfg,
+                style,
+                fg,
+                &self.parts,
+                make_el,
+            );
+            let mut r = row().key(k).gap(6.0).center_y().child(node);
+            if let Some(eb) = edit_btn {
+                r = r.child(eb);
+            }
+            return self.parts.apply_root(r, theme);
         }
-        if self.underline && len > 0 {
-            t = t.double_underline(0, len, None);
-        }
-        if self.delete && len > 0 {
-            t = t.strike(0, len, None);
-        }
-        t = wrap_inline_decor(t, self.code, false, self.mark, theme);
-        if let Some(key) = self.key {
-            t = t.key(key);
-        }
-        t
+
+        let mut t = make_el(self.content);
+        if let Some(key) = self.key { t = t.key(key); }
+        self.parts.apply_root(t, theme)
     }
 }
 
 /// Inline Ant Design `Typography.Text` supporting `strong`, `italic`, `code`, `keyboard`, `mark`,
-/// `underline`, `delete`, `disabled`, `ellipsis`, `shimmer`, and `copyable`.
+/// `underline`, `delete`, `disabled`, `ellipsis`, GPU `shimmer`, `editable`, and `copyable`.
 pub struct Text {
     key: Option<String>,
     content: String,
@@ -289,7 +291,11 @@ pub struct Text {
     copy_text: Option<String>,
     copy_icons: (IconSource, IconSource),
     copy_tooltips: (Option<String>, Option<String>),
+    copy_hide_tooltip: bool,
+    copy_placement: ActionPlacement,
     copy_handler: Option<rune::TxHandler>,
+    editable: Option<TypographyEditable>,
+    parts: PartModifiers<TypographyPart>,
 }
 
 impl Text {
@@ -311,141 +317,59 @@ impl Text {
             copied: None,
             copyable_enabled: false,
             copy_text: None,
-            copy_icons: (
-                (&crate::icons::COPY).into(),
-                (&crate::icons::CHECK).into(),
-            ),
+            copy_icons: ((&crate::icons::COPY).into(), (&crate::icons::CHECK).into()),
             copy_tooltips: (None, None),
+            copy_hide_tooltip: false,
+            copy_placement: ActionPlacement::End,
             copy_handler: None,
+            editable: None,
+            parts: PartModifiers::new(),
         }
     }
 
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn text_type(mut self, ty: TextType) -> Self {
-        self.text_type = ty;
-        self
-    }
-
-    pub fn secondary(mut self) -> Self {
-        self.text_type = TextType::Secondary;
-        self
-    }
-
-    pub fn strong(mut self, strong: bool) -> Self {
-        self.strong = strong;
-        self
-    }
-
-    pub fn italic(mut self, italic: bool) -> Self {
-        self.italic = italic;
-        self
-    }
-
-    pub fn code(mut self, code: bool) -> Self {
-        self.code = code;
-        self
-    }
-
-    pub fn keyboard(mut self, keyboard: bool) -> Self {
-        self.keyboard = keyboard;
-        self
-    }
-
-    pub fn mark(mut self, mark: bool) -> Self {
-        self.mark = mark;
-        self
-    }
-
-    pub fn underline(mut self, underline: bool) -> Self {
-        self.underline = underline;
-        self
-    }
-
-    pub fn delete(mut self, delete: bool) -> Self {
-        self.delete = delete;
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Single-line truncation ellipsis (`<Text ellipsis />`).
-    pub fn ellipsis(mut self, ellipsis: bool) -> Self {
-        self.ellipsis = ellipsis;
-        self
-    }
-
-    /// Gentle pulsing shimmer highlight (Ant Design v6.7 `shimmer`).
-    pub fn shimmer(mut self, shimmer: bool) -> Self {
-        self.shimmer = shimmer;
-        self
-    }
-
-    pub fn copied(mut self, copied: bool) -> Self {
-        self.copied = Some(copied);
-        self
-    }
-
-    /// Enables built-in uncontrolled clipboard copy without requiring a custom state callback.
-    pub fn copyable_default(mut self) -> Self {
-        self.copyable_enabled = true;
-        self
-    }
-
-    /// Overrides the text written to the clipboard when copying.
-    pub fn copy_text(mut self, txt: impl Into<String>) -> Self {
-        self.copyable_enabled = true;
-        self.copy_text = Some(txt.into());
-        self
-    }
-
-    /// Customizes `(default_icon, copied_icon)` for the copy button.
-    pub fn copy_icons(
-        mut self,
-        default_icon: impl Into<IconSource>,
-        copied_icon: impl Into<IconSource>,
-    ) -> Self {
+    pub fn key(mut self, key: impl Into<String>) -> Self { self.key = Some(key.into()); self }
+    pub fn text_type(mut self, ty: TextType) -> Self { self.text_type = ty; self }
+    pub fn secondary(mut self) -> Self { self.text_type = TextType::Secondary; self }
+    pub fn strong(mut self, strong: bool) -> Self { self.strong = strong; self }
+    pub fn italic(mut self, italic: bool) -> Self { self.italic = italic; self }
+    pub fn code(mut self, code: bool) -> Self { self.code = code; self }
+    pub fn keyboard(mut self, keyboard: bool) -> Self { self.keyboard = keyboard; self }
+    pub fn mark(mut self, mark: bool) -> Self { self.mark = mark; self }
+    pub fn underline(mut self, underline: bool) -> Self { self.underline = underline; self }
+    pub fn delete(mut self, delete: bool) -> Self { self.delete = delete; self }
+    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    pub fn ellipsis(mut self, ellipsis: bool) -> Self { self.ellipsis = ellipsis; self }
+    pub fn shimmer(mut self, shimmer: bool) -> Self { self.shimmer = shimmer; self }
+    pub fn copied(mut self, copied: bool) -> Self { self.copied = Some(copied); self }
+    pub fn copyable_default(mut self) -> Self { self.copyable_enabled = true; self }
+    pub fn copy_text(mut self, txt: impl Into<String>) -> Self { self.copyable_enabled = true; self.copy_text = Some(txt.into()); self }
+    pub fn copy_icons(mut self, default_icon: impl Into<IconSource>, copied_icon: impl Into<IconSource>) -> Self {
         self.copyable_enabled = true;
         self.copy_icons = (default_icon.into(), copied_icon.into());
         self
     }
-
-    /// Customizes `(copy, copied)` tooltip labels for the copy button (overrides `cx.locale()`).
-    pub fn copy_tooltips(
-        mut self,
-        copy: impl Into<String>,
-        copied: impl Into<String>,
-    ) -> Self {
+    pub fn copy_tooltips(mut self, copy: impl Into<String>, copied: impl Into<String>) -> Self {
         self.copyable_enabled = true;
         self.copy_tooltips = (Some(copy.into()), Some(copied.into()));
         self
     }
-
-    /// Customizes the idle copy button tooltip (overrides `cx.locale().typography.copy`).
-    pub fn copy_tooltip(mut self, tip: impl Into<String>) -> Self {
-        self.copyable_enabled = true;
-        self.copy_tooltips.0 = Some(tip.into());
-        self
-    }
-
-    /// Customizes the copied confirmation tooltip (overrides `cx.locale().typography.copied`).
-    pub fn copied_tooltip(mut self, tip: impl Into<String>) -> Self {
-        self.copyable_enabled = true;
-        self.copy_tooltips.1 = Some(tip.into());
-        self
-    }
-
+    pub fn copy_tooltip(mut self, tip: impl Into<String>) -> Self { self.copyable_enabled = true; self.copy_tooltips.0 = Some(tip.into()); self }
+    pub fn copied_tooltip(mut self, tip: impl Into<String>) -> Self { self.copyable_enabled = true; self.copy_tooltips.1 = Some(tip.into()); self }
+    pub fn copy_hide_tooltip(mut self, hide: bool) -> Self { self.copyable_enabled = true; self.copy_hide_tooltip = hide; self }
+    pub fn copy_placement(mut self, placement: ActionPlacement) -> Self { self.copyable_enabled = true; self.copy_placement = placement; self }
     pub fn copyable<S: 'static>(mut self, on_copy: impl Fn(&mut S, &mut rune::Tx) + 'static) -> Self {
         self.copyable_enabled = true;
         self.copy_handler = Some(rune::TxHandler::new(on_copy));
         self
     }
+    pub fn editable(mut self, enabled: bool) -> Self {
+        self.editable = enabled.then(TypographyEditable::default);
+        self
+    }
+    pub fn editable_cfg(mut self, cfg: TypographyEditable) -> Self { self.editable = Some(cfg); self }
+    pub fn parts(mut self, parts: PartModifiers<TypographyPart>) -> Self { self.parts = parts; self }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_root(f); self }
+    pub fn map_part(mut self, part: TypographyPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_part(part, f); self }
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
@@ -456,9 +380,7 @@ impl Text {
         } else {
             theme.font_base()
         };
-        if self.italic {
-            style = style.italic();
-        }
+        if self.italic { style = style.italic(); }
         let fg = if self.disabled {
             theme.color_text_disabled
         } else if self.mark && theme.dark {
@@ -466,59 +388,77 @@ impl Text {
         } else {
             self.text_type.color(theme)
         };
-        let len = self.content.len();
-        let mut t = text(self.content.clone())
-            .font(style)
-            .color(fg)
-            .selectable(!self.disabled)
-            .selection_color(theme.primary.base.alpha(0.22));
-        if self.ellipsis {
-            t = t.truncate();
-        }
-        if self.code || self.keyboard {
-            t = t.trailing_space_on_double_click(false);
-        }
-        if self.underline && len > 0 {
-            t = t.double_underline(0, len, None);
-        }
-        if self.delete && len > 0 {
-            t = t.strike(0, len, None);
-        }
-        t = wrap_inline_decor(t, self.code, self.keyboard, self.mark, theme);
-        if self.shimmer && theme.motion {
-            t = t.looping(LoopSpec::opacity(1.6, 0.0, 0.45, 1.0));
-        }
 
-        if self.copyable_enabled {
-            let key_prefix = self.key.as_deref().unwrap_or("text");
+        let key_prefix = self.key.clone().unwrap_or_else(|| "text".to_owned());
+        let make_text = |s_val: String| -> El {
+            let len = s_val.len();
+            let mut t = text(s_val)
+                .font(style)
+                .color(fg)
+                .selectable(!self.disabled)
+                .selection_color(theme.primary.base.alpha(0.22));
+            if self.ellipsis { t = t.truncate(); }
+            if self.code || self.keyboard { t = t.trailing_space_on_double_click(false); }
+            if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+            if self.delete && len > 0 { t = t.strike(0, len, None); }
+            t = wrap_inline_decor(t, self.code, self.keyboard, self.mark, theme);
+            if self.shimmer {
+                t = apply_shimmer_shader(t, theme);
+            }
+            self.parts.apply_part(TypographyPart::Text, t, theme)
+        };
+
+        let is_editable = self.editable.is_some();
+        let (main_el, edit_btn) = if let Some(edit_cfg) = self.editable {
+            build_editable_display(cx, &key_prefix, &self.content, edit_cfg, style, fg, &self.parts, make_text)
+        } else {
+            (make_text(self.content.clone()), None)
+        };
+
+        let copy_btn = if self.copyable_enabled {
             let to_copy = self.copy_text.unwrap_or_else(|| self.content.clone());
             let typo_loc = &cx.locale().typography;
-            let copy_tip = self
-                .copy_tooltips
-                .0
-                .unwrap_or_else(|| typo_loc.copy.clone());
-            let copied_tip = self
-                .copy_tooltips
-                .1
-                .unwrap_or_else(|| typo_loc.copied.clone());
-            let copy_btn = build_copy_button(
-                key_prefix,
+            let c0 = self.copy_tooltips.0.unwrap_or_else(|| typo_loc.copy.clone());
+            let c1 = self.copy_tooltips.1.unwrap_or_else(|| typo_loc.copied.clone());
+            let tips = (!self.copy_hide_tooltip).then_some((c0.as_str(), c1.as_str()));
+            Some(build_copy_button(
+                &key_prefix,
                 to_copy,
                 self.copied,
                 self.copy_icons,
-                (&copy_tip, &copied_tip),
+                tips,
                 self.copy_handler,
+                &self.parts,
                 cx,
-            );
-            let mut r = row().gap(6.0).center_y().child(t).child(copy_btn);
-            if let Some(key) = self.key {
-                r = r.key(key);
+            ))
+        } else {
+            None
+        };
+
+        if copy_btn.is_some() || edit_btn.is_some() {
+            let mut r = row().gap(6.0).center_y();
+            if self.copy_placement == ActionPlacement::Start {
+                if let Some(cb) = copy_btn { r = r.child(cb); }
+                if let Some(eb) = edit_btn { r = r.child(eb); }
+                if !self.content.is_empty() { r = r.child(main_el); }
+            } else {
+                if !self.content.is_empty() { r = r.child(main_el); }
+                if let Some(eb) = edit_btn { r = r.child(eb); }
+                if let Some(cb) = copy_btn { r = r.child(cb); }
             }
-            return r;
+            if let Some(key) = self.key { r = r.key(key); }
+            return self.parts.apply_root(r, theme);
         }
-        if let Some(key) = self.key {
-            t = t.key(key);
-        }
-        t
+
+        let out = if is_editable {
+            let mut wrap = el().child(main_el);
+            if let Some(key) = self.key { wrap = wrap.key(key); }
+            wrap
+        } else {
+            let mut single = main_el;
+            if let Some(key) = self.key { single = single.key(key); }
+            single
+        };
+        self.parts.apply_root(out, theme)
     }
 }

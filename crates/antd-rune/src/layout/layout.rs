@@ -1,10 +1,22 @@
 //! Ant Design `Layout` page structure (`Layout`, `Header`, `Sider`, `Content`, `Footer`).
 
-use rune::{Color, Cursor, El, Spring, col, el, row};
+use rune::{BoolHandler, Color, Cursor, El, Spring, col, el, row};
 
 use super::grid::Breakpoint;
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
+
+/// Semantic sub-parts of [`Layout`] / [`Sider`] customisable via [`PartModifiers<LayoutPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LayoutPart {
+    Root,
+    Header,
+    Sider,
+    Content,
+    Footer,
+    Trigger,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct SiderCollapsedState(bool);
@@ -23,6 +35,7 @@ pub struct Layout {
     transparent: bool,
     bg: Option<Color>,
     children: Vec<El>,
+    parts: PartModifiers<LayoutPart>,
 }
 
 impl Layout {
@@ -33,6 +46,7 @@ impl Layout {
             transparent: false,
             bg: None,
             children: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -69,6 +83,12 @@ impl Layout {
         self
     }
 
+    /// Customises semantic sub-parts (`Root`).
+    pub fn parts(mut self, parts: PartModifiers<LayoutPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let mut container = if self.has_sider {
@@ -84,7 +104,8 @@ impl Layout {
         if let Some(key) = self.key {
             container = container.key(key);
         }
-        container.children(self.children)
+        let root = self.parts.apply_part(LayoutPart::Root, container.children(self.children), theme);
+        self.parts.apply_root(root, theme)
     }
 }
 
@@ -99,7 +120,9 @@ pub struct Header {
     key: Option<String>,
     bg: Option<Color>,
     height: Option<f32>,
+    sticky: bool,
     children: Vec<El>,
+    parts: PartModifiers<LayoutPart>,
 }
 
 impl Header {
@@ -108,7 +131,9 @@ impl Header {
             key: None,
             bg: None,
             height: None,
+            sticky: false,
             children: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -127,6 +152,12 @@ impl Header {
         self
     }
 
+    /// Adds fixed/sticky header elevation shadow (`layout/demo/fixed.tsx`).
+    pub fn sticky(mut self, sticky: bool) -> Self {
+        self.sticky = sticky;
+        self
+    }
+
     pub fn child(mut self, child: El) -> Self {
         self.children.push(child);
         self
@@ -134,6 +165,11 @@ impl Header {
 
     pub fn children(mut self, children: impl IntoIterator<Item = El>) -> Self {
         self.children.extend(children);
+        self
+    }
+
+    pub fn parts(mut self, parts: PartModifiers<LayoutPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -148,10 +184,14 @@ impl Header {
             .center_y()
             .fill(bg)
             .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
+        if self.sticky {
+            hdr = theme.apply_shadow(hdr, &theme.box_shadow_tertiary);
+        }
         if let Some(key) = self.key {
             hdr = hdr.key(key);
         }
-        hdr.children(self.children)
+        let hdr = self.parts.apply_part(LayoutPart::Header, hdr.children(self.children), theme);
+        self.parts.apply_root(hdr, theme)
     }
 }
 
@@ -161,8 +201,8 @@ impl Default for Header {
     }
 }
 
-/// Collapsible `Layout.Sider` (`200pt` expanded ↔ `64pt` collapsed) with optional built-in trigger,
-/// `reverse_arrow`, responsive `breakpoint`, and uncontrolled fallback.
+/// Collapsible `Layout.Sider` (`200pt` expanded ↔ `64pt` collapsed) with optional built-in/custom trigger,
+/// floating `overlay` mode, `reverse_arrow`, responsive `breakpoint`, and uncontrolled fallback.
 pub struct Sider {
     key: String,
     width: f32,
@@ -171,11 +211,15 @@ pub struct Sider {
     default_collapsed: bool,
     collapsible: bool,
     hide_trigger: bool,
+    custom_trigger: Option<El>,
+    overlay: bool,
     reverse_arrow: bool,
     breakpoint: Option<Breakpoint>,
     sider_theme: SiderTheme,
     children: Vec<El>,
     on_collapse: Option<rune::TxHandler>,
+    on_breakpoint: Option<BoolHandler>,
+    parts: PartModifiers<LayoutPart>,
 }
 
 impl Sider {
@@ -188,11 +232,15 @@ impl Sider {
             default_collapsed: false,
             collapsible: false,
             hide_trigger: false,
+            custom_trigger: None,
+            overlay: false,
             reverse_arrow: false,
             breakpoint: None,
             sider_theme: SiderTheme::Dark,
             children: Vec::new(),
             on_collapse: None,
+            on_breakpoint: None,
+            parts: PartModifiers::default(),
         }
     }
 
@@ -224,6 +272,19 @@ impl Sider {
     /// Hides the built-in bottom trigger bar (matching Ant Design `trigger={null}` for custom triggers).
     pub fn hide_trigger(mut self, hide: bool) -> Self {
         self.hide_trigger = hide;
+        self
+    }
+
+    /// Supplies a custom toggle trigger element inside the sider footer/tab (`layout/demo/custom-trigger.tsx`).
+    pub fn custom_trigger(mut self, trigger: El) -> Self {
+        self.custom_trigger = Some(trigger);
+        self.hide_trigger = false;
+        self
+    }
+
+    /// Floats the expanded sidebar over content without shifting content width (`layout/demo/collapsible-overlay.tsx`).
+    pub fn overlay(mut self, overlay: bool) -> Self {
+        self.overlay = overlay;
         self
     }
 
@@ -259,6 +320,18 @@ impl Sider {
         self
     }
 
+    pub fn on_breakpoint<S: 'static>(mut self, f: impl Fn(&mut S, bool, &mut rune::Tx) + 'static) -> Self {
+        self.on_breakpoint = Some(BoolHandler::from_erased(move |s, broken, tx| {
+            f(s.downcast::<S>(), broken, tx);
+        }));
+        self
+    }
+
+    pub fn parts(mut self, parts: PartModifiers<LayoutPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let store = cx.store();
@@ -289,6 +362,7 @@ impl Sider {
             .w_full()
             .grow(1.0)
             .min_h(0.0)
+            .clip_x()
             .children(self.children);
         if theme.motion {
             body = body.instant_changes();
@@ -304,6 +378,9 @@ impl Sider {
         if theme.motion {
             root = root.animated_changes();
         }
+        if self.overlay && !is_collapsed {
+            root = theme.apply_shadow(root, &theme.box_shadow_secondary);
+        }
 
         if self.sider_theme == SiderTheme::Light {
             root = root.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
@@ -311,7 +388,53 @@ impl Sider {
 
         root = root.child(body);
 
-        if self.collapsible && !self.hide_trigger {
+        let show_floating_tab = self.collapsible && !self.hide_trigger && self.collapsed_width <= 1.0 && self.custom_trigger.is_none();
+        let floating_tab = if show_floating_tab {
+            let show_right = is_collapsed ^ self.reverse_arrow;
+            let icon_glyph = if show_right { &crate::icons::RIGHT } else { &crate::icons::LEFT };
+            let store_toggle = store.clone();
+            let scope_toggle = scope.to_owned();
+            let key_for_toggle = self.key.clone();
+            let controlled = self.collapsed.is_some();
+            let user_h = self.on_collapse.clone();
+            let user_bp = self.on_breakpoint.clone();
+            let tab = el()
+                .key(format!("{}/zero-trigger", self.key))
+                .role("button")
+                .label(if is_collapsed { "Expand sidebar" } else { "Collapse sidebar" })
+                .pin(Some(w), Some(12.0), None, None)
+                .w(28.0)
+                .h(36.0)
+                .corners([0.0, theme.border_radius_sm, theme.border_radius_sm, 0.0])
+                .center()
+                .fill(trigger_bg)
+                .hover_fill(theme.primary.base)
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .keyboard_focus_only()
+                .child(AntIcon::new(icon_glyph).size(13.0).color(trigger_fg).build(cx))
+                .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
+                    if !controlled {
+                        store_toggle.update(
+                            &scope_toggle,
+                            &key_for_toggle,
+                            || SiderCollapsedState(def_col),
+                            |st| st.0 = !st.0,
+                        );
+                    }
+                    if let Some(bp_h) = &user_bp {
+                        bp_h.call(s.reborrow(), bp_collapsed, tx);
+                    }
+                    if let Some(h) = &user_h {
+                        h.call(s, tx);
+                    }
+                }));
+            Some(self.parts.apply_part(LayoutPart::Trigger, tab, theme))
+        } else {
+            None
+        };
+
+        if self.collapsible && !self.hide_trigger && !show_floating_tab {
             let show_right = is_collapsed ^ self.reverse_arrow;
             let icon_glyph = if show_right {
                 &crate::icons::RIGHT
@@ -323,6 +446,10 @@ impl Sider {
             let key_for_toggle = self.key.clone();
             let controlled = self.collapsed.is_some();
             let user_h = self.on_collapse;
+            let user_bp = self.on_breakpoint;
+            let inner_icon = self.custom_trigger.unwrap_or_else(|| {
+                AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(cx)
+            });
             let mut trigger = el()
                 .key(format!("{}/trigger", self.key))
                 .role("button")
@@ -339,8 +466,8 @@ impl Sider {
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .keyboard_focus_only()
-                .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(cx))
-                .on_press(rune::TxHandler::from_erased(move |s, tx| {
+                .child(inner_icon)
+                .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
                     if !controlled {
                         store_toggle.update(
                             &scope_toggle,
@@ -349,6 +476,9 @@ impl Sider {
                             |st| st.0 = !st.0,
                         );
                     }
+                    if let Some(bp_h) = &user_bp {
+                        bp_h.call(s.reborrow(), bp_collapsed, tx);
+                    }
                     if let Some(h) = &user_h {
                         h.call(s, tx);
                     }
@@ -356,10 +486,28 @@ impl Sider {
             if self.sider_theme == SiderTheme::Light {
                 trigger = trigger.border_sides([1.0, 0.0, 0.0, 0.0], theme.color_border_secondary);
             }
-            root = root.child(trigger);
+            root = root.child(self.parts.apply_part(LayoutPart::Trigger, trigger, theme));
         }
 
-        root
+        let styled_sider = self.parts.apply_part(LayoutPart::Sider, root, theme);
+        let out = if self.overlay {
+            el().key(format!("{}/overlay-slot", self.key))
+                .w(self.collapsed_width)
+                .h_full()
+                .min_h(0.0)
+                .child(styled_sider.pin(Some(0.0), Some(0.0), None, Some(0.0)))
+                .children(floating_tab)
+        } else if floating_tab.is_some() {
+            el().key(format!("{}/slot", self.key))
+                .w(w)
+                .h_full()
+                .min_h(0.0)
+                .child(styled_sider)
+                .children(floating_tab)
+        } else {
+            styled_sider
+        };
+        self.parts.apply_root(out, theme)
     }
 }
 

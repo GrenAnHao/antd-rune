@@ -1,10 +1,15 @@
 //! Ant Design `Descriptions`, `Empty`, `Statistic`, and `Countdown` (`Data Display`).
 
-use rune::{Color, El, col, el, row, text};
+#[path = "empty_stat.rs"]
+pub mod empty_stat;
+pub use empty_stat::{
+    Countdown, Empty, EmptyPart, Statistic, StatisticPart, format_statistic_number,
+};
+
+use rune::{El, col, row, text};
 
 use crate::context::UiCtx;
-use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
@@ -20,11 +25,110 @@ pub enum DescriptionsLayout {
     Vertical,
 }
 
-/// One key-value item inside `Descriptions` with optional column `span`.
+/// Semantic sub-parts of [`Descriptions`] customisable via [`PartModifiers<DescriptionsPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DescriptionsPart {
+    Root,
+    Header,
+    Title,
+    Extra,
+    Table,
+    Row,
+    Label,
+    Content,
+}
+
+/// Column or item span specification supporting fixed counts, `'filled'` row fill (`descriptions/demo/block.tsx`),
+/// and viewport-responsive breakpoint overrides (`descriptions/demo/responsive.tsx`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DescriptionSpan {
+    Fixed(usize),
+    Filled,
+    Responsive {
+        xs: Option<usize>,
+        sm: Option<usize>,
+        md: Option<usize>,
+        lg: Option<usize>,
+        xl: Option<usize>,
+        xxl: Option<usize>,
+    },
+}
+
+impl DescriptionSpan {
+    pub fn responsive(
+        xs: Option<usize>,
+        sm: Option<usize>,
+        md: Option<usize>,
+        lg: Option<usize>,
+        xl: Option<usize>,
+        xxl: Option<usize>,
+    ) -> Self {
+        Self::Responsive { xs, sm, md, lg, xl, xxl }
+    }
+
+    pub fn resolve_cols(self, viewport_w: f32, default_cols: usize) -> usize {
+        match self {
+            Self::Fixed(n) => n.clamp(1, 12),
+            Self::Filled => default_cols.clamp(1, 12),
+            Self::Responsive { xs, sm, md, lg, xl, xxl } => {
+                resolve_breakpoint_usize(viewport_w, xs, sm, md, lg, xl, xxl)
+                    .unwrap_or(default_cols)
+                    .clamp(1, 12)
+            }
+        }
+    }
+
+    pub fn resolve_item_span(self, viewport_w: f32, cols: usize, used: usize, fallback: usize) -> usize {
+        match self {
+            Self::Fixed(n) => n.max(1).min(cols),
+            Self::Filled => {
+                let rem = cols.saturating_sub(used);
+                if rem == 0 { cols } else { rem }
+            }
+            Self::Responsive { xs, sm, md, lg, xl, xxl } => {
+                resolve_breakpoint_usize(viewport_w, xs, sm, md, lg, xl, xxl)
+                    .unwrap_or(fallback)
+                    .max(1)
+                    .min(cols)
+            }
+        }
+    }
+}
+
+fn resolve_breakpoint_usize(
+    viewport_w: f32,
+    xs: Option<usize>,
+    sm: Option<usize>,
+    md: Option<usize>,
+    lg: Option<usize>,
+    xl: Option<usize>,
+    xxl: Option<usize>,
+) -> Option<usize> {
+    let w = if viewport_w <= 0.0 { 1280.0 } else { viewport_w };
+    let candidates: [(f32, Option<usize>); 6] = [
+        (1600.0, xxl),
+        (1200.0, xl),
+        (992.0, lg),
+        (768.0, md),
+        (576.0, sm),
+        (0.0, xs),
+    ];
+    for (min_w, val) in candidates {
+        if w >= min_w {
+            if let Some(v) = val {
+                return Some(v);
+            }
+        }
+    }
+    xs.or(sm).or(md).or(lg).or(xl).or(xxl)
+}
+
+/// One key-value item inside `Descriptions` with optional fixed, `'filled'`, or responsive `span`.
 pub struct DescriptionItem {
     pub label: String,
     pub value: El,
     pub span: usize,
+    span_spec: Option<DescriptionSpan>,
 }
 
 impl DescriptionItem {
@@ -38,6 +142,7 @@ impl DescriptionItem {
                 .selection_color(theme.primary.base.alpha(0.22))
                 .wrap(),
             span: 1,
+            span_spec: None,
         }
     }
 
@@ -51,26 +156,43 @@ impl DescriptionItem {
             label: label.into(),
             value,
             span: 1,
+            span_spec: None,
         }
     }
 
     pub fn span(mut self, span: usize) -> Self {
         self.span = span.max(1);
+        self.span_spec = None;
+        self
+    }
+
+    /// Configures fixed, `'filled'`, or responsive breakpoint span (`descriptions/demo/responsive.tsx`).
+    pub fn span_spec(mut self, spec: DescriptionSpan) -> Self {
+        self.span_spec = Some(spec);
+        self
+    }
+
+    /// Expands this item to fill all remaining columns in the row (`descriptions/demo/block.tsx`).
+    pub fn span_filled(mut self) -> Self {
+        self.span_spec = Some(DescriptionSpan::Filled);
         self
     }
 }
 
-/// Key-value summary grid (`Descriptions`) supporting horizontal/vertical layout, bordered grid, sizes, and spans.
+/// Key-value summary grid (`Descriptions`) supporting horizontal/vertical layout, bordered grid, sizes,
+/// responsive breakpoints, and `'filled'` row spans.
 pub struct Descriptions {
     key: Option<String>,
     title: Option<String>,
     extra: Option<El>,
     column: usize,
+    column_spec: Option<DescriptionSpan>,
     bordered: bool,
     layout: DescriptionsLayout,
     size: ComponentSize,
     colon: bool,
     items: Vec<DescriptionItem>,
+    parts: PartModifiers<DescriptionsPart>,
 }
 
 impl Descriptions {
@@ -80,11 +202,13 @@ impl Descriptions {
             title: None,
             extra: None,
             column: 3,
+            column_spec: None,
             bordered: false,
             layout: DescriptionsLayout::Horizontal,
             size: ComponentSize::Middle,
             colon: true,
             items,
+            parts: PartModifiers::default(),
         }
     }
 
@@ -104,7 +228,14 @@ impl Descriptions {
     }
 
     pub fn column(mut self, col: usize) -> Self {
-        self.column = col.clamp(1, 6);
+        self.column = col.clamp(1, 12);
+        self.column_spec = None;
+        self
+    }
+
+    /// Configures responsive column count per breakpoint (`descriptions/demo/responsive.tsx`).
+    pub fn column_responsive(mut self, spec: DescriptionSpan) -> Self {
+        self.column_spec = Some(spec);
         self
     }
 
@@ -128,9 +259,20 @@ impl Descriptions {
         self
     }
 
+    /// Customises semantic sub-parts (`Root`, `Header`, `Title`, `Extra`, `Table`, `Row`, `Label`, `Content`).
+    pub fn parts(mut self, parts: PartModifiers<DescriptionsPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let sel_tint = theme.primary.base.alpha(0.22);
+        let cols = self
+            .column_spec
+            .map(|spec| spec.resolve_cols(theme.viewport_width, self.column))
+            .unwrap_or(self.column);
+
         let (cell_px, cell_py) = match self.size {
             ComponentSize::Small => (12.0, 8.0),
             ComponentSize::Middle => (16.0, 12.0),
@@ -143,42 +285,47 @@ impl Descriptions {
         if self.title.is_some() || self.extra.is_some() {
             let mut hdr = row().w_full().justify_between().center_y();
             if let Some(t) = self.title {
-                hdr = hdr.child(
-                    text(t)
-                        .font(theme.font_lg_strong())
-                        .color(theme.color_text)
-                        .selectable(true)
-                        .selection_color(sel_tint),
-                );
+                let t_el = text(t)
+                    .font(theme.font_lg_strong())
+                    .color(theme.color_text)
+                    .selectable(true)
+                    .selection_color(sel_tint);
+                hdr = hdr.child(self.parts.apply_part(DescriptionsPart::Title, t_el, theme));
             }
             if let Some(ex) = self.extra {
-                hdr = hdr.child(ex);
+                hdr = hdr.child(self.parts.apply_part(DescriptionsPart::Extra, ex, theme));
             }
-            root = root.child(hdr);
+            root = root.child(self.parts.apply_part(DescriptionsPart::Header, hdr, theme));
         }
 
         let mut rows_vec: Vec<Vec<(DescriptionItem, usize)>> = Vec::new();
         let mut cur_row: Vec<(DescriptionItem, usize)> = Vec::new();
         let mut used = 0usize;
         for item in self.items {
-            let sp = item.span.min(self.column);
-            if used + sp > self.column && !cur_row.is_empty() {
+            let spec = item.span_spec.unwrap_or(DescriptionSpan::Fixed(item.span));
+            let is_filled = matches!(spec, DescriptionSpan::Filled);
+            if is_filled && used >= cols && !cur_row.is_empty() {
+                rows_vec.push(std::mem::take(&mut cur_row));
+                used = 0;
+            }
+            let sp = spec.resolve_item_span(theme.viewport_width, cols, used, item.span);
+            if !is_filled && used + sp > cols && !cur_row.is_empty() {
                 if let Some(last) = cur_row.last_mut() {
-                    last.1 += self.column - used;
+                    last.1 += cols - used;
                 }
                 rows_vec.push(std::mem::take(&mut cur_row));
                 used = 0;
             }
             cur_row.push((item, sp));
             used += sp;
-            if used >= self.column {
+            if used >= cols {
                 rows_vec.push(std::mem::take(&mut cur_row));
                 used = 0;
             }
         }
         if !cur_row.is_empty() {
             if let Some(last) = cur_row.last_mut() {
-                last.1 += self.column - used;
+                last.1 += cols - used;
             }
             rows_vec.push(cur_row);
         }
@@ -204,46 +351,49 @@ impl Descriptions {
                 let mut val_row = row().w_full().items_stretch();
                 for (ci, (item, sp)) in r_items.into_iter().enumerate() {
                     let left_b = if ci > 0 { 1.0 } else { 0.0 };
-                    lbl_row = lbl_row.child(
-                        col()
-                            .w(0.0)
-                            .grow(sp as f32)
-                            .min_w(0.0)
-                            .px(cell_px)
-                            .py(cell_py)
-                            .fill(theme.color_fill_alter)
-                            .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
-                            .child(
-                                text(item.label)
-                                    .font(theme.font_base())
-                                    .color(theme.color_text_secondary)
-                                    .selectable(true)
-                                    .selection_color(sel_tint)
-                                    .wrap(),
-                            ),
-                    );
-                    val_row = val_row.child(
-                        col()
-                            .w(0.0)
-                            .grow(sp as f32)
-                            .min_w(0.0)
-                            .px(cell_px)
-                            .py(cell_py)
-                            .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
-                            .child(item.value),
-                    );
+                    let lbl_cell = col()
+                        .w(0.0)
+                        .grow(sp as f32)
+                        .min_w(0.0)
+                        .px(cell_px)
+                        .py(cell_py)
+                        .fill(theme.color_fill_alter)
+                        .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
+                        .child(
+                            text(item.label)
+                                .font(theme.font_base())
+                                .color(theme.color_text_secondary)
+                                .selectable(true)
+                                .selection_color(sel_tint)
+                                .wrap(),
+                        );
+                    let val_cell = col()
+                        .w(0.0)
+                        .grow(sp as f32)
+                        .min_w(0.0)
+                        .px(cell_px)
+                        .py(cell_py)
+                        .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
+                        .child(item.value);
+                    lbl_row = lbl_row.child(self.parts.apply_part(DescriptionsPart::Label, lbl_cell, theme));
+                    val_row = val_row.child(self.parts.apply_part(DescriptionsPart::Content, val_cell, theme));
                 }
                 if has_next {
                     val_row = val_row.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
                 }
-                table = table.child(lbl_row).child(val_row);
+                table = table
+                    .child(self.parts.apply_part(DescriptionsPart::Row, lbl_row, theme))
+                    .child(self.parts.apply_part(DescriptionsPart::Row, val_row, theme));
             } else {
                 let mut r = row().w_full().items_stretch();
                 for (ci, (item, sp)) in r_items.into_iter().enumerate() {
                     if self.bordered {
-                        let lbl_w = if self.column == 1 { 160.0 } else { 132.0 };
+                        let val_grow = (sp.saturating_mul(2).saturating_sub(1)).max(1) as f32;
                         let lbl = col()
-                            .w(lbl_w)
+                            .w(0.0)
+                            .grow(1.0)
+                            .min_w(0.0)
+                            .clip_x()
                             .px(cell_px)
                             .py(cell_py)
                             .fill(theme.color_fill_alter)
@@ -258,410 +408,70 @@ impl Descriptions {
                             );
                         let val = col()
                             .w(0.0)
-                            .grow(1.0)
+                            .grow(val_grow)
                             .min_w(0.0)
+                            .clip_x()
                             .px(cell_px)
                             .py(cell_py)
-                            .child(item.value);
-                        r = r.child(row().w(0.0).grow(sp as f32).min_w(0.0).items_stretch().child(lbl).child(val));
-                    } else if self.layout == DescriptionsLayout::Vertical {
-                        r = r.child(
-                            col()
-                                .w(0.0)
-                                .grow(sp as f32)
-                                .min_w(0.0)
-                                .py(cell_py * 0.65)
-                                .pr(16.0)
-                                .gap(4.0)
-                                .child(
-                                    text(item.label)
-                                        .font(theme.font_base())
-                                        .color(theme.color_text_tertiary)
-                                        .selectable(true)
-                                        .selection_color(sel_tint),
-                                )
-                                .child(item.value),
-                        );
-                    } else {
-                        let lbl_txt = if self.colon { format!("{}:", item.label) } else { item.label };
+                            .child(item.value.w_full().min_w(0.0));
                         r = r.child(
                             row()
                                 .w(0.0)
                                 .grow(sp as f32)
                                 .min_w(0.0)
+                                .items_stretch()
+                                .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))
+                                .child(self.parts.apply_part(DescriptionsPart::Content, val, theme)),
+                        );
+                    } else if self.layout == DescriptionsLayout::Vertical {
+                        let lbl = text(item.label)
+                            .font(theme.font_base())
+                            .color(theme.color_text_tertiary)
+                            .selectable(true)
+                            .selection_color(sel_tint);
+                        r = r.child(
+                            col()
+                                .w(0.0)
+                                .grow(sp as f32)
+                                .min_w(0.0)
+                                .clip_x()
+                                .py(cell_py * 0.65)
+                                .pr(16.0)
+                                .gap(4.0)
+                                .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))
+                                .child(self.parts.apply_part(DescriptionsPart::Content, item.value.w_full().min_w(0.0), theme)),
+                        );
+                    } else {
+                        let lbl_txt = if self.colon { format!("{}:", item.label) } else { item.label };
+                        let lbl = text(lbl_txt)
+                            .font(theme.font_base())
+                            .color(theme.color_text_tertiary)
+                            .selectable(true)
+                            .selection_color(sel_tint);
+                        r = r.child(
+                            row()
+                                .w(0.0)
+                                .grow(sp as f32)
+                                .min_w(0.0)
+                                .clip_x()
                                 .py(cell_py * 0.65)
                                 .pr(16.0)
                                 .gap(8.0)
                                 .items_start()
-                                .child(
-                                    text(lbl_txt)
-                                        .font(theme.font_base())
-                                        .color(theme.color_text_tertiary)
-                                        .selectable(true)
-                                        .selection_color(sel_tint),
-                                )
-                                .child(item.value.w(0.0).grow(1.0).min_w(0.0)),
+                                .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))
+                                .child(self.parts.apply_part(DescriptionsPart::Content, item.value.w(0.0).grow(1.0).min_w(0.0), theme)),
                         );
                     }
                 }
                 if self.bordered && has_next {
                     r = r.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
                 }
-                table = table.child(r);
+                table = table.child(self.parts.apply_part(DescriptionsPart::Row, r, theme));
             }
         }
 
-        root.child(table)
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Empty
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Ant Design `Empty` state placeholder with official vector illustration, custom image/icon, or no-description mode.
-pub struct Empty {
-    key: Option<String>,
-    description: Option<String>,
-    hide_description: bool,
-    simple: bool,
-    icon: Option<IconSource>,
-    custom_image: Option<El>,
-    footer: Option<El>,
-}
-
-impl Empty {
-    pub fn new() -> Self {
-        Self {
-            key: None,
-            description: None,
-            hide_description: false,
-            simple: false,
-            icon: None,
-            custom_image: None,
-            footer: None,
-        }
-    }
-
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn description(mut self, desc: impl Into<String>) -> Self {
-        self.description = Some(desc.into());
-        self.hide_description = false;
-        self
-    }
-
-    /// Hides the description line completely (official `Empty description={false}`).
-    pub fn no_description(mut self) -> Self {
-        self.hide_description = true;
-        self
-    }
-
-    pub fn simple(mut self, simple: bool) -> Self {
-        self.simple = simple;
-        self
-    }
-
-    /// Overrides the built-in vector illustration with a custom [`IconSource`].
-    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-
-    /// Overrides the built-in vector illustration with a custom element (`empty/demo/customize.tsx`).
-    pub fn image(mut self, custom: El) -> Self {
-        self.custom_image = Some(custom);
-        self
-    }
-
-    pub fn footer(mut self, el: El) -> Self {
-        self.footer = Some(el);
-        self
-    }
-
-    pub fn build(self, cx: &UiCtx) -> El {
-        let theme = cx.theme();
-        let illustration = if let Some(custom) = self.custom_image {
-            custom
-        } else if let Some(ic) = self.icon {
-            let sz = if self.simple { 40.0 } else { 64.0 };
-            AntIcon::new(ic)
-                .size(sz)
-                .color(theme.color_text_quaternary)
-                .build(cx)
-        } else {
-            let svg_icon = if self.simple {
-                crate::icons::empty_simple(theme.dark)
-            } else {
-                crate::icons::empty_default(theme.dark)
-            };
-            let (box_w, box_h, icon_sz) = if self.simple { (64.0, 41.0, 64.0) } else { (120.0, 100.0, 116.0) };
-            el().w(box_w).h(box_h).center().child(rune::icon(svg_icon, icon_sz))
-        };
-
-        let desc_text = if self.hide_description {
-            None
-        } else {
-            Some(
-                self.description
-                    .unwrap_or_else(|| cx.locale().empty.description.clone()),
-            )
-        };
-
-        let mut c = col()
-            .w_full()
-            .py(if self.simple { 16.0 } else { 32.0 })
-            .center()
-            .gap(8.0)
-            .child(illustration);
-        if let Some(desc) = desc_text {
-            c = c.child(
-                text(desc)
-                    .font(theme.font_base())
-                    .color(theme.color_text_tertiary)
-                    .selectable(true)
-                    .selection_color(theme.primary.base.alpha(0.22)),
-            );
-        }
-        if let Some(f) = self.footer {
-            c = c.child(el().pt(8.0).child(f));
-        }
-        if let Some(key) = self.key {
-            c = c.key(key);
-        }
-        c
-    }
-}
-
-impl Default for Empty {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Statistic & Countdown
-// ─────────────────────────────────────────────────────────────────────────────
-
-/// Formats a floating-point value with thousands grouping and decimal precision.
-pub fn format_statistic_number(val: f64, precision: usize) -> String {
-    let neg = val.is_sign_negative() && val != 0.0;
-    let abs = val.abs();
-    let formatted = format!("{abs:.precision$}");
-    let (int_part, frac_part) = match formatted.split_once('.') {
-        Some((i, f)) => (i, Some(f)),
-        None => (formatted.as_str(), None),
-    };
-    let mut grouped = String::with_capacity(int_part.len() + int_part.len() / 3);
-    for (idx, ch) in int_part.chars().rev().enumerate() {
-        if idx > 0 && idx % 3 == 0 {
-            grouped.push(',');
-        }
-        grouped.push(ch);
-    }
-    let grouped_int: String = grouped.chars().rev().collect();
-    let sign = if neg { "-" } else { "" };
-    match frac_part {
-        Some(f) if precision > 0 => format!("{sign}{grouped_int}.{f}"),
-        _ => format!("{sign}{grouped_int}"),
-    }
-}
-
-/// KPI numeric display (`Statistic`) with title, formatted value, prefix icon/text, suffix, and loading state.
-pub struct Statistic {
-    key: Option<String>,
-    title: String,
-    value: String,
-    value_color: Option<Color>,
-    prefix: Option<IconSource>,
-    prefix_text: Option<String>,
-    suffix: Option<String>,
-    loading: bool,
-}
-
-impl Statistic {
-    pub fn new(title: impl Into<String>, value: impl Into<String>) -> Self {
-        Self {
-            key: None,
-            title: title.into(),
-            value: value.into(),
-            value_color: None,
-            prefix: None,
-            prefix_text: None,
-            suffix: None,
-            loading: false,
-        }
-    }
-
-    pub fn number(title: impl Into<String>, value: f64, precision: usize) -> Self {
-        Self::new(title, format_statistic_number(value, precision))
-    }
-
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn value_color(mut self, c: Color) -> Self {
-        self.value_color = Some(c);
-        self
-    }
-
-    pub fn prefix(mut self, icon: impl Into<IconSource>) -> Self {
-        self.prefix = Some(icon.into());
-        self
-    }
-
-    pub fn prefix_text(mut self, prefix: impl Into<String>) -> Self {
-        self.prefix_text = Some(prefix.into());
-        self
-    }
-
-    pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
-        self.suffix = Some(suffix.into());
-        self
-    }
-
-    pub fn loading(mut self, loading: bool) -> Self {
-        self.loading = loading;
-        self
-    }
-
-    pub fn build(self, cx: &UiCtx) -> El {
-        let theme = cx.theme();
-        let fg = self.value_color.unwrap_or(theme.color_text);
-        let sel_tint = theme.primary.base.alpha(0.22);
-        let val_node = if self.loading {
-            el().w(96.0).h(26.0).mt(3.0).radius(theme.border_radius_sm).fill(theme.color_fill_secondary)
-        } else {
-            let mut val_row = row().center_y().gap(4.0);
-            if let Some(ic) = self.prefix {
-                val_row = val_row.child(AntIcon::new(ic).size(20.0).color(fg).build(cx));
-            }
-            if let Some(pt) = self.prefix_text {
-                val_row = val_row.child(
-                    text(pt)
-                        .font(theme.font_lg())
-                        .color(fg)
-                        .selectable(true)
-                        .selection_color(sel_tint),
-                );
-            }
-            val_row = val_row.child(
-                text(self.value)
-                    .font(rune::TextStyle::new(theme.font_size_heading_3, 600.0).lh(32.0))
-                    .color(fg)
-                    .selectable(true)
-                    .selection_color(sel_tint),
-            );
-            if let Some(suf) = self.suffix {
-                val_row = val_row.child(
-                    text(suf)
-                        .font(theme.font_lg())
-                        .color(fg)
-                        .selectable(true)
-                        .selection_color(sel_tint),
-                );
-            }
-            val_row
-        };
-
-        let mut c = col()
-            .gap(4.0)
-            .selection_group(true)
-            .child(
-                text(self.title)
-                    .font(theme.font_base())
-                    .color(theme.color_text_tertiary)
-                    .selectable(true)
-                    .selection_color(sel_tint),
-            )
-            .child(val_node);
-        if let Some(key) = self.key {
-            c = c.key(key);
-        }
-        c
-    }
-}
-
-/// `Statistic.Countdown`: formats `remaining_secs` as `HH:MM:SS` or `D 天 HH 时 mm 分 ss 秒`.
-pub struct Countdown {
-    key: Option<String>,
-    title: String,
-    remaining_secs: u64,
-    value_color: Option<Color>,
-    prefix: Option<IconSource>,
-    suffix: Option<String>,
-    day_format: bool,
-}
-
-impl Countdown {
-    pub fn new(title: impl Into<String>, remaining_secs: u64) -> Self {
-        Self {
-            key: None,
-            title: title.into(),
-            remaining_secs,
-            value_color: None,
-            prefix: None,
-            suffix: None,
-            day_format: false,
-        }
-    }
-
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn value_color(mut self, c: Color) -> Self {
-        self.value_color = Some(c);
-        self
-    }
-
-    pub fn prefix(mut self, icon: impl Into<IconSource>) -> Self {
-        self.prefix = Some(icon.into());
-        self
-    }
-
-    pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
-        self.suffix = Some(suffix.into());
-        self
-    }
-
-    /// Formats duration with explicit `D 天 HH 时 mm 分 ss 秒` labels.
-    pub fn day_format(mut self, day_format: bool) -> Self {
-        self.day_format = day_format;
-        self
-    }
-
-    pub fn build(self, cx: &UiCtx) -> El {
-        let days = self.remaining_secs / 86_400;
-        let hrs = (self.remaining_secs % 86_400) / 3600;
-        let mins = (self.remaining_secs % 3600) / 60;
-        let secs = self.remaining_secs % 60;
-        let formatted = if self.day_format {
-            format!("{days} 天 {hrs:02} 时 {mins:02} 分 {secs:02} 秒")
-        } else if days > 0 {
-            format!("{days}d {hrs:02}:{mins:02}:{secs:02}")
-        } else {
-            format!("{hrs:02}:{mins:02}:{secs:02}")
-        };
-        let mut st = Statistic::new(self.title, formatted);
-        if let Some(k) = self.key {
-            st = st.key(k);
-        }
-        if let Some(c) = self.value_color {
-            st = st.value_color(c);
-        }
-        if let Some(ic) = self.prefix {
-            st = st.prefix(ic);
-        }
-        if let Some(s) = self.suffix {
-            st = st.suffix(s);
-        }
-        st.build(cx)
+        let table = self.parts.apply_part(DescriptionsPart::Table, table, theme);
+        let root = self.parts.apply_part(DescriptionsPart::Root, root.child(table), theme);
+        self.parts.apply_root(root, theme)
     }
 }

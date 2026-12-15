@@ -1,15 +1,35 @@
-//! Ant Design `FloatButton` and `FloatButtonGroup` (`General`).
+//! Ant Design `FloatButton` and `FloatButtonGroup` (`General`) with 1:1 `draggable` + Escape
+//! rollback, `CircularArc` progress ring, `FloatGroupTrigger` (`Click` / `Hover`), animated
+//! expand/collapse motion, `BackTop` visibility height, and `FloatButtonPart` overrides.
 
-use rune::{Color, Cursor, El, col, el, row, text};
+use rune::{Color, Cursor, Drag, El, Phase, Transition, Tx, col, el, row, text};
 use rune_headless::Acts;
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
+use crate::theme::AntTheme;
 
-/// Private store key payload for uncontrolled `FloatButtonGroup` open state in `WidgetStore`.
+/// Semantic sub-part keys for customizing `FloatButton` and `FloatButtonGroup`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FloatButtonPart {
+    Root,
+    Body,
+    Icon,
+    Description,
+    Badge,
+    Progress,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct FloatGroupOpenState(bool);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct FloatDragPos {
+    x: f32,
+    y: f32,
+    dragging: bool,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FloatButtonType {
@@ -35,6 +55,14 @@ pub enum FloatButtonPlacement {
     Left,
 }
 
+/// Activation mode for [`FloatButtonGroup`] menu expansion (`Click` or `Hover`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FloatGroupTrigger {
+    #[default]
+    Click,
+    Hover,
+}
+
 /// Floating action button anchored to a corner of the viewport or container.
 pub struct FloatButton {
     key: Option<String>,
@@ -49,10 +77,14 @@ pub struct FloatButton {
     badge_color: Option<Color>,
     disabled: bool,
     flat: bool,
+    draggable: bool,
     progress: Option<f32>,
+    visibility_height: Option<f32>,
+    scroll_offset: Option<f32>,
     right: Option<f32>,
     bottom: Option<f32>,
     acts: Acts,
+    parts: PartModifiers<FloatButtonPart>,
 }
 
 impl FloatButton {
@@ -70,10 +102,14 @@ impl FloatButton {
             badge_color: None,
             disabled: false,
             flat: false,
+            draggable: false,
             progress: None,
+            visibility_height: None,
+            scroll_offset: None,
             right: None,
             bottom: None,
             acts: Acts::new(),
+            parts: PartModifiers::new(),
         }
     }
 
@@ -84,46 +120,14 @@ impl FloatButton {
             .tooltip("Back to top")
     }
 
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    pub fn button_type(mut self, ty: FloatButtonType) -> Self {
-        self.button_type = ty;
-        self
-    }
-
-    pub fn primary(mut self) -> Self {
-        self.button_type = FloatButtonType::Primary;
-        self
-    }
-
-    pub fn shape(mut self, shape: FloatButtonShape) -> Self {
-        self.shape = shape;
-        self
-    }
-
-    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-
-    pub fn description(mut self, desc: impl Into<String>) -> Self {
-        self.description = Some(desc.into());
-        self
-    }
-
-    /// Ant Design v6 canonical alias for `description` (`<FloatButton content="..." />`).
-    pub fn content(mut self, text: impl Into<String>) -> Self {
-        self.description = Some(text.into());
-        self
-    }
-
-    pub fn tooltip(mut self, tip: impl Into<String>) -> Self {
-        self.tooltip = Some(tip.into());
-        self
-    }
+    pub fn key(mut self, key: impl Into<String>) -> Self { self.key = Some(key.into()); self }
+    pub fn button_type(mut self, ty: FloatButtonType) -> Self { self.button_type = ty; self }
+    pub fn primary(mut self) -> Self { self.button_type = FloatButtonType::Primary; self }
+    pub fn shape(mut self, shape: FloatButtonShape) -> Self { self.shape = shape; self }
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self { self.icon = Some(icon.into()); self }
+    pub fn description(mut self, desc: impl Into<String>) -> Self { self.description = Some(desc.into()); self }
+    pub fn content(mut self, text: impl Into<String>) -> Self { self.description = Some(text.into()); self }
+    pub fn tooltip(mut self, tip: impl Into<String>) -> Self { self.tooltip = Some(tip.into()); self }
 
     pub fn badge(mut self, count: u32) -> Self {
         self.badge_count = Some(count);
@@ -131,60 +135,45 @@ impl FloatButton {
         self
     }
 
-    /// Displays a compact indicator dot badge (matching `badge={{ dot: true }}`).
-    pub fn badge_dot(mut self, dot: bool) -> Self {
-        self.badge_dot = dot;
-        self
-    }
+    pub fn badge_dot(mut self, dot: bool) -> Self { self.badge_dot = dot; self }
+    pub fn badge_overflow(mut self, max: u32) -> Self { self.badge_overflow = max; self }
+    pub fn badge_color(mut self, color: Color) -> Self { self.badge_color = Some(color); self }
+    pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    pub fn flat(mut self, flat: bool) -> Self { self.flat = flat; self }
 
-    /// Overflow threshold for numeric badges (default `99`, displaying `99+`).
-    pub fn badge_overflow(mut self, max: u32) -> Self {
-        self.badge_overflow = max;
-        self
-    }
-
-    /// Custom badge fill color (matching `badge={{ color }}`).
-    pub fn badge_color(mut self, color: Color) -> Self {
-        self.badge_color = Some(color);
-        self
-    }
-
-    /// Disables the floating button (Ant Design v6.4 `disabled`).
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Suppresses individual elevation shadow and outer border (for seamless placement inside `FloatButtonGroup::static_group`).
-    pub fn flat(mut self, flat: bool) -> Self {
-        self.flat = flat;
-        self
-    }
+    /// Enables 1:1 pointer dragging with Escape cancellation rollback (`float-button/demo/draggable.tsx`).
+    pub fn draggable(mut self, draggable: bool) -> Self { self.draggable = draggable; self }
 
     /// Renders a scroll-progress ring perimeter on `BackTop` (`0.0..=1.0`, Ant Design v6.6 `showProgress`).
-    pub fn progress(mut self, ratio: f32) -> Self {
-        self.progress = Some(ratio.clamp(0.0, 1.0));
-        self
-    }
+    pub fn progress(mut self, ratio: f32) -> Self { self.progress = Some(ratio.clamp(0.0, 1.0)); self }
 
-    pub fn pinned(mut self, right: f32, bottom: f32) -> Self {
-        self.right = Some(right);
-        self.bottom = Some(bottom);
-        self
-    }
+    /// Scroll threshold above which `BackTop` renders (`float-button/demo/back-top.tsx`, default `400.0`).
+    pub fn visibility_height(mut self, px: f32) -> Self { self.visibility_height = Some(px.max(0.0)); self }
 
-    pub fn on_press<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
-        self.acts.press(f);
-        self
-    }
+    /// Supplies current scroll offset so `BackTop` hides when `offset < visibility_height`.
+    pub fn scroll_offset(mut self, offset: f32) -> Self { self.scroll_offset = Some(offset.max(0.0)); self }
 
-    pub fn on_press_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut rune::Tx) + 'static) -> Self {
-        self.acts.press_tx(f);
+    pub fn pinned(mut self, right: f32, bottom: f32) -> Self { self.right = Some(right); self.bottom = Some(bottom); self }
+    pub fn on_press<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self { self.acts.press(f); self }
+    pub fn on_press_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self { self.acts.press_tx(f); self }
+    pub fn parts(mut self, parts: PartModifiers<FloatButtonPart>) -> Self { self.parts = parts; self }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_root(f); self }
+    pub fn map_part(mut self, part: FloatButtonPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f);
         self
     }
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        if let (Some(vis_h), Some(cur_off)) = (self.visibility_height, self.scroll_offset) {
+            if cur_off < vis_h {
+                return el().w(0.0).h(0.0);
+            }
+        }
+
         let size = 40.0;
         let radius = if self.flat {
             0.0
@@ -213,6 +202,15 @@ impl FloatButton {
             }
         };
 
+        let drag_key = self.key.clone().unwrap_or_else(|| "float-button".to_owned());
+        let drag_pos = if self.draggable {
+            store
+                .get::<FloatDragPos>(scope, &drag_key)
+                .unwrap_or_default()
+        } else {
+            FloatDragPos::default()
+        };
+
         let mut btn = col()
             .role("button")
             .w(size)
@@ -228,7 +226,11 @@ impl FloatButton {
         if !self.disabled {
             btn = btn
                 .hover_fill(hover_bg)
-                .cursor(Cursor::Pointer)
+                .cursor(if self.draggable {
+                    if drag_pos.dragging { Cursor::Grabbing } else { Cursor::Grab }
+                } else {
+                    Cursor::Pointer
+                })
                 .focus_ring(3.0, 1.0, theme.primary.border);
         } else {
             btn = btn.disabled(true).cursor(Cursor::NotAllowed);
@@ -256,7 +258,7 @@ impl FloatButton {
                     },
                 )
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
-                btn = btn.child(arc);
+                btn = btn.child(self.parts.apply_part(FloatButtonPart::Progress, arc, theme));
             } else {
                 let ring_c = if ratio > 0.01 {
                     theme.primary.base
@@ -287,30 +289,38 @@ impl FloatButton {
         }
 
         if let Some(custom_ic) = self.icon {
-            btn = btn.child(AntIcon::new(custom_ic).size(18.0).color(fg).build(cx));
+            let ic_el = AntIcon::new(custom_ic).size(18.0).color(fg).build(cx);
+            btn = btn.child(self.parts.apply_part(FloatButtonPart::Icon, ic_el, theme));
         } else if self.description.is_none() {
-            btn = btn.child(AntIcon::new(default_ic).size(18.0).color(fg).build(cx));
+            let ic_el = AntIcon::new(default_ic).size(18.0).color(fg).build(cx);
+            btn = btn.child(self.parts.apply_part(FloatButtonPart::Icon, ic_el, theme));
         }
         if let Some(desc) = self.description {
-            btn = btn.child(
-                text(desc)
-                    .font(rune::TextStyle::new(11.0, 400.0).lh(13.0))
-                    .color(fg),
-            );
+            let desc_el = text(desc)
+                .font(rune::TextStyle::new(11.0, 400.0).lh(13.0))
+                .color(fg);
+            btn = btn.child(self.parts.apply_part(FloatButtonPart::Description, desc_el, theme));
         }
 
+        let btn = self.parts.apply_part(FloatButtonPart::Body, btn, theme);
         let mut out = self.acts.apply(btn, !self.disabled);
         let badge_bg = self.badge_color.unwrap_or(theme.error.base);
         if self.badge_dot {
+            let dot_inner = el().w(6.0).h(6.0).radius(3.0).fill(badge_bg);
             let dot = el()
-                .key(format!("{}-badge-dot", self.key.as_deref().unwrap_or("fb")))
+                .key(format!("{drag_key}-badge-dot"))
                 .w(8.0)
                 .h(8.0)
                 .radius(4.0)
-                .fill(badge_bg)
-                .border(1.0, theme.color_bg_container)
-                .pin(None, Some(-1.0), Some(-1.0), None);
-            out = el().w_fit().h_fit().child(out).child(dot);
+                .fill(theme.color_bg_container)
+                .center()
+                .pin(None, Some(-1.0), Some(-1.0), None)
+                .child(dot_inner);
+            out = el()
+                .w_fit()
+                .h_fit()
+                .child(out)
+                .child(self.parts.apply_part(FloatButtonPart::Badge, dot, theme));
         } else if let Some(count) = self.badge_count {
             let badge_txt = if count > self.badge_overflow {
                 format!("{}+", self.badge_overflow)
@@ -318,7 +328,7 @@ impl FloatButton {
                 count.to_string()
             };
             let dot = el()
-                .key(format!("{}-badge", self.key.as_deref().unwrap_or("fb")))
+                .key(format!("{drag_key}-badge"))
                 .px(5.0)
                 .h(18.0)
                 .min_w(18.0)
@@ -332,12 +342,54 @@ impl FloatButton {
                         .font(rune::TextStyle::new(11.0, 500.0).lh(14.0))
                         .color(theme.color_text_light_solid),
                 );
-            out = el().w_fit().h_fit().child(out).child(dot);
+            out = el()
+                .w_fit()
+                .h_fit()
+                .child(out)
+                .child(self.parts.apply_part(FloatButtonPart::Badge, dot, theme));
         }
+
+        if self.draggable && !self.disabled {
+            let st_d = store.clone();
+            let sc_d = scope.to_owned();
+            let k_d = drag_key.clone();
+            let cur_x = drag_pos.x;
+            let cur_y = drag_pos.y;
+            out = out
+                .offset(drag_pos.x, drag_pos.y)
+                .on_drag_handler(rune::DragHandler::from_erased(move |_, d: &mut Drag, tx: &mut Tx| {
+                    match d.phase {
+                        Phase::Down => {
+                            d.set_data_rect([cur_x, cur_y, 0.0, 0.0]);
+                            st_d.update(&sc_d, &k_d, FloatDragPos::default, |p| p.dragging = true);
+                        }
+                        Phase::Move => {
+                            let [sx, sy, _, _] = d.data_rect();
+                            tx.instant();
+                            st_d.update(&sc_d, &k_d, FloatDragPos::default, |p| {
+                                p.x = sx + d.dx;
+                                p.y = sy + d.dy;
+                            });
+                        }
+                        Phase::Up => {
+                            let [sx, sy, _, _] = d.data_rect();
+                            let cancelled = d.cancelled();
+                            st_d.update(&sc_d, &k_d, FloatDragPos::default, |p| {
+                                if cancelled {
+                                    p.x = sx;
+                                    p.y = sy;
+                                }
+                                p.dragging = false;
+                            });
+                        }
+                    }
+                }));
+        }
+
         if let (Some(r), Some(b)) = (self.right, self.bottom) {
-            out = out.pin(None, None, Some(r), Some(b));
+            out = el().pin(None, None, Some(r), Some(b)).child(out);
         }
-        out
+        self.parts.apply_root(out, theme)
     }
 }
 
@@ -347,7 +399,8 @@ impl Default for FloatButton {
     }
 }
 
-/// Collapsible stack (or static grouped container) of `FloatButton` items.
+/// Collapsible stack (or static grouped container) of `FloatButton` items with smooth motion
+/// expand/collapse and `Click` / `Hover` activation.
 pub struct FloatButtonGroup {
     key: String,
     open: Option<bool>,
@@ -355,12 +408,14 @@ pub struct FloatButtonGroup {
     shape: FloatButtonShape,
     button_type: FloatButtonType,
     placement: FloatButtonPlacement,
+    trigger: FloatGroupTrigger,
     right: Option<f32>,
     bottom: Option<f32>,
     items: Vec<El>,
     trigger_icon: IconSource,
     close_icon: IconSource,
     on_toggle: Option<rune::TxHandler>,
+    parts: PartModifiers<FloatButtonPart>,
 }
 
 impl FloatButtonGroup {
@@ -372,65 +427,35 @@ impl FloatButtonGroup {
             shape: FloatButtonShape::Circle,
             button_type: FloatButtonType::Primary,
             placement: FloatButtonPlacement::Top,
+            trigger: FloatGroupTrigger::Click,
             right: None,
             bottom: None,
             items: Vec::new(),
             trigger_icon: (&crate::icons::MORE).into(),
             close_icon: (&crate::icons::CLOSE).into(),
             on_toggle: None,
+            parts: PartModifiers::new(),
         }
     }
 
-    pub fn open(mut self, open: bool) -> Self {
-        self.open = Some(open);
-        self
-    }
-
-    /// Renders a static grouped pill of float buttons without a menu trigger (matching `<FloatButton.Group>`).
-    pub fn static_group(mut self, is_static: bool) -> Self {
-        self.static_group = is_static;
-        self
-    }
-
-    pub fn shape(mut self, shape: FloatButtonShape) -> Self {
-        self.shape = shape;
-        self
-    }
-
-    pub fn button_type(mut self, ty: FloatButtonType) -> Self {
-        self.button_type = ty;
-        self
-    }
-
-    /// Direction in which menu items expand (`Top`, `Right`, `Bottom`, `Left`).
-    pub fn placement(mut self, placement: FloatButtonPlacement) -> Self {
-        self.placement = placement;
-        self
-    }
-
-    pub fn pinned(mut self, right: f32, bottom: f32) -> Self {
-        self.right = Some(right);
-        self.bottom = Some(bottom);
-        self
-    }
-
-    pub fn trigger_icon(mut self, icon: impl Into<IconSource>) -> Self {
-        self.trigger_icon = icon.into();
-        self
-    }
-
-    pub fn close_icon(mut self, icon: impl Into<IconSource>) -> Self {
-        self.close_icon = icon.into();
-        self
-    }
-
-    pub fn item(mut self, el: El) -> Self {
-        self.items.push(el);
-        self
-    }
-
+    pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
+    pub fn static_group(mut self, is_static: bool) -> Self { self.static_group = is_static; self }
+    pub fn shape(mut self, shape: FloatButtonShape) -> Self { self.shape = shape; self }
+    pub fn button_type(mut self, ty: FloatButtonType) -> Self { self.button_type = ty; self }
+    pub fn placement(mut self, placement: FloatButtonPlacement) -> Self { self.placement = placement; self }
+    pub fn trigger(mut self, trigger: FloatGroupTrigger) -> Self { self.trigger = trigger; self }
+    pub fn pinned(mut self, right: f32, bottom: f32) -> Self { self.right = Some(right); self.bottom = Some(bottom); self }
+    pub fn trigger_icon(mut self, icon: impl Into<IconSource>) -> Self { self.trigger_icon = icon.into(); self }
+    pub fn close_icon(mut self, icon: impl Into<IconSource>) -> Self { self.close_icon = icon.into(); self }
+    pub fn item(mut self, el: El) -> Self { self.items.push(el); self }
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
+        self
+    }
+    pub fn parts(mut self, parts: PartModifiers<FloatButtonPart>) -> Self { self.parts = parts; self }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self { self.parts.push_root(f); self }
+    pub fn map_part(mut self, part: FloatButtonPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f);
         self
     }
 
@@ -467,7 +492,7 @@ impl FloatButtonGroup {
             if let (Some(r), Some(b)) = (self.right, self.bottom) {
                 pill = pill.pin(None, None, Some(r), Some(b));
             }
-            return pill;
+            return self.parts.apply_root(pill, theme);
         }
 
         let is_open = if let Some(controlled_val) = self.open {
@@ -484,11 +509,7 @@ impl FloatButtonGroup {
             .key(format!("{}/trigger", self.key))
             .shape(self.shape)
             .button_type(self.button_type)
-            .icon(if is_open {
-                self.close_icon
-            } else {
-                self.trigger_icon
-            });
+            .icon(if is_open { self.close_icon } else { self.trigger_icon });
 
         let store = cx.store().clone();
         let scope = cx.scope().to_owned();
@@ -505,58 +526,92 @@ impl FloatButtonGroup {
                 h.call(s, tx);
             }
         });
-        trigger = FloatButton {
-            acts: {
-                let mut a = Acts::new();
-                a.press_handler(toggle_handler);
-                a
-            },
-            ..trigger
-        };
+        if self.trigger == FloatGroupTrigger::Click {
+            trigger = FloatButton {
+                acts: {
+                    let mut a = Acts::new();
+                    a.press_handler(toggle_handler);
+                    a
+                },
+                ..trigger
+            };
+        }
         let trigger_el = trigger.build(cx);
+
+        let (ox, oy) = match self.placement {
+            FloatButtonPlacement::Top => (0.0, 12.0),
+            FloatButtonPlacement::Bottom => (0.0, -12.0),
+            FloatButtonPlacement::Left => (12.0, 0.0),
+            FloatButtonPlacement::Right => (-12.0, 0.0),
+        };
+        let motion_items: Vec<El> = self
+            .items
+            .into_iter()
+            .enumerate()
+            .map(|(i, item)| {
+                let mut wrapped = el().key(format!("{}/item/{i}", self.key)).w_fit().h_fit().child(item);
+                if theme.motion {
+                    wrapped = wrapped.transition(
+                        Transition::offset(ox, oy)
+                            .combined(Transition::scale(0.88))
+                            .combined(Transition::opacity()),
+                    );
+                }
+                wrapped
+            })
+            .collect();
+
+        let item_group = |horizontal: bool| {
+            let mut g = if horizontal { row() } else { col() }
+                .key(format!("{}/menu", self.key))
+                .gap(10.0)
+                .items_center()
+                .children(motion_items);
+            if theme.motion {
+                g = g.child_exit(
+                    Transition::offset(ox, oy)
+                        .combined(Transition::scale(0.85))
+                        .combined(Transition::opacity()),
+                );
+            }
+            g
+        };
 
         let mut stack = match self.placement {
             FloatButtonPlacement::Top => {
                 let mut c = col().key(self.key.clone()).gap(10.0).items_center();
-                if is_open {
-                    c = c.children(self.items);
-                }
+                if is_open { c = c.child(item_group(false)); }
                 c.child(trigger_el)
             }
             FloatButtonPlacement::Bottom => {
-                let mut c = col()
-                    .key(self.key.clone())
-                    .gap(10.0)
-                    .items_center()
-                    .child(trigger_el);
-                if is_open {
-                    c = c.children(self.items);
-                }
+                let mut c = col().key(self.key.clone()).gap(10.0).items_center().child(trigger_el);
+                if is_open { c = c.child(item_group(false)); }
                 c
             }
             FloatButtonPlacement::Left => {
                 let mut r = row().key(self.key.clone()).gap(10.0).center_y();
-                if is_open {
-                    r = r.children(self.items);
-                }
+                if is_open { r = r.child(item_group(true)); }
                 r.child(trigger_el)
             }
             FloatButtonPlacement::Right => {
-                let mut r = row()
-                    .key(self.key.clone())
-                    .gap(10.0)
-                    .center_y()
-                    .child(trigger_el);
-                if is_open {
-                    r = r.children(self.items);
-                }
+                let mut r = row().key(self.key.clone()).gap(10.0).center_y().child(trigger_el);
+                if is_open { r = r.child(item_group(true)); }
                 r
             }
         };
 
+        if self.trigger == FloatGroupTrigger::Hover && !controlled {
+            let st_h = cx.store().clone();
+            let sc_h = cx.scope().to_owned();
+            let k_h = self.key.clone();
+            stack = stack.on_hover_change_any(move |hovered, _| {
+                st_h.set(&sc_h, &k_h, FloatGroupOpenState(hovered));
+            });
+        }
+
         if let (Some(r), Some(b)) = (self.right, self.bottom) {
             stack = stack.pin(None, None, Some(r), Some(b));
         }
-        stack
+        self.parts.apply_root(stack, theme)
     }
 }

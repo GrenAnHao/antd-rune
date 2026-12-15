@@ -1,19 +1,34 @@
-//! Ant Design `Tag` and `CheckableTag` (`Data Display`) with v6 variants, icons, disabled state,
-//! and uncontrolled toggle/close fallback.
+//! Ant Design `Tag`, `CheckableTag`, and `TagGroup` (`Data Display`) with v6 variants, icons,
+//! disabled state, animated add/close transitions, 1:1 drag-reorder with Escape rollback,
+//! and semantic `TagPart` overrides.
 
-use rune::{Color, Cursor, El, Tx, el, row, text};
+use rune::{Color, Cursor, El, Transition, Tx, el, row, text};
 use rune_headless::Acts;
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
+use crate::theme::AntTheme;
 use crate::types::{PresetColor, relative_luminance};
+
+#[path = "tag_group.rs"]
+mod tag_group;
+pub use tag_group::{TagGroup, TagGroupItem};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct TagClosedState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct CheckableTagState(bool);
+
+/// Semantic sub-part keys for customizing `Tag` and `CheckableTag`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TagPart {
+    Root,
+    Icon,
+    Label,
+    Close,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TagColor {
@@ -36,7 +51,8 @@ pub enum TagVariant {
     Solid,
 }
 
-/// Ant Design categorical `Tag` supporting 13 presets, semantic statuses, icons, disabled state, and close `×`.
+/// Ant Design categorical `Tag` supporting 13 presets, semantic statuses, icons, disabled state,
+/// click/dashed-add mode, close `×`, animated presence, and `TagPart` customization.
 pub struct Tag {
     key: Option<String>,
     label: String,
@@ -46,11 +62,17 @@ pub struct Tag {
     variant: Option<TagVariant>,
     disabled: bool,
     block: bool,
+    dashed: bool,
+    href_style: bool,
+    animated: bool,
     icon: Option<IconSource>,
     icon_spin: bool,
     closable: bool,
     close_icon: Option<IconSource>,
+    close_label: Option<String>,
     on_close: Option<rune::TxHandler>,
+    on_press: Option<rune::TxHandler>,
+    parts: PartModifiers<TagPart>,
 }
 
 impl Tag {
@@ -64,11 +86,17 @@ impl Tag {
             variant: None,
             disabled: false,
             block: false,
+            dashed: false,
+            href_style: false,
+            animated: false,
             icon: None,
             icon_spin: false,
             closable: false,
             close_icon: None,
+            close_label: None,
             on_close: None,
+            on_press: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -113,6 +141,24 @@ impl Tag {
         self
     }
 
+    /// Dashed surface styling matching `+ New Tag` trigger (`tag/demo/control.tsx`).
+    pub fn dashed(mut self, dashed: bool) -> Self {
+        self.dashed = dashed;
+        self
+    }
+
+    /// Link-style tag cursor & decoration (`tag/demo/basic.tsx`).
+    pub fn href_style(mut self, is_link: bool) -> Self {
+        self.href_style = is_link;
+        self
+    }
+
+    /// Enables smooth scale+fade entrance transition (`tag/demo/animation.tsx`).
+    pub fn animated(mut self, animated: bool) -> Self {
+        self.animated = animated;
+        self
+    }
+
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
         self
@@ -137,9 +183,47 @@ impl Tag {
         self
     }
 
+    /// Customizes the tag close button with a text label (`tag/demo/customize.tsx`).
+    pub fn close_label(mut self, label: impl Into<String>) -> Self {
+        self.closable = true;
+        self.close_label = Some(label.into());
+        self
+    }
+
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.closable = true;
         self.on_close = Some(rune::TxHandler::new(f));
+        self
+    }
+
+    pub fn on_close_handler(mut self, h: rune::TxHandler) -> Self {
+        self.closable = true;
+        self.on_close = Some(h);
+        self
+    }
+
+    /// Makes the whole tag interactive on press (useful for `+ New Tag` or link tags).
+    pub fn on_press<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.on_press = Some(rune::TxHandler::new(f));
+        self
+    }
+
+    pub fn parts(mut self, parts: PartModifiers<TagPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f);
+        self
+    }
+
+    pub fn map_part(
+        mut self,
+        part: TagPart,
+        f: impl Fn(El, &AntTheme) -> El + 'static,
+    ) -> Self {
+        self.parts.push_part(part, f);
         self
     }
 
@@ -177,6 +261,8 @@ impl Tag {
                 theme.color_border,
                 theme.color_text_disabled,
             )
+        } else if self.dashed {
+            (theme.color_bg_container, theme.color_border, theme.color_text)
         } else {
             match self.color {
                 TagColor::Default => match effective_variant {
@@ -220,14 +306,22 @@ impl Tag {
                         (ramp.bg, ramp.border, ramp_fg(&ramp))
                     }
                 }
-                TagColor::Custom(c) => {
-                    let custom_fg = if relative_luminance(c) > 0.62 {
-                        theme.color_text
-                    } else {
-                        theme.color_text_light_solid
-                    };
-                    (c, c, custom_fg)
-                }
+                TagColor::Custom(c) => match effective_variant {
+                    TagVariant::Filled => {
+                        (c.alpha(0.14), Color::TRANSPARENT, c)
+                    }
+                    TagVariant::Outlined => {
+                        (c.alpha(0.08), c.alpha(0.45), c)
+                    }
+                    TagVariant::Solid => {
+                        let custom_fg = if relative_luminance(c) > 0.62 {
+                            theme.color_text
+                        } else {
+                            theme.color_text_light_solid
+                        };
+                        (c, c, custom_fg)
+                    }
+                },
             }
         };
 
@@ -248,23 +342,47 @@ impl Tag {
         }
         if self.disabled {
             tag = tag.cursor(Cursor::NotAllowed);
+        } else if self.on_press.is_some() || self.href_style {
+            tag = tag
+                .cursor(Cursor::Pointer)
+                .focusable(true)
+                .keyboard_focus_only()
+                .hover_fill(theme.color_fill_secondary);
+            if let Some(ph) = self.on_press {
+                tag = tag.on_press(ph);
+            }
         }
-        if show_border && !is_solid && !matches!(self.color, TagColor::Custom(_)) {
-            tag = tag.border(1.0, border_c).border_layout();
+        if self.dashed {
+            tag = tag.border(1.0, border_c).border_layout().border_dash(3.0, 2.0);
+        } else if show_border && (!is_solid || matches!(self.color, TagColor::Custom(_))) {
+            let show_custom_outline = matches!(self.color, TagColor::Custom(_))
+                && effective_variant == TagVariant::Outlined
+                && !self.solid;
+            if !matches!(self.color, TagColor::Custom(_)) || show_custom_outline {
+                tag = tag.border(1.0, border_c).border_layout();
+            }
         }
         if let Some(ic) = self.icon {
-            tag = tag.child(
-                AntIcon::new(ic)
-                    .size(12.0)
-                    .color(fg)
-                    .spin(self.icon_spin)
-                    .build(cx),
-            );
+            let ic_el = AntIcon::new(ic)
+                .size(12.0)
+                .color(fg)
+                .spin(self.icon_spin)
+                .build(cx);
+            tag = tag.child(self.parts.apply_part(TagPart::Icon, ic_el, theme));
         }
-        tag = tag.child(text(self.label).font(theme.font_sm()).color(fg));
+        let lbl_c = if self.href_style && !self.disabled {
+            theme.link.base
+        } else {
+            fg
+        };
+        let lbl_el = text(self.label).font(theme.font_sm()).color(lbl_c);
+        tag = tag.child(self.parts.apply_part(TagPart::Label, lbl_el, theme));
 
         if self.closable {
-            let is_solid_style = !self.disabled && (is_solid || matches!(self.color, TagColor::Custom(_)));
+            let is_solid_style = !self.disabled
+                && (is_solid
+                    || (matches!(self.color, TagColor::Custom(_))
+                        && effective_variant == TagVariant::Solid));
             let close_fg = if self.disabled {
                 theme.color_text_disabled
             } else if matches!(self.color, TagColor::Default) && !is_solid_style {
@@ -299,16 +417,16 @@ impl Tag {
                 .key(format!("{}-close", self.key.as_deref().unwrap_or("tag")))
                 .role("button")
                 .label(cx.locale().common.close.clone())
-                .w(14.0)
                 .h(14.0)
                 .radius(theme.border_radius_xs)
                 .center()
                 .focusable(!self.disabled)
                 .keyboard_focus_only();
-            let close_src = self
-                .close_icon
-                .unwrap_or_else(|| (&crate::icons::CLOSE).into());
-            let mut close_ic = AntIcon::new(close_src).size(10.0).color(close_fg);
+            if self.close_label.is_some() {
+                x = x.w_fit().px(3.0);
+            } else {
+                x = x.w(14.0);
+            }
             if self.disabled {
                 x = x.disabled(true).cursor(Cursor::NotAllowed);
             } else {
@@ -316,25 +434,45 @@ impl Tag {
                     .hover_group_pointer()
                     .hover_fill(close_hover_bg)
                     .cursor(Cursor::Pointer);
-                close_ic = close_ic.group_color(close_hover_fg);
                 if let Some(ch) = close_handler {
                     x = x.on_press(ch);
                 }
             }
-            tag = tag.child(x.child(close_ic.build(cx)));
+            let close_child = if let Some(lbl) = self.close_label {
+                text(lbl)
+                    .font(rune::TextStyle::new(11.0, 400.0).lh(14.0))
+                    .color(close_fg)
+            } else {
+                let close_src = self
+                    .close_icon
+                    .unwrap_or_else(|| (&crate::icons::CLOSE).into());
+                let mut close_ic = AntIcon::new(close_src).size(10.0).color(close_fg);
+                if !self.disabled {
+                    close_ic = close_ic.group_color(close_hover_fg);
+                }
+                close_ic.build(cx)
+            };
+            let close_el = self.parts.apply_part(TagPart::Close, x.child(close_child), theme);
+            tag = tag.child(close_el);
         }
-        tag
+
+        if self.animated && theme.motion {
+            tag = tag.transition(Transition::scale(0.8).combined(Transition::opacity()));
+        }
+        self.parts.apply_root(tag, theme)
     }
 }
 
-/// Interactive toggleable pill (`Tag.CheckableTag`) with uncontrolled fallback when `on_change` is omitted.
+/// Interactive toggleable pill (`Tag.CheckableTag`) supporting leading icon & uncontrolled fallback.
 pub struct CheckableTag {
     key: String,
     label: String,
     checked: bool,
     disabled: bool,
+    icon: Option<IconSource>,
     has_handler: bool,
     acts: Acts,
+    parts: PartModifiers<TagPart>,
 }
 
 impl CheckableTag {
@@ -344,8 +482,10 @@ impl CheckableTag {
             label: label.into(),
             checked,
             disabled: false,
+            icon: None,
             has_handler: false,
             acts: Acts::new(),
+            parts: PartModifiers::new(),
         }
     }
 
@@ -354,9 +494,19 @@ impl CheckableTag {
         self
     }
 
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.has_handler = true;
         self.acts.press(f);
+        self
+    }
+
+    pub fn parts(mut self, parts: PartModifiers<TagPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -378,11 +528,12 @@ impl CheckableTag {
         } else {
             (Color::TRANSPARENT, theme.color_text)
         };
+        let hover_fg = if is_checked { fg } else { theme.primary.base };
         let mut lbl = text(self.label.clone()).font(theme.font_sm()).color(fg);
         if !self.disabled {
-            lbl = lbl.group_color(if is_checked { fg } else { theme.primary.base });
+            lbl = lbl.group_color(hover_fg);
         }
-        let mut t = el()
+        let mut t = row()
             .key(self.key.clone())
             .role("checkbox")
             .label(self.label)
@@ -390,14 +541,22 @@ impl CheckableTag {
             .w_fit()
             .px(7.0)
             .h(22.0)
-            .center()
+            .gap(4.0)
+            .center_y()
             .radius(theme.border_radius_sm)
             .fill(bg)
             .focusable(!self.disabled)
-            .keyboard_focus_only()
-            .child(lbl);
+            .keyboard_focus_only();
+        if let Some(ic) = self.icon {
+            let mut ic_b = AntIcon::new(ic).size(12.0).color(fg);
+            if !self.disabled {
+                ic_b = ic_b.group_color(hover_fg);
+            }
+            t = t.child(self.parts.apply_part(TagPart::Icon, ic_b.build(cx), theme));
+        }
+        t = t.child(self.parts.apply_part(TagPart::Label, lbl, theme));
         if self.disabled {
-            return t.disabled(true).cursor(Cursor::NotAllowed);
+            return self.parts.apply_root(t.disabled(true).cursor(Cursor::NotAllowed), theme);
         }
         t = t
             .hover_group_pointer()
@@ -407,7 +566,7 @@ impl CheckableTag {
                 theme.color_fill_secondary
             })
             .cursor(Cursor::Pointer);
-        if self.has_handler {
+        let built = if self.has_handler {
             self.acts.apply(t, true)
         } else {
             let st = store.clone();
@@ -419,6 +578,7 @@ impl CheckableTag {
                     entry.0 = !entry.0;
                 });
             }))
-        }
+        };
+        self.parts.apply_root(built, theme)
     }
 }

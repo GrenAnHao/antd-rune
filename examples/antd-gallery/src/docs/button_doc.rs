@@ -461,6 +461,21 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         );
 
+    // ── Demo 13: 自定义禁用按钮背景色 (custom-disabled-bg.tsx) ──────────────
+    let demo_custom_disabled_bg = ConfigProvider::from_ctx(cx)
+        .button_default_bg_disabled(rgba(0, 0, 0, 0.1))
+        .button_dashed_bg_disabled(rgba(0, 0, 0, 0.4))
+        .render_ctx(cx, |scx| {
+            row()
+                .w_full()
+                .flex_wrap()
+                .gap(8.0)
+                .center_y()
+                .child(Button::new("Primary Button").key("btn-cdb-primary").primary().disabled(true).build(scx))
+                .child(Button::new("Default Button").key("btn-cdb-default").disabled(true).build(scx))
+                .child(Button::new("Dashed Button").key("btn-cdb-dashed").dashed().disabled(true).build(scx))
+        });
+
     let demos = vec![
         CodeBoxSpec::new(
             "button-sugar",
@@ -555,6 +570,13 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             "默认点击触发柔和外扩的高斯弥散波纹；可通过 .wave(false) 关闭指定按钮的点击波纹。",
             "Button::new(\"Disabled Wave\").primary().wave(false).build(&theme)\nButton::new(\"Default Wave\").primary().build(&theme)",
             demo_wave,
+        ),
+        CodeBoxSpec::new(
+            "button-custom-disabled-bg",
+            "自定义禁用背景色",
+            "通过 ConfigProvider 配置 button_default_bg_disabled 与 button_dashed_bg_disabled 覆盖禁用态按钮背景与描边。",
+            "ConfigProvider::from_ctx(cx)\n    .button_default_bg_disabled(rgba(0, 0, 0, 0.1))\n    .button_dashed_bg_disabled(rgba(0, 0, 0, 0.4))\n    .render_ctx(cx, |scx| Button::new(\"Dashed\").dashed().disabled(true).build(scx))",
+            demo_custom_disabled_bg,
         ),
     ];
 

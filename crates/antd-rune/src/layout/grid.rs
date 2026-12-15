@@ -1,9 +1,40 @@
 //! Ant Design 24-column responsive `Grid` (`Row`, `Col`, `Breakpoint`, `ScreenMap`) (`Layout`).
 
-use rune::{El, GridTrack, col, el};
+use rune::{El, GridTrack, col, el, row};
 
 use super::flex::FlexAlign;
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
+use crate::theme::AntTheme;
+
+/// Semantic sub-parts of [`Row`] / [`Col`] customisable via [`PartModifiers<GridPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GridPart {
+    Row,
+    Col,
+}
+
+/// Flex sizing mode for [`Col`] (`grid/demo/flex-stretch.tsx`, `flex="100px"`, `flex="auto"`, `flex={2}`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ColFlex {
+    Grow(f32),
+    Auto,
+    Px(f32),
+    None,
+}
+
+/// Returns active breakpoint tag flags `("xs".."xxl", active)` for `grid/demo/useBreakpoint.tsx`.
+pub fn active_breakpoints(theme: &AntTheme) -> Vec<(&'static str, bool)> {
+    let s = theme.screens();
+    vec![
+        ("xs", s.xs),
+        ("sm", s.sm),
+        ("md", s.md),
+        ("lg", s.lg),
+        ("xl", s.xl),
+        ("xxl", s.xxl),
+    ]
+}
 
 /// Official Ant Design v5/v6 responsive breakpoints (`screenXS/SM/MD/LG/XL/XXL`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -117,6 +148,7 @@ pub struct Col {
     lg: Option<u8>,
     xl: Option<u8>,
     xxl: Option<u8>,
+    flex: Option<ColFlex>,
     child: El,
 }
 
@@ -135,6 +167,7 @@ impl Col {
             lg: None,
             xl: None,
             xxl: None,
+            flex: None,
             child,
         }
     }
@@ -174,6 +207,22 @@ impl Col {
     pub fn xl(mut self, span: u8) -> Self { self.xl = Some(span.min(24)); self }
     pub fn xxl(mut self, span: u8) -> Self { self.xxl = Some(span.min(24)); self }
 
+    /// Configures flex sizing for `Col` (`flex="100px"`, `flex="auto"`, `flex={2}`, `flex="none"`).
+    pub fn flex(mut self, flex: ColFlex) -> Self {
+        self.flex = Some(flex);
+        self
+    }
+
+    pub fn flex_grow(mut self, ratio: f32) -> Self {
+        self.flex = Some(ColFlex::Grow(ratio.max(0.0)));
+        self
+    }
+
+    pub fn flex_px(mut self, px: f32) -> Self {
+        self.flex = Some(ColFlex::Px(px.max(0.0)));
+        self
+    }
+
     /// Resolves effective column span (`0` hides the column) via mobile-first Ant Design cascade.
     pub fn resolve_span(&self, bp: Breakpoint) -> u8 {
         let mut s = self.span;
@@ -187,14 +236,17 @@ impl Col {
     }
 }
 
-/// 24-column responsive CSS-Grid-backed row (`Row` + `Col`) with `(gx, gy)` gutters,
-/// vertical `align`, `order`, and `push`/`pull` grid sorting.
+/// 24-column responsive CSS-Grid/Flex-backed row (`Row` + `Col`) with `(gx, gy)` gutters,
+/// responsive gutter maps, `flex-stretch`, `wrap`, vertical `align`, `order`, and `push`/`pull`.
 pub struct Row {
     key: Option<String>,
     gutter_x: f32,
     gutter_y: f32,
+    responsive_gutter_x: Option<[f32; 6]>,
+    wrap: bool,
     align: FlexAlign,
     cols: Vec<Col>,
+    parts: PartModifiers<GridPart>,
 }
 
 impl Row {
@@ -203,8 +255,11 @@ impl Row {
             key: None,
             gutter_x: 0.0,
             gutter_y: 0.0,
+            responsive_gutter_x: None,
+            wrap: true,
             align: FlexAlign::Stretch,
             cols: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -216,6 +271,20 @@ impl Row {
     pub fn gutter(mut self, x: f32, y: f32) -> Self {
         self.gutter_x = x.max(0.0);
         self.gutter_y = y.max(0.0);
+        self.responsive_gutter_x = None;
+        self
+    }
+
+    /// Configures responsive horizontal gutter (`[xs, sm, md, lg, xl, xxl]`) plus vertical gutter `y`.
+    pub fn gutter_responsive(mut self, xs_to_xxl: [f32; 6], y: f32) -> Self {
+        self.responsive_gutter_x = Some(xs_to_xxl);
+        self.gutter_y = y.max(0.0);
+        self
+    }
+
+    /// Controls wrapping in flex-column rows (`wrap={false}` for `grid/demo/flex-stretch.tsx`).
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
         self
     }
 
@@ -235,14 +304,75 @@ impl Row {
         self
     }
 
+    /// Customises semantic sub-parts (`Row`, `Col`).
+    pub fn parts(mut self, parts: PartModifiers<GridPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn build(mut self, cx: &UiCtx) -> El {
-        let bp = cx.theme().breakpoint();
+        let theme = cx.theme();
+        let bp = theme.breakpoint();
+        let gx = self.responsive_gutter_x.map_or(self.gutter_x, |arr| {
+            let idx = match bp {
+                Breakpoint::Xs => 0,
+                Breakpoint::Sm => 1,
+                Breakpoint::Md => 2,
+                Breakpoint::Lg => 3,
+                Breakpoint::Xl => 4,
+                Breakpoint::Xxl => 5,
+            };
+            arr[idx].max(0.0)
+        });
+        let gy = self.gutter_y;
+
+        if self.cols.iter().any(|c| c.order != 0) {
+            self.cols.sort_by_key(|c| c.order);
+        }
+
+        if self.cols.iter().any(|c| c.flex.is_some()) {
+            let mut r = row().w_full().min_w(0.0).gaps(gy, gx);
+            if self.wrap {
+                r = r.flex_wrap();
+            }
+            r = match self.align {
+                FlexAlign::Start => r.items_start(),
+                FlexAlign::Center => r.items_center(),
+                FlexAlign::End => r.items_end(),
+                FlexAlign::Baseline => r.items_baseline(),
+                FlexAlign::Stretch => r.items_stretch(),
+            };
+            if let Some(key) = self.key {
+                r = r.key(key);
+            }
+            let children = self.cols.into_iter().filter_map(|c| {
+                let span = c.resolve_span(bp);
+                if span == 0 && c.flex.is_none() {
+                    return None;
+                }
+                let mut cell = col().min_w(0.0);
+                cell = match c.flex {
+                    Some(ColFlex::Grow(ratio)) => cell.w(0.0).grow(ratio.max(0.01)),
+                    Some(ColFlex::Auto) => cell.w(0.0).grow(1.0),
+                    Some(ColFlex::Px(px)) => cell.w(px).shrink_by(0.0),
+                    Some(ColFlex::None) => cell.w_fit().shrink_by(0.0),
+                    None => cell.w(0.0).grow(span as f32),
+                };
+                if let Some(key) = c.key {
+                    cell = cell.key(key);
+                }
+                Some(self.parts.apply_part(GridPart::Col, cell.child(c.child), theme))
+            });
+            let r = self.parts.apply_part(GridPart::Row, r.children(children), theme);
+            return self.parts.apply_root(r, theme);
+        }
+
         let tracks = vec![GridTrack::fr(1.0); 24];
         let mut g = el()
             .w_full()
             .min_w(0.0)
             .grid_columns(&tracks)
-            .gaps(self.gutter_y, self.gutter_x);
+            .gaps(gy, 0.0);
         g = match self.align {
             FlexAlign::Start => g.items_start(),
             FlexAlign::Center => g.items_center(),
@@ -252,11 +382,6 @@ impl Row {
         };
         if let Some(key) = self.key {
             g = g.key(key);
-        }
-
-        // Stable sort by `Col.order` matching CSS Flex/Grid order semantics.
-        if self.cols.iter().any(|c| c.order != 0) {
-            self.cols.sort_by_key(|c| c.order);
         }
 
         let mut children = Vec::new();
@@ -279,15 +404,19 @@ impl Row {
             let mut cell = col()
                 .w_full()
                 .min_w(0.0)
-                .grid_place(visual_col, span as usize, cur_row, 1)
-                .child(c.child);
+                .grid_place(visual_col, span as usize, cur_row, 1);
+            if gx > 0.0 {
+                cell = cell.px(gx * 0.5);
+            }
+            cell = cell.child(c.child);
             if let Some(key) = c.key {
                 cell = cell.key(key);
             }
-            children.push(cell);
+            children.push(self.parts.apply_part(GridPart::Col, cell, theme));
             cur_col = flow_col + span as usize;
         }
-        g.children(children)
+        let g = self.parts.apply_part(GridPart::Row, g.children(children), theme);
+        self.parts.apply_root(g, theme)
     }
 }
 

@@ -8,8 +8,37 @@ use rune::{Color, Cursor, El, Tx, col, el, row, text};
 use crate::context::UiCtx;
 use crate::data_entry::picker::CalendarDate;
 use crate::general::Button;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
+
+/// Semantic sub-parts of [`Calendar`] customisable via [`PartModifiers<CalendarPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CalendarPart {
+    Root,
+    Header,
+    Grid,
+    Cell,
+}
+
+/// Context passed to [`Calendar::header_render`] (`calendar/demo/customize-header.tsx`).
+#[derive(Clone)]
+pub struct CalendarHeaderCtx {
+    pub value: CalendarDate,
+    pub mode: CalendarMode,
+    emit_date: Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>,
+    emit_mode: ModeChangeFn,
+}
+
+impl CalendarHeaderCtx {
+    pub fn set_date(&self, s: rune::StateAccess<'_>, date: CalendarDate, tx: &mut Tx) {
+        (self.emit_date)(s, date, tx);
+    }
+
+    pub fn set_mode(&self, s: rune::StateAccess<'_>, mode: CalendarMode, tx: &mut Tx) {
+        (self.emit_mode)(s, mode, tx);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CalendarMode {
@@ -26,25 +55,29 @@ struct CalendarUiState {
 
 type CellRenderFn = Rc<dyn Fn(CalendarDate, &AntTheme) -> Option<El>>;
 type CellRenderCtxFn = Rc<dyn Fn(CalendarDate, &UiCtx) -> Option<El>>;
+type HeaderRenderFn = Rc<dyn Fn(&CalendarHeaderCtx, &UiCtx) -> El>;
 type ModeChangeFn = Rc<dyn Fn(rune::StateAccess<'_>, CalendarMode, &mut Tx)>;
 
-/// Full-bleed or card `Calendar` display with `Month`/`Year` mode toggle, lazy `cx.locale()`
-/// formatting, and `WidgetStore`-backed uncontrolled fallback.
+/// Full-bleed or card `Calendar` display with `Month`/`Year` mode toggle, `show_week` ISO column,
+/// custom `header_render`, lazy `cx.locale()` formatting, and `WidgetStore`-backed uncontrolled fallback.
 pub struct Calendar {
     key: String,
     selected: CalendarDate,
     today: CalendarDate,
     fullscreen: bool,
     show_today: bool,
+    show_week: bool,
     mode: Option<CalendarMode>,
     today_label: Option<String>,
     month_label: Option<String>,
     year_label: Option<String>,
     cell_render: Option<CellRenderFn>,
     cell_render_ctx: Option<CellRenderCtxFn>,
+    header_render: Option<HeaderRenderFn>,
     on_select: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
     on_month_step: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
     on_mode_change: Option<ModeChangeFn>,
+    parts: PartModifiers<CalendarPart>,
 }
 
 impl Calendar {
@@ -55,15 +88,18 @@ impl Calendar {
             today: CalendarDate::new(2026, 12, 12),
             fullscreen: true,
             show_today: true,
+            show_week: false,
             mode: None,
             today_label: None,
             month_label: None,
             year_label: None,
             cell_render: None,
             cell_render_ctx: None,
+            header_render: None,
             on_select: None,
             on_month_step: None,
             on_mode_change: None,
+            parts: PartModifiers::default(),
         }
     }
 
@@ -80,6 +116,12 @@ impl Calendar {
     /// Shows or hides the quick `"Today"` jump button in the header (default `true`).
     pub fn show_today(mut self, show: bool) -> Self {
         self.show_today = show;
+        self
+    }
+
+    /// Prepends an ISO-8601 week number column to each week row (`calendar/demo/week.tsx`).
+    pub fn show_week(mut self, show: bool) -> Self {
+        self.show_week = show;
         self
     }
 
@@ -115,6 +157,18 @@ impl Calendar {
     /// Context-aware cell content renderer receiving `&UiCtx`.
     pub fn cell_render_ctx(mut self, f: impl Fn(CalendarDate, &UiCtx) -> Option<El> + 'static) -> Self {
         self.cell_render_ctx = Some(Rc::new(f));
+        self
+    }
+
+    /// Customises the top header controls (`calendar/demo/customize-header.tsx`).
+    pub fn header_render(mut self, f: impl Fn(&CalendarHeaderCtx, &UiCtx) -> El + 'static) -> Self {
+        self.header_render = Some(Rc::new(f));
+        self
+    }
+
+    /// Customises semantic sub-parts (`Root`, `Header`, `Grid`, `Cell`).
+    pub fn parts(mut self, parts: PartModifiers<CalendarPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -318,51 +372,67 @@ impl Calendar {
                 .child(text(today_txt).font(theme.font_sm()).color(theme.primary.base))
         });
 
-        let hdr_title = if cur_mode == CalendarMode::Year {
-            cal_loc.format_year(cur_date.year)
+        let hdr = if let Some(custom_hdr) = &self.header_render {
+            let hctx = CalendarHeaderCtx {
+                value: cur_date,
+                mode: cur_mode,
+                emit_date: emit_select.clone(),
+                emit_mode: emit_mode.clone(),
+            };
+            el().w_full()
+                .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
+                .child(custom_hdr(&hctx, cx))
         } else {
-            cal_loc.format_year_month(cur_date.year, cur_date.month)
+            let hdr_title = if cur_mode == CalendarMode::Year {
+                cal_loc.format_year(cur_date.year)
+            } else {
+                cal_loc.format_year_month(cur_date.year, cur_date.month)
+            };
+            row()
+                .w_full()
+                .flex_wrap()
+                .px(if self.fullscreen { 16.0 } else { 12.0 })
+                .py(if self.fullscreen { 12.0 } else { 10.0 })
+                .gap(8.0)
+                .center_y()
+                .justify_between()
+                .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
+                .child(
+                    text(hdr_title)
+                        .font(if self.fullscreen { theme.font_lg_strong() } else { theme.font_strong() })
+                        .color(theme.color_text)
+                        .selectable(true)
+                        .selection_color(theme.primary.base.alpha(0.22)),
+                )
+                .child(
+                    row()
+                        .flex_wrap()
+                        .gap(6.0)
+                        .center_y()
+                        .children(today_btn)
+                        .child(mode_switch)
+                        .child(row().gap(4.0).child(prev_btn).child(next_btn)),
+                )
         };
-        let hdr = row()
-            .w_full()
-            .flex_wrap()
-            .px(if self.fullscreen { 16.0 } else { 12.0 })
-            .py(if self.fullscreen { 12.0 } else { 10.0 })
-            .gap(8.0)
-            .center_y()
-            .justify_between()
-            .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
-            .child(
-                text(hdr_title)
-                    .font(if self.fullscreen { theme.font_lg_strong() } else { theme.font_strong() })
-                    .color(theme.color_text)
-                    .selectable(true)
-                    .selection_color(theme.primary.base.alpha(0.22)),
-            )
-            .child(
-                row()
-                    .flex_wrap()
-                    .gap(6.0)
-                    .center_y()
-                    .children(today_btn)
-                    .child(mode_switch)
-                    .child(row().gap(4.0).child(prev_btn).child(next_btn)),
-            );
+        let hdr = self.parts.apply_part(CalendarPart::Header, hdr, theme);
 
         let body = if cur_mode == CalendarMode::Year {
             self.render_year_grid(cur_date, emit_select, cx)
         } else {
             self.render_month_grid(cur_date, emit_select, cx)
         };
+        let body = self.parts.apply_part(CalendarPart::Grid, body, theme);
 
-        col()
+        let root = col()
             .key(self.key)
             .w_full()
             .radius(theme.border_radius_lg)
             .fill(theme.color_bg_container)
             .border(1.0, theme.color_border_secondary)
             .child(hdr)
-            .child(body)
+            .child(body);
+        let root = self.parts.apply_part(CalendarPart::Root, root, theme);
+        self.parts.apply_root(root, theme)
     }
 
     fn render_year_grid(
@@ -454,7 +524,11 @@ impl Calendar {
         let theme = cx.theme();
         let cal_loc = &cx.locale().calendar;
         let cell_h = if self.fullscreen { 78.0 } else { 32.0 };
-        let week_hdr = row().w_full().px(8.0).pt(8.0).pb(4.0).gap(4.0).children(
+        let mut week_hdr = row().w_full().px(8.0).pt(8.0).pb(4.0).gap(4.0);
+        if self.show_week {
+            week_hdr = week_hdr.child(el().w(30.0));
+        }
+        week_hdr = week_hdr.children(
             cal_loc.ordered_short_weekdays().into_iter().map(|w| {
                 let mut col_hdr = el().w(0.0).grow(1.0).min_w(0.0);
                 col_hdr = if self.fullscreen {
@@ -472,22 +546,51 @@ impl Calendar {
         let prev_m = first_of_month.add_months(-1);
         let prev_dim = CalendarDate::days_in_month(prev_m.year, prev_m.month) as usize;
         let next_m = first_of_month.add_months(1);
+        let sel_iso_week = iso_week_number(cur_date);
 
         let mut grid = col().w_full().px(8.0).pt(2.0).pb(8.0).gap(4.0);
         for wk in 0..6 {
+            let row_days: Vec<(CalendarDate, bool)> = (0..7)
+                .map(|wd| {
+                    let idx = wk * 7 + wd;
+                    if idx < first_wd {
+                        let day = (prev_dim - first_wd + idx + 1) as u8;
+                        (CalendarDate::new(prev_m.year, prev_m.month, day), false)
+                    } else if idx < first_wd + dim {
+                        let day = (idx - first_wd + 1) as u8;
+                        (CalendarDate::new(cur_date.year, cur_date.month, day), true)
+                    } else {
+                        let day = (idx - first_wd - dim + 1) as u8;
+                        (CalendarDate::new(next_m.year, next_m.month, day), false)
+                    }
+                })
+                .collect();
+            let row_mid = row_days.get(3).map(|(d, _)| *d).unwrap_or(row_days[0].0);
+            let row_wk_num = iso_week_number(row_mid);
+            let is_sel_wk = self.show_week && row_days.iter().any(|(d, in_m)| *in_m && *d == cur_date);
+
             let mut r = row().w_full().gap(4.0);
-            for wd in 0..7 {
-                let idx = wk * 7 + wd;
-                let (d, in_month) = if idx < first_wd {
-                    let day = (prev_dim - first_wd + idx + 1) as u8;
-                    (CalendarDate::new(prev_m.year, prev_m.month, day), false)
-                } else if idx < first_wd + dim {
-                    let day = (idx - first_wd + 1) as u8;
-                    (CalendarDate::new(cur_date.year, cur_date.month, day), true)
-                } else {
-                    let day = (idx - first_wd - dim + 1) as u8;
-                    (CalendarDate::new(next_m.year, next_m.month, day), false)
-                };
+            if is_sel_wk && !self.fullscreen {
+                r = r.radius(theme.border_radius_sm).fill(theme.primary.bg.alpha(0.45));
+            }
+            if self.show_week {
+                r = r.child(
+                    el()
+                        .w(30.0)
+                        .h(cell_h)
+                        .center()
+                        .child(
+                            text(format!("{row_wk_num}"))
+                                .font(theme.font_tabular(theme.font_size_sm))
+                                .color(if is_sel_wk || row_wk_num == sel_iso_week && row_mid.year == cur_date.year {
+                                    theme.primary.base
+                                } else {
+                                    theme.color_text_quaternary
+                                }),
+                        ),
+                );
+            }
+            for (d, in_month) in row_days {
 
                 let is_sel = in_month && d == cur_date;
                 let is_today = d == self.today;
@@ -564,7 +667,7 @@ impl Calendar {
                             }
                         }
                     }
-                    r = r.child(cell);
+                    r = r.child(self.parts.apply_part(CalendarPart::Cell, cell, theme));
                 } else {
                     let (bg, hover_bg, fg) = if is_sel {
                         (
@@ -600,7 +703,13 @@ impl Calendar {
                     if is_today && !is_sel {
                         pill = pill.border(1.0, theme.primary.base);
                     }
-                    r = r.child(el().w(0.0).grow(1.0).min_w(0.0).h(cell_h).center().child(pill));
+                    r = r.child(
+                        self.parts.apply_part(
+                            CalendarPart::Cell,
+                            el().w(0.0).grow(1.0).min_w(0.0).h(cell_h).center().child(pill),
+                            theme,
+                        ),
+                    );
                 }
             }
             grid = grid.child(r);
@@ -612,4 +721,37 @@ impl Calendar {
             .child(week_hdr)
             .child(grid)
     }
+}
+
+fn days_from_civil(year: i32, month: u8, day: u8) -> i64 {
+    let y = year as i64 - i64::from(month <= 2);
+    let m = month as i64;
+    let d = day as i64;
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn year_from_civil(rd: i64) -> i32 {
+    let z = rd + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    (y + i64::from(m <= 2)) as i32
+}
+
+/// Computes ISO-8601 week number (`1..=53`) for a [`CalendarDate`].
+pub fn iso_week_number(date: CalendarDate) -> u8 {
+    let rd = days_from_civil(date.year, date.month, date.day);
+    let wd = (rd + 3).rem_euclid(7); // 0=Mon .. 6=Sun
+    let thu_rd = rd + (3 - wd);
+    let iso_year = year_from_civil(thu_rd);
+    let jan1_rd = days_from_civil(iso_year, 1, 1);
+    ((thu_rd - jan1_rd) / 7 + 1) as u8
 }
