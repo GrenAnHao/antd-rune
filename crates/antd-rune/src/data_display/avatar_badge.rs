@@ -2,7 +2,9 @@
 
 use rune::{Color, El, LoopSpec, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::IconSource;
 use crate::theme::AntTheme;
 use crate::types::{PresetColor, mix};
 
@@ -56,11 +58,11 @@ impl AvatarSize {
     }
 }
 
-/// Circular or square `Avatar` displaying text initials or a vector icon.
+/// Circular or square `Avatar` displaying text initials or a vector/custom icon.
 pub struct Avatar {
     key: Option<String>,
     text_label: Option<String>,
-    icon: Option<&'static rune::Icon>,
+    icon: Option<IconSource>,
     shape: AvatarShape,
     size: AvatarSize,
     gap: f32,
@@ -82,11 +84,11 @@ impl Avatar {
         }
     }
 
-    pub fn icon(icon: &'static rune::Icon) -> Self {
+    pub fn icon(icon: impl Into<IconSource>) -> Self {
         Self {
             key: None,
             text_label: None,
-            icon: Some(icon),
+            icon: Some(icon.into()),
             shape: AvatarShape::Circle,
             size: AvatarSize::Default,
             gap: 4.0,
@@ -126,7 +128,8 @@ impl Avatar {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let px = self.size.resolve();
         let radius = match self.shape {
             AvatarShape::Circle => px * 0.5,
@@ -141,7 +144,7 @@ impl Avatar {
         }
 
         if let Some(ic) = self.icon {
-            container.child(AntIcon::new(ic).size(self.size.icon_size()).color(fg).build(theme))
+            container.child(AntIcon::new(ic).size(self.size.icon_size()).color(fg).build(cx))
         } else {
             let lbl = self.text_label.unwrap_or_else(|| "U".into());
             let chars = lbl.chars().count();
@@ -219,7 +222,8 @@ impl AvatarGroup {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let total = self.avatars.len();
         let limit = self.max_count.unwrap_or(total);
         let visible = total.min(limit);
@@ -237,7 +241,7 @@ impl AvatarGroup {
             if let Some(sh) = shape_override {
                 av.shape = sh;
             }
-            let mut item = av.build(theme).border(1.5, theme.color_bg_container);
+            let mut item = av.build(cx).border(1.5, theme.color_bg_container);
             if i > 0 {
                 item = item.ml(-8.0);
             }
@@ -253,7 +257,7 @@ impl AvatarGroup {
                 extra = extra.shape(sh);
             }
             let extra_el = extra
-                .build(theme)
+                .build(cx)
                 .border(1.5, theme.color_bg_container)
                 .ml(-8.0);
             r = r.child(extra_el);
@@ -295,10 +299,11 @@ pub enum BadgeSize {
     Small,
 }
 
-/// `Badge`: numeric/dot overlay on a child element, standalone count badge, or status dot + label.
+/// `Badge`: numeric/dot/icon overlay on a child element, standalone count badge, or status dot + label.
 pub struct Badge {
     key: Option<String>,
     count: Option<u32>,
+    count_icon: Option<IconSource>,
     overflow_count: u32,
     show_zero: bool,
     dot: bool,
@@ -315,6 +320,7 @@ impl Badge {
         Self {
             key: None,
             count: Some(count),
+            count_icon: None,
             overflow_count: 99,
             show_zero: false,
             dot: false,
@@ -332,6 +338,7 @@ impl Badge {
         Self {
             key: None,
             count: Some(count),
+            count_icon: None,
             overflow_count: 99,
             show_zero: false,
             dot: false,
@@ -348,6 +355,7 @@ impl Badge {
         Self {
             key: None,
             count: None,
+            count_icon: None,
             overflow_count: 99,
             show_zero: false,
             dot: true,
@@ -364,6 +372,7 @@ impl Badge {
         Self {
             key: None,
             count: None,
+            count_icon: None,
             overflow_count: 99,
             show_zero: false,
             dot: false,
@@ -383,6 +392,12 @@ impl Badge {
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Renders a custom icon in place of the numeric badge count (e.g., `ClockCircleOutlined`).
+    pub fn count_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.count_icon = Some(icon.into());
         self
     }
 
@@ -412,7 +427,8 @@ impl Badge {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         if let Some(status) = self.status {
             let dot_c = self.color.unwrap_or_else(|| status.color(theme));
             let mut r = row().w_fit().center_y().gap(8.0);
@@ -492,6 +508,19 @@ impl Badge {
         }
 
         let (dx, dy) = self.offset;
+        if let Some(ic) = self.count_icon {
+            let ic_sz = match self.size {
+                BadgeSize::Default => 16.0,
+                BadgeSize::Small => 12.0,
+            };
+            let pin_off = -(ic_sz * 0.45);
+            let badge_ic = AntIcon::new(ic)
+                .size(ic_sz)
+                .color(badge_bg)
+                .build(cx)
+                .pin(None, Some(pin_off + dy), Some(pin_off - dx), None);
+            return wrap.child(badge_ic);
+        }
         if self.dot {
             let dot_el = el()
                 .w(8.0)
@@ -574,7 +603,8 @@ impl BadgeRibbon {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let bg = self.color.unwrap_or(theme.primary.base);
         let fold_c = mix(Color::BLACK, bg, 0.35);
         let r = theme.border_radius_sm;

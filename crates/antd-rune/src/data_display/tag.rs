@@ -1,26 +1,19 @@
 //! Ant Design `Tag` and `CheckableTag` (`Data Display`) with v6 variants, icons, disabled state,
 //! and uncontrolled toggle/close fallback.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-
 use rune::{Color, Cursor, El, Tx, el, row, text};
 use rune_headless::Acts;
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{PresetColor, relative_luminance};
 
-thread_local! {
-    static TAG_CLOSED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-    static CHECKABLE_TAG_UI: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct TagClosedState(bool);
 
-/// Clears uncontrolled `Tag` / `CheckableTag` state caches (for tests).
-pub fn clear_tag_cache() {
-    TAG_CLOSED.with(|s| s.borrow_mut().clear());
-    CHECKABLE_TAG_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CheckableTagState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TagColor {
@@ -53,9 +46,10 @@ pub struct Tag {
     variant: Option<TagVariant>,
     disabled: bool,
     block: bool,
-    icon: Option<&'static rune::Icon>,
+    icon: Option<IconSource>,
     icon_spin: bool,
     closable: bool,
+    close_icon: Option<IconSource>,
     on_close: Option<rune::TxHandler>,
 }
 
@@ -73,6 +67,7 @@ impl Tag {
             icon: None,
             icon_spin: false,
             closable: false,
+            close_icon: None,
             on_close: None,
         }
     }
@@ -118,8 +113,8 @@ impl Tag {
         self
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -135,16 +130,29 @@ impl Tag {
         self
     }
 
+    /// Customizes the tag close button icon (defaults to `CloseOutlined`).
+    pub fn close_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.closable = true;
+        self.close_icon = Some(icon.into());
+        self
+    }
+
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.closable = true;
         self.on_close = Some(rune::TxHandler::new(f));
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         if self.on_close.is_none() && self.closable {
             if let Some(ref k) = self.key {
-                if TAG_CLOSED.with(|s| s.borrow().contains(k)) {
+                if store
+                    .get::<TagClosedState>(scope, k)
+                    .is_some_and(|st| st.0)
+                {
                     return el().w(0.0).h(0.0);
                 }
             }
@@ -250,7 +258,7 @@ impl Tag {
                     .size(12.0)
                     .color(fg)
                     .spin(self.icon_spin)
-                    .build(theme),
+                    .build(cx),
             );
         }
         tag = tag.child(text(self.label).font(theme.font_sm()).color(fg));
@@ -280,24 +288,27 @@ impl Tag {
                 Some(h)
             } else {
                 self.key.clone().map(|k| {
+                    let st = store.clone();
+                    let sc = scope.to_owned();
                     rune::TxHandler::from_erased(move |_, _| {
-                        TAG_CLOSED.with(|s| {
-                            s.borrow_mut().insert(k.clone());
-                        });
+                        st.set(&sc, &k, TagClosedState(true));
                     })
                 })
             };
             let mut x = el()
                 .key(format!("{}-close", self.key.as_deref().unwrap_or("tag")))
                 .role("button")
-                .label("Close tag")
+                .label(cx.locale().common.close.clone())
                 .w(14.0)
                 .h(14.0)
                 .radius(theme.border_radius_xs)
                 .center()
                 .focusable(!self.disabled)
                 .keyboard_focus_only();
-            let mut close_ic = AntIcon::new(&crate::icons::CLOSE).size(10.0).color(close_fg);
+            let close_src = self
+                .close_icon
+                .unwrap_or_else(|| (&crate::icons::CLOSE).into());
+            let mut close_ic = AntIcon::new(close_src).size(10.0).color(close_fg);
             if self.disabled {
                 x = x.disabled(true).cursor(Cursor::NotAllowed);
             } else {
@@ -310,7 +321,7 @@ impl Tag {
                     x = x.on_press(ch);
                 }
             }
-            tag = tag.child(x.child(close_ic.build(theme)));
+            tag = tag.child(x.child(close_ic.build(cx)));
         }
         tag
     }
@@ -349,11 +360,16 @@ impl CheckableTag {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let is_checked = if self.has_handler {
             self.checked
         } else {
-            CHECKABLE_TAG_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or(self.checked))
+            store
+                .get::<CheckableTagState>(scope, &self.key)
+                .map_or(self.checked, |st| st.0)
         };
         let (bg, fg) = if self.disabled {
             (theme.color_bg_container_disabled, theme.color_text_disabled)
@@ -394,13 +410,13 @@ impl CheckableTag {
         if self.has_handler {
             self.acts.apply(t, true)
         } else {
+            let st = store.clone();
+            let sc = scope.to_owned();
             let k = self.key;
             let initial = self.checked;
             t.on_press(rune::TxHandler::from_erased(move |_, _| {
-                CHECKABLE_TAG_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let cur = map.get(&k).copied().unwrap_or(initial);
-                    map.insert(k.clone(), !cur);
+                st.update(&sc, &k, || CheckableTagState(initial), |entry| {
+                    entry.0 = !entry.0;
                 });
             }))
         }

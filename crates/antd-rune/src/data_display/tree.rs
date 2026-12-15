@@ -1,16 +1,15 @@
 //! Ant Design `Tree` and `DirectoryTree` with cascading parent/child check state, connecting lines
 //! (`show_line`), custom icons/switcher icons, `block_node`, and uncontrolled fallback (`Data Display`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
+use crate::context::UiCtx;
 use crate::data_entry::choice::Checkbox;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 
 #[derive(Clone, Default)]
 struct TreeUiState {
@@ -19,21 +18,12 @@ struct TreeUiState {
     checked: Option<Vec<String>>,
 }
 
-thread_local! {
-    static TREE_UI: RefCell<HashMap<String, TreeUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Tree` state cache (for tests).
-pub fn clear_tree_cache() {
-    TREE_UI.with(|m| m.borrow_mut().clear());
-}
-
 /// Node in an Ant Design `Tree` or `TreeSelect`.
 #[derive(Clone)]
 pub struct TreeNode {
     pub key: String,
     pub title: String,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub disabled: bool,
     pub disable_checkbox: bool,
     pub children: Vec<TreeNode>,
@@ -51,8 +41,8 @@ impl TreeNode {
         }
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -145,7 +135,7 @@ pub struct Tree {
     show_line: bool,
     show_icon: bool,
     block_node: bool,
-    switcher_icon: Option<&'static rune::Icon>,
+    switcher_icon: Option<IconSource>,
     on_expand: Option<StrHandler>,
     on_select: Option<StrHandler>,
     on_check: Option<StrHandler>,
@@ -214,8 +204,8 @@ impl Tree {
     }
 
     /// Custom expand/collapse switcher glyph (`tree/demo/switcher-icon.tsx`).
-    pub fn switcher_icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.switcher_icon = Some(icon);
+    pub fn switcher_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.switcher_icon = Some(icon.into());
         self
     }
 
@@ -248,19 +238,22 @@ impl Tree {
         self.on_select = Some(h);
     }
 
-    pub fn build(mut self, theme: &AntTheme) -> El {
-        let cached = TREE_UI.with(|m| m.borrow().get(&self.key).cloned());
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let store = cx.store();
+        let scope = cx.scope();
+        let cached = store.get::<TreeUiState>(scope, &self.key);
         if self.on_expand.is_none() {
             if let Some(exp) = cached.as_ref().and_then(|c| c.expanded.clone()) {
                 self.expanded_keys = exp;
             }
+            let st = store.clone();
+            let sc = scope.to_owned();
             let tk = self.key.clone();
             let init_exp = self.expanded_keys.clone();
             self.on_expand = Some(Rc::new(move |_, k, _| {
-                TREE_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(tk.clone()).or_default();
-                    let list = st.expanded.get_or_insert_with(|| init_exp.clone());
+                let init = init_exp.clone();
+                st.update(&sc, &tk, TreeUiState::default, |state| {
+                    let list = state.expanded.get_or_insert_with(|| init);
                     if let Some(pos) = list.iter().position(|x| x == k) {
                         list.remove(pos);
                     } else {
@@ -273,12 +266,12 @@ impl Tree {
             if let Some(sel) = cached.as_ref().and_then(|c| c.selected.clone()) {
                 self.selected_key = sel;
             }
+            let st = store.clone();
+            let sc = scope.to_owned();
             let tk = self.key.clone();
             self.on_select = Some(Rc::new(move |_, k, _| {
-                TREE_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(tk.clone()).or_default();
-                    st.selected = Some(Some(k.to_owned()));
+                st.update(&sc, &tk, TreeUiState::default, |state| {
+                    state.selected = Some(Some(k.to_owned()));
                 });
             }));
         }
@@ -286,14 +279,15 @@ impl Tree {
             if let Some(chk) = cached.as_ref().and_then(|c| c.checked.clone()) {
                 self.checked_keys = chk;
             }
+            let st = store.clone();
+            let sc = scope.to_owned();
             let tk = self.key.clone();
             let init_chk = self.checked_keys.clone();
             let nodes_copy = self.nodes.clone();
             self.on_check = Some(Rc::new(move |_, k, _| {
-                TREE_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(tk.clone()).or_default();
-                    let list = st.checked.get_or_insert_with(|| init_chk.clone());
+                let init = init_chk.clone();
+                st.update(&sc, &tk, TreeUiState::default, |state| {
+                    let list = state.checked.get_or_insert_with(|| init);
                     toggle_tree_node_checked(&nodes_copy, k, list);
                 });
             }));
@@ -302,12 +296,14 @@ impl Tree {
         let mut root = col().key(self.key.clone()).role("tree").w_full().gap(if self.show_line { 0.0 } else { 2.0 });
         let total = self.nodes.len();
         for (idx, node) in self.nodes.iter().enumerate() {
-            root = root.child(self.render_node(node, &[], idx + 1 == total, theme));
+            root = root.child(self.render_node(node, &[], idx + 1 == total, cx));
         }
         root
     }
 
-    fn render_node(&self, node: &TreeNode, ancestor_continues: &[bool], is_last: bool, theme: &AntTheme) -> El {
+    fn render_node(&self, node: &TreeNode, ancestor_continues: &[bool], is_last: bool, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
         let depth = ancestor_continues.len();
         let has_children = !node.children.is_empty();
         let is_expanded = self.expanded_keys.iter().any(|k| k == &node.key);
@@ -393,13 +389,13 @@ impl Tree {
                     .fill(theme.color_bg_container)
                     .border(1.0, theme.color_border)
                     .center()
-                    .child(AntIcon::new(box_ic).size(9.0).color(theme.color_text_secondary).build(theme))
-            } else if let Some(custom_sw) = self.switcher_icon {
+                    .child(AntIcon::new(box_ic).size(9.0).color(theme.color_text_secondary).build(cx))
+            } else if let Some(custom_sw) = self.switcher_icon.clone() {
                 let mut ic = AntIcon::new(custom_sw)
                     .size(12.0)
                     .color(sw_fg)
                     .rotate(if is_expanded { 0.0 } else { -90.0 })
-                    .build(theme);
+                    .build(cx);
                 if theme.motion {
                     ic = ic.animated_changes();
                 }
@@ -414,13 +410,18 @@ impl Tree {
                 if !(is_selected && self.directory_mode) {
                     sw_ic = sw_ic.group_color(theme.color_text);
                 }
-                sw_ic.build(theme)
+                sw_ic.build(cx)
             };
 
+            let sw_lbl = if is_expanded {
+                locale.typography.collapse.clone()
+            } else {
+                locale.typography.expand.clone()
+            };
             let mut sw = el()
                 .key(format!("{}/exp-{}", self.key, node.key))
                 .role("button")
-                .label(if is_expanded { "Collapse" } else { "Expand" })
+                .label(sw_lbl)
                 .w(24.0)
                 .h(24.0)
                 .radius(theme.border_radius_sm)
@@ -461,21 +462,24 @@ impl Tree {
                     cb = cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| ch(s, &k, tx)));
                 }
             }
-            r = r.child(el().pr(2.0).center_y().child(cb.build(theme)));
+            r = r.child(el().pr(2.0).center_y().child(cb.build(cx)));
         }
 
-        let icon_glyph = if self.show_icon {
-            node.icon.or_else(|| {
+        let icon_glyph: Option<IconSource> = if self.show_icon {
+            node.icon.clone().or_else(|| {
                 if self.directory_mode {
-                    Some(if has_children {
-                        if is_expanded {
-                            &crate::icons::FOLDER_OPEN
+                    Some(
+                        if has_children {
+                            if is_expanded {
+                                &crate::icons::FOLDER_OPEN
+                            } else {
+                                &crate::icons::FOLDER
+                            }
                         } else {
-                            &crate::icons::FOLDER
+                            &crate::icons::FILE_TEXT
                         }
-                    } else {
-                        &crate::icons::FILE_TEXT
-                    })
+                        .into(),
+                    )
                 } else {
                     None
                 }
@@ -507,7 +511,7 @@ impl Tree {
             }
         }
         if let Some(ic) = icon_glyph {
-            title_el = title_el.child(AntIcon::new(ic).size(14.0).color(fg).build(theme));
+            title_el = title_el.child(AntIcon::new(ic).size(14.0).color(fg).build(cx));
         }
         title_el = title_el.child(text(node.title.clone()).font(theme.font_base()).color(fg).truncate());
         if node.disabled {
@@ -528,7 +532,7 @@ impl Tree {
             child_anc.push(!is_last);
             let child_len = node.children.len();
             for (ci, child) in node.children.iter().enumerate() {
-                branch = branch.child(self.render_node(child, &child_anc, ci + 1 == child_len, theme));
+                branch = branch.child(self.render_node(child, &child_anc, ci + 1 == child_len, cx));
             }
         }
         branch

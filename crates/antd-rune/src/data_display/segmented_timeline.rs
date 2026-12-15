@@ -1,31 +1,22 @@
 //! Ant Design `Segmented` (sizes, block, icon/icon-only, disabled, vertical, round shape, uncontrolled)
 //! and `Timeline` (colors, Left/Right/Alternate mode, pending, reverse, label column) (`Data Display`).
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::ComponentSize;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct SegmentedUiState {
     value: Option<String>,
     track_origin: Option<[f32; 2]>,
     item_rects: HashMap<String, [f32; 4]>,
-}
-
-thread_local! {
-    static SEGMENTED_UI: RefCell<HashMap<String, SegmentedUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Segmented` state cache (for tests).
-pub fn clear_segmented_cache() {
-    SEGMENTED_UI.with(|m| m.borrow_mut().clear());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -44,7 +35,7 @@ pub enum SegmentedShape {
 pub struct SegmentedOption {
     pub value: String,
     pub label: String,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub disabled: bool,
 }
 
@@ -59,17 +50,17 @@ impl SegmentedOption {
     }
 
     /// Icon-only option (`segmented/demo/icon-only.tsx`).
-    pub fn icon_only(value: impl Into<String>, icon: &'static rune::Icon) -> Self {
+    pub fn icon_only(value: impl Into<String>, icon: impl Into<IconSource>) -> Self {
         Self {
             value: value.into(),
             label: String::new(),
-            icon: Some(icon),
+            icon: Some(icon.into()),
             disabled: false,
         }
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -143,25 +134,27 @@ impl Segmented {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        let (cur_val, thumb_rect) = SEGMENTED_UI.with(|m| {
-            let map = m.borrow();
-            let ui = map.get(&self.key);
-            let val = if self.on_change.is_some() {
-                self.value.clone()
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let ui = store.get::<SegmentedUiState>(scope, &self.key);
+        let cur_val = if self.on_change.is_some() {
+            self.value.clone()
+        } else {
+            ui.as_ref()
+                .and_then(|s| s.value.clone())
+                .unwrap_or_else(|| self.value.clone())
+        };
+        let thumb_rect = ui.as_ref().and_then(|s| {
+            let [tx, ty] = s.track_origin?;
+            let [ix, iy, iw, ih] = *s.item_rects.get(&cur_val)?;
+            if iw > 0.0 && ih > 0.0 {
+                Some([(ix - tx).max(0.0), (iy - ty).max(0.0), iw, ih])
             } else {
-                ui.and_then(|s| s.value.clone()).unwrap_or_else(|| self.value.clone())
-            };
-            let thumb = ui.and_then(|s| {
-                let [tx, ty] = s.track_origin?;
-                let [ix, iy, iw, ih] = *s.item_rects.get(&val)?;
-                if iw > 0.0 && ih > 0.0 {
-                    Some([(ix - tx).max(0.0), (iy - ty).max(0.0), iw, ih])
-                } else {
-                    None
-                }
-            });
-            (val, thumb)
+                None
+            }
         });
 
         let size = self.size.unwrap_or(theme.component_size);
@@ -178,6 +171,8 @@ impl Segmented {
         };
 
         let k_track = self.key.clone();
+        let st_track = store.clone();
+        let sc_track = scope.to_owned();
         let mut track = if self.vertical { col() } else { row() }
             .key(self.key.clone())
             .role("radiogroup")
@@ -187,16 +182,15 @@ impl Segmented {
             .radius(track_r)
             .fill(theme.color_fill_tertiary)
             .on_layout_any(move |rect, tx| {
-                let changed = SEGMENTED_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_track.clone()).or_default();
+                let mut changed = false;
+                st_track.update(&sc_track, &k_track, SegmentedUiState::default, |st| {
                     let diff = st
                         .track_origin
                         .is_none_or(|[ox, oy]| (ox - rect[0]).abs() > 0.5 || (oy - rect[1]).abs() > 0.5);
                     if diff {
                         st.track_origin = Some([rect[0], rect[1]]);
                     }
-                    diff
+                    changed = diff;
                 });
                 if changed {
                     tx.instant();
@@ -240,6 +234,8 @@ impl Segmented {
 
             let k_seg_item = self.key.clone();
             let v_seg_item = opt.value.clone();
+            let st_item = store.clone();
+            let sc_item = scope.to_owned();
             let mut item = row()
                 .key(format!("{}/{}", self.key, opt.value))
                 .role("radio")
@@ -258,9 +254,8 @@ impl Segmented {
                 .focusable(!item_disabled)
                 .keyboard_focus_only()
                 .on_layout_any(move |rect, tx| {
-                    let changed = SEGMENTED_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k_seg_item.clone()).or_default();
+                    let mut changed = false;
+                    st_item.update(&sc_item, &k_seg_item, SegmentedUiState::default, |st| {
                         let prev = st.item_rects.get(&v_seg_item).copied();
                         let diff = prev.is_none_or(|p| {
                             (p[0] - rect[0]).abs() > 0.5
@@ -271,7 +266,7 @@ impl Segmented {
                         if diff {
                             st.item_rects.insert(v_seg_item.clone(), rect);
                         }
-                        diff
+                        changed = diff;
                     });
                     if changed {
                         tx.instant();
@@ -294,7 +289,7 @@ impl Segmented {
                 if !active && !item_disabled {
                     ic_b = ic_b.group_color(theme.color_text);
                 }
-                item = item.child(ic_b.build(theme));
+                item = item.child(ic_b.build(cx));
             }
             if !opt.label.is_empty() {
                 let mut lbl_el = text(opt.label).font(font).color(fg);
@@ -316,9 +311,11 @@ impl Segmented {
                     item = item.on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, &val, tx)));
                 } else {
                     let seg_k = self.key.clone();
+                    let st_press = store.clone();
+                    let sc_press = scope.to_owned();
                     item = item.on_press(rune::TxHandler::from_erased(move |_, _| {
-                        SEGMENTED_UI.with(|m| {
-                            m.borrow_mut().entry(seg_k.clone()).or_default().value = Some(val.clone());
+                        st_press.update(&sc_press, &seg_k, SegmentedUiState::default, |st| {
+                            st.value = Some(val.clone());
                         });
                     }));
                 }
@@ -436,7 +433,8 @@ impl Timeline {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let sel_tint = theme.primary.base.alpha(0.22);
         let mut list = col().w_full().selection_group(true);
         if let Some(key) = self.key {
@@ -448,7 +446,7 @@ impl Timeline {
                 .size(12.0)
                 .color(theme.primary.base)
                 .spin(true)
-                .build(theme);
+                .build(cx);
             items.push(TimelineItem::new(pend).color(TimelineColor::Blue).dot(spin_dot));
         }
         if self.reverse {

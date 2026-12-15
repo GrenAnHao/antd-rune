@@ -1,22 +1,14 @@
 //! Self-contained ISO/IEC 18004 Byte-mode QR Code matrix encoder + `QrCode` Rune component (`Data Display`)
 //! supporting status masks, custom color/bg, center icon overlay, error level, bordered toggle, and uncontrolled refresh.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-
 use rune::{Color, Cursor, El, Shape, canvas_with, col, el, row, text};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
+use crate::primitives::IconSource;
 use crate::types::rgba;
 
-thread_local! {
-    static QR_REFRESHED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-}
-
-/// Clears uncontrolled `QrCode` refresh cache (for tests).
-pub fn clear_qrcode_cache() {
-    QR_REFRESHED.with(|s| s.borrow_mut().clear());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct QrRefreshedState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum QrStatus {
@@ -262,7 +254,7 @@ pub fn encode_qr_matrix(text: &str) -> Vec<Vec<bool>> {
 }
 
 /// Vector GPU-rendered `QRCode` component supporting custom colors, center icon, error level,
-/// and `Active`/`Expired`/`Loading`/`Scanned` status masks.
+/// lazy `cx.locale()` status copy, and `Active`/`Expired`/`Loading`/`Scanned` status masks.
 pub struct QrCode {
     key: String,
     value: String,
@@ -272,9 +264,12 @@ pub struct QrCode {
     bordered: bool,
     status: QrStatus,
     error_level: QrErrorLevel,
-    icon: Option<&'static rune::Icon>,
+    icon: Option<IconSource>,
     icon_size: f32,
     icon_color: Option<Color>,
+    expired_text: Option<String>,
+    refresh_text: Option<String>,
+    scanned_text: Option<String>,
     on_refresh: Option<rune::TxHandler>,
 }
 
@@ -292,6 +287,9 @@ impl QrCode {
             icon: None,
             icon_size: 40.0,
             icon_color: None,
+            expired_text: None,
+            refresh_text: None,
+            scanned_text: None,
             on_refresh: None,
         }
     }
@@ -327,8 +325,8 @@ impl QrCode {
     }
 
     /// Centers an official icon inside a clean white rounded badge over the QR matrix (`qr-code/demo/icon.tsx`).
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -342,12 +340,35 @@ impl QrCode {
         self
     }
 
+    /// Overrides the expired status message (defaults to `cx.locale().qrcode.expired`).
+    pub fn expired_text(mut self, label: impl Into<String>) -> Self {
+        self.expired_text = Some(label.into());
+        self
+    }
+
+    /// Overrides the refresh action label (defaults to `cx.locale().qrcode.refresh`).
+    pub fn refresh_text(mut self, label: impl Into<String>) -> Self {
+        self.refresh_text = Some(label.into());
+        self
+    }
+
+    /// Overrides the scanned status label (defaults to `cx.locale().qrcode.scanned`).
+    pub fn scanned_text(mut self, label: impl Into<String>) -> Self {
+        self.scanned_text = Some(label.into());
+        self
+    }
+
     pub fn on_refresh<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_refresh = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let qr_loc = &cx.locale().qrcode;
+        let store = cx.store();
+        let scope = cx.scope();
+
         let matrix = encode_qr_matrix(&self.value);
         let n = matrix.len().max(1) as f32;
         let fg = self.color.unwrap_or_else(|| rgba(0, 0, 0, 0.88));
@@ -359,7 +380,9 @@ impl QrCode {
 
         let effective_status = if self.status == QrStatus::Expired
             && self.on_refresh.is_none()
-            && QR_REFRESHED.with(|s| s.borrow().contains(&self.key))
+            && store
+                .get::<QrRefreshedState>(scope, &self.key)
+                .is_some_and(|st| st.0)
         {
             QrStatus::Active
         } else {
@@ -407,7 +430,7 @@ impl QrCode {
                         .fill(bg)
                         .border(2.0, bg)
                         .center()
-                        .child(crate::icons::AntIcon::new(ic).size(glyph_sz).color(ic_col).build(theme)),
+                        .child(crate::icons::AntIcon::new(ic).size(glyph_sz).color(ic_col).build(cx)),
                 );
             card = card.child(badge);
         }
@@ -426,8 +449,14 @@ impl QrCode {
                 .gap(6.0);
             match effective_status {
                 QrStatus::Expired => {
+                    let expired_lbl = self
+                        .expired_text
+                        .unwrap_or_else(|| qr_loc.expired.clone());
+                    let refresh_lbl = self
+                        .refresh_text
+                        .unwrap_or_else(|| qr_loc.refresh.clone());
                     mask = mask.child(
-                        text("QR code expired")
+                        text(expired_lbl)
                             .font(theme.font_base())
                             .color(theme.color_text)
                             .wrap(),
@@ -435,7 +464,7 @@ impl QrCode {
                     let mut ref_btn = row()
                         .key(format!("{}/refresh", self.key))
                         .role("button")
-                        .label("Refresh QR code")
+                        .label(refresh_lbl.clone())
                         .px(8.0)
                         .py(2.0)
                         .gap(5.0)
@@ -451,10 +480,10 @@ impl QrCode {
                                 .size(14.0)
                                 .color(theme.primary.base)
                                 .group_color(theme.primary.hover)
-                                .build(theme),
+                                .build(cx),
                         )
                         .child(
-                            text("Refresh")
+                            text(refresh_lbl)
                                 .font(theme.font_base())
                                 .color(theme.primary.base)
                                 .group_color(theme.primary.hover),
@@ -462,11 +491,11 @@ impl QrCode {
                     if let Some(rh) = self.on_refresh {
                         ref_btn = ref_btn.on_press(rh);
                     } else {
+                        let st = store.clone();
+                        let sc = scope.to_owned();
                         let k = self.key.clone();
                         ref_btn = ref_btn.on_press(rune::TxHandler::from_erased(move |_, _| {
-                            QR_REFRESHED.with(|s| {
-                                s.borrow_mut().insert(k.clone());
-                            });
+                            st.set(&sc, &k, QrRefreshedState(true));
                         }));
                     }
                     mask = mask.child(ref_btn);
@@ -475,10 +504,13 @@ impl QrCode {
                     mask = mask.child(
                         crate::feedback::Spin::new()
                             .key(format!("{}/spin", self.key))
-                            .build(theme),
+                            .build(cx),
                     );
                 }
                 QrStatus::Scanned => {
+                    let scanned_lbl = self
+                        .scanned_text
+                        .unwrap_or_else(|| qr_loc.scanned.clone());
                     mask = mask.child(
                         row()
                             .gap(6.0)
@@ -487,9 +519,9 @@ impl QrCode {
                                 crate::icons::AntIcon::new(&crate::icons::CHECK_CIRCLE_FILLED)
                                     .size(16.0)
                                     .color(theme.success.base)
-                                    .build(theme),
+                                    .build(cx),
                             )
-                            .child(text("Scanned").font(theme.font_base()).color(theme.color_text)),
+                            .child(text(scanned_lbl).font(theme.font_base()).color(theme.color_text)),
                     );
                 }
                 QrStatus::Active => {}

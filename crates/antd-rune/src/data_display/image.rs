@@ -1,15 +1,13 @@
 //! Ant Design `Image` (`AntImage`) with hover preview mask, full-screen lightbox (zoom/rotate/reset),
 //! error fallback placeholder, preview disable, focus return, and uncontrolled fallback (`Data Display`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Transition, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::rgba;
 
 #[derive(Clone, Copy, Debug)]
@@ -29,23 +27,15 @@ impl Default for ImageUiState {
     }
 }
 
-thread_local! {
-    static IMAGE_UI: RefCell<HashMap<String, ImageUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `AntImage` lightbox state cache (for tests).
-pub fn clear_image_cache() {
-    IMAGE_UI.with(|m| m.borrow_mut().clear());
-}
-
 /// Previewable `Image` frame (`AntImage`) with hover preview veil, fallback error state,
-/// and lightbox modal in `OverlayLayer::modals`.
+/// lazy `cx.locale()` preview copy, and lightbox modal emitted via `cx.push_modal(...)`.
 pub struct AntImage {
     key: String,
     title: String,
     width: f32,
     height: f32,
     preview_enabled: bool,
+    preview_text: Option<String>,
     preview_open: Option<bool>,
     zoom: f32,
     rotation: f32,
@@ -67,6 +57,7 @@ impl AntImage {
             width: 180.0,
             height: 120.0,
             preview_enabled: true,
+            preview_text: None,
             preview_open: None,
             zoom: 1.0,
             rotation: 0.0,
@@ -90,6 +81,12 @@ impl AntImage {
     /// Enables or disables click-to-preview lightbox (`Image preview={false}`).
     pub fn preview(mut self, enabled: bool) -> Self {
         self.preview_enabled = enabled;
+        self
+    }
+
+    /// Overrides the hover veil preview copy (defaults to `cx.locale().image.preview`).
+    pub fn preview_text(mut self, label: impl Into<String>) -> Self {
+        self.preview_text = Some(label.into());
         self
     }
 
@@ -146,7 +143,11 @@ impl AntImage {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let store = cx.store();
+        let scope = cx.scope();
         let thumb_key = format!("{}/thumb", self.key);
 
         if self.fallback {
@@ -165,7 +166,7 @@ impl AntImage {
                     AntIcon::new(&crate::icons::PICTURE)
                         .size(28.0)
                         .color(theme.color_text_quaternary)
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     text(self.fallback_label)
@@ -174,7 +175,9 @@ impl AntImage {
                 );
         }
 
-        let snap = IMAGE_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or_default());
+        let snap = store
+            .get::<ImageUiState>(scope, &self.key)
+            .unwrap_or_default();
         let controlled_open = self.preview_open.is_some() || self.on_open.is_some();
         let is_open = self.preview_enabled && self.preview_open.unwrap_or(snap.open);
         let cur_zoom = if self.on_zoom.is_some() { self.zoom } else { snap.zoom };
@@ -182,11 +185,14 @@ impl AntImage {
 
         let c1 = self.accent.unwrap_or(theme.primary.base);
         let c2 = self.accent_end.unwrap_or(theme.info.hover);
+        let preview_lbl = self
+            .preview_text
+            .unwrap_or_else(|| locale.image.preview.clone());
 
         let mut thumb = col()
             .key(thumb_key.clone())
             .role(if self.preview_enabled { "button" } else { "img" })
-            .label(format!("Preview {}", self.title))
+            .label(format!("{preview_lbl} {}", self.title))
             .w(self.width)
             .h(self.height)
             .radius(theme.border_radius_lg)
@@ -194,7 +200,7 @@ impl AntImage {
             .linear_gradient(0.8, &[(0.0, c1), (1.0, c2)])
             .center()
             .gap(6.0)
-            .child(AntIcon::new(&crate::icons::PICTURE).size(26.0).color(Color::WHITE).build(theme))
+            .child(AntIcon::new(&crate::icons::PICTURE).size(26.0).color(Color::WHITE).build(cx))
             .child(text(self.title.clone()).font(theme.font_sm()).color(Color::WHITE));
 
         if self.preview_enabled {
@@ -205,8 +211,8 @@ impl AntImage {
                 .center()
                 .gap(6.0)
                 .group_opacity(0.0, 1.0)
-                .child(AntIcon::new(&crate::icons::EYE).size(15.0).color(Color::WHITE).build(theme))
-                .child(text("预览").font(theme.font_base()).color(Color::WHITE));
+                .child(AntIcon::new(&crate::icons::EYE).size(15.0).color(Color::WHITE).build(cx))
+                .child(text(preview_lbl.clone()).font(theme.font_base()).color(Color::WHITE));
             thumb = thumb
                 .hover_group_pointer()
                 .cursor(Cursor::Pointer)
@@ -216,32 +222,34 @@ impl AntImage {
             if let Some(oh) = self.on_open {
                 thumb = thumb.on_press(oh);
             } else if !controlled_open {
+                let st = store.clone();
+                let sc = scope.to_owned();
                 let k = self.key.clone();
                 thumb = thumb.on_press(rune::TxHandler::from_erased(move |_, _| {
-                    IMAGE_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k.clone()).or_default();
-                        st.open = true;
-                        st.zoom = 1.0;
-                        st.rotation = 0.0;
+                    st.update(&sc, &k, ImageUiState::default, |state| {
+                        state.open = true;
+                        state.zoom = 1.0;
+                        state.rotation = 0.0;
                     });
                 }));
             }
         }
 
         if is_open {
+            let st_cl = store.clone();
+            let sc_cl = scope.to_owned();
             let k_cl = self.key.clone();
             let user_close = self.on_close;
             let close_h = rune::TxHandler::from_erased(move |s, tx| {
-                IMAGE_UI.with(|m| {
-                    m.borrow_mut().entry(k_cl.clone()).or_default().open = false;
+                st_cl.update(&sc_cl, &k_cl, ImageUiState::default, |state| {
+                    state.open = false;
                 });
                 if let Some(ch) = &user_close {
                     ch.call(s, tx);
                 }
             });
 
-            let op_btn = |key: String, lbl: &'static str, glyph: &'static rune::Icon, disabled: bool, h: Option<rune::TxHandler>| {
+            let op_btn = |key: String, lbl: &'static str, glyph: IconSource, disabled: bool, h: Option<rune::TxHandler>| {
                 let mut ic = AntIcon::new(glyph)
                     .size(18.0)
                     .color(rgba(255, 255, 255, if disabled { 0.25 } else { 0.75 }));
@@ -258,7 +266,7 @@ impl AntImage {
                     .center()
                     .focusable(!disabled)
                     .keyboard_focus_only()
-                    .child(ic.build(theme));
+                    .child(ic.build(cx));
                 if disabled {
                     b.disabled(true).cursor(Cursor::NotAllowed)
                 } else {
@@ -274,10 +282,12 @@ impl AntImage {
                 let d = cur_rot - 90.0;
                 Some(rune::TxHandler::from_erased(move |s, tx| rh(s, d, tx)))
             } else {
+                let st = store.clone();
+                let sc = scope.to_owned();
                 let k = self.key.clone();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    IMAGE_UI.with(|m| {
-                        m.borrow_mut().entry(k.clone()).or_default().rotation -= 90.0;
+                    st.update(&sc, &k, ImageUiState::default, |state| {
+                        state.rotation -= 90.0;
                     });
                 }))
             };
@@ -285,10 +295,12 @@ impl AntImage {
                 let d = cur_rot + 90.0;
                 Some(rune::TxHandler::from_erased(move |s, tx| rh(s, d, tx)))
             } else {
+                let st = store.clone();
+                let sc = scope.to_owned();
                 let k = self.key.clone();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    IMAGE_UI.with(|m| {
-                        m.borrow_mut().entry(k.clone()).or_default().rotation += 90.0;
+                    st.update(&sc, &k, ImageUiState::default, |state| {
+                        state.rotation += 90.0;
                     });
                 }))
             };
@@ -296,12 +308,12 @@ impl AntImage {
                 let z = (cur_zoom - 0.25).max(0.5);
                 Some(rune::TxHandler::from_erased(move |s, tx| zh(s, z, tx)))
             } else {
+                let st = store.clone();
+                let sc = scope.to_owned();
                 let k = self.key.clone();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    IMAGE_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k.clone()).or_default();
-                        st.zoom = (st.zoom - 0.25).max(0.5);
+                    st.update(&sc, &k, ImageUiState::default, |state| {
+                        state.zoom = (state.zoom - 0.25).max(0.5);
                     });
                 }))
             };
@@ -309,12 +321,12 @@ impl AntImage {
                 let z = (cur_zoom + 0.25).min(3.0);
                 Some(rune::TxHandler::from_erased(move |s, tx| zh(s, z, tx)))
             } else {
+                let st = store.clone();
+                let sc = scope.to_owned();
                 let k = self.key.clone();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    IMAGE_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k.clone()).or_default();
-                        st.zoom = (st.zoom + 0.25).min(3.0);
+                    st.update(&sc, &k, ImageUiState::default, |state| {
+                        state.zoom = (state.zoom + 0.25).min(3.0);
                     });
                 }))
             };
@@ -322,7 +334,7 @@ impl AntImage {
             let close_btn = el()
                 .key(format!("{}/close", self.key))
                 .role("button")
-                .label("Close preview")
+                .label(locale.common.close.clone())
                 .pin(None, Some(16.0), Some(16.0), None)
                 .w(40.0)
                 .h(40.0)
@@ -340,7 +352,7 @@ impl AntImage {
                         .size(16.0)
                         .color(rgba(255, 255, 255, 0.85))
                         .group_color(Color::WHITE)
-                        .build(theme),
+                        .build(cx),
                 );
 
             let mut canvas = col()
@@ -351,7 +363,7 @@ impl AntImage {
                 .rotate(cur_rot.to_radians())
                 .center()
                 .gap(10.0)
-                .child(AntIcon::new(&crate::icons::PICTURE).size(48.0).color(Color::WHITE).build(theme))
+                .child(AntIcon::new(&crate::icons::PICTURE).size(48.0).color(Color::WHITE).build(cx))
                 .child(
                     text(format!("{} ({:.0}%)", self.title, cur_zoom * 100.0))
                         .font(theme.font_lg_strong())
@@ -368,15 +380,15 @@ impl AntImage {
                 .center_y()
                 .radius(100.0)
                 .fill(rgba(0, 0, 0, 0.45))
-                .child(op_btn(format!("{}/rotl", self.key), "Rotate left", &crate::icons::ROTATE_LEFT, false, rot_l))
-                .child(op_btn(format!("{}/rotr", self.key), "Rotate right", &crate::icons::ROTATE_RIGHT, false, rot_r))
-                .child(op_btn(format!("{}/zout", self.key), "Zoom out", &crate::icons::ZOOM_OUT, cur_zoom <= 0.501, z_out))
-                .child(op_btn(format!("{}/zin", self.key), "Zoom in", &crate::icons::ZOOM_IN, cur_zoom >= 2.999, z_in));
+                .child(op_btn(format!("{}/rotl", self.key), "Rotate left", (&crate::icons::ROTATE_LEFT).into(), false, rot_l))
+                .child(op_btn(format!("{}/rotr", self.key), "Rotate right", (&crate::icons::ROTATE_RIGHT).into(), false, rot_r))
+                .child(op_btn(format!("{}/zout", self.key), "Zoom out", (&crate::icons::ZOOM_OUT).into(), cur_zoom <= 0.501, z_out))
+                .child(op_btn(format!("{}/zin", self.key), "Zoom in", (&crate::icons::ZOOM_IN).into(), cur_zoom >= 2.999, z_in));
 
             let mut modal = col()
                 .key(format!("{}/modal", self.key))
                 .role("dialog")
-                .label("Image Preview")
+                .label(format!("{} {preview_lbl}", self.title))
                 .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
                 .fill(rgba(0, 0, 0, 0.65))
                 .center()
@@ -389,7 +401,7 @@ impl AntImage {
                 modal = modal.transition(Transition::opacity());
             }
             modal = modal.modal_handler(true, close_h.clone()).on_escape_handler(close_h);
-            layer.push_modal(modal);
+            cx.push_modal(modal);
         }
 
         thumb
