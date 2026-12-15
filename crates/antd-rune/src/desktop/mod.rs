@@ -13,6 +13,7 @@
 
 pub mod dock;
 pub mod locale;
+pub mod window_chrome;
 
 pub use locale::{
     CommandPaletteLocale, ContextMenuLocale, DataGridLocale, DesktopLocale, DockWorkspaceLocale,
