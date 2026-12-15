@@ -165,6 +165,7 @@ pub fn doc_badge(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .child(Badge::count(0, sq_box(theme)).key("bdg-doc-dot-sw").show_dot(st.show_dot).build(cx))
                 .child(
                     Switch::new("bdg-doc-dot-tog", st.show_dot)
+                        .label("Toggle red dot badge")
                         .on_change(|gs: &mut GalleryState| {
                             mutate_doc::<BadgeDocState>(gs, "badge", "state", |d| {
                                 d.show_dot = !d.show_dot;

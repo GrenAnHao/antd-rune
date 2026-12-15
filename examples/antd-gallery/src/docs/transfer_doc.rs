@@ -429,6 +429,7 @@ pub fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         .center_y()
                         .child(
                             Switch::new("tr-tbl-dis", loc.table_disabled)
+                                .label("disabled")
                                 .on_change(|st: &mut GalleryState| {
                                     mutate_doc::<TransferDocLocal>(st, "transfer", "transfer", |l| {
                                         l.table_disabled = !l.table_disabled;
@@ -444,6 +445,7 @@ pub fn doc_transfer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         .center_y()
                         .child(
                             Switch::new("tr-tbl-srch", loc.table_search)
+                                .label("showSearch")
                                 .on_change(|st: &mut GalleryState| {
                                     mutate_doc::<TransferDocLocal>(st, "transfer", "transfer", |l| {
                                         l.table_search = !l.table_search;

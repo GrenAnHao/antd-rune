@@ -327,16 +327,16 @@ pub(crate) fn build_preview_modal(
         };
         let counter = el()
             .key(format!("{key}/counter"))
-            .pin(Some(20.0), None, None, None)
+            .pin(None, Some(20.0), None, None)
             .px(12.0)
             .py(4.0)
             .radius(100.0)
             .fill(rgba(0, 0, 0, 0.28))
             .child(text(count_txt).font(theme.font_base()).color(Color::WHITE));
         let prev_btn = op_btn("prev", "Previous image", (&crate::icons::LEFT).into(), 0.0, !can_prev, prev_h)
-            .pin(None, None, None, Some(24.0));
+            .pin(Some(24.0), None, None, None);
         let next_btn = op_btn("next", "Next image", (&crate::icons::RIGHT).into(), 0.0, !can_next, next_h)
-            .pin(None, Some(24.0), None, None);
+            .pin(None, None, Some(24.0), None);
         modal = modal
             .child(parts.apply_part(ImagePart::Counter, counter, theme))
             .child(prev_btn)
