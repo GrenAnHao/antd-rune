@@ -11,7 +11,9 @@
 //! `en-US` / `zh-CN` derivation and full override support through [`AntLocale::with_ext`](crate::AntLocale::with_ext)
 //! and [`ConfigProvider::locale`](crate::ConfigProvider::locale).
 
+pub mod context_menu;
 pub mod locale;
+pub mod window_chrome;
 
 pub use locale::{
     CommandPaletteLocale, ContextMenuLocale, DataGridLocale, DesktopLocale, DockWorkspaceLocale,
