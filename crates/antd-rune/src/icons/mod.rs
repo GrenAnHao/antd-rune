@@ -40,14 +40,16 @@ pub use outlined::{
     VERTICAL_ALIGN_TOP, WARNING, WIFI, ZOOM_IN, ZOOM_OUT,
 };
 
-use rune::{Color, El, Icon, LoopSpec, icon};
+use rune::{Color, El, Icon, LoopSpec};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
+use crate::primitives::IconSource;
 
-/// Renders an official Ant Design SVG icon with theme-aware tinting, hover-group tinting,
-/// and optional GPU-driven spin animation (`LoopSpec::rotation(1.0)`).
+/// Renders an official Ant Design SVG icon, runtime [`OwnedIcon`]/`Arc<Icon>`, or custom
+/// [`IconSource`] with theme-aware tinting, hover-group tinting, and optional GPU-driven spin
+/// animation (`LoopSpec::rotation(1.0)`).
 pub struct AntIcon {
-    glyph: &'static Icon,
+    source: IconSource,
     size: f32,
     color: Option<Color>,
     group_color: Option<Color>,
@@ -57,9 +59,9 @@ pub struct AntIcon {
 }
 
 impl AntIcon {
-    pub fn new(glyph: &'static Icon) -> Self {
+    pub fn new(source: impl Into<IconSource>) -> Self {
         Self {
-            glyph,
+            source: source.into(),
             size: 16.0,
             color: None,
             group_color: None,
@@ -102,11 +104,11 @@ impl AntIcon {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        let mut el = icon(self.glyph, self.size).color(self.color.unwrap_or(theme.color_text));
-        if let Some(gc) = self.group_color {
-            el = el.group_color(gc);
-        }
+    pub fn build(self, cx: &UiCtx) -> El {
+        let color = self.color.unwrap_or(cx.theme().color_text);
+        let mut el = self
+            .source
+            .render_with_group_color(cx, self.size, color, self.group_color);
         if let Some(deg) = self.rotate_deg {
             el = el.icon_rotation(deg.to_radians());
         }
@@ -136,4 +138,85 @@ pub fn outlined_icons() -> &'static [(&'static str, &'static Icon)] {
 /// Returns only official Filled icons.
 pub fn filled_icons() -> &'static [(&'static str, &'static Icon)] {
     filled::LIST
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use rune::{Cx, Env, Runtime, row};
+
+    use super::*;
+    use crate::theme::AntTheme;
+
+    #[test]
+    fn ant_icon_renders_static_dynamic_and_custom_icon_sources() {
+        struct IconViewState {
+            cx: UiCtx,
+            dyn_src: IconSource,
+            custom_src: IconSource,
+        }
+        fn view(st: &IconViewState, _: &mut Cx<IconViewState>) -> El {
+            row()
+                .key("icons-row")
+                .size(120.0, 40.0)
+                .child(
+                    AntIcon::new(&CLOSE)
+                        .size(18.0)
+                        .color(st.cx.theme().primary.base)
+                        .group_color(st.cx.theme().primary.hover)
+                        .rotate(90.0)
+                        .label("Close icon")
+                        .build(&st.cx)
+                        .key("ic-static"),
+                )
+                .child(
+                    AntIcon::new(st.dyn_src.clone())
+                        .size(18.0)
+                        .spin(true)
+                        .build(&st.cx)
+                        .key("ic-dynamic"),
+                )
+                .child(
+                    AntIcon::new(st.custom_src.clone())
+                        .size(20.0)
+                        .build(&st.cx),
+                )
+        }
+
+        let theme = AntTheme::light();
+        let cx = UiCtx::standalone(&theme);
+        let dyn_src: IconSource = Arc::new(Icon {
+            name: "runtime-badge",
+            view: 16.0,
+            body: r#"<circle cx="8" cy="8" r="6" fill="currentColor"/>"#,
+        })
+        .into();
+        let custom_src = IconSource::custom(|ctx, sz, _| {
+            rune::el()
+                .key("ic-custom")
+                .size(sz, sz)
+                .fill(ctx.theme().success.base)
+        });
+
+        let mut rt = Runtime::new(
+            IconViewState {
+                cx,
+                dyn_src,
+                custom_src,
+            },
+            view,
+            (160.0, 60.0),
+            Env::new(true, 1.0),
+        );
+        rt.frame(0.0);
+        assert!(rt.duplicate_keys().is_empty());
+        let els = rt.elements();
+        let static_el = els.iter().find(|e| e.key.as_deref() == Some("ic-static")).unwrap();
+        let dyn_el = els.iter().find(|e| e.key.as_deref() == Some("ic-dynamic")).unwrap();
+        let custom_el = els.iter().find(|e| e.key.as_deref() == Some("ic-custom")).unwrap();
+        assert_eq!((static_el.rect[2], static_el.rect[3]), (18.0, 18.0));
+        assert_eq!((dyn_el.rect[2], dyn_el.rect[3]), (18.0, 18.0));
+        assert_eq!((custom_el.rect[2], custom_el.rect[3]), (20.0, 20.0));
+    }
 }

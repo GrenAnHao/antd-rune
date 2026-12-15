@@ -4,7 +4,9 @@ use rune::{Color, Curve, Cursor, Easing, El, TxHandler, row, text};
 
 use super::button_style::{format_cjk_label, resolve_button_tokens};
 pub use super::button_style::ButtonGroup;
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, PresetColor};
 
@@ -49,6 +51,15 @@ pub enum ButtonShape {
     Round,
 }
 
+/// Semantic sub-parts of [`Button`] customizable via [`PartModifiers<ButtonPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ButtonPart {
+    Root,
+    Icon,
+    Label,
+    LoadingIcon,
+}
+
 /// Ant Design `Button` builder.
 pub struct Button {
     key: Option<String>,
@@ -61,12 +72,12 @@ pub struct Button {
     danger: bool,
     ghost: bool,
     loading: bool,
-    loading_icon: Option<&'static rune::Icon>,
+    loading_icon: Option<IconSource>,
     disabled: bool,
     block: bool,
     default_button: bool,
     auto_insert_space: bool,
-    icon: Option<&'static rune::Icon>,
+    icon: Option<IconSource>,
     icon_end: bool,
     tooltip: Option<String>,
     corners_override: Option<[f32; 4]>,
@@ -74,6 +85,7 @@ pub struct Button {
     gradient: Option<(f32, Vec<(f32, Color)>)>,
     wave: bool,
     press_handlers: Vec<TxHandler>,
+    parts: PartModifiers<ButtonPart>,
 }
 
 impl Button {
@@ -102,13 +114,14 @@ impl Button {
             gradient: None,
             wave: true,
             press_handlers: Vec::new(),
+            parts: PartModifiers::new(),
         }
     }
 
-    pub fn icon_only(icon: &'static rune::Icon) -> Self {
+    pub fn icon_only(icon: impl Into<IconSource>) -> Self {
         Self {
             label: None,
-            icon: Some(icon),
+            icon: Some(icon.into()),
             ..Self::new("")
         }
     }
@@ -194,8 +207,8 @@ impl Button {
     }
 
     /// Custom spinning loading icon (matching Ant Design v5.23 `loading={{ icon }}` / v6.3 `loadingIcon`).
-    pub fn loading_icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.loading_icon = Some(icon);
+    pub fn loading_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.loading_icon = Some(icon.into());
         self
     }
 
@@ -220,8 +233,8 @@ impl Button {
         self
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -269,8 +282,31 @@ impl Button {
         self
     }
 
-    /// Builds the button using the given `AntTheme`.
-    pub fn build(self, theme: &AntTheme) -> El {
+    /// Attaches a [`PartModifiers<ButtonPart>`] collection for customizing root and sub-part elements.
+    pub fn parts(mut self, parts: PartModifiers<ButtonPart>) -> Self {
+        self.parts.extend_from(parts);
+        self
+    }
+
+    /// Appends a modifier targeting a specific [`ButtonPart`].
+    pub fn map_part(
+        mut self,
+        part: ButtonPart,
+        f: impl Fn(El, &AntTheme) -> El + 'static,
+    ) -> Self {
+        self.parts.push_part(part, f);
+        self
+    }
+
+    /// Appends a modifier targeting the assembled root button element.
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f);
+        self
+    }
+
+    /// Builds the button using the given [`UiCtx`].
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let mut font = theme.size_font(size);
@@ -316,7 +352,7 @@ impl Button {
                 self.ghost,
                 self.block,
                 self.icon_end,
-                self.icon.map_or("", |ic| ic.name)
+                self.icon.as_ref().and_then(IconSource::name).unwrap_or("")
             )
         });
         let wave_enabled = interactive && self.wave && tokens.wave_color.is_some();
@@ -329,6 +365,7 @@ impl Button {
             .gap(8.0)
             .fill(tokens.bg)
             .focusable(interactive)
+            .keyboard_focus_only()
             .press_on_return();
         if let Some(corners) = self.corners_override {
             container = container.corners(corners);
@@ -401,7 +438,11 @@ impl Button {
                 container = container.hover_motion(ease, ease).press_motion(down, ease);
             }
         } else {
-            container = container.cursor(if self.loading { Cursor::Default } else { Cursor::NotAllowed });
+            container = container.cursor(if self.loading {
+                Cursor::Default
+            } else {
+                Cursor::NotAllowed
+            });
             if self.loading {
                 container = container.opacity(0.65);
             }
@@ -411,8 +452,8 @@ impl Button {
             container = container.label(label_text.to_owned());
         } else if let Some(tip) = self.tooltip.as_deref().filter(|s| !s.trim().is_empty()) {
             container = container.label(tip.to_owned());
-        } else if let Some(ic) = self.icon {
-            container = container.label(ic.name);
+        } else if let Some(name) = self.icon.as_ref().and_then(IconSource::name) {
+            container = container.label(name);
         } else {
             container = container.label("Button");
         }
@@ -423,28 +464,37 @@ impl Button {
             ComponentSize::Large => 16.0,
         };
         let hover_tint = (interactive && tokens.hover_fg != tokens.fg).then_some(tokens.hover_fg);
+        let has_icon = self.icon.is_some();
 
         let icon_el = if self.loading {
-            let load_ic = self.loading_icon.unwrap_or(&crate::icons::LOADING);
-            Some(AntIcon::new(load_ic).size(icon_size).color(tokens.fg).spin(true).build(theme))
+            let load_ic = self
+                .loading_icon
+                .unwrap_or_else(|| (&crate::icons::LOADING).into());
+            let built = AntIcon::new(load_ic)
+                .size(icon_size)
+                .color(tokens.fg)
+                .spin(true)
+                .build(cx);
+            Some(self.parts.apply_part(ButtonPart::LoadingIcon, built, theme))
         } else {
             self.icon.map(|ic| {
                 let mut builder = AntIcon::new(ic).size(icon_size).color(tokens.fg);
                 if let Some(hc) = hover_tint {
                     builder = builder.group_color(hc);
                 }
-                builder.build(theme)
+                self.parts
+                    .apply_part(ButtonPart::Icon, builder.build(cx), theme)
             })
         };
 
-        let should_insert_space = self.auto_insert_space && self.icon.is_none() && !self.loading;
+        let should_insert_space = self.auto_insert_space && !has_icon && !self.loading;
         let text_el = self.label.filter(|s| !s.is_empty()).map(|s| {
             let display = format_cjk_label(&s, should_insert_space);
             let mut t = text(display).font(font).color(tokens.fg);
             if let Some(hc) = hover_tint {
                 t = t.group_color(hc);
             }
-            t
+            self.parts.apply_part(ButtonPart::Label, t, theme)
         });
 
         match (icon_el, text_el, self.icon_end) {
@@ -462,14 +512,8 @@ impl Button {
         };
         if wave_enabled
             && let Some(wc) = tokens.wave_color
-            && let Some(wave_el) = crate::wave::overlay(
-                &wave_key,
-                wc,
-                resolved_corners,
-                border_sides,
-                theme.dark,
-                theme.motion,
-            )
+            && let Some(wave_el) =
+                crate::wave::overlay(cx, &wave_key, wc, resolved_corners, border_sides)
         {
             container = container.child(wave_el);
         }
@@ -480,8 +524,10 @@ impl Button {
         if interactive {
             let handlers = self.press_handlers;
             if wave_enabled {
+                let store = cx.store().clone();
+                let scope = cx.scope().to_owned();
                 container = container.on_press(TxHandler::from_erased(move |mut s, tx| {
-                    crate::wave::trigger(&wave_key);
+                    crate::wave::trigger_scoped(&store, &scope, &wave_key);
                     for h in &handlers {
                         h.call(s.reborrow(), tx);
                     }
@@ -496,6 +542,7 @@ impl Button {
                 container = container.on_press(TxHandler::any(|tx| tx.live_only()));
             }
         }
-        container
+        container = self.parts.apply_part(ButtonPart::Root, container, theme);
+        self.parts.apply_root(container, theme)
     }
 }

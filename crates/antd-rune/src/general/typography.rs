@@ -1,21 +1,21 @@
 //! Ant Design `Typography`: `Title` and `Text` (`General`).
 //! (`Paragraph` and `Link` live in sibling `typography_extra.rs`.)
 
-use std::collections::HashSet;
-use std::sync::{Mutex, OnceLock};
+use std::rc::Rc;
 
 use rune::{Color, Cursor, El, LoopSpec, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::IconSource;
 use crate::theme::AntTheme;
 use crate::types::{hex, rgba};
 
 pub use super::typography_extra::{Link, Paragraph};
 
-fn copied_keys() -> &'static Mutex<HashSet<String>> {
-    static KEYS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    KEYS.get_or_init(|| Mutex::new(HashSet::new()))
-}
+/// Private store key payload for uncontrolled `Typography` copied state in `WidgetStore`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct CopiedState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextType {
@@ -95,30 +95,40 @@ pub(crate) fn build_copy_button(
     key_prefix: &str,
     content_to_copy: String,
     copied_override: Option<bool>,
-    icons: (&'static rune::Icon, &'static rune::Icon),
+    icons: (IconSource, IconSource),
     tooltips: (&str, &str),
     copy_h: Option<rune::TxHandler>,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let copy_id = format!("{key_prefix}:{content_to_copy}");
-    let is_copied = copied_override.unwrap_or_else(|| {
-        copied_keys()
-            .lock()
-            .map(|set| set.contains(&copy_id))
-            .unwrap_or(false)
-    });
+    let is_copied = match copied_override {
+        Some(val) => {
+            cx.store().set(cx.scope(), &copy_id, CopiedState(val));
+            val
+        }
+        None => cx
+            .store()
+            .get::<CopiedState>(cx.scope(), &copy_id)
+            .is_some_and(|st| st.0),
+    };
     let (glyph, icon_color, tip_label) = if is_copied {
         (icons.1, theme.success.base, tooltips.1)
     } else {
         (icons.0, theme.primary.base, tooltips.0)
     };
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
+    let host = Rc::clone(cx.host());
+    let controlled = copied_override.is_some();
     let copy_id_for_press = copy_id;
     let wrapped_press = rune::TxHandler::from_erased(move |s, tx| {
         tx.copy(content_to_copy.clone());
-        if let Ok(mut set) = copied_keys().lock() {
-            if !set.insert(copy_id_for_press.clone()) {
-                set.remove(&copy_id_for_press);
-            }
+        let _ = host.write_clipboard_text(&content_to_copy);
+        if !controlled {
+            store.update(&scope, &copy_id_for_press, CopiedState::default, |st| {
+                st.0 = !st.0;
+            });
         }
         if let Some(h) = &copy_h {
             h.call(s, tx);
@@ -136,7 +146,7 @@ pub(crate) fn build_copy_button(
         .focusable(true)
         .keyboard_focus_only()
         .on_press(wrapped_press)
-        .child(AntIcon::new(glyph).size(13.0).color(icon_color).build(theme))
+        .child(AntIcon::new(glyph).size(13.0).color(icon_color).build(cx))
 }
 
 /// Ant Design heading (`h1` .. `h5`).
@@ -216,7 +226,8 @@ impl Title {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut style = theme.heading(self.level);
         if self.italic {
             style = style.italic();
@@ -276,7 +287,8 @@ pub struct Text {
     copied: Option<bool>,
     copyable_enabled: bool,
     copy_text: Option<String>,
-    copy_icons: (&'static rune::Icon, &'static rune::Icon),
+    copy_icons: (IconSource, IconSource),
+    copy_tooltips: (Option<String>, Option<String>),
     copy_handler: Option<rune::TxHandler>,
 }
 
@@ -299,7 +311,11 @@ impl Text {
             copied: None,
             copyable_enabled: false,
             copy_text: None,
-            copy_icons: (&crate::icons::COPY, &crate::icons::CHECK),
+            copy_icons: (
+                (&crate::icons::COPY).into(),
+                (&crate::icons::CHECK).into(),
+            ),
+            copy_tooltips: (None, None),
             copy_handler: None,
         }
     }
@@ -392,11 +408,36 @@ impl Text {
     /// Customizes `(default_icon, copied_icon)` for the copy button.
     pub fn copy_icons(
         mut self,
-        default_icon: &'static rune::Icon,
-        copied_icon: &'static rune::Icon,
+        default_icon: impl Into<IconSource>,
+        copied_icon: impl Into<IconSource>,
     ) -> Self {
         self.copyable_enabled = true;
-        self.copy_icons = (default_icon, copied_icon);
+        self.copy_icons = (default_icon.into(), copied_icon.into());
+        self
+    }
+
+    /// Customizes `(copy, copied)` tooltip labels for the copy button (overrides `cx.locale()`).
+    pub fn copy_tooltips(
+        mut self,
+        copy: impl Into<String>,
+        copied: impl Into<String>,
+    ) -> Self {
+        self.copyable_enabled = true;
+        self.copy_tooltips = (Some(copy.into()), Some(copied.into()));
+        self
+    }
+
+    /// Customizes the idle copy button tooltip (overrides `cx.locale().typography.copy`).
+    pub fn copy_tooltip(mut self, tip: impl Into<String>) -> Self {
+        self.copyable_enabled = true;
+        self.copy_tooltips.0 = Some(tip.into());
+        self
+    }
+
+    /// Customizes the copied confirmation tooltip (overrides `cx.locale().typography.copied`).
+    pub fn copied_tooltip(mut self, tip: impl Into<String>) -> Self {
+        self.copyable_enabled = true;
+        self.copy_tooltips.1 = Some(tip.into());
         self
     }
 
@@ -406,7 +447,8 @@ impl Text {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut style = if self.code || self.keyboard {
             theme.font_code()
         } else if self.strong {
@@ -450,14 +492,23 @@ impl Text {
         if self.copyable_enabled {
             let key_prefix = self.key.as_deref().unwrap_or("text");
             let to_copy = self.copy_text.unwrap_or_else(|| self.content.clone());
+            let typo_loc = &cx.locale().typography;
+            let copy_tip = self
+                .copy_tooltips
+                .0
+                .unwrap_or_else(|| typo_loc.copy.clone());
+            let copied_tip = self
+                .copy_tooltips
+                .1
+                .unwrap_or_else(|| typo_loc.copied.clone());
             let copy_btn = build_copy_button(
                 key_prefix,
                 to_copy,
                 self.copied,
                 self.copy_icons,
-                ("Copy", "Copied"),
+                (&copy_tip, &copied_tip),
                 self.copy_handler,
-                theme,
+                cx,
             );
             let mut r = row().gap(6.0).center_y().child(t).child(copy_btn);
             if let Some(key) = self.key {

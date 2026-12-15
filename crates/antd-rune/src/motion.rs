@@ -1,150 +1,168 @@
-//! Unified sliding-curve timing helpers for `antd-rune` active/navigation indicators.
+//! Unified sliding-curve and picker transition helpers for `antd-rune` indicators and popups.
+//!
+//! All state-backed motion synchronization (`sync_picker_open_motion`) delegates to
+//! [`crate::primitives::motion::MotionPrimitives`] and [`WidgetStore`] (zero `thread_local!`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::time::Duration;
-
+use crate::context::UiCtx;
+use crate::primitives::motion::MotionPrimitives;
+use crate::store::WidgetStore;
 use crate::theme::AntTheme;
 
-/// Fast-out, slow-in sliding duration (~240ms) for ink bars, thumbs, and progress rails.
-pub const SLIDE_DURATION: f32 = 0.24;
-
-/// Smooth deceleration curve (`cubic-bezier(0.22, 1.0, 0.36, 1.0)`) with zero overshoot.
-pub const SLIDE_EASING: rune::Easing = rune::Easing::cubic(0.22, 1.0, 0.36, 1.0);
+pub use crate::primitives::motion::{
+    EASE_IN_QUINT, EASE_OUT_QUINT, PICKER_ENTER_ROTATE_X, PICKER_ENTER_SCALE_Y_MS,
+    POPUP_SLIDE_DURATION, RANGE_BAR_DURATION, SLIDE_DURATION, SLIDE_EASING,
+};
 
 /// Returns the sliding [`rune::Anim`] for navigation/selection indicators, respecting `theme.motion`.
 ///
 /// Uses [`rune::Curve::tween_proportional`] so mid-flight reversals replace the running segment
 /// cleanly from its current pose without backward dip or bounce.
 pub fn slide_anim(theme: &AntTheme) -> rune::Anim {
-    if theme.motion {
-        rune::Curve::tween_proportional(SLIDE_DURATION, SLIDE_EASING)
-    } else {
-        rune::Anim::INSTANT
-    }
+    MotionPrimitives::slide_anim(theme)
 }
-
-/// Official Ant Design v6 `motionDurationMid` (0.20s) for picker popups and hover states.
-pub const POPUP_SLIDE_DURATION: f32 = 0.20;
-
-/// Official Ant Design v6 `motionEaseOutQuint` (`cubic-bezier(0.23, 1, 0.32, 1)`) for popup enter.
-pub const EASE_OUT_QUINT: rune::Easing = rune::Easing::cubic(0.23, 1.0, 0.32, 1.0);
-
-/// Official Ant Design v6 `motionEaseInQuint` (`cubic-bezier(0.755, 0.05, 0.855, 0.06)`) for popup exit.
-pub const EASE_IN_QUINT: rune::Easing = rune::Easing::cubic(0.755, 0.05, 0.855, 0.06);
-
-/// Angle (`acos(0.8)`) for pure vertical `scaleY(0.8 -> 1.0)` enter under orthographic perspective.
-pub const PICKER_ENTER_ROTATE_X: f32 = 0.643_501_1;
-
-/// Duration (ms) for `PICKER_ENTER_ROTATE_X` tween so `cos(theta)` unfolds monotonically to `1.0`.
-pub const PICKER_ENTER_SCALE_Y_MS: u64 = 120;
-
-const ORTHO_PERSPECTIVE_PT: f32 = 1.0e15;
-
-#[derive(Clone, Default)]
-struct PickerOpenMotion {
-    was_open: bool,
-    enter_tween: Option<rune::Tween<f32>>,
-}
-
-thread_local! {
-    static PICKER_OPEN_MOTION: RefCell<HashMap<String, PickerOpenMotion>> =
-        RefCell::new(HashMap::new());
-}
-
-pub(crate) fn clear_picker_motion_cache() {
-    PICKER_OPEN_MOTION.with(|m| m.borrow_mut().clear());
-}
-
-/// Tracks closed -> open transitions per picker key so each open plays one vertical-only unfold tween.
-pub(crate) fn sync_picker_open_motion(
-    key: &str,
-    is_open: bool,
-    motion: bool,
-) -> Option<rune::Tween<f32>> {
-    PICKER_OPEN_MOTION.with(|m| {
-        let mut map = m.borrow_mut();
-        let Some(entry) = map.get_mut(key) else {
-            // First-seen open mounts at rest (matches Rune `Mount::Initial` for initial-open fixtures).
-            map.insert(
-                key.to_owned(),
-                PickerOpenMotion {
-                    was_open: is_open,
-                    enter_tween: None,
-                },
-            );
-            return None;
-        };
-        if !is_open {
-            entry.was_open = false;
-            entry.enter_tween = None;
-            return None;
-        }
-        if !entry.was_open {
-            entry.was_open = true;
-            entry.enter_tween = motion.then(|| {
-                rune::Tween::linear(
-                    PICKER_ENTER_ROTATE_X,
-                    0.0,
-                    Duration::from_millis(PICKER_ENTER_SCALE_Y_MS),
-                )
-            });
-        } else if !motion {
-            entry.enter_tween = None;
-        }
-        entry.enter_tween.clone()
-    })
-}
-
-/// Official Ant Design v6 `motionDurationSlow` (0.30s) for `RangePicker` active bar slide.
-pub const RANGE_BAR_DURATION: f32 = 0.30;
 
 /// Horizontal sliding curve for `RangePicker`'s active Start/End bar (`0.30s`, `ease-out`).
 pub fn range_bar_anim(theme: &AntTheme) -> rune::Anim {
-    if theme.motion {
-        rune::Curve::tween_proportional(RANGE_BAR_DURATION, rune::Easing::EASE_OUT)
-    } else {
-        rune::Anim::INSTANT
-    }
+    MotionPrimitives::range_bar_anim(theme)
 }
 
 /// Hover/focus transition curve (`0.20s`, `ease-out`) for picker triggers and clear/suffix fades.
 pub fn picker_hover_anim(theme: &AntTheme) -> rune::Anim {
-    if theme.motion {
-        rune::Curve::tween(POPUP_SLIDE_DURATION, rune::Easing::EASE_OUT).into()
-    } else {
-        rune::Anim::INSTANT
-    }
+    MotionPrimitives::hover_anim(theme)
 }
 
-/// Applies Ant Design `ant-slide-up` / `ant-slide-down`: vertical-only `scaleY(0.8 -> 1.0)` enter + vertical curtain exit.
+/// Tracks closed -> open transitions in `cx.store()` (zero `thread_local!`) so each open plays
+/// one vertical-only unfold tween (`scaleY(0.8 -> 1.0)`).
+pub fn sync_picker_open_motion(
+    cx: &UiCtx,
+    key: &str,
+    is_open: bool,
+) -> Option<rune::Tween<f32>> {
+    MotionPrimitives::sync_picker_open_motion(cx, key, is_open)
+}
+
+/// Store-explicit variant of [`sync_picker_open_motion`] for callers managing a [`WidgetStore`]
+/// directly.
+pub fn sync_picker_open_motion_in_store(
+    store: &WidgetStore,
+    scope: &str,
+    key: &str,
+    is_open: bool,
+    motion: bool,
+) -> Option<rune::Tween<f32>> {
+    MotionPrimitives::sync_picker_open_motion_in_store(store, scope, key, is_open, motion)
+}
+
+/// Applies Ant Design `ant-slide-up` / `ant-slide-down`: vertical-only `scaleY(0.8 -> 1.0)` enter
+/// + vertical curtain exit, respecting `theme.motion`.
 pub fn apply_picker_slide_transition(
-    mut el: rune::El,
+    el: rune::El,
     placement: crate::types::Placement,
     theme: &AntTheme,
     enter_tween: Option<&rune::Tween<f32>>,
 ) -> rune::El {
-    if !theme.motion {
-        return el.transition(rune::Transition::none());
-    }
-    let (ax, ay, exit_edge) = match placement {
-        crate::types::Placement::BottomLeft | crate::types::Placement::Bottom => (0.0, 0.0, rune::Edge::Top),
-        crate::types::Placement::BottomRight => (1.0, 0.0, rune::Edge::Top),
-        crate::types::Placement::TopLeft | crate::types::Placement::Top => (0.0, 1.0, rune::Edge::Bottom),
-        crate::types::Placement::TopRight => (1.0, 1.0, rune::Edge::Bottom),
-        _ => (0.5, 0.0, rune::Edge::Top),
-    };
-    let enter_tr = rune::Transition::opacity();
-    let exit_tr = rune::Transition::reveal(exit_edge).combined(rune::Transition::opacity());
-    el = el
-        .origin(ax, ay)
-        .transition(rune::Transition::asymmetric(enter_tr, exit_tr))
-        .transition_motion(
-            rune::Curve::tween(POPUP_SLIDE_DURATION, EASE_OUT_QUINT),
-            rune::Curve::tween(POPUP_SLIDE_DURATION, EASE_IN_QUINT),
+    MotionPrimitives::apply_picker_slide_transition(el, placement, theme, enter_tween)
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Anim, Cx, El, Env, Runtime, el};
+
+    use super::*;
+    use crate::theme::ConfigProvider;
+    use crate::types::Placement;
+
+    #[test]
+    fn motion_helpers_respect_theme_motion_and_store_isolation() {
+        let on = ConfigProvider::new().motion(true).resolve();
+        let off = ConfigProvider::new().motion(false).resolve();
+
+        assert_ne!(slide_anim(&on), Anim::INSTANT);
+        assert_eq!(slide_anim(&off), Anim::INSTANT);
+        assert_ne!(range_bar_anim(&on), Anim::INSTANT);
+        assert_eq!(range_bar_anim(&off), Anim::INSTANT);
+        assert_ne!(picker_hover_anim(&on), Anim::INSTANT);
+        assert_eq!(picker_hover_anim(&off), Anim::INSTANT);
+
+        let cx = UiCtx::standalone(&on);
+        assert!(sync_picker_open_motion(&cx, "dp", false).is_none());
+        let tween = sync_picker_open_motion(&cx, "dp", true);
+        assert!(tween.is_some());
+
+        let store = WidgetStore::new();
+        assert!(sync_picker_open_motion_in_store(&store, "s", "k", false, true).is_none());
+        assert!(sync_picker_open_motion_in_store(&store, "s", "k", true, true).is_some());
+
+        struct PickerMotionState {
+            open: bool,
+            motion: bool,
+            store: WidgetStore,
+        }
+        fn view(st: &PickerMotionState, _: &mut Cx<PickerMotionState>) -> El {
+            let theme = ConfigProvider::new().motion(st.motion).resolve();
+            let ui_cx = UiCtx::new(
+                theme.clone(),
+                crate::locale::AntLocale::en_us(),
+                st.store.clone(),
+                std::rc::Rc::new(crate::host::HeadlessHost::new()),
+            );
+            let tw = sync_picker_open_motion(&ui_cx, "dp-rt", st.open);
+            let child = st.open.then(|| {
+                apply_picker_slide_transition(
+                    el().key("dp-pop").size(120.0, 80.0),
+                    Placement::BottomLeft,
+                    &theme,
+                    tw.as_ref(),
+                )
+            });
+            el().size(200.0, 160.0).children(child)
+        }
+
+        let mut rt_on = Runtime::new(
+            PickerMotionState {
+                open: true,
+                motion: true,
+                store: WidgetStore::new(),
+            },
+            view,
+            (200.0, 160.0),
+            Env::new(true, 1.0),
         );
-    if let Some(tw) = enter_tween {
-        el = el.perspective(ORTHO_PERSPECTIVE_PT).live_rotate_x(tw);
+        rt_on.frame(0.0);
+        rt_on.update(|st, tx| {
+            st.open = false;
+            tx.animated();
+        });
+        rt_on.frame(0.016);
+        let exiting = rt_on
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("dp-pop"))
+            .expect("motion=true retains exiting popup");
+        assert!(exiting.exiting);
+
+        let mut rt_off = Runtime::new(
+            PickerMotionState {
+                open: true,
+                motion: false,
+                store: WidgetStore::new(),
+            },
+            view,
+            (200.0, 160.0),
+            Env::new(true, 1.0),
+        );
+        rt_off.frame(0.0);
+        rt_off.update(|st, tx| {
+            st.open = false;
+            tx.animated();
+        });
+        rt_off.frame(0.016);
+        assert!(
+            rt_off
+                .elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some("dp-pop"))
+                .is_none_or(|e| e.opacity == 0.0)
+        );
     }
-    el
 }

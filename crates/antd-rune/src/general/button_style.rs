@@ -3,6 +3,7 @@
 use rune::{Color, El, Shadow, row};
 
 use super::button::{ButtonColor, ButtonVariant};
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 use crate::types::{hex, rgba};
 
@@ -283,7 +284,7 @@ impl ButtonGroup {
         self
     }
 
-    pub fn build(self, _theme: &AntTheme) -> El {
+    pub fn build(self, _cx: &UiCtx) -> El {
         let mut r = row().gap(0.0).center_y();
         if let Some(key) = self.key {
             r = r.key(key);
