@@ -9,6 +9,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, ElementInfo, Env, Key, KeyEvent, Runtime, el};
 
@@ -30,12 +32,19 @@ fn splitter_zero_gap_6px_dragger_and_hover_only_flanking_collapse_buttons() {
     #[derive(Default)]
     struct S {
         mode: ShowCollapsibleIcon,
+        store: WidgetStore,
     }
 
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        el().w(600.0).h(200.0).child(
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = el().w(600.0).h(200.0).child(
             Splitter::panels(
                 "sp-auto",
                 vec![
@@ -47,11 +56,18 @@ fn splitter_zero_gap_6px_dragger_and_hover_only_flanking_collapse_buttons() {
                 ],
             )
             .show_collapsible_icon(s.mode)
-            .build_panels(&theme),
-        )
+            .build(&ui_cx),
+        );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new(S { mode: ShowCollapsibleIcon::Auto }, view, (600.0, 200.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(
+        S { mode: ShowCollapsibleIcon::Auto, store: WidgetStore::new() },
+        view,
+        (600.0, 200.0),
+        Env::new(false, 1.0),
+    );
     rt.frame(0.0);
     rt.frame(0.016);
 
@@ -111,10 +127,20 @@ fn splitter_zero_gap_6px_dragger_and_hover_only_flanking_collapse_buttons() {
 
 #[test]
 fn splitter_vertical_flanking_buttons_resizable_false_and_multi_panel() {
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    struct S {
+        store: WidgetStore,
+    }
+
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        rune::col().gap(8.0).w(600.0).h(500.0)
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = rune::col().gap(8.0).w(600.0).h(500.0)
             .child(
                 el().w_full().h(200.0).child(
                     Splitter::panels(
@@ -126,7 +152,7 @@ fn splitter_vertical_flanking_buttons_resizable_false_and_multi_panel() {
                     )
                     .vertical(true)
                     .show_collapsible_icon(ShowCollapsibleIcon::Always)
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -138,7 +164,7 @@ fn splitter_vertical_flanking_buttons_resizable_false_and_multi_panel() {
                             SplitterPanel::new(el().w_full().h_full()),
                         ],
                     )
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -151,12 +177,14 @@ fn splitter_vertical_flanking_buttons_resizable_false_and_multi_panel() {
                             SplitterPanel::new(el().w_full().h_full()).default_size(0.25),
                         ],
                     )
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new((), view, (600.0, 500.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S { store: WidgetStore::new() }, view, (600.0, 500.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(0.016);
 
@@ -201,22 +229,29 @@ fn splitter_lazy_preview_double_click_reset_and_collapsible_motion() {
     struct S {
         sizes: Option<Vec<f32>>,
         dbl_bar: Option<usize>,
+        store: WidgetStore,
     }
 
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let lazy_panels = vec![
             SplitterPanel::new(el().w_full().h_full()).default_size(0.4).min(0.2).max(0.7),
             SplitterPanel::new(el().w_full().h_full()),
         ];
         let reset_sizes = s.sizes.clone().unwrap_or_else(|| vec![0.3, 0.4, 0.3]);
-        rune::col().gap(8.0).w(600.0).h(400.0)
+        let out = rune::col().gap(8.0).w(600.0).h(400.0)
             .child(
                 el().w_full().h(120.0).child(
                     Splitter::panels("sp-lazy", lazy_panels)
                         .lazy(true)
-                        .build_panels(&theme),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -234,7 +269,7 @@ fn splitter_lazy_preview_double_click_reset_and_collapsible_motion() {
                         st.dbl_bar = Some(idx);
                         st.sizes = Some(vec![0.3, 0.4, 0.3]);
                     })
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -248,9 +283,11 @@ fn splitter_lazy_preview_double_click_reset_and_collapsible_motion() {
                     )
                     .collapsible_motion(true)
                     .show_collapsible_icon(ShowCollapsibleIcon::Always)
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(S::default(), view, (600.0, 400.0), Env::new(false, 1.0));
@@ -329,9 +366,19 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
     use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
     use rune::{Color, col, text};
 
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    struct ClipState {
+        store: WidgetStore,
+    }
+
+    fn view(s: &ClipState, cx: &mut Cx<ClipState>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let centered_lbl = |k: &'static str, lbl: &'static str, c: Color| {
             col().w_full().h_full().center().child(
                 text(lbl)
@@ -340,7 +387,7 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
                     .color(c),
             )
         };
-        col().gap(8.0).w(600.0).h(320.0)
+        let out = col().gap(8.0).w(600.0).h(320.0)
             .child(
                 el().w_full().h(150.0).fill(Color::WHITE).child(
                     Splitter::panels(
@@ -358,7 +405,7 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
                                 .show_collapsible_icon(ShowCollapsibleIcon::Always),
                         ],
                     )
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -375,12 +422,14 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
                         ],
                     )
                     .vertical(true)
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new((), view, (600.0, 320.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(ClipState { store: WidgetStore::new() }, view, (600.0, 320.0), Env::new(true, 1.0));
     rt.frame(0.0);
     rt.frame(0.016);
 
@@ -425,6 +474,7 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
     fn gpu_view(_: &(), cx: &mut Cx<()>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::standalone(&theme);
         el().w(300.0).h(100.0).fill(Color::WHITE).child(
             Splitter::panels(
                 "sp-gpu-clip",
@@ -443,7 +493,7 @@ fn splitter_collapsed_panel_clips_text_on_both_axes_and_gpu_pixels() {
                         .resizable(false),
                 ],
             )
-            .build_panels(&theme),
+            .build(&ui_cx),
         )
     }
     let (w, h) = (300u32, 100u32);
@@ -466,6 +516,7 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
 
     struct S {
         ratio: f32,
+        store: WidgetStore,
     }
 
     fn center_x(rect: [f32; 4]) -> f32 {
@@ -475,6 +526,12 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let lbl = |k: &'static str, txt: &'static str| {
             col().w_full().h_full().center().child(
                 text(txt)
@@ -483,7 +540,7 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
                     .color(theme.color_text_secondary),
             )
         };
-        col().w(600.0).h(520.0).gap(12.0)
+        let out = col().w(600.0).h(520.0).gap(12.0)
             .child(
                 el().w_full().h(160.0).child(
                     Splitter::panels(
@@ -501,7 +558,7 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
                                 .show_collapsible_icon(ShowCollapsibleIcon::Always),
                         ],
                     )
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -518,7 +575,7 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
                     )
                     .collapsible_motion(true)
                     .show_collapsible_icon(ShowCollapsibleIcon::Always)
-                    .build_panels(&theme),
+                    .build(&ui_cx),
                 ),
             )
             .child(
@@ -529,14 +586,17 @@ fn splitter_collapse_expand_and_drag_have_zero_text_overshoot_or_bounce() {
                         lbl("ctrl-second", "Second"),
                     )
                     .bounds(0.05, 0.95)
+                    .ratio(s.ratio)
                     .bind(|st: &mut S| &mut st.ratio)
-                    .build(s.ratio, &theme),
+                    .build(&ui_cx),
                 ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     // Run under full motion enabled (`Env::new(false, 1.0)`), never reduced motion.
-    let mut rt = Runtime::new(S { ratio: 0.5 }, view, (600.0, 520.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(S { ratio: 0.5, store: WidgetStore::new() }, view, (600.0, 520.0), Env::new(false, 1.0));
     rt.frame(0.0);
     rt.frame(0.016);
 

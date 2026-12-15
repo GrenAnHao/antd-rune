@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Color, Cx, El, Env, Key, KeyEvent, Runtime, TextEdit, col, row, text};
 
@@ -49,16 +51,21 @@ fn type_str<S: 'static>(rt: &mut Runtime<S>, s: &str) {
 
 #[test]
 fn input_variants_focus_chrome_and_controlled_clear_without_on_clear() {
-    clear_input_cache();
-
     struct State {
         ctrl_out: TextEdit,
         filled: TextEdit,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let empty = TextEdit::default();
         let body = col()
             .w(360.0)
@@ -69,28 +76,29 @@ fn input_variants_focus_chrome_and_controlled_clear_without_on_clear() {
                     .allow_clear(true)
                     .clear_icon(&icons::CLOSE_SQUARE_FILLED)
                     .on_edit(|st: &mut State| &mut st.ctrl_out)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Input::new("iv-fill", &s.filled)
                     .variant(Variant::Filled)
                     .on_edit(|st: &mut State| &mut st.filled)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(Input::new("iv-under", &empty).variant(Variant::Underlined).allow_clear(true).build(&theme))
+            .child(Input::new("iv-under", &empty).variant(Variant::Underlined).allow_clear(true).build(&ui_cx))
             .child(
                 Input::new("iv-err", &empty)
                     .status(ValidateStatus::Error)
                     .prefix_icon(&icons::CLOCK_CIRCLE)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         State {
             ctrl_out: TextEdit::new("hello"),
             filled: TextEdit::new("abc"),
+            store: WidgetStore::new(),
         },
         view,
         (600.0, 500.0),
@@ -126,23 +134,28 @@ fn input_variants_focus_chrome_and_controlled_clear_without_on_clear() {
 
 #[test]
 fn input_advance_count_soft_max_grapheme_and_exceed_formatter() {
-    clear_input_cache();
-
     struct State {
         ctrl_cap: TextEdit,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let exceed = TextEdit::new("Hello, antd!");
         let emoji = TextEdit::new("🔥🔥🔥");
         let body = col()
             .w(360.0)
             .padding(20.0)
             .gap(12.0)
-            .child(Input::new("cnt-soft", &exceed).count(CountConfig::new().show(true).max(10)).build(&theme))
-            .child(Input::new("cnt-emoji", &emoji).count(CountConfig::new().show(true).strategy(count_graphemes)).build(&theme))
+            .child(Input::new("cnt-soft", &exceed).count(CountConfig::new().show(true).max(10)).build(&ui_cx))
+            .child(Input::new("cnt-emoji", &emoji).count(CountConfig::new().show(true).strategy(count_graphemes)).build(&ui_cx))
             .child(
                 Input::new("cnt-cap-ctrl", &s.ctrl_cap)
                     .count(
@@ -153,7 +166,7 @@ fn input_advance_count_soft_max_grapheme_and_exceed_formatter() {
                             .exceed_formatter(truncate_graphemes),
                     )
                     .on_edit(|st: &mut State| &mut st.ctrl_cap)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Input::new("cnt-cap-unc", &emoji)
@@ -164,12 +177,17 @@ fn input_advance_count_soft_max_grapheme_and_exceed_formatter() {
                             .strategy(count_graphemes)
                             .exceed_formatter(truncate_graphemes),
                     )
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { ctrl_cap: TextEdit::new("🔥 antd") }, view, (600.0, 500.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        State { ctrl_cap: TextEdit::new("🔥 antd"), store: WidgetStore::new() },
+        view,
+        (600.0, 500.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.0);
 
     let t = all_text(&rt);
@@ -192,32 +210,37 @@ fn input_advance_count_soft_max_grapheme_and_exceed_formatter() {
 
 #[test]
 fn textarea_rows_resize_escape_cancel_autosize_and_clear() {
-    clear_input_cache();
-
     struct State {
         notes: TextEdit,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let empty = TextEdit::default();
         let body = col()
             .w(360.0)
             .padding(20.0)
             .gap(16.0)
-            .child(TextArea::new("ta-rows", &empty).rows(3).show_count(true).allow_clear(true).build(&theme))
-            .child(TextArea::new("ta-noresize", &empty).height(88.0).resizable(false).build(&theme))
+            .child(TextArea::new("ta-rows", &empty).rows(3).show_count(true).allow_clear(true).build(&ui_cx))
+            .child(TextArea::new("ta-noresize", &empty).height(88.0).resizable(false).build(&ui_cx))
             .child(
                 TextArea::new("ta-auto", &s.notes)
                     .auto_size(2, 5)
                     .on_edit(|st: &mut State| &mut st.notes)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { notes: TextEdit::default() }, view, (600.0, 620.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State { notes: TextEdit::default(), store: WidgetStore::new() }, view, (600.0, 620.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     assert!(has_key(&rt, "ta-rows/resize-grip"), "rows() TextArea should allow resize by default");
@@ -260,19 +283,24 @@ fn textarea_rows_resize_escape_cancel_autosize_and_clear() {
 
 #[test]
 fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
-    clear_input_cache();
-
     struct State {
         query: TextEdit,
         search_hits: usize,
         pwd: TextEdit,
         pwd_vis: bool,
         focus_ed: TextEdit,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let empty = TextEdit::default();
         let body = col()
             .w(420.0)
@@ -284,14 +312,14 @@ fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
                     .allow_clear(true)
                     .on_edit(|st: &mut State| &mut st.query)
                     .on_search(|st: &mut State, _| st.search_hits += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 SearchInput::new("srch-load", &empty)
                     .enter_button("Search")
                     .loading(true)
                     .on_search(|st: &mut State, _| st.search_hits += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 PasswordInput::new("pwd-ctrl", &s.pwd, s.pwd_vis)
@@ -299,7 +327,7 @@ fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
                     .allow_clear(true)
                     .on_edit(|st: &mut State| &mut st.pwd)
                     .on_toggle_visible(|st: &mut State| st.pwd_vis = !st.pwd_vis)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 row()
@@ -307,21 +335,21 @@ fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
                     .child(
                         Button::new("Start").key("btn-start")
                             .on_press_tx(|st: &mut State, tx| focus_edit(&mut st.focus_ed, "foc-in", FocusCursor::Start, tx))
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         Button::new("End").key("btn-end")
                             .on_press_tx(|st: &mut State, tx| focus_edit(&mut st.focus_ed, "foc-in", FocusCursor::End, tx))
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         Button::new("All").key("btn-all")
                             .on_press_tx(|st: &mut State, tx| focus_edit(&mut st.focus_ed, "foc-in", FocusCursor::All, tx))
-                            .build(&theme),
+                            .build(&ui_cx),
                     ),
             )
-            .child(Input::new("foc-in", &s.focus_ed).on_edit(|st: &mut State| &mut st.focus_ed).build(&theme));
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+            .child(Input::new("foc-in", &s.focus_ed).on_edit(|st: &mut State| &mut st.focus_ed).build(&ui_cx));
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -331,6 +359,7 @@ fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
             pwd: TextEdit::new("hunter2"),
             pwd_vis: false,
             focus_ed: TextEdit::new("World"),
+            store: WidgetStore::new(),
         },
         view,
         (640.0, 620.0),
@@ -378,17 +407,22 @@ fn search_password_and_programmatic_focus_work_with_zero_sticky_focus() {
 
 #[test]
 fn otp_input_per_cell_focus_navigation_backspace_multichar_and_callbacks() {
-    clear_input_cache();
-
     struct State {
         otp: TextEdit,
         input_events: usize,
         change_events: usize,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w(420.0)
             .padding(20.0)
@@ -401,13 +435,13 @@ fn otp_input_per_cell_focus_navigation_backspace_multichar_and_callbacks() {
                     .on_edit(|st: &mut State| &mut st.otp)
                     .on_input(|st: &mut State, _, _| st.input_events += 1)
                     .on_change(|st: &mut State, _| st.change_events += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { otp: TextEdit::default(), input_events: 0, change_events: 0 },
+        State { otp: TextEdit::default(), input_events: 0, change_events: 0, store: WidgetStore::new() },
         view,
         (600.0, 400.0),
         Env::new(true, 1.0),

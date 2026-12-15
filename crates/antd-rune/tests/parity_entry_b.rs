@@ -5,12 +5,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::choice::clear_choice_cache;
-use antd_rune::data_entry::select::clear_select_cache;
-use antd_rune::data_entry::slider_rate::clear_slider_cache;
-use antd_rune::data_entry::time_picker::clear_time_picker_cache;
-use antd_rune::data_entry::transfer_upload::clear_transfer_cache;
-use antd_rune::data_entry::tree_select::clear_tree_select_cache;
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, el, row};
@@ -39,8 +35,8 @@ fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
 
 #[test]
 fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() {
-    clear_slider_cache();
     struct State {
+        store: WidgetStore,
         rng: (f32, f32),
         drag_rng: (f32, f32),
         vert_rng: (f32, f32),
@@ -51,7 +47,8 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        col()
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
+        let out = col()
             .w_full()
             .h_full()
             .padding(24.0)
@@ -62,7 +59,7 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
                         .range(0.0, 100.0)
                         .step(1.0)
                         .on_range_change(|st: &mut State, lo, hi, _| st.rng = (lo, hi))
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -72,7 +69,7 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
                         .step(1.0)
                         .draggable_track(true)
                         .on_range_change(|st: &mut State, lo, hi, _| st.drag_rng = (lo, hi))
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -80,7 +77,7 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
                     .width(314.0)
                     .reverse(true)
                     .on_change(|st: &mut State, v, _| st.rev_val = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Slider::new("pb-mo", s.marks_val)
@@ -88,7 +85,7 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
                     .marks(vec![(0.0, "0"), (26.0, "26"), (37.0, "37"), (100.0, "100")])
                     .marks_only(true)
                     .on_change(|st: &mut State, v, _| st.marks_val = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Slider::new_range("pb-vert", s.vert_rng.0, s.vert_rng.1)
@@ -96,12 +93,15 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
                     .height(214.0)
                     .step(1.0)
                     .on_range_change(|st: &mut State, lo, hi, _| st.vert_rng = (lo, hi))
-                    .build(&theme),
-            )
+                    .build(&ui_cx),
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(
         State {
+            store: WidgetStore::new(),
             rng: (20.0, 60.0),
             drag_rng: (20.0, 50.0),
             vert_rng: (20.0, 60.0),
@@ -196,9 +196,8 @@ fn slider_dual_thumb_range_drag_vertical_reverse_marks_only_and_escape_cancel() 
 
 #[test]
 fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
-    clear_choice_cache();
-    clear_slider_cache();
     struct State {
+        store: WidgetStore,
         rad: String,
         dis_rad: String,
         dis_chk: Vec<String>,
@@ -210,6 +209,7 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let opts = || {
             vec![
                 ChoiceOption::new("a", "Apple"),
@@ -217,7 +217,7 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
                 ChoiceOption::new("c", "Orange"),
             ]
         };
-        col()
+        let out = col()
             .w(420.0)
             .padding(20.0)
             .gap(14.0)
@@ -227,19 +227,19 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
                     .button_style(RadioButtonStyle::Solid)
                     .block(true)
                     .on_change(|st: &mut State, v, _| st.rad = v.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 RadioGroup::new("pb-rad-dis", opts(), s.dis_rad.clone())
                     .disabled(true)
                     .on_change(|st: &mut State, v, _| st.dis_rad = v.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 CheckboxGroup::new("pb-chk-dis", opts(), s.dis_chk.clone())
                     .disabled(true)
                     .on_toggle(|st: &mut State, v, _| st.dis_chk.push(v.to_owned()))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("pb-sw-ic", s.sw)
@@ -248,7 +248,7 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
                     .unchecked_icon(&icons::DISLIKE)
                     .unchecked_children("Sad")
                     .on_change(|st: &mut State| st.sw = !st.sw)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 row()
@@ -260,20 +260,23 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
                             .tooltips(["terrible", "bad", "normal", "good", "wonderful"])
                             .character("好")
                             .on_change(|st: &mut State, v, _| st.rate_clr = v)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         Rate::new("pb-rate-noclr", s.rate_noclr)
                             .allow_clear(false)
                             .character_icon(&icons::HEART_FILLED)
                             .on_change(|st: &mut State, v, _| st.rate_noclr = v)
-                            .build(&theme),
+                            .build(&ui_cx),
                     ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(
         State {
+            store: WidgetStore::new(),
             rad: "a".into(),
             dis_rad: "a".into(),
             dis_chk: vec!["a".into()],
@@ -322,8 +325,8 @@ fn radio_block_disabled_switch_icons_and_rate_clear_custom_chars() {
 
 #[test]
 fn select_tags_max_count_max_tag_count_groups_and_keyboard() {
-    clear_select_cache();
     struct State {
+        store: WidgetStore,
         multi: Vec<String>,
         multi_open: bool,
     }
@@ -331,7 +334,7 @@ fn select_tags_max_count_max_tag_count_groups_and_keyboard() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let opts = vec![
             SelectOption::new("a", "Alpha").group("Core"),
             SelectOption::new("b", "Beta").group("Core"),
@@ -346,7 +349,7 @@ fn select_tags_max_count_max_tag_count_groups_and_keyboard() {
                 Select::new("pb-sel-tags", opts.clone())
                     .mode(SelectMode::Tags)
                     .allow_clear(true)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Select::new("pb-sel-max", opts)
@@ -366,13 +369,13 @@ fn select_tags_max_count_max_tag_count_groups_and_keyboard() {
                             st.multi.push(v.to_owned());
                         }
                     })
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { multi: vec!["a".into()], multi_open: false },
+        State { store: WidgetStore::new(), multi: vec!["a".into()], multi_open: false },
         view,
         (600.0, 480.0),
         Env::new(true, 1.0),
@@ -412,9 +415,8 @@ fn select_tags_max_count_max_tag_count_groups_and_keyboard() {
 
 #[test]
 fn time_picker_12h_steps_and_tree_select_checkable_search() {
-    clear_time_picker_cache();
-    clear_tree_select_cache();
     struct State {
+        store: WidgetStore,
         t: Option<TimeValue>,
         t_open: bool,
     }
@@ -422,7 +424,7 @@ fn time_picker_12h_steps_and_tree_select_checkable_search() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let tree = vec![TreeNode::new("p1", "Parent 1").children(vec![
             TreeNode::new("l1", "Leaf Alpha"),
             TreeNode::new("l2", "Leaf Beta"),
@@ -441,7 +443,7 @@ fn time_picker_12h_steps_and_tree_select_checkable_search() {
                     .on_close(|st: &mut State, _| st.t_open = false)
                     .on_change(|st: &mut State, v, _| st.t = Some(v))
                     .on_clear(|st: &mut State, _| st.t = None)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 TreeSelect::new("pb-ts-chk", tree)
@@ -449,13 +451,13 @@ fn time_picker_12h_steps_and_tree_select_checkable_search() {
                     .tree_default_expand_all(true)
                     .searchable(true)
                     .allow_clear(true)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { t: Some(TimeValue::new(9, 0, 0)), t_open: false },
+        State { store: WidgetStore::new(), t: Some(TimeValue::new(9, 0, 0)), t_open: false },
         view,
         (640.0, 540.0),
         Env::new(true, 1.0),
@@ -495,8 +497,8 @@ fn time_picker_12h_steps_and_tree_select_checkable_search() {
 
 #[test]
 fn transfer_search_oneway_and_upload_picture_card_max_count() {
-    clear_transfer_cache();
     struct State {
+        store: WidgetStore,
         ow: TransferState,
         files: Vec<UploadFile>,
         previewed: Option<String>,
@@ -505,12 +507,13 @@ fn transfer_search_oneway_and_upload_picture_card_max_count() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let items = vec![
             TransferItem::new("k1", "Button"),
             TransferItem::new("k2", "Select"),
             TransferItem::new("k3", "Table"),
         ];
-        col()
+        let out = col()
             .w_full()
             .padding(20.0)
             .gap(16.0)
@@ -521,7 +524,7 @@ fn transfer_search_oneway_and_upload_picture_card_max_count() {
                     .on_toggle_item(|st: &mut State, r, k, _| if r { st.ow.toggle_right(k) } else { st.ow.toggle_left(k) })
                     .on_move(|st: &mut State, to_r, _| if to_r { st.ow.move_to_right() })
                     .on_remove_target(|st: &mut State, k, _| st.ow.remove_from_right(k))
-                    .build(&s.ow, &theme),
+                    .build(&s.ow, &ui_cx),
             )
             .child(
                 Upload::new("pb-up-card", s.files.clone())
@@ -533,12 +536,15 @@ fn transfer_search_oneway_and_upload_picture_card_max_count() {
                     })
                     .on_remove(|st: &mut State, uid, _| st.files.retain(|f| f.uid != uid))
                     .on_preview(|st: &mut State, uid, _| st.previewed = Some(uid.to_owned()))
-                    .build(&theme),
-            )
+                    .build(&ui_cx),
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(
         State {
+            store: WidgetStore::new(),
             ow: TransferState { target_keys: vec!["k3".into()], left_checked: Vec::new(), right_checked: Vec::new() },
             files: vec![UploadFile { uid: "u1".into(), name: "img-1.png".into(), status: UploadStatus::Done }],
             previewed: None,

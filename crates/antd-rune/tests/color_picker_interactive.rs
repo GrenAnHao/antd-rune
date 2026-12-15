@@ -6,7 +6,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::color_picker::clear_picker_cache;
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use antd_rune::theme::palette::rgb_to_hsv;
 use antd_rune::{parse_hex, to_hex};
@@ -33,12 +34,11 @@ fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
 
 #[test]
 fn color_picker_sv_hue_alpha_hex_clear_and_presets() {
-    clear_picker_cache();
-
     struct State {
         color: Color,
         open: bool,
         hex_edit: TextEdit,
+        store: WidgetStore,
     }
 
     fn sync_color(st: &mut State, c: Color) {
@@ -56,7 +56,12 @@ fn color_picker_sv_hue_alpha_hex_clear_and_presets() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col().w_full().h_full().padding(32.0).child(
             ColorPicker::new("cp-it", s.color)
                 .open(s.open)
@@ -66,9 +71,9 @@ fn color_picker_sv_hue_alpha_hex_clear_and_presets() {
                 .on_toggle(|st: &mut State| st.open = !st.open)
                 .on_close(|st: &mut State, _| st.open = false)
                 .on_change(|st: &mut State, c, _| sync_color(st, c))
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -76,6 +81,7 @@ fn color_picker_sv_hue_alpha_hex_clear_and_presets() {
             color: hex(0x1677FF),
             open: false,
             hex_edit: TextEdit::new("#1677FF"),
+            store: WidgetStore::new(),
         },
         view,
         (900.0, 720.0),
@@ -201,29 +207,34 @@ fn color_picker_sv_hue_alpha_hex_clear_and_presets() {
 
 #[test]
 fn color_picker_uncontrolled_and_disabled_alpha_modes() {
-    clear_picker_cache();
+    struct Empty {
+        store: WidgetStore,
+    }
 
-    struct Empty;
-
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    fn view(s: &Empty, cx: &mut Cx<Empty>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w_full()
             .h_full()
             .padding(24.0)
             .gap(16.0)
-            .child(ColorPicker::new("uc-cp", hex(0x1677FF)).show_text(true).build(&theme, &mut layer))
+            .child(ColorPicker::new("uc-cp", hex(0x1677FF)).show_text(true).build(&ui_cx))
             .child(
                 ColorPicker::new("noa-cp", hex(0x1677FF))
                     .disabled_alpha(true)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (900.0, 720.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(Empty { store: WidgetStore::new() }, view, (900.0, 720.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Uncontrolled ColorPicker opens, updates color on swatch click, stays open, and closes on Escape

@@ -3,9 +3,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::cascader_tree::clear_cascader_cache;
-use antd_rune::data_entry::picker::clear_picker_state_cache;
-use antd_rune::data_entry::select::clear_select_cache;
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, text};
 
@@ -26,13 +25,18 @@ fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
 
 #[test]
 fn uncontrolled_select_keyboard_nav_clear_and_escape() {
-    clear_select_cache();
-
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    struct Empty {
+        store: WidgetStore,
+    }
+    fn view(s: &Empty, cx: &mut Cx<Empty>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col().w(300.0).padding(24.0).child(
             Select::new(
                 "u-sel",
@@ -44,12 +48,12 @@ fn uncontrolled_select_keyboard_nav_clear_and_escape() {
             )
             .value(Some("a"))
             .allow_clear(true)
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (640.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(Empty { store: WidgetStore::new() }, view, (640.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
     assert!(all_text(&rt).contains("Alpha"));
 
@@ -92,24 +96,29 @@ fn uncontrolled_select_keyboard_nav_clear_and_escape() {
 
 #[test]
 fn uncontrolled_date_range_and_time_pickers_with_clear() {
-    clear_picker_state_cache();
-
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    struct Empty {
+        store: WidgetStore,
+    }
+    fn view(s: &Empty, cx: &mut Cx<Empty>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w(320.0)
             .padding(24.0)
             .gap(16.0)
-            .child(DatePicker::new("u-dp", None, CalendarDate::new(2026, 12, 1)).build(&theme, &mut layer))
-            .child(RangePicker::new("u-rp", None, None, CalendarDate::new(2026, 12, 1)).build(&theme, &mut layer))
-            .child(TimePicker::new("u-tp", None).build(&theme, &mut layer));
-        AntApp::new(body, layer).build(&theme)
+            .child(DatePicker::new("u-dp", None, CalendarDate::new(2026, 12, 1)).build(&ui_cx))
+            .child(RangePicker::new("u-rp", None, None, CalendarDate::new(2026, 12, 1)).build(&ui_cx))
+            .child(TimePicker::new("u-tp", None).build(&ui_cx));
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (960.0, 720.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(Empty { store: WidgetStore::new() }, view, (960.0, 720.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. Uncontrolled DatePicker: open -> next month -> Today -> clear
@@ -157,38 +166,42 @@ fn uncontrolled_date_range_and_time_pickers_with_clear() {
 
 #[test]
 fn uncontrolled_cascader_tree_select_and_zero_sticky_focus() {
-    clear_cascader_cache();
-
     struct State {
         collapsed: bool,
         clicks: usize,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let cas = Cascader::new(
             "u-cas",
             vec![CascaderNode::new("zj", "Zhejiang").children(vec![CascaderNode::new("hz", "Hangzhou")])],
             vec![],
         )
         .allow_clear(true)
-        .build(&theme, &mut layer);
+        .build(&ui_cx);
 
         let ts = TreeSelect::new(
             "u-ts",
             vec![TreeNode::new("p1", "Parent 1").children(vec![TreeNode::new("l1", "Leaf One")])],
         )
         .allow_clear(true)
-        .build(&theme, &mut layer);
+        .build(&ui_cx);
 
         let sider = Sider::new("u-sider")
             .collapsible(true)
             .collapsed(s.collapsed)
             .on_collapse(|st: &mut State| st.collapsed = !st.collapsed)
             .child(text("Nav"))
-            .build(&theme);
+            .build(&ui_cx);
 
         let body = col()
             .w_full()
@@ -197,12 +210,12 @@ fn uncontrolled_cascader_tree_select_and_zero_sticky_focus() {
             .gap(12.0)
             .child(cas)
             .child(ts)
-            .child(Button::new("Tap").key("u-btn").on_press(|st: &mut State| st.clicks += 1).build(&theme))
+            .child(Button::new("Tap").key("u-btn").on_press(|st: &mut State| st.clicks += 1).build(&ui_cx))
             .child(rune::el().h(200.0).child(sider));
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { collapsed: false, clicks: 0 }, view, (800.0, 680.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State { collapsed: false, clicks: 0, store: WidgetStore::new() }, view, (800.0, 680.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Uncontrolled Cascader drill-down & clear

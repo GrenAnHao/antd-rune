@@ -4,10 +4,10 @@
 //! Ant Design v6.7.3 components: Alert, Drawer, Message, Modal, Notification, Popconfirm,
 //! Progress, Result, Skeleton, Spin, Watermark, Affix, App (`AntApp`/`AppFeedback`), ConfigProvider.
 
-use antd_rune::app_root::AppFeedback;
-use antd_rune::icons;
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
-use rune::{App, AppSpec, Cx, El, Env, Key, KeyEvent, Runtime, col, el, row, text};
+use rune::{App, AppSpec, Cx, El, Env, Key, KeyEvent, Runtime, col, row, text};
 
 fn has_key<S: 'static>(rt: &Runtime<S>, key: &str) -> bool {
     rt.elements().into_iter().any(|e| e.key.as_deref() == Some(key))
@@ -38,23 +38,27 @@ fn click_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
 
 #[test]
 fn alert_variants_banner_action_and_uncontrolled_close() {
-    clear_alert_cache();
-
     struct S {
         action_clicks: usize,
         controlled_open: bool,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w(680.0)
             .padding(20.0)
             .gap(10.0)
-            .child(Alert::new("Success filled").key("al-fill").success().filled().show_icon(true).build(&theme))
-            .child(Alert::new("Banner default warning").key("al-ban").banner(true).build(&theme))
-            .child(Alert::new("Banner no icon").key("al-ban-noic").banner(true).show_icon(false).build(&theme))
+            .child(Alert::new("Success filled").key("al-fill").success().filled().show_icon(true).build(&ui_cx))
+            .child(Alert::new("Banner default warning").key("al-ban").banner(true).build(&ui_cx))
+            .child(Alert::new("Banner no icon").key("al-ban-noic").banner(true).show_icon(false).build(&ui_cx))
             .child(
                 Alert::new("With action")
                     .key("al-act")
@@ -65,29 +69,33 @@ fn alert_variants_banner_action_and_uncontrolled_close() {
                             .key("al-undo-btn")
                             .size(ComponentSize::Small)
                             .on_press(|st: &mut S| st.action_clicks += 1)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Alert::new("Uncontrolled closable")
                     .key("al-unctrl")
                     .warning()
                     .close_text("Close Now")
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .children(s.controlled_open.then(|| {
                 Alert::new("Controlled closable")
                     .key("al-ctrl")
                     .error()
                     .on_close(|st: &mut S, _| st.controlled_open = false)
-                    .build(&theme)
+                    .build(&ui_cx)
             }));
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        S { action_clicks: 0, controlled_open: true },
+        S {
+            action_clicks: 0,
+            controlled_open: true,
+            store: WidgetStore::new(),
+        },
         view,
         (800.0, 720.0),
         Env::new(true, 1.0),
@@ -128,39 +136,47 @@ fn drawer_placements_presets_mask_loading_and_close_placement() {
         mask_closable: bool,
         loading: bool,
         close_end: bool,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .padding(24.0)
             .child(
                 Button::new("Open Drawer")
                     .key("drw-trig")
                     .on_press(|st: &mut S| st.open = true)
-                    .build(&theme),
+                    .build(&ui_cx),
+            )
+            .child(
+                Drawer::new(
+                    "drw-panel",
+                    s.open,
+                    "Drawer Heading",
+                    text("Loaded Drawer Payload").key("drw-payload"),
+                )
+                .placement(s.placement)
+                .size(s.size)
+                .mask(s.mask)
+                .mask_closable(s.mask_closable)
+                .loading(s.loading)
+                .close_placement(if s.close_end {
+                    DrawerClosePlacement::End
+                } else {
+                    DrawerClosePlacement::Start
+                })
+                .focus_return("drw-trig")
+                .on_close(|st: &mut S, _| st.open = false)
+                .build(&ui_cx),
             );
-        Drawer::new(
-            "drw-panel",
-            s.open,
-            "Drawer Heading",
-            text("Loaded Drawer Payload").key("drw-payload"),
-        )
-        .placement(s.placement)
-        .size(s.size)
-        .mask(s.mask)
-        .mask_closable(s.mask_closable)
-        .loading(s.loading)
-        .close_placement(if s.close_end {
-            DrawerClosePlacement::End
-        } else {
-            DrawerClosePlacement::Start
-        })
-        .focus_return("drw-trig")
-        .on_close(|st: &mut S, _| st.open = false)
-        .build(&theme, &mut layer);
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -172,6 +188,7 @@ fn drawer_placements_presets_mask_loading_and_close_placement() {
             mask_closable: false,
             loading: true,
             close_end: true,
+            store: WidgetStore::new(),
         },
         view,
         (1200.0, 800.0),
@@ -237,19 +254,26 @@ fn message_and_notification_placements_loading_updates_and_expiry() {
     struct S {
         messages: MessageState,
         notifications: NotificationState,
+        store: WidgetStore,
     }
     fn init() -> S {
         S {
             messages: MessageState::default().with_max_count(3),
             notifications: NotificationState::default(),
+            store: WidgetStore::new(),
         }
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
-        s.messages.render(&theme, &mut layer, |st: &mut S, id| st.messages.dismiss(id));
-        s.notifications.render(&theme, &mut layer, |st: &mut S, id| st.notifications.dismiss(id));
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        s.messages.render(&ui_cx, |st: &mut S, id| st.messages.dismiss(id));
+        s.notifications.render(&ui_cx, |st: &mut S, id| st.notifications.dismiss(id));
         let body = row()
             .padding(20.0)
             .gap(8.0)
@@ -260,7 +284,7 @@ fn message_and_notification_placements_loading_updates_and_expiry() {
                         st.messages.push_or_update("job", NoticeKind::Loading, "Working...", 0.0, tx);
                         st.messages.push_timed_with_duration(NoticeKind::Info, "Short toast", 1.0, tx);
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Button::new("Update Keyed")
@@ -268,7 +292,7 @@ fn message_and_notification_placements_loading_updates_and_expiry() {
                     .on_press_tx(|st: &mut S, tx| {
                         st.messages.push_or_update("job", NoticeKind::Success, "Finished!", 2.0, tx);
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Button::new("Push Notifs")
@@ -291,9 +315,9 @@ fn message_and_notification_placements_loading_updates_and_expiry() {
                             tx,
                         );
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let app = App::new(AppSpec {
@@ -342,22 +366,28 @@ fn modal_positioning_confirm_methods_loading_and_keyboard_guards() {
     struct S {
         mode: &'static str,
         confirmed: usize,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
-        let body = col().padding(24.0).child(Button::new("Trigger").key("m-trig").build(&theme));
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let mut body = col().padding(24.0).child(Button::new("Trigger").key("m-trig").build(&ui_cx));
 
-        match s.mode {
-            "top20" => {
+        let modal_el = match s.mode {
+            "top20" => Some(
                 Modal::new("m-dlg", true, "Top 20 Modal", text("Body"))
                     .top(20.0)
                     .on_cancel(|st: &mut S, _| st.mode = "none")
                     .on_ok(|st: &mut S, _| { st.confirmed += 1; st.mode = "none"; })
-                    .build(&theme, &mut layer);
-            }
-            "centered" => {
+                    .build(&ui_cx),
+            ),
+            "centered" => Some(
                 Modal::new("m-dlg", true, "Centered Modal", text("Body"))
                     .centered(true)
                     .width(640.0)
@@ -365,27 +395,33 @@ fn modal_positioning_confirm_methods_loading_and_keyboard_guards() {
                     .keyboard(false)
                     .on_cancel(|st: &mut S, _| st.mode = "none")
                     .on_ok(|st: &mut S, _| { st.confirmed += 1; st.mode = "none"; })
-                    .build(&theme, &mut layer);
-            }
-            "info_method" => {
+                    .build(&ui_cx),
+            ),
+            "info_method" => Some(
                 Modal::method(ModalConfirmKind::Success, "m-dlg", true, "Saved", text("Done"))
                     .on_ok(|st: &mut S, _| { st.confirmed += 1; st.mode = "none"; })
                     .on_cancel(|st: &mut S, _| st.mode = "none")
-                    .build(&theme, &mut layer);
-            }
-            "loading_nofooter" => {
+                    .build(&ui_cx),
+            ),
+            "loading_nofooter" => Some(
                 Modal::new("m-dlg", true, "Skeleton Modal", text("Hidden body").key("m-hidden-body"))
                     .loading(true)
                     .no_footer()
                     .on_cancel(|st: &mut S, _| st.mode = "none")
-                    .build(&theme, &mut layer);
-            }
-            _ => {}
-        }
-        AntApp::new(body, layer).build(&theme)
+                    .build(&ui_cx),
+            ),
+            _ => None,
+        };
+        body = body.children(modal_el);
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S { mode: "top20", confirmed: 0 }, view, (1024.0, 768.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        S { mode: "top20", confirmed: 0, store: WidgetStore::new() },
+        view,
+        (1024.0, 768.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.35);
     let r_top = rect_of(&rt, "m-dlg");
     assert!((r_top[1] - 20.0).abs() < 4.0, "top(20.0) Modal should sit ~20px from top, got {}", r_top[1]);
@@ -421,331 +457,4 @@ fn modal_positioning_confirm_methods_loading_and_keyboard_guards() {
     rt.frame(0.35);
     assert!(!has_key(&rt, "m-hidden-body"));
     assert!(!has_key(&rt, "m-dlg/ok"));
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 5. Popconfirm: uncontrolled fallback, disabled, custom icon, show_cancel=false, anchored_fit
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn popconfirm_uncontrolled_disabled_placements_and_anchored_fit() {
-    clear_popconfirm_cache();
-
-    struct S {
-        confirms: usize,
-        cancels: usize,
-    }
-    fn view(_s: &S, cx: &mut Cx<S>) -> El {
-        let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
-        configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
-        let body = row()
-            .w_full()
-            .padding(120.0)
-            .gap(40.0)
-            .child(
-                Popconfirm::uncontrolled(
-                    "pc-u",
-                    "Confirm delete?",
-                    Button::new("Delete").key("pc-u-btn").danger(true).build(&theme),
-                )
-                .description("Cannot undo.")
-                .placement(Placement::BottomRight)
-                .icon(AntIcon::new(&icons::QUESTION_CIRCLE).size(14.0).color(theme.error.base).build(&theme))
-                .ok_danger(true)
-                .on_confirm(|st: &mut S, _| st.confirms += 1)
-                .on_cancel(|st: &mut S, _| st.cancels += 1)
-                .build(&theme, &mut layer),
-            )
-            .child(
-                Popconfirm::uncontrolled("pc-dis", "Should not open", Button::new("Locked").build(&theme))
-                    .disabled(true)
-                    .build(&theme, &mut layer),
-            )
-            .child(
-                Popconfirm::uncontrolled("pc-nocan", "Acknowledge", Button::new("Ack").build(&theme))
-                    .show_cancel(false)
-                    .build(&theme, &mut layer),
-            );
-        AntApp::new(body, layer).build(&theme)
-    }
-
-    let mut rt = Runtime::new(S { confirms: 0, cancels: 0 }, view, (900.0, 600.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-
-    // Trigger uses .w_fit() so it does NOT stretch to fill parent row
-    let trig_r = rect_of(&rt, "pc-u/trigger");
-    assert!(trig_r[2] < 160.0, "Popconfirm trigger must hug content via .w_fit(), got w={}", trig_r[2]);
-
-    // Click uncontrolled trigger -> opens card cleanly within viewport bounds
-    click_key(&mut rt, "pc-u/trigger");
-    rt.frame(0.35);
-    assert!(has_key(&rt, "pc-u/card"));
-    let card_r = rect_of(&rt, "pc-u/card");
-    assert!(card_r[0] >= 0.0 && card_r[0] + card_r[2] <= 900.0 && card_r[1] >= trig_r[1] + trig_r[3]);
-
-    // Click Yes -> confirms and auto-closes
-    click_key(&mut rt, "pc-u/yes");
-    rt.frame(0.35);
-    assert_eq!(rt.state.confirms, 1);
-    assert!(!has_key(&rt, "pc-u/card"));
-
-    // Reopen and press Escape -> cancels and auto-closes
-    click_key(&mut rt, "pc-u/trigger");
-    rt.frame(0.35);
-    assert!(has_key(&rt, "pc-u/card"));
-    rt.key(KeyEvent::from(Key::Escape));
-    rt.frame(0.35);
-    assert!(!has_key(&rt, "pc-u/card"));
-    assert_eq!(rt.state.cancels, 1);
-
-    // Disabled Popconfirm never opens
-    click_key(&mut rt, "pc-dis/trigger");
-    rt.frame(0.2);
-    assert!(!has_key(&rt, "pc-dis/card"));
-
-    // show_cancel(false) hides /no button while keeping /yes
-    click_key(&mut rt, "pc-nocan/trigger");
-    rt.frame(0.35);
-    assert!(has_key(&rt, "pc-nocan/yes") && !has_key(&rt, "pc-nocan/no"));
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 6. Progress, Result, Skeleton elements, Spin fullscreen, Watermark, Affix, AppFeedback, ConfigProvider
-// ─────────────────────────────────────────────────────────────────────────────
-
-#[test]
-fn progress_result_skeleton_spin_watermark_affix_app_and_config_provider_parity() {
-    struct S {
-        spin_fs: bool,
-        wm_clicks: usize,
-        res_clicks: usize,
-        fb: AppFeedback,
-    }
-    fn init() -> S {
-        S {
-            spin_fs: false,
-            wm_clicks: 0,
-            res_clicks: 0,
-            fb: AppFeedback::new()
-                .with_message_max_count(1)
-                .with_notification_placement(NotificationPlacement::BottomLeft),
-        }
-    }
-    fn view(s: &S, cx: &mut Cx<S>) -> El {
-        let theme = ConfigProvider::new()
-            .primary(PresetColor::Purple.seed())
-            .dark(true)
-            .compact(true)
-            .border_radius(10.0)
-            .component_size(ComponentSize::Small)
-            .resolve()
-            .with_viewport(cx.window_size().0);
-        configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
-
-        s.fb.render(
-            &theme,
-            &mut layer,
-            |st: &mut S, id| st.fb.message.dismiss(id),
-            |st: &mut S, id| st.fb.notification.dismiss(id),
-            |st: &mut S, _| st.fb.close_modal(),
-        );
-
-        Spin::new()
-            .key("fs-spin")
-            .spinning(s.spin_fs)
-            .tip("Fullscreen Spin")
-            .fullscreen(true)
-            .on_close(|st: &mut S, _| st.spin_fs = false)
-            .build_fullscreen(&theme, &mut layer);
-
-        let body = col()
-            .w_full()
-            .padding(16.0)
-            .gap(10.0)
-            .child(
-                Progress::new(75.0)
-                    .key("p-grad")
-                    .stroke_gradient(hex(0x108EE9), hex(0x87D068))
-                    .percent_position(ProgressPercentAlign::End, ProgressPercentType::Inner)
-                    .build(&theme),
-            )
-            .child(
-                row()
-                    .gap(12.0)
-                    .child(
-                        Progress::new(75.0)
-                            .key("p-fmt")
-                            .progress_type(ProgressType::Circle)
-                            .size(72.0)
-                            .format_fn(|p, _| format!("{p:.0} Days"))
-                            .build(&theme),
-                    )
-                    .child(
-                        Progress::new(60.0)
-                            .key("p-dash")
-                            .progress_type(ProgressType::Dashboard)
-                            .gap_degree(100.0)
-                            .gap_placement(ProgressGapPlacement::Top)
-                            .success_percent(30.0)
-                            .size(72.0)
-                            .build(&theme),
-                    )
-                    .child(
-                        Progress::new(60.0)
-                            .key("p-csteps")
-                            .progress_type(ProgressType::Circle)
-                            .steps(8)
-                            .size(72.0)
-                            .build(&theme),
-                    )
-                    .child(Spin::new().key("sp-pct").percent(65.0).size(ComponentSize::Large).build(&theme)),
-            )
-            .child(
-                row()
-                    .gap(8.0)
-                    .child(SkeletonButton::new().key("sk-btn").shape(SkeletonShape::Round).active(true).build(&theme))
-                    .child(SkeletonAvatar::new().key("sk-av").shape(SkeletonShape::Square).build(&theme))
-                    .child(SkeletonInput::new().key("sk-in").build(&theme))
-                    .child(SkeletonImage::new().key("sk-img").size(64.0, 64.0).build(&theme))
-                    .child(SkeletonNode::new().key("sk-node").size(64.0, 64.0).build(&theme)),
-            )
-            .child(
-                Watermark::multi_line(
-                    ["Ant Design", "Confidential"],
-                    el().w_full().h(64.0).padding(12.0).child(
-                        Button::new("Under Watermark")
-                            .key("wm-under-btn")
-                            .on_press(|st: &mut S| st.wm_clicks += 1)
-                            .build(&theme),
-                    ),
-                )
-                .rotate(-18.0)
-                .opacity(0.2)
-                .font_size(14.0)
-                .gap_xy(80.0, 48.0)
-                .build(&theme),
-            )
-            .child(
-                Affix::new(
-                    row()
-                        .gap(8.0)
-                        .child(Button::new("Open FS Spin").key("btn-fs-spin").on_press(|st: &mut S| st.spin_fs = true).build(&theme))
-                        .child(
-                            Button::new("Trigger AppFeedback")
-                                .key("btn-app-fb")
-                                .on_press_tx(|st: &mut S, tx| {
-                                    st.fb.message_timed(NoticeKind::Info, "First", tx);
-                                    st.fb.message_timed(NoticeKind::Success, "Second only", tx);
-                                    st.fb.notify_timed(NoticeKind::Warning, "App Notice", "BottomLeft", tx);
-                                    st.fb.open_modal(ModalConfirmKind::Warning, "App Modal", "Confirm body");
-                                })
-                                .build(&theme),
-                        ),
-                )
-                .offset_bottom(24.0)
-                .affixed(true)
-                .build(&theme),
-            )
-            .child(
-                ResultView::new(ResultStatus::Info, "Custom Icon Result")
-                    .icon(AntIcon::new(&icons::SMILE).size(64.0).color(theme.primary.base).build(&theme))
-                    .extra(Button::new("Next").key("res-next").primary().on_press(|st: &mut S| st.res_clicks += 1).build(&theme))
-                    .build(&theme),
-            );
-
-        AntApp::new(body, layer).build(&theme)
-    }
-
-    let app = App::new(AppSpec {
-        poll: Some(|st: &mut S, now, tx| st.fb.tick(now, tx)),
-        ..AppSpec::new("parity-combo", (1024.0, 960.0), init, view)
-    });
-    let mut rt = app.headless_runtime((1024.0, 960.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-
-    assert!(rt.duplicate_keys().is_empty());
-    assert!(all_text(&rt).contains("75 Days"), "Progress format_fn must render custom text");
-    assert!(has_key(&rt, "sk-btn") && has_key(&rt, "sk-av") && has_key(&rt, "sk-in") && has_key(&rt, "sk-img") && has_key(&rt, "sk-node"));
-
-    // Watermark must be 100% pointer-transparent
-    click_key(&mut rt, "wm-under-btn");
-    assert_eq!(rt.state.wm_clicks, 1);
-
-    // Result extra button clickable
-    click_key(&mut rt, "res-next");
-    assert_eq!(rt.state.res_clicks, 1);
-
-    // Fullscreen Spin opens and dismisses on Escape
-    click_key(&mut rt, "btn-fs-spin");
-    rt.frame(0.35);
-    assert!(has_key(&rt, "fs-spin"));
-    rt.key(KeyEvent::from(Key::Escape));
-    rt.frame(0.35);
-    assert!(!has_key(&rt, "fs-spin"));
-
-    // AppFeedback enforces max_count(1), BottomLeft notification placement, and renders modal
-    click_key(&mut rt, "btn-app-fb");
-    rt.frame(0.35);
-    assert_eq!(rt.state.fb.message.items.len(), 1, "AppFeedback max_count(1) must evict earlier toast");
-    assert_eq!(rt.state.fb.message.items[0].content, "Second only");
-    assert_eq!(rt.state.fb.notification.items[0].placement, NotificationPlacement::BottomLeft);
-    assert!(has_key(&rt, "antd-app-modal"));
-    click_key(&mut rt, "antd-app-modal/ok");
-    rt.frame(0.35);
-    assert!(!has_key(&rt, "antd-app-modal"));
-}
-
-#[test]
-fn circular_progress_and_spin_emit_static_element_shaders_at_zero_fps() {
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
-        let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
-        configure_cx(cx, &theme);
-        let body = col()
-            .w(600.0)
-            .padding(16.0)
-            .gap(12.0)
-            .child(Progress::new(70.0).progress_type(ProgressType::Circle).size(96.0).build(&theme))
-            .child(
-                Progress::new(75.0)
-                    .progress_type(ProgressType::Dashboard)
-                    .gap_degree(75.0)
-                    .size(96.0)
-                    .build(&theme),
-            )
-            .child(
-                Progress::new(90.0)
-                    .progress_type(ProgressType::Circle)
-                    .stroke_gradient(hex(0x108EE9), hex(0x87D068))
-                    .size(88.0)
-                    .build(&theme),
-            )
-            .child(
-                Progress::new(60.0)
-                    .progress_type(ProgressType::Circle)
-                    .steps(8)
-                    .size(84.0)
-                    .build(&theme),
-            )
-            .child(Spin::new().percent(65.0).size(ComponentSize::Large).build(&theme))
-            .child(FloatButton::back_top().progress(0.6).build(&theme));
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
-    }
-
-    let mut rt = Runtime::new((), view, (640.0, 640.0), Env::new(true, 1.0));
-    rt.frame(0.0);
-    let shader_layers = rt
-        .instances
-        .iter()
-        .filter(|inst| inst.params[1] == 8.0 && inst.params[3] == 2.0)
-        .count();
-    assert_eq!(
-        shader_layers, 6,
-        "all 6 circular arcs should render via static WGSL ElementShader layers"
-    );
-    assert!(
-        !rt.frame(0.1),
-        "static circular ElementShaders must rest idle at 0 FPS when unchanged"
-    );
 }

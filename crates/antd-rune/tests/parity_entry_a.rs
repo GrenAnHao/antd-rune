@@ -4,14 +4,9 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::auto_complete::clear_autocomplete_cache;
-use antd_rune::data_entry::cascader_tree::clear_cascader_cache;
-use antd_rune::data_entry::color_mentions::clear_mentions_cache;
-use antd_rune::data_entry::color_picker::clear_picker_cache;
+use std::rc::Rc;
+
 use antd_rune::data_entry::form::{FormLabelAlign, RequiredMark};
-use antd_rune::data_entry::input::clear_input_cache;
-use antd_rune::data_entry::input_number::clear_input_number_cache;
-use antd_rune::data_entry::picker::clear_picker_state_cache;
 use antd_rune::prelude::*;
 use rune::{Color, Cx, El, Env, Key, KeyEvent, Runtime, TextEdit, col, row};
 
@@ -55,13 +50,14 @@ fn type_str<S: 'static>(rt: &mut Runtime<S>, s: &str) {
 
 #[test]
 fn parity_auto_complete_groups_case_clear_and_keyboard() {
-    clear_autocomplete_cache();
-
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    #[derive(Default)]
+    struct State {
+        store: WidgetStore,
+    }
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col().w(320.0).padding(24.0).gap(12.0).child(
             AutoComplete::new("pa-ac", &seed, Vec::new())
@@ -72,12 +68,12 @@ fn parity_auto_complete_groups_case_clear_and_keyboard() {
                 .case_sensitive(false)
                 .not_found_content("No match")
                 .allow_clear(true)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (640.0, 520.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State::default(), view, (640.0, 520.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     click_key(&mut rt, "pa-ac");
@@ -115,9 +111,8 @@ fn parity_auto_complete_groups_case_clear_and_keyboard() {
 
 #[test]
 fn parity_cascader_change_on_select_multiple_and_disabled() {
-    clear_cascader_cache();
-
     struct State {
+        store: WidgetStore,
         cos_path: Vec<String>,
         multi_paths: Vec<Vec<String>>,
     }
@@ -125,7 +120,7 @@ fn parity_cascader_change_on_select_multiple_and_disabled() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let nodes = vec![
             CascaderNode::new("zj", "Zhejiang").children(vec![
                 CascaderNode::new("hz", "Hangzhou").children(vec![CascaderNode::new("xh", "West Lake")]),
@@ -140,20 +135,20 @@ fn parity_cascader_change_on_select_multiple_and_disabled() {
                     .change_on_select(true)
                     .allow_clear(true)
                     .on_change(|st: &mut State, p, _| st.cos_path = p)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Cascader::new("pa-mul", nodes, Vec::new())
                     .values(s.multi_paths.clone())
                     .allow_clear(true)
                     .on_change_multiple(|st: &mut State, ps, _| st.multi_paths = ps)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { cos_path: Vec::new(), multi_paths: Vec::new() },
+        State { store: WidgetStore::new(), cos_path: Vec::new(), multi_paths: Vec::new() },
         view,
         (760.0, 560.0),
         Env::new(true, 1.0),
@@ -200,9 +195,8 @@ fn parity_cascader_change_on_select_multiple_and_disabled() {
 
 #[test]
 fn parity_color_picker_formats_custom_presets_and_clear() {
-    clear_picker_cache();
-
     struct State {
+        store: WidgetStore,
         color: Color,
         fmt: ColorFormat,
         cleared: usize,
@@ -211,7 +205,7 @@ fn parity_color_picker_formats_custom_presets_and_clear() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let body = col().w(360.0).padding(24.0).child(
             ColorPicker::new("pa-cp", s.color)
                 .format(s.fmt)
@@ -224,13 +218,13 @@ fn parity_color_picker_formats_custom_presets_and_clear() {
                 .on_change(|st: &mut State, c, _| st.color = c)
                 .on_format_change(|st: &mut State, f, _| st.fmt = f)
                 .on_clear(|st: &mut State, _| st.cleared += 1)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { color: hex(0x1677FF), fmt: ColorFormat::Hsb, cleared: 0 },
+        State { store: WidgetStore::new(), color: hex(0x1677FF), fmt: ColorFormat::Hsb, cleared: 0 },
         view,
         (720.0, 620.0),
         Env::new(true, 1.0),
@@ -265,9 +259,8 @@ fn parity_color_picker_formats_custom_presets_and_clear() {
 
 #[test]
 fn parity_date_and_range_picker_presets_bounds_and_confirm() {
-    clear_picker_state_cache();
-
     struct State {
+        store: WidgetStore,
         date: Option<CalendarDate>,
         view_m: CalendarDate,
         r_start: Option<CalendarDate>,
@@ -278,7 +271,7 @@ fn parity_date_and_range_picker_presets_bounds_and_confirm() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let today = CalendarDate::new(2026, 12, 12);
         let body = col()
             .w(320.0).padding(24.0).gap(16.0)
@@ -294,7 +287,7 @@ fn parity_date_and_range_picker_presets_bounds_and_confirm() {
                     ])
                     .on_change(|st: &mut State, d, _| st.date = d)
                     .on_view_change(|st: &mut State, m, _| st.view_m = m)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 RangePicker::new("pa-rp", s.r_start, s.r_end, s.r_view)
@@ -304,13 +297,14 @@ fn parity_date_and_range_picker_presets_bounds_and_confirm() {
                         st.r_end = b;
                     })
                     .on_view_change(|st: &mut State, m, _| st.r_view = m)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         State {
+            store: WidgetStore::new(),
             date: None,
             view_m: CalendarDate::new(2026, 12, 1),
             r_start: None,
@@ -363,16 +357,20 @@ fn parity_date_and_range_picker_presets_bounds_and_confirm() {
 
 #[test]
 fn parity_form_required_mark_feedback_and_narrow_wrap() {
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    #[derive(Default)]
+    struct State {
+        store: WidgetStore,
+    }
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let ed = TextEdit::new("val");
         let body = col().w_full().padding(16.0).child(
             Form::new()
                 .layout(FormLayout::Horizontal)
                 .item(
-                    FormItem::new("f-cust", Input::new("f-cust-in", &ed).build(&theme))
+                    FormItem::new("f-cust", Input::new("f-cust-in", &ed).build(&ui_cx))
                         .label("Field A")
                         .required(true)
                         .required_mark(RequiredMark::Customize)
@@ -380,25 +378,25 @@ fn parity_form_required_mark_feedback_and_narrow_wrap() {
                         .has_feedback(true)
                         .error(Some("Required error"))
                         .layout(FormLayout::Horizontal)
-                        .build(&theme),
+                        .build(&ui_cx),
                 )
                 .item(
-                    FormItem::new("f-opt", Input::new("f-opt-in", &ed).build(&theme))
+                    FormItem::new("f-opt", Input::new("f-opt-in", &ed).build(&ui_cx))
                         .label("Field B")
                         .required_mark(RequiredMark::Optional)
                         .label_align(FormLabelAlign::Start)
                         .has_feedback(true)
                         .success(Some("Looks good"))
                         .layout(FormLayout::Horizontal)
-                        .build(&theme),
+                        .build(&ui_cx),
                 )
-                .build(&theme),
+                .build(&ui_cx),
         );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     // Wide desktop: horizontal row keeps label & input side-by-side
-    let mut rt_wide = Runtime::new(Empty, view, (900.0, 480.0), Env::new(true, 1.0));
+    let mut rt_wide = Runtime::new(State::default(), view, (900.0, 480.0), Env::new(true, 1.0));
     rt_wide.frame(0.0);
     let txt = all_text(&rt_wide);
     assert!(txt.contains("Required") && txt.contains("(optional)") && txt.contains("Looks good"));
@@ -406,7 +404,7 @@ fn parity_form_required_mark_feedback_and_narrow_wrap() {
     assert!(has_key(&rt_wide, "f-opt/feedback"));
 
     // Narrow mobile (<576px): horizontal FormItem automatically stacks vertically
-    let mut rt_narrow = Runtime::new(Empty, view, (480.0, 600.0), Env::new(true, 1.0));
+    let mut rt_narrow = Runtime::new(State::default(), view, (480.0, 600.0), Env::new(true, 1.0));
     rt_narrow.frame(0.0);
     let r_item = rect_of(&rt_narrow, "f-cust");
     let r_in = rect_of(&rt_narrow, "f-cust-in/box");
@@ -415,34 +413,34 @@ fn parity_form_required_mark_feedback_and_narrow_wrap() {
 
 #[test]
 fn parity_input_compounds_uncontrolled_count_loading_and_otp() {
-    clear_input_cache();
-
     struct State {
+        store: WidgetStore,
         searches: usize,
     }
 
-    fn view(_: &State, cx: &mut Cx<State>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let empty = TextEdit::default();
         let pwd_seed = TextEdit::new("secret");
         let body = col()
             .w(360.0).padding(20.0).gap(12.0)
-            .child(Input::new("pa-in", &empty).count_max(5).allow_clear(true).build(&theme))
-            .child(PasswordInput::new("pa-pwd", &pwd_seed, false).build(&theme))
+            .child(Input::new("pa-in", &empty).count_max(5).allow_clear(true).build(&ui_cx))
+            .child(PasswordInput::new("pa-pwd", &pwd_seed, false).build(&ui_cx))
             .child(
                 SearchInput::new("pa-srch-load", &empty)
                     .enter_button("Search")
                     .loading(true)
                     .on_search(|st: &mut State, _| st.searches += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(TextArea::new("pa-ta", &empty).allow_clear(true).show_count(true).build(&theme))
-            .child(OtpInput::new("pa-otp", &empty).length(4).uppercase(true).separator("-").variant(Variant::Filled).build(&theme));
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+            .child(TextArea::new("pa-ta", &empty).allow_clear(true).show_count(true).build(&ui_cx))
+            .child(OtpInput::new("pa-otp", &empty).length(4).uppercase(true).separator("-").variant(Variant::Filled).build(&ui_cx));
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { searches: 0 }, view, (640.0, 680.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State { store: WidgetStore::new(), searches: 0 }, view, (640.0, 680.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Uncontrolled Input typing + soft count_max + clear
@@ -479,9 +477,8 @@ fn parity_input_compounds_uncontrolled_count_loading_and_otp() {
 
 #[test]
 fn parity_input_number_uncontrolled_keyboard_formatter_and_clear() {
-    clear_input_number_cache();
-
     struct State {
+        store: WidgetStore,
         kb_val: f64,
         kb_on: bool,
     }
@@ -489,6 +486,7 @@ fn parity_input_number_uncontrolled_keyboard_formatter_and_clear() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let body = col()
             .w(320.0).padding(20.0).gap(12.0)
             .child(
@@ -496,24 +494,24 @@ fn parity_input_number_uncontrolled_keyboard_formatter_and_clear() {
                     .min(0.0).max(500.0).step(10.0)
                     .formatter(|v| format!("$ {v:.0}"))
                     .allow_clear(true)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 InputNumber::new("pa-num-kb", s.kb_val)
                     .min(0.0).max(20.0).keyboard(s.kb_on)
                     .on_change(|st: &mut State, v, _| st.kb_val = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Checkbox::new("pa-num-kb-chk", s.kb_on)
                     .label("Toggle keyboard")
                     .on_change(|st: &mut State| st.kb_on = !st.kb_on)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { kb_val: 5.0, kb_on: false }, view, (640.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State { store: WidgetStore::new(), kb_val: 5.0, kb_on: false }, view, (640.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
     assert!(all_text(&rt).contains("$ 100"));
 
@@ -539,25 +537,26 @@ fn parity_input_number_uncontrolled_keyboard_formatter_and_clear() {
 
 #[test]
 fn parity_mentions_custom_prefix_top_placement_clear_and_escape() {
-    clear_mentions_cache();
-
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    #[derive(Default)]
+    struct State {
+        store: WidgetStore,
+    }
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col().w(360.0).pt(240.0).px(24.0).child(
             Mentions::new("pa-men", &seed, vec!["afc163".into(), "rune-gpu".into()])
                 .prefixes(vec!["@".into(), "#".into()])
                 .placement_top(true)
                 .allow_clear(true)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (680.0, 520.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State::default(), view, (680.0, 520.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     click_key(&mut rt, "pa-men");
@@ -590,12 +589,14 @@ fn parity_mentions_custom_prefix_top_placement_clear_and_escape() {
 #[test]
 fn parity_checkbox_group_indeterminate_and_disabled() {
     struct State {
+        store: WidgetStore,
         vals: Vec<String>,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let all = s.vals.len() == 2;
         let indet = !s.vals.is_empty() && !all;
         let body = col()
@@ -611,7 +612,7 @@ fn parity_checkbox_group_indeterminate_and_disabled() {
                             st.vals = vec!["a".into(), "b".into()];
                         }
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 row().child(
@@ -631,13 +632,13 @@ fn parity_checkbox_group_indeterminate_and_disabled() {
                             st.vals.push(v.to_owned());
                         }
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
                 ),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { vals: vec!["a".into()] }, view, (640.0, 400.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State { store: WidgetStore::new(), vals: vec!["a".into()] }, view, (640.0, 400.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     click_key(&mut rt, "pa-cb-grp/c"); // disabled -> no change

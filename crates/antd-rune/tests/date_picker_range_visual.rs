@@ -3,7 +3,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::picker::clear_picker_state_cache;
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Color, Cx, El, Env, Runtime, col};
 
@@ -42,23 +43,29 @@ fn hover_key<S: 'static>(rt: &mut Runtime<S>, key: &str) {
 
 #[test]
 fn range_picker_show_time_hover_bands_out_of_view_and_preview() {
-    clear_picker_state_cache();
     let theme = ConfigProvider::new().resolve();
 
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    struct Empty {
+        store: WidgetStore,
+    }
+    fn view(s: &Empty, cx: &mut Cx<Empty>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col().w(560.0).padding(24.0).child(
             RangePicker::new("rp-vis", None, None, CalendarDate::new(2026, 12, 1))
                 .show_time(true)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (960.0, 720.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(Empty { store: WidgetStore::new() }, view, (960.0, 720.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. Before clicking OK on Start, hovering another cell must not draw any range band.
@@ -135,28 +142,34 @@ fn range_picker_show_time_hover_bands_out_of_view_and_preview() {
 
 #[test]
 fn dual_month_out_of_view_isolation_and_bottom_viewport_arrow_flip() {
-    clear_picker_state_cache();
     let theme = ConfigProvider::new().resolve();
 
-    struct Empty;
-    fn view(_: &Empty, cx: &mut Cx<Empty>) -> El {
+    struct Empty {
+        store: WidgetStore,
+    }
+    fn view(s: &Empty, cx: &mut Cx<Empty>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let v = CalendarDate::new(2026, 12, 1);
         let body = col()
             .w(680.0)
             .padding(24.0)
-            .child(RangePicker::new("rp-dual", None, None, v).build(&theme, &mut layer))
+            .child(RangePicker::new("rp-dual", None, None, v).build(&ui_cx))
             .child(col().pt(560.0).child(
                 RangePicker::new("rp-bot", None, None, v)
                     .placement(Placement::BottomLeft)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             ));
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(Empty, view, (960.0, 720.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(Empty { store: WidgetStore::new() }, view, (960.0, 720.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. Dec 31 selected on left panel must NOT highlight prev-Dec 31 on right panel.

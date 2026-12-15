@@ -2,7 +2,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::choice::clear_switch_cache;
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
@@ -31,35 +32,41 @@ fn center_y(r: [f32; 4]) -> f32 { r[1] + r[3] * 0.5 }
 /// - Zero sticky mouse focus ring under `configure_cx`, while keyboard `Tab` + `Space` toggles with wave
 #[test]
 fn switch_wave_lifecycle_controlled_uncontrolled_and_skip_disabled_loading_nowave() {
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
-
     #[derive(Default)]
     struct State {
         ctrl: bool,
         clicked: usize,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        row()
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = row()
             .w_full()
             .padding(24.0)
             .gap(16.0)
             .child(
                 Switch::new("sw-ctrl", s.ctrl)
                     .on_change(|st: &mut State| st.ctrl = !st.ctrl)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("sw-unctrl", false)
                     .on_click(|st: &mut State| st.clicked += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(Switch::new("sw-dis", true).disabled(true).build(&theme))
-            .child(Switch::new("sw-load", true).loading(true).build(&theme))
-            .child(Switch::new("sw-off", false).wave(false).build(&theme))
+            .child(Switch::new("sw-dis", true).disabled(true).build(&ui_cx))
+            .child(Switch::new("sw-load", true).loading(true).build(&ui_cx))
+            .child(Switch::new("sw-off", false).wave(false).build(&ui_cx));
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(State::default(), view, (720.0, 120.0), Env::new(true, 1.0));
@@ -130,14 +137,22 @@ fn switch_wave_lifecycle_controlled_uncontrolled_and_skip_disabled_loading_nowav
         |s: &State, cx: &mut Cx<State>| {
             let theme = ConfigProvider::new().resolve();
             configure_cx(cx, &theme);
-            row()
+            let ui_cx = UiCtx::new(
+                theme,
+                AntLocale::en_us(),
+                s.store.clone(),
+                Rc::new(antd_rune::HeadlessHost::new()),
+            );
+            let out = row()
                 .w_full()
                 .padding(24.0)
                 .child(
                     Switch::new("sw-kbd", s.ctrl)
                         .on_change(|st: &mut State| st.ctrl = !st.ctrl)
-                        .build(&theme),
-                )
+                        .build(&ui_cx),
+                );
+            let _ = ui_cx.finish_frame();
+            out
         },
         (240.0, 100.0),
         Env::new(true, 1.0),
@@ -153,47 +168,48 @@ fn switch_wave_lifecycle_controlled_uncontrolled_and_skip_disabled_loading_nowav
     assert!(rt_key.find("sw-kbd/wave-1").is_some(), "Keyboard toggle must emit wave-1");
     rt_key.frame(0.80);
     assert!(!rt_key.animating(), "Switch wave & 0.2s handle glide must settle completely by 0.80s");
-
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
 }
 
 /// 2. Official geometry (`44x22` / `28x16`), intrinsic dual-slot width stability across toggles,
 /// and strictly monotonic `0.2s ease-in-out` handle glide with zero overshoot.
 #[test]
 fn switch_knob_glides_monotonically_and_sizes_match_official_specs() {
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
-
     #[derive(Default)]
     struct State {
         on: bool,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        col()
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = col()
             .w_full()
             .padding(24.0)
             .gap(12.0)
             .child(
                 Switch::new("sz-std", s.on)
                     .on_change(|st: &mut State| st.on = !st.on)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
-            .child(Switch::new("sz-sm", s.on).small(true).build(&theme))
+            .child(Switch::new("sz-sm", s.on).small(true).build(&ui_cx))
             .child(
                 Switch::new("sz-txt", s.on)
                     .checked_children("On")
                     .unchecked_children("Off")
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("sz-ic", s.on)
                     .checked_icon(&icons::CHECK)
                     .unchecked_icon(&icons::CLOSE)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("sz-mix", s.on)
@@ -201,8 +217,10 @@ fn switch_knob_glides_monotonically_and_sizes_match_official_specs() {
                     .checked_children("Happy")
                     .unchecked_icon(&icons::FROWN)
                     .unchecked_children("Sad")
-                    .build(&theme),
-            )
+                    .build(&ui_cx),
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(State::default(), view, (420.0, 260.0), Env::new(true, 1.0));
@@ -246,9 +264,6 @@ fn switch_knob_glides_monotonically_and_sizes_match_official_specs() {
     let mix_after = rect_of(&rt, "sz-mix")[2];
     assert!((txt_after - txt_r[2]).abs() <= 0.5, "On/Off width jumped: {} -> {}", txt_r[2], txt_after);
     assert!((mix_after - mix_r[2]).abs() <= 0.5, "Happy/Sad width jumped: {} -> {}", mix_r[2], mix_after);
-
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
 }
 
 /// 3. Real DX12 GPU pixel readback verifying `Switch` emits a softly diffusing `<Wave />` halo
@@ -259,21 +274,30 @@ fn switch_diffused_wave_halo_verified_on_gpu_pixels() {
     let Some(gpu) = Gpu::test_headless() else {
         return;
     };
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
 
     let (w, h) = (260u32, 110u32);
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    struct GState {
+        store: WidgetStore,
+    }
+    fn view(s: &GState, cx: &mut Cx<GState>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        row()
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = row()
             .size(260.0, 110.0)
             .fill(Color::WHITE)
             .padding(36.0)
-            .child(Switch::new("gpu-sw", false).build(&theme))
+            .child(Switch::new("gpu-sw", false).build(&ui_cx));
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new((), view, (w as f32, h as f32), Env::new(false, 1.0));
+    let mut rt = Runtime::new(GState { store: WidgetStore::new() }, view, (w as f32, h as f32), Env::new(false, 1.0));
     let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
     let target = Offscreen::new(&gpu.device, w, h);
 
@@ -281,7 +305,7 @@ fn switch_diffused_wave_halo_verified_on_gpu_pixels() {
         let idx = (((y.round() as u32) * w + (x.round() as u32)) * 4) as usize;
         [rgba[idx], rgba[idx + 1], rgba[idx + 2]]
     };
-    let render = |rt: &mut Runtime<()>, renderer: &mut Renderer| -> Vec<u8> {
+    let render = |rt: &mut Runtime<GState>, renderer: &mut Renderer| -> Vec<u8> {
         renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, rt);
         target.read(&gpu.device)
     };
@@ -338,7 +362,4 @@ fn switch_diffused_wave_halo_verified_on_gpu_pixels() {
     rt.frame(0.75);
     let px_done = render(&mut rt, &mut renderer);
     assert_eq!(sample(&px_done, out1.0, out1.1), [255, 255, 255]);
-
-    antd_rune::wave::clear_all();
-    clear_switch_cache();
 }

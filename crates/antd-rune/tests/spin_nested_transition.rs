@@ -5,6 +5,8 @@
 //! 2. Unkeyed `wrap_content` toggle OFF/ON: zero ghosting and zero layout shift mid-transition.
 //! 3. Standalone `spinning(false)` collapses cleanly and `wrap_content` respects row vs col sizing.
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Runtime, col, el, row, text};
 
@@ -62,11 +64,17 @@ fn spin_wrap_content_toggle_off_no_ghost_no_shift_and_restores_interactivity() {
     struct S {
         loading: bool,
         clicks: usize,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w(560.0)
             .padding(20.0)
@@ -76,7 +84,7 @@ fn spin_wrap_content_toggle_off_no_ghost_no_shift_and_restores_interactivity() {
                     .key("sp-keyed")
                     .spinning(s.loading)
                     .tip("Loading...")
-                    .wrap_content(
+                    .content(
                         Alert::new("Alert message title")
                             .key("sp-alert")
                             .info()
@@ -85,22 +93,22 @@ fn spin_wrap_content_toggle_off_no_ghost_no_shift_and_restores_interactivity() {
                                 Button::new("Act")
                                     .key("sp-alert-act")
                                     .on_press(|st: &mut S| st.clicks += 1)
-                                    .build(&theme),
+                                    .build(&ui_cx),
                             )
-                            .build(&theme),
-                        &theme,
-                    ),
+                            .build(&ui_cx),
+                    )
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("sp-sw", s.loading)
                     .on_change(|st: &mut S| st.loading = !st.loading)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        S { loading: true, clicks: 0 },
+        S { loading: true, clicks: 0, store: WidgetStore::new() },
         view,
         (720.0, 480.0),
         Env::new(true, 1.0),
@@ -151,11 +159,17 @@ fn spin_wrap_content_toggle_off_no_ghost_no_shift_and_restores_interactivity() {
 fn spin_wrap_content_unkeyed_toggle_off_zero_shift_and_zero_ghost() {
     struct S {
         loading: bool,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w(560.0)
             .padding(20.0)
@@ -164,23 +178,28 @@ fn spin_wrap_content_unkeyed_toggle_off_zero_shift_and_zero_ghost() {
                 Spin::new()
                     .spinning(s.loading)
                     .tip("Loading...")
-                    .wrap_content(
+                    .content(
                         Alert::new("Alert message title")
                             .info()
                             .description("Further details about the context of this alert.")
-                            .build(&theme),
-                        &theme,
-                    ),
+                            .build(&ui_cx),
+                    )
+                    .build(&ui_cx),
             )
             .child(
                 Switch::new("sp-unkeyed-sw", s.loading)
                     .on_change(|st: &mut S| st.loading = !st.loading)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S { loading: true }, view, (720.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        S { loading: true, store: WidgetStore::new() },
+        view,
+        (720.0, 480.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.0);
 
     let r0 = text_rects(&rt, "Alert message title");
@@ -220,11 +239,17 @@ fn spin_wrap_content_unkeyed_toggle_off_zero_shift_and_zero_ghost() {
 fn spin_standalone_and_row_sizing() {
     struct S {
         solo_spinning: bool,
+        store: WidgetStore,
     }
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col().child(
             col()
                 .w(500.0)
@@ -234,29 +259,30 @@ fn spin_standalone_and_row_sizing() {
                         .key("sp-solo")
                         .spinning(s.solo_spinning)
                         .tip("Wait")
-                        .build(&theme),
+                        .build(&ui_cx),
                 )
                 .child(
                     row().gap(16.0).child(
                         Spin::new()
                             .key("sp-row-box")
                             .description("Loading")
-                            .wrap_content(el().w(100.0).h(100.0), &theme),
+                            .content(el().w(100.0).h(100.0))
+                            .build(&ui_cx),
                     ),
                 )
                 .child(
-                    Spin::new().key("sp-col-alert").wrap_content(
-                        Alert::new("Column full width").info().build(&theme),
-                        &theme,
-                    ),
+                    Spin::new()
+                        .key("sp-col-alert")
+                        .content(Alert::new("Column full width").info().build(&ui_cx))
+                        .build(&ui_cx),
                 )
                 .child(text("end")),
         );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        S { solo_spinning: true },
+        S { solo_spinning: true, store: WidgetStore::new() },
         view,
         (600.0, 480.0),
         Env::new(true, 1.0),
@@ -302,11 +328,12 @@ fn spin_four_dot_rotates_clockwise_at_300_deg_per_sec_on_gpu() {
     fn view(_: &(), cx: &mut Cx<()>) -> El {
         let theme = ConfigProvider::new().resolve().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::standalone(&theme);
         el().w_full()
             .h_full()
             .fill(Color::WHITE)
             .center()
-            .child(Spin::new().key("gpu-spin").size(ComponentSize::Large).build(&theme))
+            .child(Spin::new().key("gpu-spin").size(ComponentSize::Large).build(&ui_cx))
     }
 
     let mut rt = Runtime::new((), view, (w as f32, h as f32), Env::new(false, 1.0));

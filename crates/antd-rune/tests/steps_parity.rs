@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Runtime, col};
 
@@ -62,11 +64,18 @@ fn steps_max_count_initial_ellipsis_no_click_and_zero_sticky_focus() {
     struct State {
         cur: usize,
         changes: Vec<usize>,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let items: Vec<StepItem> = (1..=7).map(|i| StepItem::new(format!("Step {i}"))).collect();
         let body = col().w_full().padding(16.0).child(
             Steps::new("mc", s.cur, items)
@@ -76,15 +85,16 @@ fn steps_max_count_initial_ellipsis_no_click_and_zero_sticky_focus() {
                     st.cur = v;
                     st.changes.push(v);
                 })
-                .build(&theme),
+                .build(&ui_cx),
         );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         State {
             cur: 1,
             changes: Vec::new(),
+            store: WidgetStore::new(),
         },
         view,
         (1000.0, 300.0),
@@ -113,12 +123,19 @@ fn steps_max_count_initial_ellipsis_no_click_and_zero_sticky_focus() {
 
 #[test]
 fn steps_panel_variant_and_uncontrolled_click_parity() {
-    clear_steps_cache();
-    struct State;
+    struct State {
+        store: WidgetStore,
+    }
 
-    fn view(_: &State, cx: &mut Cx<State>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let items = vec![
             StepItem::new("Step 1").sub_title("00:00:05").description("Desc A"),
             StepItem::new("Step 2").description("Desc B"),
@@ -133,7 +150,7 @@ fn steps_panel_variant_and_uncontrolled_click_parity() {
                     .steps_style(StepsStyle::Panel)
                     .variant(StepsVariant::Filled)
                     .clickable(true)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("pnl-outlined", 1, items)
@@ -141,12 +158,19 @@ fn steps_panel_variant_and_uncontrolled_click_parity() {
                     .variant(StepsVariant::Outlined)
                     .small(true)
                     .clickable(true)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State, view, (1000.0, 420.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        State {
+            store: WidgetStore::new(),
+        },
+        view,
+        (1000.0, 420.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.016);
 
     let r0 = find_el(&rt, "pnl-filled/step-0").rect;
@@ -156,22 +180,28 @@ fn steps_panel_variant_and_uncontrolled_click_parity() {
     assert!(r0[0] + r0[2] <= r1[0] + 0.5 && r1[0] + r1[2] <= r2[0] + 0.5);
     assert!(r0[2] > 200.0 && r1[2] > 200.0 && r2[2] > 200.0);
 
-    // Uncontrolled click updates thread-local selection without panic or sticky focus.
+    // Uncontrolled click updates store selection without panic or sticky focus.
     click_key(&mut rt, "pnl-outlined/step-2");
     assert!(!rt.has_focus());
-    clear_steps_cache();
 }
 
 #[test]
 fn steps_inline_offset_tooltip_progress_arc_and_responsive_collapse() {
-    struct State;
+    struct State {
+        store: WidgetStore,
+    }
 
-    fn view(_: &State, cx: &mut Cx<State>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new()
             .resolve()
             .with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let inline_items = vec![
             StepItem::new("Step 1").description("Tooltip line 1"),
@@ -185,7 +215,7 @@ fn steps_inline_offset_tooltip_progress_arc_and_responsive_collapse() {
             .title_color(theme.primary.base)
             .subtitle_color(theme.color_text_secondary)
             .rail_color(theme.color_split)
-            .build_with_layer(&theme, &mut layer);
+            .build(&ui_cx);
 
         let std_items = vec![
             StepItem::new("Finished"),
@@ -194,10 +224,10 @@ fn steps_inline_offset_tooltip_progress_arc_and_responsive_collapse() {
         ];
         let responsive_std = Steps::new("resp", 1, std_items.clone())
             .percent(60.0)
-            .build(&theme);
+            .build(&ui_cx);
         let non_resp_panel = Steps::new("pnl", 0, std_items)
             .steps_style(StepsStyle::Panel)
-            .build(&theme);
+            .build(&ui_cx);
 
         let body = col()
             .w_full()
@@ -206,10 +236,17 @@ fn steps_inline_offset_tooltip_progress_arc_and_responsive_collapse() {
             .child(inline)
             .child(responsive_std)
             .child(non_resp_panel);
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State, view, (1000.0, 600.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        State {
+            store: WidgetStore::new(),
+        },
+        view,
+        (1000.0, 600.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.016);
 
     // Inline offset spacers occupy equal flex columns before step-0, and descriptions are tooltips (not raw text).
@@ -254,7 +291,14 @@ fn steps_inline_offset_tooltip_progress_arc_and_responsive_collapse() {
     assert!((r0[1] - r1[1]).abs() < 2.0 && r1[0] > r0[0]);
 
     // Mobile xs (< 576px): standard steps auto-collapse to vertical, while Panel stays horizontal.
-    let mut rt_xs = Runtime::new(State, view, (480.0, 600.0), Env::new(true, 1.0));
+    let mut rt_xs = Runtime::new(
+        State {
+            store: WidgetStore::new(),
+        },
+        view,
+        (480.0, 600.0),
+        Env::new(true, 1.0),
+    );
     rt_xs.frame(0.016);
     let r0_m = find_el(&rt_xs, "resp/step-0").rect;
     let r1_m = find_el(&rt_xs, "resp/step-1").rect;
@@ -269,11 +313,18 @@ fn steps_click_swaps_number_to_check_without_ghosting() {
     struct State {
         app_cur: usize,
         raw_cur: usize,
+        store: WidgetStore,
     }
 
     fn view_wrapped(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let items = vec![
             StepItem::new("Step 1").description("Content 1"),
             StepItem::new("Step 2").description("Content 2"),
@@ -286,20 +337,21 @@ fn steps_click_swaps_number_to_check_without_ghosting() {
             .child(
                 Steps::new("st-app", s.app_cur, items.clone())
                     .on_change(|st: &mut State, v, _| st.app_cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("st-standalone", s.raw_cur, items)
                     .on_change(|st: &mut State, v, _| st.raw_cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         State {
             app_cur: 0,
             raw_cur: 0,
+            store: WidgetStore::new(),
         },
         view_wrapped,
         (960.0, 420.0),
@@ -332,22 +384,42 @@ fn steps_click_swaps_number_to_check_without_ghosting() {
     );
 
     // Also verify bare `Steps` outside `AntApp` unmounts `"1"`/`"2"` immediately.
-    fn view_bare(s: &usize, cx: &mut Cx<usize>) -> El {
+    struct BareState {
+        cur: usize,
+        store: WidgetStore,
+    }
+    fn view_bare(s: &BareState, cx: &mut Cx<BareState>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        Steps::new(
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
+        let out = Steps::new(
             "st-bare",
-            *s,
+            s.cur,
             vec![StepItem::new("A"), StepItem::new("B"), StepItem::new("C")],
         )
-        .on_change(|st: &mut usize, v, _| *st = v)
-        .build(&theme)
+        .on_change(|st: &mut BareState, v, _| st.cur = v)
+        .build(&ui_cx);
+        let _ = ui_cx.finish_frame();
+        out
     }
-    let mut rt_bare = Runtime::new(0usize, view_bare, (720.0, 120.0), Env::new(true, 1.0));
+    let mut rt_bare = Runtime::new(
+        BareState {
+            cur: 0,
+            store: WidgetStore::new(),
+        },
+        view_bare,
+        (720.0, 120.0),
+        Env::new(true, 1.0),
+    );
     rt_bare.frame(0.016);
     click_key(&mut rt_bare, "st-bare/step-2");
     rt_bare.frame(0.05);
-    assert_eq!(rt_bare.state, 2);
+    assert_eq!(rt_bare.state.cur, 2);
     let bare_texts: Vec<String> = rt_bare.elements().into_iter().filter_map(|e| e.text).collect();
     assert!(!bare_texts.iter().any(|t| t == "1" || t == "2"));
 }
@@ -356,12 +428,18 @@ fn steps_click_swaps_number_to_check_without_ghosting() {
 fn steps_max_count_reappearing_title_has_no_blue_background_and_style_class_works() {
     struct State {
         cur: usize,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let items: Vec<StepItem> = (1..=7).map(|i| StepItem::new(format!("Step {i}"))).collect();
 
         let inline_items = vec![
@@ -391,23 +469,23 @@ fn steps_max_count_reappearing_title_has_no_blue_background_and_style_class_work
                 Steps::new("mc", s.cur, items)
                     .max_count(5)
                     .on_change(|st: &mut State, v, _| st.cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Button::new("Prev")
                     .key("mc-prev")
                     .on_press(|st: &mut State| st.cur = st.cur.saturating_sub(1))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("inl-h", 1, inline_items)
                     .steps_style(StepsStyle::Inline)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("iv-h", 1, iv_items)
                     .steps_style(StepsStyle::Inline)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("sc-obj", 1, sc_items.clone())
@@ -417,7 +495,7 @@ fn steps_max_count_reappearing_title_has_no_blue_background_and_style_class_work
                             .item_icon_radius_pct(0.30)
                             .item_content_italic(true),
                     )
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("sc-fn", 1, sc_items)
@@ -430,12 +508,20 @@ fn steps_max_count_reappearing_title_has_no_blue_background_and_style_class_work
                             StepsStyles::new()
                         }
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State { cur: 6 }, view, (1000.0, 720.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(
+        State {
+            cur: 6,
+            store: WidgetStore::new(),
+        },
+        view,
+        (1000.0, 720.0),
+        Env::new(true, 1.0),
+    );
     rt.frame(0.016);
 
     // Inline row heights must match Official Web `45px` (inline) and `65px` (inline-variant with subTitle).

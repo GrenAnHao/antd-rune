@@ -8,6 +8,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, el, row, text};
@@ -42,13 +44,19 @@ fn step_time<S: 'static>(rt: &mut Runtime<S>, total_secs: f32) {
 fn dropdown_hover_trigger_bridge_switching_and_click_isolation() {
     #[derive(Default)]
     struct S {
+        store: WidgetStore,
         picked: Option<String>,
     }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let trig = |k: &'static str, lbl: &'static str| {
             row()
@@ -78,7 +86,7 @@ fn dropdown_hover_trigger_bridge_switching_and_click_isolation() {
                             ],
                         )
                         .on_select(|st: &mut S, k, _| st.picked = Some(k.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         Dropdown::new(
@@ -86,16 +94,16 @@ fn dropdown_hover_trigger_bridge_switching_and_click_isolation() {
                             trig("hov-b-tr", "Hover B"),
                             vec![DropdownItem::new("b1", "Beta 1")],
                         )
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         Dropdown::new(
                             "clk-c",
-                            Button::new("Click Only").key("clk-c-btn").build(&theme),
+                            Button::new("Click Only").key("clk-c-btn").build(&ui_cx),
                             vec![DropdownItem::new("c1", "Gamma 1")],
                         )
                         .trigger(DropdownTrigger::Click)
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     ),
             )
             .child(
@@ -105,7 +113,7 @@ fn dropdown_hover_trigger_bridge_switching_and_click_isolation() {
                     .on_press(|_: &mut S| {}),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(S::default(), view, (800.0, 480.0), Env::new(false, 1.0));
@@ -193,6 +201,7 @@ fn dropdown_hover_trigger_bridge_switching_and_click_isolation() {
 #[test]
 fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
     struct S {
+        store: WidgetStore,
         picked: Option<String>,
         ctrl_open: bool,
         sources: Vec<DropdownOpenSource>,
@@ -202,7 +211,12 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -215,7 +229,7 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
                     .child(
                         Dropdown::new(
                             "sub-dd",
-                            Button::new("Cascading").key("sub-dd-btn").build(&theme),
+                            Button::new("Cascading").key("sub-dd-btn").build(&ui_cx),
                             vec![
                                 DropdownItem::group(
                                     "grp",
@@ -239,12 +253,12 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
                             ],
                         )
                         .on_select(|st: &mut S, k, _| st.picked = Some(k.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         Dropdown::new(
                             "ctrl-dd",
-                            Button::new("Controlled Hover").key("ctrl-btn").build(&theme),
+                            Button::new("Controlled Hover").key("ctrl-btn").build(&ui_cx),
                             vec![
                                 DropdownItem::new("stay", "Stay"),
                                 DropdownItem::new("close", "Close"),
@@ -262,7 +276,7 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
                                 st.ctrl_open = false;
                             }
                         })
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         DropdownButton::new(
@@ -273,7 +287,7 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
                         .icon(&icons::ELLIPSIS)
                         .on_press(|st: &mut S| st.btn_hits += 1)
                         .on_select(|st: &mut S, k, _| st.picked = Some(k.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     ),
             )
             .child(
@@ -292,14 +306,15 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
                 )
                 .trigger(DropdownTrigger::ContextMenu)
                 .on_select(|st: &mut S, k, _| st.picked = Some(k.to_owned()))
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         S {
+            store: WidgetStore::new(),
             picked: None,
             ctrl_open: false,
             sources: Vec::new(),
@@ -411,12 +426,19 @@ fn dropdown_context_menu_submenu_controlled_hover_and_dropdown_button() {
 #[test]
 fn dropdown_hover_noop_inside_menu_uses_live_only_zero_commits() {
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let dd = Dropdown::new(
             "live-dd",
             row().key("live-tr").px(12.0).py(6.0).child(rune::text("Menu").font(theme.font_base())),
@@ -425,11 +447,11 @@ fn dropdown_hover_noop_inside_menu_uses_live_only_zero_commits() {
                 DropdownItem::new("i2", "Second"),
             ],
         )
-        .build(&theme, &mut layer);
-        AntApp::new(col().w_full().h_full().padding(24.0).child(dd), layer).build(&theme)
+        .build(&ui_cx);
+        AntApp::new(col().w_full().h_full().padding(24.0).child(dd)).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S, view, (640.0, 420.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (640.0, 420.0), Env::new(false, 1.0));
     step_time(&mut rt, 0.08);
     let (tx, ty) = center_of(rect_of(&rt, "live-tr"));
     rt.pointer_move(tx, ty);

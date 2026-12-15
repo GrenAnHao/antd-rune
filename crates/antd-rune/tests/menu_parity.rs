@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer};
@@ -58,10 +60,9 @@ fn step_time<S: 'static>(rt: &mut Runtime<S>, total_secs: f32) {
 /// narrow container collapses trailing items into `...` overflow submenu, zero sticky focus.
 #[test]
 fn menu_horizontal_inset_bar_submenu_popup_and_responsive_overflow() {
-    clear_menu_cache();
-
     #[derive(Default)]
     struct State {
+        store: WidgetStore,
         width: f32,
         last_clicked: Option<String>,
     }
@@ -69,7 +70,12 @@ fn menu_horizontal_inset_bar_submenu_popup_and_responsive_overflow() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let menu = Menu::new(
             "mp-horiz",
             vec![
@@ -91,7 +97,7 @@ fn menu_horizontal_inset_bar_submenu_popup_and_responsive_overflow() {
         .mode(MenuMode::Horizontal)
         .selected("mail")
         .on_click(|st: &mut State, k, _| st.last_clicked = Some(k.to_owned()))
-        .build_with_layer(&theme, &mut layer);
+        .build(&ui_cx);
 
         let shrink_btn = el()
             .key("mp-shrink")
@@ -99,11 +105,11 @@ fn menu_horizontal_inset_bar_submenu_popup_and_responsive_overflow() {
             .h(20.0)
             .on_press(|st: &mut State| st.width = 480.0);
 
-        AntApp::new(col().child(col().w(s.width).padding(16.0).child(shrink_btn).child(menu)), layer).build(&theme)
+        AntApp::new(col().child(col().w(s.width).padding(16.0).child(shrink_btn).child(menu))).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { width: 820.0, last_clicked: None },
+        State { store: WidgetStore::new(), width: 820.0, last_clicked: None },
         view,
         (900.0, 420.0),
         Env::new(true, 1.0),
@@ -160,18 +166,25 @@ fn menu_horizontal_inset_bar_submenu_popup_and_responsive_overflow() {
     step_time(&mut rt, 0.13);
     assert!(has_key(&rt, "mp-horiz/popup-__antd_menu_overflow"));
     assert!(has_key(&rt, "mp-horiz/item-alipay"), "Overflow popup must expose hidden item");
-
-    clear_menu_cache();
 }
 
 /// 2. Inline Menu geometry, full-bleed submenu container, and multi-level same-level accordion (`sider-current`).
 #[test]
 fn menu_inline_official_geometry_full_bleed_submenu_and_multilevel_accordion() {
-    clear_menu_cache();
+    #[derive(Default)]
+    struct State {
+        store: WidgetStore,
+    }
 
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let inline = Menu::new(
             "mp-inline",
             vec![MenuItem::submenu(
@@ -187,7 +200,7 @@ fn menu_inline_official_geometry_full_bleed_submenu_and_multilevel_accordion() {
         .width(256.0)
         .default_open_keys(&["sub1".into()])
         .selected("1")
-        .build(&theme);
+        .build(&ui_cx);
 
         let acc = Menu::new(
             "mp-acc",
@@ -207,12 +220,13 @@ fn menu_inline_official_geometry_full_bleed_submenu_and_multilevel_accordion() {
         .accordion(true)
         .default_open_keys(&["2".into(), "23".into()])
         .selected("231")
-        .build(&theme);
+        .build(&ui_cx);
 
+        let _ = ui_cx.finish_frame();
         row().gap(24.0).padding(16.0).child(inline).child(acc)
     }
 
-    let mut rt = Runtime::new((), view, (640.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State::default(), view, (640.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     let root_r = rect_of(&rt, "mp-inline");
@@ -241,19 +255,25 @@ fn menu_inline_official_geometry_full_bleed_submenu_and_multilevel_accordion() {
     rt.frame(0.016);
     assert!(has_key(&rt, "mp-acc/item-11"), "Level-1 clicked submenu 1 must open");
     assert!(!has_key(&rt, "mp-acc/item-241"), "Level-1 sibling submenu 2 must collapse");
-
-    clear_menu_cache();
 }
 
 /// 3. Vertical cascading hover popups across zero-gap bridge + `submenu-theme` light popup on dark menu.
 #[test]
 fn menu_vertical_cascading_hover_popups_and_submenu_theme_override() {
-    clear_menu_cache();
+    #[derive(Default)]
+    struct State {
+        store: WidgetStore,
+    }
 
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let vert = Menu::new(
             "mp-vert",
@@ -268,7 +288,7 @@ fn menu_vertical_cascading_hover_popups_and_submenu_theme_override() {
         )
         .width(256.0)
         .mode(MenuMode::Vertical)
-        .build_with_layer(&theme, &mut layer);
+        .build(&ui_cx);
 
         let dark_with_light_sub = Menu::new(
             "mp-subthm",
@@ -284,13 +304,13 @@ fn menu_vertical_cascading_hover_popups_and_submenu_theme_override() {
         .menu_theme(MenuTheme::Dark)
         .open_keys(&["sub1".into()])
         .selected("1")
-        .on_open_change(|_: &mut (), _, _| {})
-        .build_with_layer(&theme, &mut layer);
+        .on_open_change(|_: &mut State, _, _| {})
+        .build(&ui_cx);
 
-        AntApp::new(col().padding(20.0).gap(24.0).child(vert).child(dark_with_light_sub), layer).build(&theme)
+        AntApp::new(col().padding(20.0).gap(24.0).child(vert).child(dark_with_light_sub)).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new((), view, (920.0, 520.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(State::default(), view, (920.0, 520.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Pinned submenu-theme popup is open immediately with dark root (#001529) & light popup (#FFFFFF)
@@ -327,16 +347,13 @@ fn menu_vertical_cascading_hover_popups_and_submenu_theme_override() {
     rt.key(KeyEvent::from(Key::Escape));
     rt.frame(0.016);
     assert!(!has_key(&rt, "mp-vert/popup-sub2"), "Escape must dismiss floating menu popups");
-
-    clear_menu_cache();
 }
 
 /// 4. Inline collapsed transitions to 80px, shows leaf hover tooltips (`Right`/`Left`/`Disabled`), and opens submenu popup.
 #[test]
 fn menu_inline_collapsed_80px_width_hover_tooltip_and_popup() {
-    clear_menu_cache();
-
     struct State {
+        store: WidgetStore,
         collapsed: bool,
         tip_cfg: MenuTooltip,
     }
@@ -344,7 +361,12 @@ fn menu_inline_collapsed_80px_width_hover_tooltip_and_popup() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let menu = Menu::new(
             "mp-col",
@@ -358,13 +380,13 @@ fn menu_inline_collapsed_80px_width_hover_tooltip_and_popup() {
         .inline_collapsed(s.collapsed)
         .tooltip(s.tip_cfg)
         .selected("opt1")
-        .build_with_layer(&theme, &mut layer);
+        .build(&ui_cx);
 
-        AntApp::new(col().pt(80.0).pl(140.0).child(menu), layer).build(&theme)
+        AntApp::new(col().pt(80.0).pl(140.0).child(menu)).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { collapsed: true, tip_cfg: MenuTooltip::Placement(Placement::Left) },
+        State { store: WidgetStore::new(), collapsed: true, tip_cfg: MenuTooltip::Placement(Placement::Left) },
         view,
         (560.0, 320.0),
         Env::new(true, 1.0),
@@ -407,21 +429,24 @@ fn menu_inline_collapsed_80px_width_hover_tooltip_and_popup() {
         let px = target.read(&gpu.device);
         assert!(!px.is_empty());
     }
-
-    clear_menu_cache();
 }
 
 #[test]
 fn menu_noop_hover_uses_live_only_zero_commits() {
-    clear_menu_cache();
-
     #[derive(Default)]
-    struct State;
+    struct State {
+        store: WidgetStore,
+    }
 
-    fn view(_: &State, cx: &mut Cx<State>) -> El {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let horiz = Menu::new(
             "live-h",
             vec![
@@ -435,7 +460,7 @@ fn menu_noop_hover_uses_live_only_zero_commits() {
             ],
         )
         .mode(MenuMode::Horizontal)
-        .build_with_layer(&theme, &mut layer);
+        .build(&ui_cx);
         let collapsed = Menu::new(
             "live-c",
             vec![
@@ -444,15 +469,14 @@ fn menu_noop_hover_uses_live_only_zero_commits() {
             ],
         )
         .inline_collapsed(true)
-        .build_with_layer(&theme, &mut layer);
+        .build(&ui_cx);
         AntApp::new(
             col().w_full().gap(16.0).padding(16.0).child(horiz).child(collapsed),
-            layer,
         )
-        .build(&theme)
+        .build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(State, view, (900.0, 500.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(State::default(), view, (900.0, 500.0), Env::new(false, 1.0));
     step_time(&mut rt, 0.1);
     let commits_base = rt.stats.commits;
 
@@ -483,6 +507,4 @@ fn menu_noop_hover_uses_live_only_zero_commits() {
         rt.stats.commits, commits_opened,
         "moving into already-open Menu popup must not trigger spurious view commits"
     );
-
-    clear_menu_cache();
 }

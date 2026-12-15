@@ -16,5 +16,8 @@ rune-headless.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+antd-rune = { path = ".", features = ["testing"] }
+
 [lints]
 workspace = true

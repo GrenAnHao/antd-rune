@@ -4,6 +4,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::render::{KIND_GLYPH, KIND_RECT};
 use rune::{Color, Cx, El, Env, Runtime, col, el, row};
@@ -38,11 +40,18 @@ fn steps_navigation_ink_and_rails_slide_smoothly_without_overshoot() {
     struct State {
         nav_cur: usize,
         rail_cur: usize,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let nav_items = vec![
             StepItem::new("Step 1"),
             StepItem::new("Step 2"),
@@ -61,7 +70,7 @@ fn steps_navigation_ink_and_rails_slide_smoothly_without_overshoot() {
                 Steps::new("s-nav-h", s.nav_cur, nav_items.clone())
                     .steps_style(StepsStyle::Navigation)
                     .on_change(|st: &mut State, v, _| st.nav_cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 el().w(240.0).child(
@@ -69,27 +78,28 @@ fn steps_navigation_ink_and_rails_slide_smoothly_without_overshoot() {
                         .steps_style(StepsStyle::Navigation)
                         .orientation(StepsDirection::Vertical)
                         .on_change(|st: &mut State, v, _| st.nav_cur = v)
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
             )
             .child(
                 Steps::new("s-rail-h", s.rail_cur, rail_items.clone())
                     .on_change(|st: &mut State, v, _| st.rail_cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Steps::new("s-rail-v", s.rail_cur, rail_items)
                     .orientation(StepsDirection::Vertical)
                     .on_change(|st: &mut State, v, _| st.rail_cur = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
         State {
             nav_cur: 0,
             rail_cur: 0,
+            store: WidgetStore::new(),
         },
         view,
         (900.0, 560.0),
@@ -190,11 +200,18 @@ fn tabs_ink_bar_slides_across_top_left_and_custom_indicator() {
         top_k: String,
         left_k: String,
         cust_k: String,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let mk_panes = || {
             vec![
                 TabPane::new("t1", "Tab 1", el().h(30.0)),
@@ -209,22 +226,22 @@ fn tabs_ink_bar_slides_across_top_left_and_custom_indicator() {
             .child(
                 Tabs::new("t-top", &s.top_k, mk_panes())
                     .on_change(|st: &mut State, k, _| st.top_k = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Tabs::new("t-left", &s.left_k, mk_panes())
                     .position(TabPosition::Left)
                     .on_change(|st: &mut State, k, _| st.left_k = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Tabs::new("t-cust", &s.cust_k, mk_panes())
                     .indicator_size(24.0)
                     .indicator_align(TabIndicatorAlign::Center)
                     .on_change(|st: &mut State, k, _| st.cust_k = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -232,6 +249,7 @@ fn tabs_ink_bar_slides_across_top_left_and_custom_indicator() {
             top_k: "t1".into(),
             left_k: "t1".into(),
             cust_k: "t1".into(),
+            store: WidgetStore::new(),
         },
         view,
         (900.0, 620.0),
@@ -298,11 +316,18 @@ fn segmented_thumb_slides_behind_labels_with_variable_widths_and_reverses() {
     struct State {
         h_val: String,
         v_val: String,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let h_seg = Segmented::new(
             "seg-h",
             vec![
@@ -313,7 +338,7 @@ fn segmented_thumb_slides_behind_labels_with_variable_widths_and_reverses() {
             &s.h_val,
         )
         .on_change(|st: &mut State, v, _| st.h_val = v.to_owned())
-        .build(&theme);
+        .build(&ui_cx);
         let v_seg = Segmented::new(
             "seg-v",
             vec![
@@ -324,9 +349,8 @@ fn segmented_thumb_slides_behind_labels_with_variable_widths_and_reverses() {
         )
         .vertical(true)
         .on_change(|st: &mut State, v, _| st.v_val = v.to_owned())
-        .build(&theme);
-        AntApp::new(col().padding(16.0).gap(16.0).child(h_seg).child(v_seg), OverlayLayer::new())
-            .build(&theme)
+        .build(&ui_cx);
+        AntApp::new(col().padding(16.0).gap(16.0).child(h_seg).child(v_seg)).build(&ui_cx)
     }
 
     let theme = ConfigProvider::new().resolve();
@@ -334,6 +358,7 @@ fn segmented_thumb_slides_behind_labels_with_variable_widths_and_reverses() {
         State {
             h_val: "day".into(),
             v_val: "a".into(),
+            store: WidgetStore::new(),
         },
         view,
         (720.0, 360.0),
@@ -421,17 +446,22 @@ fn segmented_thumb_slides_behind_labels_with_variable_widths_and_reverses() {
 ///    and `multiple(true)` stays safe without duplicate matched IDs.
 #[test]
 fn menu_horizontal_light_ink_and_dark_pill_slide_and_multiple_is_safe() {
-    clear_menu_cache();
-
     struct State {
         light_sel: String,
         dark_sel: String,
         multi_sel: Vec<String>,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let mk_items = || {
             vec![
                 MenuItem::new("one", "Item One"),
@@ -443,13 +473,13 @@ fn menu_horizontal_light_ink_and_dark_pill_slide_and_multiple_is_safe() {
             .mode(MenuMode::Horizontal)
             .selected(&s.light_sel)
             .on_select(|st: &mut State, k, _| st.light_sel = k.to_owned())
-            .build(&theme);
+            .build(&ui_cx);
         let dark = Menu::new("m-dark", mk_items())
             .mode(MenuMode::Horizontal)
             .menu_theme(MenuTheme::Dark)
             .selected(&s.dark_sel)
             .on_select(|st: &mut State, k, _| st.dark_sel = k.to_owned())
-            .build(&theme);
+            .build(&ui_cx);
         let multi = Menu::new("m-multi", mk_items())
             .mode(MenuMode::Horizontal)
             .multiple(true)
@@ -461,12 +491,9 @@ fn menu_horizontal_light_ink_and_dark_pill_slide_and_multiple_is_safe() {
                     st.multi_sel.push(k.to_owned());
                 }
             })
-            .build(&theme);
-        AntApp::new(
-            col().w_full().gap(16.0).padding(16.0).child(light).child(dark).child(multi),
-            OverlayLayer::new(),
-        )
-        .build(&theme)
+            .build(&ui_cx);
+        AntApp::new(col().w_full().gap(16.0).padding(16.0).child(light).child(dark).child(multi))
+            .build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -474,6 +501,7 @@ fn menu_horizontal_light_ink_and_dark_pill_slide_and_multiple_is_safe() {
             light_sel: "one".into(),
             dark_sel: "one".into(),
             multi_sel: vec!["one".into(), "two".into()],
+            store: WidgetStore::new(),
         },
         view,
         (800.0, 320.0),
@@ -518,25 +546,28 @@ fn menu_horizontal_light_ink_and_dark_pill_slide_and_multiple_is_safe() {
     assert!((dark_end[0] - dark_item3[0]).abs() <= 1.0 && (dark_end[2] - dark_item3[2]).abs() <= 1.0);
     assert!((light_end[0] - (light_item3[0] + 16.0)).abs() <= 1.5);
     assert!(rt.duplicate_keys().is_empty());
-
-    clear_menu_cache();
 }
 
 /// 5. Setting `ConfigProvider::motion(false)` (`theme.motion == false`) snaps all indicators in 1 frame.
 #[test]
 fn reduced_motion_snaps_all_indicators_immediately() {
-    clear_menu_cache();
-
     struct State {
         step: usize,
         tab: String,
         seg: String,
         menu: String,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().motion(false).resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
         let body = col()
             .w_full()
             .gap(12.0)
@@ -549,7 +580,7 @@ fn reduced_motion_snaps_all_indicators_immediately() {
                 )
                 .steps_style(StepsStyle::Navigation)
                 .on_change(|st: &mut State, v, _| st.step = v)
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Tabs::new(
@@ -561,7 +592,7 @@ fn reduced_motion_snaps_all_indicators_immediately() {
                     ],
                 )
                 .on_change(|st: &mut State, k, _| st.tab = k.to_owned())
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Segmented::new(
@@ -570,7 +601,7 @@ fn reduced_motion_snaps_all_indicators_immediately() {
                     &s.seg,
                 )
                 .on_change(|st: &mut State, v, _| st.seg = v.to_owned())
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 row().child(
@@ -582,10 +613,10 @@ fn reduced_motion_snaps_all_indicators_immediately() {
                     .menu_theme(MenuTheme::Dark)
                     .selected(&s.menu)
                     .on_select(|st: &mut State, k, _| st.menu = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
                 ),
             );
-        AntApp::new(body, OverlayLayer::new()).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -594,6 +625,7 @@ fn reduced_motion_snaps_all_indicators_immediately() {
             tab: "a".into(),
             seg: "x".into(),
             menu: "m1".into(),
+            store: WidgetStore::new(),
         },
         view,
         (800.0, 420.0),
@@ -617,6 +649,4 @@ fn reduced_motion_snaps_all_indicators_immediately() {
     assert!((rt.presented("rm-tabs/ink-b").unwrap().0[0] - tab_b_r[0]).abs() <= 1.0);
     assert!((rt.presented("rm-seg/thumb").unwrap().0[0] - seg_y_r[0]).abs() <= 1.0);
     assert!((rt.presented("rm-menu/dark-pill").unwrap().0[0] - menu_2_r[0]).abs() <= 1.0);
-
-    clear_menu_cache();
 }
