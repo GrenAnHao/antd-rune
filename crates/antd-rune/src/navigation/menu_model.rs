@@ -1,8 +1,8 @@
-//! Data model, trigger/tooltip enums, tree helpers, and uncontrolled state store for `Menu` (`Navigation`).
+//! Data model, trigger/tooltip enums, tree helpers, and `WidgetStore` state for `Menu` (`Navigation`).
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use crate::primitives::IconSource;
 use crate::types::{Placement, PresetColor};
 
 #[derive(Clone, Debug, Default)]
@@ -18,16 +18,6 @@ pub(crate) struct MenuUiState {
     pub(crate) horiz_bar_x: Option<f32>,
     pub(crate) horiz_item_widths: HashMap<String, f32>,
     pub(crate) horiz_item_x: HashMap<String, f32>,
-}
-
-thread_local! {
-    /// Uncontrolled selection, open-submenu, hover-popup, tooltip, and overflow state for `Menu`.
-    pub(crate) static MENU_UI: RefCell<HashMap<String, MenuUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Menu` UI caches (useful for isolated tests).
-pub fn clear_menu_cache() {
-    MENU_UI.with(|m| m.borrow_mut().clear());
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -71,7 +61,7 @@ pub struct MenuItem {
     pub extra: Option<String>,
     pub title: Option<String>,
     pub href: Option<String>,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub theme: Option<MenuTheme>,
     pub disabled: bool,
     pub danger: bool,
@@ -129,8 +119,8 @@ impl MenuItem {
         }
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 

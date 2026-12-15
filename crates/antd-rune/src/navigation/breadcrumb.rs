@@ -4,14 +4,14 @@ use rune::{Cursor, El, Tx, row, text};
 use rune_headless::{Acts, StrHandler};
 
 use super::dropdown::{Dropdown, DropdownItem, DropdownTrigger};
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 
 /// One item in a `Breadcrumb`, optionally carrying an icon, custom separator, or dropdown menu.
 pub struct BreadcrumbItem {
     pub title: String,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     key: Option<String>,
     separator: Option<String>,
     menu_items: Vec<DropdownItem>,
@@ -37,8 +37,8 @@ impl BreadcrumbItem {
         self
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -48,7 +48,7 @@ impl BreadcrumbItem {
         self
     }
 
-    /// Attaches a dropdown menu to this breadcrumb item (requires `build_with_overlay`).
+    /// Attaches a dropdown menu to this breadcrumb item (emitted via `UiCtx::push_popup`).
     pub fn menu(mut self, items: Vec<DropdownItem>) -> Self {
         self.menu_items = items;
         self
@@ -110,16 +110,8 @@ impl Breadcrumb {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        self.build_inner(theme, None)
-    }
-
-    /// Builds the `Breadcrumb` with `OverlayLayer` support for segments carrying `.menu(...)` dropdowns.
-    pub fn build_with_overlay(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-        self.build_inner(theme, Some(layer))
-    }
-
-    fn build_inner(self, theme: &AntTheme, mut layer: Option<&mut OverlayLayer>) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let count = self.items.len();
         let bc_key = self.key.clone().unwrap_or_else(|| "breadcrumb".to_owned());
         let mut r = row()
@@ -137,7 +129,7 @@ impl Breadcrumb {
         let mut children = Vec::new();
         for (idx, item) in self.items.into_iter().enumerate() {
             let is_last = idx + 1 == count;
-            let has_menu = !item.menu_items.is_empty() && layer.is_some();
+            let has_menu = !item.menu_items.is_empty();
             let clickable = has_menu || (!is_last && !item.acts.is_empty());
             let fg = if is_last {
                 theme.color_text
@@ -167,7 +159,7 @@ impl Breadcrumb {
                 if clickable {
                     ic_b = ic_b.group_color(theme.color_text);
                 }
-                node = node.child(ic_b.build(theme));
+                node = node.child(ic_b.build(cx));
             }
             if !item.title.is_empty() {
                 let mut lbl = text(item.title).font(theme.font_base()).color(fg);
@@ -182,7 +174,7 @@ impl Breadcrumb {
                         .size(10.0)
                         .color(fg)
                         .group_color(theme.color_text)
-                        .build(theme),
+                        .build(cx),
                 );
             }
 
@@ -203,14 +195,12 @@ impl Breadcrumb {
             }
 
             if has_menu {
-                if let Some(ref mut ov) = layer {
-                    let mut dd = Dropdown::new(format!("{bc_key}/dd-{idx}"), node, item.menu_items)
-                        .triggers([DropdownTrigger::Hover, DropdownTrigger::Click]);
-                    if let Some(sel_h) = item.on_menu_select {
-                        dd = dd.on_select_raw(sel_h);
-                    }
-                    node = dd.build(theme, ov);
+                let mut dd = Dropdown::new(format!("{bc_key}/dd-{idx}"), node, item.menu_items)
+                    .triggers([DropdownTrigger::Hover, DropdownTrigger::Click]);
+                if let Some(sel_h) = item.on_menu_select {
+                    dd = dd.on_select_raw(sel_h);
                 }
+                node = dd.build(cx);
             }
 
             children.push(node);

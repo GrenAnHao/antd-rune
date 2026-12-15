@@ -11,227 +11,20 @@
 //!   tracks target positions in real time (zero view rebuilds while staying inside the same section)
 //!   and smoothly slides the active ink bar as sections cross the threshold.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
-use rune::{
-    Anim, Curve, Cursor, Easing, El, Live, ScrollGlide, ScrollPos, ScrollSource, Spring, Tx, col,
-    el, row, text,
-};
+use rune::{Anim, Curve, Cursor, Easing, El, ScrollGlide, ScrollPos, Spring, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
+use super::anchor_spy::{
+    ensure_spy, handle_link_press, on_viewport_scroll, read_active_key, record_target_and_eval,
+    register_target_owner, sync_links_in_store,
+};
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 
 /// Smooth critically-damped glide spring (~450ms visual settle, matching Ant Design `scrollTo`).
 const ANCHOR_SCROLL_SPRING: Spring = Spring::new(0.36, 0.0);
 /// Ink bar slide transition duration (`motionDurationSlow` = 0.3s `ease-in-out`).
 const ANCHOR_INK_DURATION: f32 = 0.3;
-
-#[derive(Clone, Debug)]
-struct ClickLock {
-    key: String,
-    /// Unclamped desired scroll Y when gliding via `scroll_to_glide`, or `None` for instant fallback.
-    target_y: Option<f32>,
-    /// Previous distance to clamped target (detects external programmatic scroll hijacking mid-glide).
-    prev_dist: Option<f32>,
-    /// `true` once the glide lands (or instant scroll settles).
-    settled: bool,
-    /// Scroll offset where the click scroll came to rest.
-    settled_scroll_y: Option<f32>,
-}
-
-struct AnchorSpyState {
-    initialized: bool,
-    links: Vec<(String, String)>,
-    target_offset: f32,
-    bounds: f32,
-    has_viewport: bool,
-    vp_rect: Live<[f32; 4]>,
-    scroll_y: f32,
-    scroll_max: f32,
-    target_content_y: HashMap<String, f32>,
-    last_prop_active: String,
-    current_active: String,
-    click_lock: Option<ClickLock>,
-}
-
-impl Default for AnchorSpyState {
-    fn default() -> Self {
-        Self {
-            initialized: false,
-            links: Vec::new(),
-            target_offset: 0.0,
-            bounds: 5.0,
-            has_viewport: false,
-            vp_rect: Live::new([0.0; 4]),
-            scroll_y: 0.0,
-            scroll_max: 0.0,
-            target_content_y: HashMap::new(),
-            last_prop_active: String::new(),
-            current_active: String::new(),
-            click_lock: None,
-        }
-    }
-}
-
-thread_local! {
-    /// Per-`Anchor` two-way scroll-spy & uncontrolled active state.
-    static ANCHOR_SPY: RefCell<HashMap<String, AnchorSpyState>> = RefCell::new(HashMap::new());
-}
-
-fn flatten_links(items: &[AnchorLink], out: &mut Vec<(String, String)>) {
-    for item in items {
-        out.push((item.key.clone(), item.target_key.clone()));
-        if !item.children.is_empty() {
-            flatten_links(&item.children, out);
-        }
-    }
-}
-
-/// Official Ant Design v6 `getInternalCurrentAnchor` selection rule with click-lock and
-/// short-bottom-section support.
-fn compute_active(spy: &AnchorSpyState) -> Option<String> {
-    if let Some(lock) = &spy.click_lock {
-        return Some(lock.key.clone());
-    }
-    if spy.links.is_empty() || spy.target_content_y.is_empty() {
-        return None;
-    }
-
-    // When scrolled all the way to the bottom of a scrollable container, highlight the last
-    // bound target even if it is shorter than the viewport and cannot reach `target_offset`.
-    if spy.has_viewport && spy.scroll_max > 0.5 && spy.scroll_y >= spy.scroll_max - 2.0 {
-        if let Some((k, _)) = spy
-            .links
-            .iter()
-            .rev()
-            .find(|(_, tk)| spy.target_content_y.contains_key(tk))
-        {
-            return Some(k.clone());
-        }
-    }
-
-    let threshold = spy.target_offset + spy.bounds;
-    let mut best: Option<(&str, f32)> = None;
-    let mut first_bound: Option<&str> = None;
-
-    for (link_key, target_key) in &spy.links {
-        let Some(&content_y) = spy.target_content_y.get(target_key) else {
-            continue;
-        };
-        if first_bound.is_none() {
-            first_bound = Some(link_key.as_str());
-        }
-        let top = content_y - spy.scroll_y;
-        if top <= threshold && best.is_none_or(|(_, best_top)| top > best_top) {
-            best = Some((link_key.as_str(), top));
-        }
-    }
-
-    best.map(|(k, _)| k.to_owned())
-        .or_else(|| first_bound.map(str::to_owned))
-}
-
-/// Records a target's latest window-space `y` and returns `Some(new_active)` ONLY if the
-/// active anchor changed (allowing callers to call `tx.live_only()` when unchanged).
-fn record_target_and_eval(anchor_id: &str, target_key: &str, target_window_y: f32) -> Option<String> {
-    ANCHOR_SPY.with(|map| {
-        let mut map = map.borrow_mut();
-        let spy = map.entry(anchor_id.to_owned()).or_default();
-
-        let vp_top = if spy.has_viewport {
-            let vp = spy.vp_rect.get();
-            // Skip while a nested scroll container is completely culled offscreen (`[0; 4]`).
-            if vp[2] <= 0.0 || vp[3] <= 0.0 {
-                return None;
-            }
-            vp[1]
-        } else {
-            0.0
-        };
-
-        let content_y = (target_window_y - vp_top) + spy.scroll_y;
-        spy.target_content_y.insert(target_key.to_owned(), content_y);
-
-        let next = compute_active(spy)?;
-        if next != spy.current_active {
-            spy.current_active = next.clone();
-            Some(next)
-        } else {
-            None
-        }
-    })
-}
-
-fn on_viewport_scroll(anchor_id: &str, pos: ScrollPos) {
-    ANCHOR_SPY.with(|map| {
-        let mut map = map.borrow_mut();
-        let spy = map.entry(anchor_id.to_owned()).or_default();
-        spy.scroll_y = pos.offset[1];
-        spy.scroll_max = pos.max[1];
-
-        match pos.source {
-            // Any direct user input (wheel, trackpad, scrollbar drag, keys) immediately takes over.
-            ScrollSource::Direct | ScrollSource::Momentum => {
-                spy.click_lock = None;
-            }
-            ScrollSource::Programmatic => {
-                let mut clear_lock = false;
-                if let Some(lock) = &mut spy.click_lock {
-                    if !lock.settled {
-                        if let Some(target_y) = lock.target_y {
-                            let clamped = target_y.clamp(0.0, pos.max[1]);
-                            let dist = (pos.offset[1] - clamped).abs();
-                            if lock.prev_dist.is_some_and(|prev| dist > prev + 2.0) {
-                                // External programmatic scroll (e.g. BackTop) moved away mid-glide.
-                                clear_lock = true;
-                            } else {
-                                lock.prev_dist = Some(dist);
-                                if dist <= 1.5 {
-                                    lock.settled = true;
-                                    lock.settled_scroll_y = Some(pos.offset[1]);
-                                }
-                            }
-                        } else {
-                            lock.settled = true;
-                            lock.settled_scroll_y = Some(pos.offset[1]);
-                        }
-                    } else if lock
-                        .settled_scroll_y
-                        .is_some_and(|y| (pos.offset[1] - y).abs() > 1.5)
-                    {
-                        clear_lock = true;
-                    }
-                }
-                if clear_lock {
-                    spy.click_lock = None;
-                }
-            }
-            ScrollSource::None => {
-                if let Some(lock) = &mut spy.click_lock {
-                    if !lock.settled {
-                        match lock.target_y {
-                            Some(target_y) => {
-                                let clamped = target_y.clamp(0.0, pos.max[1]);
-                                let dist = (pos.offset[1] - clamped).abs();
-                                lock.prev_dist = Some(dist);
-                                if dist <= 1.5 {
-                                    lock.settled = true;
-                                    lock.settled_scroll_y = Some(pos.offset[1]);
-                                }
-                            }
-                            None => {
-                                lock.settled = true;
-                                lock.settled_scroll_y = Some(pos.offset[1]);
-                            }
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-    });
-}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AnchorDirection {
@@ -266,7 +59,7 @@ impl AnchorLink {
 }
 
 /// Sticky or static outline indicator (`Anchor`) with smooth glide scroll, sliding ink bar, and
-/// two-way scroll-spy support.
+/// two-way scroll-spy support backed by [`crate::WidgetStore`].
 pub struct Anchor {
     key: String,
     active_key: String,
@@ -354,18 +147,20 @@ impl Anchor {
 
     /// Binds a vertical scroll container to `anchor_key` so scroll-spy measures section positions
     /// relative to that viewport (immune to outer scrolling) and releases click-lock on user scroll.
-    pub fn bind_viewport(anchor_key: impl Into<String>, el: El) -> El {
+    pub fn bind_viewport(cx: &UiCtx, anchor_key: impl Into<String>, el: El) -> El {
         let anchor_id = anchor_key.into();
-        let vp_rect = ANCHOR_SPY.with(|map| {
-            let mut map = map.borrow_mut();
-            let spy = map.entry(anchor_id.clone()).or_default();
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
+        let vp_rect = {
+            let handle = ensure_spy(&store, &scope, &anchor_id);
+            let mut spy = handle.0.borrow_mut();
             spy.has_viewport = true;
             spy.vp_rect.clone()
-        });
+        };
 
         el.drawn_rect_into(&vp_rect)
             .chain_scroll_offset(move |pos: ScrollPos| {
-                on_viewport_scroll(&anchor_id, pos);
+                on_viewport_scroll(&store, &scope, &anchor_id, pos);
             })
     }
 
@@ -373,11 +168,20 @@ impl Anchor {
     ///
     /// Automatically updates `Anchor`'s active highlight when scrolling crosses `target_key`,
     /// calling `tx.live_only()` on frames where the active link does not change (0 idle rebuilds).
-    pub fn bind_target(anchor_key: impl Into<String>, target_key: impl Into<String>, el: El) -> El {
+    pub fn bind_target(
+        cx: &UiCtx,
+        anchor_key: impl Into<String>,
+        target_key: impl Into<String>,
+        el: El,
+    ) -> El {
         let anchor_id = anchor_key.into();
         let target_id = target_key.into();
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
+        register_target_owner(&store, &scope, &target_id, &anchor_id);
+
         el.on_layout_any(move |rect, tx| {
-            if record_target_and_eval(&anchor_id, &target_id, rect[1]).is_some() {
+            if record_target_and_eval(&store, &scope, &anchor_id, &target_id, rect[1]).is_some() {
                 tx.animated();
             } else {
                 tx.live_only();
@@ -390,6 +194,7 @@ impl Anchor {
     /// Invokes `on_change(state, new_active_key, tx)` ONLY when scrolling switches the active link;
     /// calls `tx.live_only()` on all other scroll frames so scrolling incurs zero redundant view runs.
     pub fn bind_target_tx<S: 'static>(
+        cx: &UiCtx,
         anchor_key: impl Into<String>,
         target_key: impl Into<String>,
         el: El,
@@ -397,8 +202,13 @@ impl Anchor {
     ) -> El {
         let anchor_id = anchor_key.into();
         let target_id = target_key.into();
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
+        register_target_owner(&store, &scope, &target_id, &anchor_id);
+
         el.chain_on_layout_tx::<S>(move |st, rect, tx| {
-            if let Some(next) = record_target_and_eval(&anchor_id, &target_id, rect[1]) {
+            if let Some(next) = record_target_and_eval(&store, &scope, &anchor_id, &target_id, rect[1])
+            {
                 tx.animated();
                 on_change(st, &next, tx);
             } else {
@@ -410,6 +220,7 @@ impl Anchor {
     /// Synchronizes an anchor's link list & offsets even when the `Anchor` widget itself is
     /// responsively hidden (e.g. narrow viewports), keeping scroll-spy state up to date.
     pub fn sync_links(
+        cx: &UiCtx,
         anchor_key: impl Into<String>,
         active_key: &str,
         items: &[AnchorLink],
@@ -417,44 +228,20 @@ impl Anchor {
         bounds: f32,
     ) -> String {
         let anchor_id = anchor_key.into();
-        ANCHOR_SPY.with(|map| {
-            let mut map = map.borrow_mut();
-            let spy = map.entry(anchor_id).or_default();
-
-            spy.links.clear();
-            flatten_links(items, &mut spy.links);
-            spy.target_offset = target_offset.max(0.0);
-            spy.bounds = bounds.max(0.0);
-
-            if !spy.initialized {
-                spy.initialized = true;
-                spy.last_prop_active = active_key.to_owned();
-                spy.current_active = active_key.to_owned();
-            } else if spy.last_prop_active != active_key {
-                spy.last_prop_active = active_key.to_owned();
-                spy.current_active = active_key.to_owned();
-                if spy.click_lock.as_ref().is_some_and(|l| l.key != active_key) {
-                    spy.click_lock = None;
-                }
-            }
-
-            spy.current_active.clone()
-        })
+        sync_links_in_store(
+            cx.store(),
+            cx.scope(),
+            &anchor_id,
+            active_key,
+            items,
+            target_offset,
+            bounds,
+        )
     }
 
-    /// Returns the currently active link key tracked for `anchor_key`, if initialized.
-    pub fn active_key(anchor_key: &str) -> Option<String> {
-        ANCHOR_SPY.with(|map| {
-            map.borrow()
-                .get(anchor_key)
-                .filter(|s| s.initialized)
-                .map(|s| s.current_active.clone())
-        })
-    }
-
-    /// Clears all thread-local two-way scroll-spy caches (for deterministic test isolation).
-    pub fn clear_cache() {
-        ANCHOR_SPY.with(|map| map.borrow_mut().clear());
+    /// Returns the currently active link key tracked for `anchor_key` in `cx.store()`, if initialized.
+    pub fn active_key(cx: &UiCtx, anchor_key: &str) -> Option<String> {
+        read_active_key(cx.store(), cx.scope(), anchor_key)
     }
 
     /// Shared smooth glide configuration matching Ant Design's 450ms `scrollTo`.
@@ -468,9 +255,11 @@ impl Anchor {
         self.target_offset.unwrap_or(self.offset_top)
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let eff_offset = self.effective_target_offset();
         let active_key = Self::sync_links(
+            cx,
             self.key.clone(),
             &self.active_key,
             &self.items,
@@ -500,7 +289,11 @@ impl Anchor {
                 } else {
                     item.title.clone()
                 };
-                let fg = if active { theme.primary.base } else { theme.color_text };
+                let fg = if active {
+                    theme.primary.base
+                } else {
+                    theme.color_text
+                };
 
                 let mut label_el = text(item.title.clone()).font(theme.font_base()).color(fg);
                 if !active {
@@ -518,7 +311,7 @@ impl Anchor {
                     .focusable(true)
                     .keyboard_focus_only()
                     .focus_ring(2.0, 1.0, theme.primary.border)
-                    .on_press(self.press_handler(&item.key, &item.target_key, eff_offset))
+                    .on_press(self.press_handler(cx, &item.key, &item.target_key, eff_offset))
                     .child(label_el);
 
                 if active && show_ink {
@@ -542,7 +335,11 @@ impl Anchor {
                 }
                 r = r.child(link);
             }
-            return if self.affix { r.sticky_top(self.offset_top) } else { r };
+            return if self.affix {
+                r.sticky_top(self.offset_top)
+            } else {
+                r
+            };
         }
 
         // Seamless vertical 2px rail + smooth matched sliding blue ink bar (`.ant-anchor-ink`).
@@ -561,7 +358,7 @@ impl Anchor {
             );
         }
         for item in &self.items {
-            list = list.child(self.render_link(item, 0, &active_key, show_ink, eff_offset, theme));
+            list = list.child(self.render_link(cx, item, 0, &active_key, show_ink, eff_offset, theme));
         }
         if self.affix {
             list.sticky_top(self.offset_top)
@@ -570,7 +367,15 @@ impl Anchor {
         }
     }
 
-    fn press_handler(&self, link_key: &str, target_key: &str, eff_offset: f32) -> rune::TxHandler {
+    fn press_handler(
+        &self,
+        cx: &UiCtx,
+        link_key: &str,
+        target_key: &str,
+        eff_offset: f32,
+    ) -> rune::TxHandler {
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
         let anchor_id = self.key.clone();
         let k = link_key.to_owned();
         let target = target_key.to_owned();
@@ -578,55 +383,8 @@ impl Anchor {
         let on_change = self.on_change.clone();
 
         rune::TxHandler::from_erased(move |mut s, tx| {
-            let (changed, dest_y) = ANCHOR_SPY.with(|map| {
-                let mut map = map.borrow_mut();
-
-                // Resolve content-space Y from this anchor first, falling back to any other spy
-                // observing the same target (e.g. a static demo Anchor jumping the main doc page).
-                let own_y = map
-                    .get(&anchor_id)
-                    .and_then(|spy| spy.target_content_y.get(&target).copied());
-                let shared_owner = if own_y.is_none() {
-                    map.iter()
-                        .find(|(id, spy)| *id != &anchor_id && spy.target_content_y.contains_key(&target))
-                        .map(|(id, spy)| (id.clone(), spy.target_content_y[&target]))
-                } else {
-                    None
-                };
-
-                let dest_y = own_y
-                    .or_else(|| shared_owner.as_ref().map(|(_, y)| *y))
-                    .map(|cy| (cy - eff_offset).max(0.0));
-
-                // Also arm click-lock on the owning page spy so its TOC does not flicker mid-glide.
-                if let Some((owner_id, _)) = shared_owner {
-                    if let Some(owner_spy) = map.get_mut(&owner_id) {
-                        if let Some((owner_link, _)) = owner_spy.links.iter().find(|(_, tk)| *tk == target) {
-                            let owner_link = owner_link.clone();
-                            owner_spy.current_active = owner_link.clone();
-                            owner_spy.click_lock = Some(ClickLock {
-                                key: owner_link,
-                                target_y: dest_y,
-                                prev_dist: None,
-                                settled: false,
-                                settled_scroll_y: None,
-                            });
-                        }
-                    }
-                }
-
-                let spy = map.entry(anchor_id.clone()).or_default();
-                let changed = spy.current_active != k;
-                spy.current_active = k.clone();
-                spy.click_lock = Some(ClickLock {
-                    key: k.clone(),
-                    target_y: dest_y,
-                    prev_dist: None,
-                    settled: false,
-                    settled_scroll_y: None,
-                });
-                (changed, dest_y)
-            });
+            let (changed, dest_y) =
+                handle_link_press(&store, &scope, &anchor_id, &k, &target, eff_offset);
 
             if let Some(y) = dest_y {
                 tx.scroll_to_glide(&target, 0.0, y, Self::smooth_glide());
@@ -637,16 +395,18 @@ impl Anchor {
             if let Some(h) = &on_click {
                 h(s.reborrow(), &k, tx);
             }
-            if changed {
-                if let Some(h) = &on_change {
-                    h(s, &k, tx);
-                }
+            if changed
+                && let Some(h) = &on_change
+            {
+                h(s, &k, tx);
             }
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_link(
         &self,
+        cx: &UiCtx,
         item: &AnchorLink,
         depth: usize,
         active_key: &str,
@@ -696,7 +456,7 @@ impl Anchor {
             .focusable(true)
             .keyboard_focus_only()
             .focus_ring(2.0, 1.0, theme.primary.border)
-            .on_press(self.press_handler(&item.key, &item.target_key, eff_offset))
+            .on_press(self.press_handler(cx, &item.key, &item.target_key, eff_offset))
             .child(label_el);
 
         if active && show_ink {
@@ -724,7 +484,7 @@ impl Anchor {
         } else {
             let mut c = col().w_full().gap(0.0).child(link);
             for child in &item.children {
-                c = c.child(self.render_link(child, depth + 1, active_key, show_ink, eff_offset, theme));
+                c = c.child(self.render_link(cx, child, depth + 1, active_key, show_ink, eff_offset, theme));
             }
             c
         }

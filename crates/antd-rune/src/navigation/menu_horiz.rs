@@ -5,13 +5,13 @@ use std::collections::HashMap;
 use rune::{BoolHandler, Color, Cursor, El, TxHandler, el, row, text};
 use rune_headless::StrHandler;
 
-use super::menu_model::{MENU_UI, MenuItem, MenuTriggerAction};
+use super::menu_model::{MenuItem, MenuTriggerAction, MenuUiState};
 use super::menu_popup::{
     OVERFLOW_SUBMENU_KEY, PopupMenuCtx, attach_popup_trigger, menu_hover_anim, push_submenu_popups,
     toggle_key_in_selected,
 };
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 
 pub(crate) struct HorizBuildCfg<'a> {
@@ -35,20 +35,22 @@ pub(crate) struct HorizBuildCfg<'a> {
     pub(crate) on_select: &'a Option<StrHandler>,
     pub(crate) on_click: &'a Option<StrHandler>,
     pub(crate) on_open_change: &'a Option<StrHandler>,
-    pub(crate) ctx: Option<PopupMenuCtx>,
+    pub(crate) ctx: PopupMenuCtx,
 }
 
-pub(crate) fn build_horizontal(
-    cfg: &HorizBuildCfg<'_>,
-    theme: &AntTheme,
-    layer: Option<&mut OverlayLayer>,
-) -> El {
+pub(crate) fn build_horizontal(cfg: &HorizBuildCfg<'_>, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let h_bar = (theme.control_height_lg * 1.15).round();
-    let top_items: Vec<&MenuItem> = cfg.items.iter().filter(|it| !it.is_divider && !it.is_group).collect();
+    let top_items: Vec<&MenuItem> = cfg
+        .items
+        .iter()
+        .filter(|it| !it.is_divider && !it.is_group)
+        .collect();
 
     let visible_count = compute_horiz_visible_count(&top_items, cfg.horiz_width, cfg.item_widths);
     let overflowed: Vec<MenuItem> = top_items[visible_count..].iter().map(|&it| it.clone()).collect();
-    let overflow_item = (!overflowed.is_empty()).then(|| MenuItem::submenu(OVERFLOW_SUBMENU_KEY, "", overflowed));
+    let overflow_item = (!overflowed.is_empty())
+        .then(|| MenuItem::submenu(OVERFLOW_SUBMENU_KEY, "", overflowed));
 
     let visible_items = &top_items[..visible_count];
     let has_visible_sel = visible_items.iter().any(|it| {
@@ -80,6 +82,8 @@ pub(crate) fn build_horizontal(
     });
     let has_dark_pill = dark_pill_geom.is_some();
 
+    let store_lay = cx.store().clone();
+    let scope_lay = cx.scope().to_owned();
     let k_lay = cfg.key.to_owned();
     let ease = menu_hover_anim(theme);
     let mut r = row()
@@ -94,9 +98,8 @@ pub(crate) fn build_horizontal(
         .fill(cfg.bg)
         .hover_motion_within(ease, ease)
         .on_layout_any(move |rect, tx| {
-            let changed = MENU_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_lay.clone()).or_default();
+            let mut changed = false;
+            store_lay.update(&scope_lay, &k_lay, MenuUiState::default, |st| {
                 let w_diff = st.horiz_width.is_none_or(|prev| (prev - rect[2]).abs() > 0.5);
                 let x_diff = st.horiz_bar_x.is_none_or(|prev| (prev - rect[0]).abs() > 0.5);
                 if w_diff {
@@ -105,7 +108,7 @@ pub(crate) fn build_horizontal(
                 if x_diff {
                     st.horiz_bar_x = Some(rect[0]);
                 }
-                w_diff || x_diff
+                changed = w_diff || x_diff;
             });
             if changed {
                 tx.instant();
@@ -132,7 +135,7 @@ pub(crate) fn build_horizontal(
     }
 
     for item in visible_items {
-        r = r.child(build_horiz_item(cfg, item, h_bar, layer.is_some(), has_dark_pill, theme));
+        r = r.child(build_horiz_item(cfg, item, h_bar, has_dark_pill, cx));
     }
     if let Some(ov) = &overflow_item {
         r = r.child(build_horiz_overflow_item(
@@ -141,13 +144,11 @@ pub(crate) fn build_horizontal(
             h_bar,
             !has_visible_sel,
             has_dark_pill,
-            theme,
+            cx,
         ));
     }
 
-    if let (Some(layer), Some(ctx)) = (layer, cfg.ctx.as_ref()) {
-        push_submenu_popups(ctx, cfg.items, overflow_item.as_ref(), cfg.popup_path, theme, layer);
-    }
+    push_submenu_popups(&cfg.ctx, cfg.items, overflow_item.as_ref(), cfg.popup_path, cx);
     r
 }
 
@@ -155,10 +156,10 @@ fn build_horiz_item(
     cfg: &HorizBuildCfg<'_>,
     item: &MenuItem,
     h_bar: f32,
-    has_layer: bool,
     has_dark_pill: bool,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let is_sel = cfg.selected_keys.iter().any(|k| k == &item.key);
     let has_children = !item.children.is_empty();
     let child_sel = has_children && item.contains_selected(cfg.selected_keys);
@@ -167,7 +168,13 @@ fn build_horiz_item(
     let highlighted = selected || is_open;
 
     let (fg, hover_fg, accent) = horiz_item_colors(item, selected, is_open, cfg.dark_sider, theme);
-    let a11y_label = if item.label.trim().is_empty() { item.key.clone() } else { item.label.clone() };
+    let a11y_label = if item.label.trim().is_empty() {
+        item.key.clone()
+    } else {
+        item.label.clone()
+    };
+    let store_lay = cx.store().clone();
+    let scope_lay = cx.scope().to_owned();
     let ik_lay = cfg.key.to_owned();
     let it_key = item.key.clone();
 
@@ -183,18 +190,25 @@ fn build_horiz_item(
         .focusable(!item.disabled)
         .keyboard_focus_only()
         .on_layout_any(move |rect, tx| {
-            let changed = MENU_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(ik_lay.clone()).or_default();
-                let w_diff = st.horiz_item_widths.get(&it_key).copied().is_none_or(|p| (p - rect[2]).abs() > 0.5);
-                let x_diff = st.horiz_item_x.get(&it_key).copied().is_none_or(|p| (p - rect[0]).abs() > 0.5);
+            let mut changed = false;
+            store_lay.update(&scope_lay, &ik_lay, MenuUiState::default, |st| {
+                let w_diff = st
+                    .horiz_item_widths
+                    .get(&it_key)
+                    .copied()
+                    .is_none_or(|p| (p - rect[2]).abs() > 0.5);
+                let x_diff = st
+                    .horiz_item_x
+                    .get(&it_key)
+                    .copied()
+                    .is_none_or(|p| (p - rect[0]).abs() > 0.5);
                 if w_diff {
                     st.horiz_item_widths.insert(it_key.clone(), rect[2]);
                 }
                 if x_diff {
                     st.horiz_item_x.insert(it_key.clone(), rect[0]);
                 }
-                w_diff || x_diff
+                changed = w_diff || x_diff;
             });
             if changed {
                 tx.instant();
@@ -217,12 +231,12 @@ fn build_horiz_item(
         ));
     }
 
-    if let Some(ic) = item.icon {
-        let mut ic_b = AntIcon::new(ic).size(theme.font_size).color(fg);
+    if let Some(ref ic) = item.icon {
+        let mut ic_b = AntIcon::new(ic.clone()).size(theme.font_size).color(fg);
         if let Some(hc) = hover_fg {
             ic_b = ic_b.group_color(hc);
         }
-        tab = tab.child(ic_b.build(theme));
+        tab = tab.child(ic_b.build(cx));
     }
     let mut lbl = text(item.label.clone()).font(theme.font_base()).color(fg);
     if let Some(hc) = hover_fg {
@@ -233,10 +247,14 @@ fn build_horiz_item(
     if item.disabled {
         return tab.disabled(true).cursor(Cursor::NotAllowed);
     }
-    tab = tab.hover_group_pointer().cursor(Cursor::Pointer).focus_ring(3.0, 1.0, theme.primary.border);
+    tab = tab
+        .hover_group_pointer()
+        .cursor(Cursor::Pointer)
+        .focus_ring(3.0, 1.0, theme.primary.border);
 
-    if has_children && has_layer {
+    if has_children {
         attach_popup_trigger(
+            cx,
             tab,
             cfg.key,
             &item.key,
@@ -249,6 +267,8 @@ fn build_horiz_item(
             cfg.on_open_change,
         )
     } else {
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
         let menu_id = cfg.key.to_owned();
         let k = item.key.clone();
         let sel_h = cfg.on_select.clone();
@@ -257,20 +277,21 @@ fn build_horiz_item(
         let sel_ctrl = cfg.sel_controlled;
         let mult = cfg.multiple;
         let base_sel = cfg.selected_keys.to_vec();
-        if !cfg.open_controlled && has_layer {
+        if !cfg.open_controlled {
+            let store_l = store.clone();
+            let scope_l = scope.clone();
             let mid_l = menu_id.clone();
             tab = tab.on_hover_change_handler(BoolHandler::from_erased(move |_, inside, tx| {
-                let changed = inside
-                    && MENU_UI.with(|m| {
-                        m.borrow_mut().get_mut(&mid_l).is_some_and(|st| {
-                            let had = !st.popup_path.is_empty() || !st.hovered_anchors.is_empty();
-                            if had {
-                                st.popup_path.clear();
-                                st.hovered_anchors.clear();
-                            }
-                            had
-                        })
+                let mut changed = false;
+                if inside && store_l.contains::<MenuUiState>(&scope_l, &mid_l) {
+                    store_l.update(&scope_l, &mid_l, MenuUiState::default, |st| {
+                        changed = !st.popup_path.is_empty() || !st.hovered_anchors.is_empty();
+                        if changed {
+                            st.popup_path.clear();
+                            st.hovered_anchors.clear();
+                        }
                     });
+                }
                 if !changed {
                     tx.live_only();
                 }
@@ -278,9 +299,7 @@ fn build_horiz_item(
         }
         tab.on_press(TxHandler::from_erased(move |mut s, tx| {
             if can_sel && !sel_ctrl {
-                MENU_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(menu_id.clone()).or_default();
+                store.update(&scope, &menu_id, MenuUiState::default, |st| {
                     toggle_key_in_selected(st, &k, mult, &base_sel);
                 });
             }
@@ -334,18 +353,21 @@ fn build_horiz_overflow_item(
     h_bar: f32,
     claim_matched: bool,
     has_dark_pill: bool,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let is_open = cfg.popup_path.first().map(String::as_str) == Some(OVERFLOW_SUBMENU_KEY);
     let child_sel = ov.contains_selected(cfg.selected_keys);
     let highlighted = is_open || child_sel;
     let (fg, hover_fg, accent) = horiz_item_colors(ov, child_sel, is_open, cfg.dark_sider, theme);
+    let store_ov = cx.store().clone();
+    let scope_ov = cx.scope().to_owned();
     let ov_menu_key = cfg.key.to_owned();
 
     let mut tab = row()
         .key(format!("{}/overflow", cfg.key))
         .role("menuitem")
-        .label("More")
+        .label(cx.locale().common.more.clone())
         .shrink_by(0.0)
         .h(h_bar)
         .px(theme.padding)
@@ -356,9 +378,8 @@ fn build_horiz_overflow_item(
         .keyboard_focus_only()
         .focus_ring(3.0, 1.0, theme.primary.border)
         .on_layout_any(move |rect, tx| {
-            let changed = MENU_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(ov_menu_key.clone()).or_default();
+            let mut changed = false;
+            store_ov.update(&scope_ov, &ov_menu_key, MenuUiState::default, |st| {
                 let w_diff = st
                     .horiz_item_widths
                     .get(OVERFLOW_SUBMENU_KEY)
@@ -370,12 +391,14 @@ fn build_horiz_overflow_item(
                     .copied()
                     .is_none_or(|p| (p - rect[0]).abs() > 0.5);
                 if w_diff {
-                    st.horiz_item_widths.insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[2]);
+                    st.horiz_item_widths
+                        .insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[2]);
                 }
                 if x_diff {
-                    st.horiz_item_x.insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[0]);
+                    st.horiz_item_x
+                        .insert(OVERFLOW_SUBMENU_KEY.to_owned(), rect[0]);
                 }
-                w_diff || x_diff
+                changed = w_diff || x_diff;
             });
             if changed {
                 tx.instant();
@@ -397,13 +420,16 @@ fn build_horiz_overflow_item(
             theme,
         ));
     }
-    let mut ic_b = AntIcon::new(&crate::icons::ELLIPSIS).size(theme.font_size).color(fg);
+    let mut ic_b = AntIcon::new(&crate::icons::ELLIPSIS)
+        .size(theme.font_size)
+        .color(fg);
     if let Some(hc) = hover_fg {
         ic_b = ic_b.group_color(hc);
     }
-    tab = tab.child(ic_b.build(theme));
+    tab = tab.child(ic_b.build(cx));
 
     attach_popup_trigger(
+        cx,
         tab,
         cfg.key,
         OVERFLOW_SUBMENU_KEY,
@@ -452,21 +478,51 @@ fn compute_horiz_visible_count(
     count
 }
 
-fn horiz_item_colors(item: &MenuItem, selected: bool, is_open: bool, dark: bool, theme: &AntTheme) -> (Color, Option<Color>, Color) {
-    let accent = if item.danger { theme.error.base } else { theme.primary.base };
+fn horiz_item_colors(
+    item: &MenuItem,
+    selected: bool,
+    is_open: bool,
+    dark: bool,
+    theme: &AntTheme,
+) -> (Color, Option<Color>, Color) {
+    let accent = if item.danger {
+        theme.error.base
+    } else {
+        theme.primary.base
+    };
     if item.disabled {
-        return (if dark { Color::WHITE.alpha(0.25) } else { theme.color_text_disabled }, None, accent);
+        return (
+            if dark {
+                Color::WHITE.alpha(0.25)
+            } else {
+                theme.color_text_disabled
+            },
+            None,
+            accent,
+        );
     }
     if selected {
-        let fg = if dark { theme.color_text_light_solid } else { accent };
+        let fg = if dark {
+            theme.color_text_light_solid
+        } else {
+            accent
+        };
         return (fg, None, accent);
     }
     if item.danger {
-        let fg = if dark && is_open { theme.error.hover } else { theme.error.base };
+        let fg = if dark && is_open {
+            theme.error.hover
+        } else {
+            theme.error.base
+        };
         return (fg, dark.then_some(theme.error.hover), theme.error.base);
     }
     if dark {
-        let fg = if is_open { theme.color_text_light_solid } else { Color::WHITE.alpha(0.65) };
+        let fg = if is_open {
+            theme.color_text_light_solid
+        } else {
+            Color::WHITE.alpha(0.65)
+        };
         (fg, (!is_open).then_some(theme.color_text_light_solid), accent)
     } else {
         (theme.color_text, None, accent)

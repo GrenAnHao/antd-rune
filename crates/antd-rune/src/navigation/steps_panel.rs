@@ -4,10 +4,12 @@ use std::sync::OnceLock;
 
 use rune::{Color, Cursor, El, ElementShader, ShaderSpec, ShaderUniforms, TextStyle, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 use crate::types::linear_to_srgb;
 
-use super::steps_parts::{DisplayStep, STEPS_CURRENT, StepPalette, make_step_label, resolve_step_palette};
+use super::steps_parts::{StepPalette, make_step_label, resolve_step_palette};
+use super::steps_styles::{DisplayStep, StepsCurrentState};
 use super::{StepStatus, StepsVariant};
 
 const PANEL_CHEVRON_WGSL: &str = r#"
@@ -189,8 +191,11 @@ pub(super) fn build_panel_steps(
     clickable_uncontrolled: bool,
     controlled: bool,
     on_change: Option<std::rc::Rc<dyn Fn(rune::StateAccess<'_>, usize, &mut Tx)>>,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
     let count = items.len();
     let pad = if small { theme.padding_xs } else { theme.padding_sm };
     let icon_sz = if small { 24.0 } else { 32.0 };
@@ -318,6 +323,8 @@ pub(super) fn build_panel_steps(
             let on_chg = on_change.clone();
             let target_val = initial + orig;
             let step_lbl = make_step_label(&ds.item.title, idx);
+            let store = store.clone();
+            let scope = scope.clone();
             cell = cell
                 .role("button")
                 .label(step_lbl)
@@ -327,9 +334,7 @@ pub(super) fn build_panel_steps(
                 .focus_ring(2.0, 1.0, theme.primary.border)
                 .on_press(rune::TxHandler::from_erased(move |s, tx| {
                     if !controlled {
-                        STEPS_CURRENT.with(|m| {
-                            m.borrow_mut().insert(k_steps.clone(), target_val);
-                        });
+                        store.set(&scope, &k_steps, StepsCurrentState(target_val));
                     }
                     if let Some(h) = &on_chg {
                         h(s, target_val, tx);
