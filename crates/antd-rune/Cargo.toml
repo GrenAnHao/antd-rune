@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 description = "Native GPU-rendered Ant Design (v5/v6) component library for Rune"
 
+[features]
+default = []
+native-host = []
+testing = []
+
 [dependencies]
 rune.workspace = true
 rune-headless.workspace = true

@@ -7,12 +7,14 @@ pub mod data_display;
 pub mod data_entry;
 pub mod feedback;
 pub mod general;
+pub mod host;
 pub mod icons;
 pub mod layout;
 pub mod motion;
 pub mod navigation;
 pub mod other;
 pub mod overlay;
+pub mod store;
 pub mod theme;
 pub mod types;
 pub mod wave;
@@ -22,12 +24,17 @@ pub use data_display::*;
 pub use data_entry::*;
 pub use feedback::*;
 pub use general::*;
+pub use host::{
+    ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
+    HeadlessHost, NoopHost, WindowAction, WindowControlProvider,
+};
 pub use icons::AntIcon;
 pub use layout::*;
 pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
 pub use navigation::*;
 pub use other::*;
 pub use overlay::OverlayLayer;
+pub use store::WidgetStore;
 pub use theme::{
     AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, ResolvedComponentTokens, SeedToken,
     ThemeAlgorithm, ThemeConfig, generate_palette,
@@ -43,12 +50,17 @@ pub mod prelude {
     pub use crate::data_entry::*;
     pub use crate::feedback::*;
     pub use crate::general::*;
+    pub use crate::host::{
+        ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
+        HeadlessHost, WindowAction, WindowControlProvider,
+    };
     pub use crate::icons::{self, AntIcon};
     pub use crate::layout::*;
     pub use crate::motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
     pub use crate::navigation::*;
     pub use crate::other::*;
     pub use crate::overlay::OverlayLayer;
+    pub use crate::store::WidgetStore;
     pub use crate::theme::{AntTheme, ConfigProvider, SeedToken, ThemeAlgorithm, ThemeConfig};
     pub use crate::types::{ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, rgba};
 }
