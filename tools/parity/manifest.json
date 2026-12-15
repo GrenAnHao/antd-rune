@@ -20,7 +20,7 @@
   ],
   "official_total": 1149,
   "official_visible": 926,
-  "rune_total": 685,
+  "rune_total": 697,
   "official": [
     {
       "component": "affix",
@@ -12640,6 +12640,66 @@
       "slug": "border-beam",
       "id": "bb-hover-radius",
       "title": "悬停触发与异形圆角贴合 (hover & non-uniform-radius)"
+    },
+    {
+      "slug": "desktop-window-chrome",
+      "id": "dw-titlebar",
+      "title": "桌面窗口框架与平台标题栏"
+    },
+    {
+      "slug": "desktop-window-chrome",
+      "id": "dw-macos-focus",
+      "title": "macOS 交通灯与焦点对比度"
+    },
+    {
+      "slug": "desktop-context-menu",
+      "id": "dcm-area",
+      "title": "指针锚定右键菜单与复选/单选项"
+    },
+    {
+      "slug": "desktop-context-menu",
+      "id": "dcm-edit-submenu",
+      "title": "多级子菜单与视口边缘自适应翻转"
+    },
+    {
+      "slug": "desktop-command-palette",
+      "id": "dcp-palette",
+      "title": "全局命令面板 (Mod+K + 模糊检索 + LRU)"
+    },
+    {
+      "slug": "desktop-command-palette",
+      "id": "dcp-shortcuts",
+      "title": "作用域快捷键注册表与冲突诊断"
+    },
+    {
+      "slug": "desktop-file-picker",
+      "id": "dfp-pickers",
+      "title": "文件 / 目录选择器与可编辑路径框"
+    },
+    {
+      "slug": "desktop-file-picker",
+      "id": "dfp-dropzone",
+      "title": "强类型拖拽接收区 (FileDropZone)"
+    },
+    {
+      "slug": "desktop-data-grid",
+      "id": "ddg-virtual-100k",
+      "title": "十万行 O(viewport) 虚拟数据网格"
+    },
+    {
+      "slug": "desktop-data-grid",
+      "id": "ddg-interactive-cells",
+      "title": "单元格嵌套 Select 与单元格焦点选择"
+    },
+    {
+      "slug": "desktop-dock-workspace",
+      "id": "ddw-split-dock",
+      "title": "嵌套 SplitWorkspace 与布局快照序列化"
+    },
+    {
+      "slug": "desktop-dock-workspace",
+      "id": "ddw-snapshot",
+      "title": "独立 DockPanel 与可关闭/折叠/最大化标签页"
     }
   ]
 }

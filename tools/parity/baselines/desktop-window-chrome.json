@@ -1,0 +1,11 @@
+{
+  "component": "desktop-window-chrome",
+  "mapped_demos": 2,
+  "missing_demos": 0,
+  "passed_scenarios": 2,
+  "total_scenarios": 2,
+  "total_findings": 0,
+  "findings_by_category": {},
+  "track": "tier2-desktop",
+  "web_skipped": true
+}

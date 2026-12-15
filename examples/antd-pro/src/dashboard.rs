@@ -1,23 +1,26 @@
 //! Dashboard KPIs, telemetry metrics, incident timeline, and calendar for `antd-pro`.
 
+use antd_rune::desktop::{ContextMenu, ContextMenuArea, ContextMenuItem, StandardEditAction};
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
-use crate::ProState;
+use crate::locale::ProLocale;
+use crate::{ProRoute, ProState};
 
 pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let theme = cx.theme();
-    let banner = Alert::new("Cluster v6.12 Canary Healthy — Zero P1 Incidents in Last 24 Hours")
+    let loc = cx.locale_ext::<ProLocale>();
+    let banner = Alert::new(loc.dash_banner)
         .key("pro-dash-banner")
         .alert_type(AlertType::Info)
         .show_icon(true)
         .action(
-            Button::new("Inspect Release")
+            Button::new(loc.dash_inspect_release)
                 .key("pro-dash-wiz-btn")
                 .size(ComponentSize::Small)
                 .primary()
-                .on_press(|st: &mut ProState| st.route = crate::ProRoute::ReleaseWizard)
+                .on_press(|st: &mut ProState| st.route = ProRoute::ReleaseWizard)
                 .build(cx),
         )
         .build(cx);
@@ -33,7 +36,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Active Work Orders", format!("{open_count}")).prefix(&icons::FORM_ICON).build(cx))
+                        .child(Statistic::new(loc.kpi_orders, format!("{open_count}")).prefix(&icons::FORM_ICON).build(cx))
                         .child(row().child(Tag::new("+12% WoW").color(TagColor::Processing).build(cx)))
                         .child(Progress::new(68.0).show_info(false).build(cx)),
                 )
@@ -46,7 +49,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Cluster Availability", "99.98").suffix("%").value_color(theme.success.base).build(cx))
+                        .child(Statistic::new(loc.kpi_uptime, "99.98").suffix("%").value_color(theme.success.base).build(cx))
                         .child(row().child(Tag::new("SLA Met").color(TagColor::Success).build(cx)))
                         .child(Progress::new(99.0).stroke_color(theme.success.base).show_info(false).build(cx)),
                 )
@@ -59,7 +62,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                 .child(
                     col()
                         .gap(8.0)
-                        .child(Statistic::new("Gateway P99", "14.2").suffix("ms").build(cx))
+                        .child(Statistic::new(loc.kpi_p99, "14.2").suffix("ms").build(cx))
                         .child(row().child(Tag::new("-2.1 ms").color(TagColor::Success).build(cx)))
                         .child(Progress::new(82.0).steps(6).stroke_color(theme.primary.base).build(cx)),
                 )
@@ -78,7 +81,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                             col()
                                 .gap(6.0)
                                 .items_start()
-                                .child(Statistic::new("GPU Capacity", "74%").build(cx))
+                                .child(Statistic::new(loc.kpi_quota, "74%").build(cx))
                                 .child(Tag::new("Nominal").preset(PresetColor::Blue).build(cx)),
                         )
                         .child(Progress::new(74.0).progress_type(ProgressType::Circle).size(64.0).build(cx)),
@@ -87,9 +90,11 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
         ).xs(24).sm(12).xl(6))
         .build(cx);
 
-    let telemetry_card = Card::new()
-        .key("pro-dash-telemetry")
-        .title("Region Telemetry & Quota Breakdown")
+    let telemetry_card = ContextMenuArea::new(
+        "pro-dash-cm-area",
+        Card::new()
+            .key("pro-dash-telemetry")
+            .title(loc.dash_telemetry_title)
         .extra(
             Segmented::new(
                 "pro-dash-tf",
@@ -154,14 +159,41 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                     .build(cx),
                 ),
         )
-        .build(cx);
+        .build(cx),
+    )
+    .menu(
+        ContextMenu::new("pro-dash-cm")
+            .item(ContextMenuItem::new("refresh", loc.cm_refresh_metrics).icon(&icons::RELOAD))
+            .item(ContextMenuItem::new("open-grid", loc.cm_open_grid).icon(&icons::TABLE_ICON))
+            .item(ContextMenuItem::edit(StandardEditAction::Copy))
+            .item(ContextMenuItem::divider())
+            .item(ContextMenuItem::new("toggle-dark", loc.cm_toggle_dark).icon(&icons::MOON))
+            .on_select::<ProState>(|st, id, _| {
+                st.cm_last_action = id.to_owned();
+                match id {
+                    "refresh" => {
+                        st.dash_live_mode = !st.dash_live_mode;
+                        st.messages.info("Telemetry snapshot refreshed");
+                    }
+                    "open-grid" => st.route = ProRoute::LiveGrid,
+                    "toggle-dark" => st.dark = !st.dark,
+                    "copy" => {
+                        let summary = format!("Cluster=99.98%\tP99=14.2ms\tWindow={}", st.timeframe);
+                        let _ = st.host.write_clipboard_text(&summary);
+                        st.grid_last_tsv = summary;
+                    }
+                    _ => {}
+                }
+            }),
+    )
+    .build(cx);
 
     let activity_col = col()
         .gap(14.0)
         .child(
             Card::new()
                 .key("pro-dash-timeline")
-                .title("Recent Operations")
+                .title(loc.dash_timeline_title)
                 .child(
                     Timeline::new(vec![
                         TimelineItem::new("Canary v6.12.0 promoted to 100%").label("14:22 UTC").color(TimelineColor::Green),
@@ -177,7 +209,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
         .child(
             Card::new()
                 .key("pro-dash-cal-card")
-                .title("Maintenance Calendar")
+                .title(loc.dash_calendar_title)
                 .child(
                     Calendar::new("pro-dash-cal", s.selected_day)
                         .fullscreen(false)

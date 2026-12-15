@@ -4,18 +4,28 @@
 
 pub mod crud_table;
 pub mod dashboard;
+pub mod live_grid;
+pub mod locale;
 pub mod wizard;
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
+use antd_rune::desktop::{
+    CommandPalette, CommandSpec, GridPin, GridSortState, KeyChord,
+};
 use antd_rune::icons;
+use antd_rune::locale::is_zh_cn_tag;
 use antd_rune::prelude::*;
 use rune::{AppSpec, Color, Cursor, Cx, El, ScrollSpec, TextEdit, col, el, row, text};
+
+use locale::ProLocale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProRoute {
     Dashboard,
     WorkOrders,
+    LiveGrid,
     ReleaseWizard,
 }
 
@@ -42,6 +52,8 @@ pub struct ProState {
     pub store: WidgetStore,
     pub host: Rc<dyn DesktopHost>,
     pub user_menu_open: bool,
+    pub palette_open: bool,
+    pub cm_last_action: String,
     pub messages: MessageState,
     pub notifications: NotificationState,
 
@@ -49,6 +61,17 @@ pub struct ProState {
     pub selected_day: CalendarDate,
     pub timeframe: String,
     pub split_ratio: f32,
+    pub dash_live_mode: bool,
+
+    // Live Grid (`VirtualDataGrid` showcase)
+    pub grid_row_count: usize,
+    pub grid_selected: Vec<usize>,
+    pub grid_sort: Option<GridSortState>,
+    pub grid_widths: HashMap<String, f32>,
+    pub grid_pins: HashMap<String, GridPin>,
+    pub grid_filters: HashMap<String, Vec<String>>,
+    pub grid_tier_overrides: HashMap<usize, String>,
+    pub grid_last_tsv: String,
 
     // CRUD Table
     pub orders: Vec<WorkOrder>,
@@ -100,10 +123,33 @@ impl ProState {
             .density(density)
             .resolve()
     }
+    pub fn toggle_locale(&mut self) {
+        if is_zh_cn_tag(self.locale.lang_tag()) {
+            self.locale = AntLocale::en_us();
+            rune::text::set_language(Some("en-US"));
+        } else {
+            self.locale = AntLocale::zh_cn();
+            rune::text::set_language(Some("zh-CN"));
+        }
+    }
+
+    pub fn cycle_density(&mut self) {
+        self.density = match self.density {
+            DensityProfile::Standard => DensityProfile::Compact,
+            DensityProfile::Compact => DensityProfile::DesktopCompact,
+            DensityProfile::DesktopCompact => DensityProfile::IdeDense,
+            DensityProfile::IdeDense => DensityProfile::Standard,
+        };
+        self.compact = self.density.is_compact();
+    }
 }
 
 pub fn init_state() -> ProState {
-    ProState {
+    let mut pins = HashMap::new();
+    pins.insert("id".to_owned(), GridPin::Left);
+    pins.insert("status".to_owned(), GridPin::Right);
+
+    let mut s = ProState {
         route: ProRoute::Dashboard,
         sider_collapsed: false,
         dark: false,
@@ -113,12 +159,24 @@ pub fn init_state() -> ProState {
         store: WidgetStore::new(),
         host: Rc::new(antd_rune::NoopHost),
         user_menu_open: false,
+        palette_open: false,
+        cm_last_action: "none".into(),
         messages: MessageState::default(),
         notifications: NotificationState::default(),
 
         selected_day: CalendarDate::new(2026, 12, 12),
         timeframe: "24h".into(),
         split_ratio: 0.44,
+        dash_live_mode: false,
+
+        grid_row_count: 20_000,
+        grid_selected: vec![0, 2],
+        grid_sort: None,
+        grid_widths: HashMap::new(),
+        grid_pins: pins,
+        grid_filters: HashMap::new(),
+        grid_tier_overrides: HashMap::new(),
+        grid_last_tsv: String::new(),
 
         orders: vec![
             WorkOrder {
@@ -206,7 +264,57 @@ pub fn init_state() -> ProState {
             name: "release-manifest-v6.13.yaml".into(),
             status: UploadStatus::Done,
         }],
+    };
+
+    let args = rune::tooling::extra_args();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--page" => {
+                if let Some(p) = args.get(i + 1) {
+                    apply_page_arg(&mut s, p);
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--page=") => {
+                apply_page_arg(&mut s, arg.trim_start_matches("--page="));
+            }
+            "--locale" => {
+                if let Some(loc) = args.get(i + 1) {
+                    s.locale = if is_zh_cn_tag(loc) { AntLocale::zh_cn() } else { AntLocale::en_us() };
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--locale=") => {
+                let loc = arg.trim_start_matches("--locale=");
+                s.locale = if is_zh_cn_tag(loc) { AntLocale::zh_cn() } else { AntLocale::en_us() };
+            }
+            "--zh" => s.locale = AntLocale::zh_cn(),
+            "--en" => s.locale = AntLocale::en_us(),
+            "--dark" => s.dark = true,
+            "--compact" => {
+                s.compact = true;
+                s.density = DensityProfile::Compact;
+            }
+            "--ide-dense" => {
+                s.compact = true;
+                s.density = DensityProfile::IdeDense;
+            }
+            _ => {}
+        }
+        i += 1;
     }
+    rune::text::set_language(Some(s.locale.lang_tag()));
+    s
+}
+
+fn apply_page_arg(s: &mut ProState, page: &str) {
+    s.route = match page {
+        "orders" | "table" | "work-orders" => ProRoute::WorkOrders,
+        "grid" | "live-grid" | "telemetry" => ProRoute::LiveGrid,
+        "wizard" | "release" => ProRoute::ReleaseWizard,
+        _ => ProRoute::Dashboard,
+    };
 }
 
 pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
@@ -222,20 +330,87 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
     );
     let ui = &ui_ctx;
     let theme = ui.theme();
+    let loc = ui.locale_ext::<ProLocale>();
+    let is_zh = is_zh_cn_tag(ui.locale().lang_tag());
 
     s.messages.render(ui, |st: &mut ProState, id| st.messages.dismiss(id));
     s.notifications
         .render(ui, |st: &mut ProState, id| st.notifications.dismiss(id));
 
+    let palette_cmds = vec![
+        CommandSpec::new(
+            "nav.dashboard",
+            if is_zh { "跳转：运维监控总览" } else { "Go to Operations Dashboard" },
+        )
+        .category(loc.nav_dashboard)
+        .icon(&icons::DASHBOARD)
+        .on_execute::<ProState>(|st, _| st.route = ProRoute::Dashboard),
+        CommandSpec::new(
+            "nav.orders",
+            if is_zh { "跳转：工单管理列表" } else { "Go to Work Orders Table" },
+        )
+        .category(loc.nav_orders)
+        .icon(&icons::TABLE_ICON)
+        .on_execute::<ProState>(|st, _| st.route = ProRoute::WorkOrders),
+        CommandSpec::new(
+            "nav.grid",
+            if is_zh { "跳转：实时事件网格 (20k VirtualDataGrid)" } else { "Go to Live Telemetry Grid (VirtualDataGrid)" },
+        )
+        .category(loc.nav_grid)
+        .icon(&icons::CODE)
+        .on_execute::<ProState>(|st, _| st.route = ProRoute::LiveGrid),
+        CommandSpec::new(
+            "nav.wizard",
+            if is_zh { "跳转：灰度发布向导" } else { "Go to Release Wizard" },
+        )
+        .category(loc.nav_wizard)
+        .icon(&icons::SETTING)
+        .on_execute::<ProState>(|st, _| st.route = ProRoute::ReleaseWizard),
+        CommandSpec::new("action.new-order", loc.cm_new_order)
+            .category("Action")
+            .icon(&icons::PLUS)
+            .chord(KeyChord::mod_key('n'))
+            .on_execute::<ProState>(|st, _| {
+                st.route = ProRoute::WorkOrders;
+                st.modal_open = true;
+            }),
+        CommandSpec::new("action.toggle-dark", loc.cm_toggle_dark)
+            .category("Theme")
+            .icon(&icons::MOON)
+            .on_execute::<ProState>(|st, _| st.dark = !st.dark),
+        CommandSpec::new(
+            "action.toggle-locale",
+            if is_zh { "切换英文 (en-US)" } else { "Switch Language to 中文 (zh-CN)" },
+        )
+        .category("Locale")
+        .icon(&icons::TRANSLATION)
+        .on_execute::<ProState>(|st, _| st.toggle_locale()),
+        CommandSpec::new(
+            "action.cycle-density",
+            if is_zh { "切换桌面密度 (Standard / Compact / IdeDense)" } else { "Cycle Density (Standard -> IdeDense)" },
+        )
+        .category("Layout")
+        .icon(&icons::SLIDERS)
+        .on_execute::<ProState>(|st, _| st.cycle_density()),
+    ];
+    let cmd_host = CommandPalette::new("pro-cmd-palette")
+        .commands(palette_cmds)
+        .open(s.palette_open)
+        .focus_return_to("pro-cmd-palette-btn")
+        .on_open_change::<ProState>(|st, open, _| st.palette_open = open)
+        .build(ui);
+
     let route_key = match s.route {
         ProRoute::Dashboard => "dashboard",
         ProRoute::WorkOrders => "orders",
+        ProRoute::LiveGrid => "grid",
         ProRoute::ReleaseWizard => "wizard",
     };
     let route_label = match s.route {
-        ProRoute::Dashboard => "Operations Overview",
-        ProRoute::WorkOrders => "Work Orders",
-        ProRoute::ReleaseWizard => "Release Wizard",
+        ProRoute::Dashboard => loc.title_dashboard,
+        ProRoute::WorkOrders => loc.title_orders,
+        ProRoute::LiveGrid => loc.title_grid,
+        ProRoute::ReleaseWizard => loc.title_wizard,
     };
 
     let logo = row()
@@ -270,9 +445,10 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
             Menu::new(
                 "pro-nav-menu",
                 vec![
-                    MenuItem::new("dashboard", "Dashboard").icon(&icons::DASHBOARD),
-                    MenuItem::new("orders", "Work Orders").icon(&icons::TABLE_ICON).badge(format!("{}", s.orders.len())),
-                    MenuItem::new("wizard", "Release Wizard").icon(&icons::SETTING),
+                    MenuItem::new("dashboard", loc.nav_dashboard).icon(&icons::DASHBOARD),
+                    MenuItem::new("orders", loc.nav_orders).icon(&icons::TABLE_ICON).badge(format!("{}", s.orders.len())),
+                    MenuItem::new("grid", loc.nav_grid).icon(&icons::CODE),
+                    MenuItem::new("wizard", loc.nav_wizard).icon(&icons::SETTING),
                 ],
             )
             .menu_theme(MenuTheme::Dark)
@@ -281,6 +457,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
             .on_select(|st: &mut ProState, k, _| {
                 st.route = match k {
                     "orders" => ProRoute::WorkOrders,
+                    "grid" => ProRoute::LiveGrid,
                     "wizard" => ProRoute::ReleaseWizard,
                     _ => ProRoute::Dashboard,
                 };
@@ -299,36 +476,34 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                 .center_y()
                 .child(
                     Breadcrumb::new()
-                        .item(BreadcrumbItem::new("Console").icon(&icons::HOME))
+                        .item(BreadcrumbItem::new(loc.breadcrumb_console).icon(&icons::HOME))
                         .item(BreadcrumbItem::new(route_label))
                         .build(ui),
                 )
                 .child(
                     row()
-                        .gap(14.0)
+                        .gap(12.0)
                         .center_y()
                         .child(
-                            Button::new(if antd_rune::locale::is_zh_cn_tag(s.locale.lang_tag()) {
-                                "中文"
-                            } else {
-                                "EN"
-                            })
+                            Button::new(format!("{} (Mod+K)", loc.cmd_btn))
+                                .key("pro-cmd-palette-btn")
+                                .size(ComponentSize::Small)
+                                .icon(&icons::SEARCH)
+                                .on_press(|st: &mut ProState| st.palette_open = true)
+                                .build(ui),
+                        )
+                        .child(
+                            Button::new(if is_zh { "中文" } else { "EN" })
                             .key("pro-locale-btn")
                             .size(ComponentSize::Small)
-                            .on_press(|st: &mut ProState| {
-                                if antd_rune::locale::is_zh_cn_tag(st.locale.lang_tag()) {
-                                    st.locale = AntLocale::en_us();
-                                } else {
-                                    st.locale = AntLocale::zh_cn();
-                                }
-                            })
+                            .on_press(|st: &mut ProState| st.toggle_locale())
                             .build(ui),
                         )
                         .child(
                             row()
                                 .gap(6.0)
                                 .center_y()
-                                .child(text("Dark").font(theme.font_sm()).color(theme.color_text_secondary))
+                                .child(text(loc.dark_label).font(theme.font_sm()).color(theme.color_text_secondary))
                                 .child(
                                     Switch::new("pro-dark-sw", s.dark)
                                         .small(true)
@@ -341,7 +516,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                             row()
                                 .gap(6.0)
                                 .center_y()
-                                .child(text("Compact").font(theme.font_sm()).color(theme.color_text_secondary))
+                                .child(text(loc.compact_label).font(theme.font_sm()).color(theme.color_text_secondary))
                                 .child(
                                     Switch::new("pro-compact-sw", s.compact)
                                         .small(true)
@@ -405,6 +580,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
     let route_body = match s.route {
         ProRoute::Dashboard => dashboard::view(s, ui),
         ProRoute::WorkOrders => crud_table::view(s, ui),
+        ProRoute::LiveGrid => live_grid::view(s, ui),
         ProRoute::ReleaseWizard => wizard::view(s, ui),
     };
 
@@ -421,6 +597,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
     let main_shell = Layout::new()
         .key("pro-shell")
         .has_sider(true)
+        .child(cmd_host)
         .child(sider)
         .child(
             Layout::new()
@@ -436,6 +613,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
 pub static SCENES: &[(&str, fn(&mut ProState))] = &[
     ("dashboard", |s| s.route = ProRoute::Dashboard),
     ("table", |s| s.route = ProRoute::WorkOrders),
+    ("grid", |s| s.route = ProRoute::LiveGrid),
     ("modal", |s| {
         s.route = ProRoute::WorkOrders;
         s.modal_open = true;
@@ -448,7 +626,7 @@ pub static SCENES: &[(&str, fn(&mut ProState))] = &[
 ];
 
 pub fn build_app() -> rune::App<ProState> {
-    rune::text::set_language(Some("zh-CN"));
+    rune::text::set_language(Some("en-US"));
     rune::App::new(AppSpec {
         scenes: SCENES,
         families: default_font_families(),

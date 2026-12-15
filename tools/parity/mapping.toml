@@ -1071,3 +1071,31 @@
 "image" = "wm-image"
 "custom" = "wm-custom"
 "portal" = "wm-portal"
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Tier-2 Desktop Suite (strictly separate from Tier-1 71 standard components)
+# ──────────────────────────────────────────────────────────────────────────────
+
+[tier2-desktop.desktop-window-chrome]
+"dw-titlebar" = { rune = "dw-titlebar", gallery_slug = "desktop-window-chrome", verify = "headless+dx12", reason = "Frameless desktop TitleBar & WindowFrame with drag spacer and DesktopHost actions" }
+"dw-macos-focus" = { rune = "dw-macos-focus", gallery_slug = "desktop-window-chrome", verify = "headless+dx12", reason = "macOS traffic light caption controls and unfocused contrast dimming" }
+
+[tier2-desktop.desktop-context-menu]
+"dcm-area" = { rune = "dcm-area", gallery_slug = "desktop-context-menu", verify = "headless+dx12", reason = "Pointer-anchored ContextMenuArea with localized edit shortcuts and check/radio state" }
+"dcm-edit-submenu" = { rune = "dcm-edit-submenu", gallery_slug = "desktop-context-menu", verify = "headless+dx12", reason = "Cascading submenus with PopupFrame hover bridge and viewport edge flip" }
+
+[tier2-desktop.desktop-command-palette]
+"dcp-palette" = { rune = "dcp-palette", gallery_slug = "desktop-command-palette", verify = "headless+dx12", reason = "Global Mod+K CommandPalette with subsequence fuzzy search, LRU recents, and Escape focus return" }
+"dcp-shortcuts" = { rune = "dcp-shortcuts", gallery_slug = "desktop-command-palette", verify = "headless+dx12", reason = "Scoped vs global ShortcutRegistry precedence and platform conflict diagnostics" }
+
+[tier2-desktop.desktop-file-picker]
+"dfp-pickers" = { rune = "dfp-pickers", gallery_slug = "desktop-file-picker", verify = "headless+dx12", reason = "Pure-Rust DesktopHost FilePicker, DirectoryPicker, and PathInput validation" }
+"dfp-dropzone" = { rune = "dfp-dropzone", gallery_slug = "desktop-file-picker", verify = "headless+dx12", reason = "Typed FileDropZone with extension allowlist, max_count check, and drop-hover highlight" }
+
+[tier2-desktop.desktop-data-grid]
+"ddg-virtual-100k" = { rune = "ddg-virtual-100k", gallery_slug = "desktop-data-grid", verify = "headless+dx12", reason = "100,000-row O(viewport) VirtualDataGrid with left/right pins, Escape-rollback resize, and TSV copy" }
+"ddg-interactive-cells" = { rune = "ddg-interactive-cells", gallery_slug = "desktop-data-grid", verify = "headless+dx12", reason = "VirtualDataGrid interactive cell customization embedding Ant Design Select via &UiCtx" }
+
+[tier2-desktop.desktop-dock-workspace]
+"ddw-split-dock" = { rune = "ddw-split-dock", gallery_slug = "desktop-dock-workspace", verify = "headless+dx12", reason = "Nested SplitWorkspace with 1:1 sash drag, Escape rollback, snap collapse, and JSON snapshot" }
+"ddw-snapshot" = { rune = "ddw-snapshot", gallery_slug = "desktop-dock-workspace", verify = "headless+dx12", reason = "Standalone DockPanel tabs, close, collapse/expand, and single-panel maximize/restore" }

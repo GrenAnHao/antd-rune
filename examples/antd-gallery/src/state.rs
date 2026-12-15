@@ -38,11 +38,15 @@ impl CustomToken for GalleryChromeTokens {
     }
 }
 
+pub use crate::fps::FpsMeter;
+
 /// Extensible shell localization pack for `antd-gallery` (`zh-CN` / `en-US`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryShellLocale {
     pub nav_design: &'static str,
     pub nav_components: &'static str,
+    pub nav_desktop: &'static str,
+    pub desktop_overview_title: &'static str,
     pub brand_home_label: &'static str,
     pub search_placeholder: &'static str,
     pub drawer_search_placeholder: &'static str,
@@ -63,6 +67,8 @@ impl CustomLocale for GalleryShellLocale {
             Self {
                 nav_design: "设计",
                 nav_components: "组件",
+                nav_desktop: "桌面",
+                desktop_overview_title: "桌面套件工作台",
                 brand_home_label: "Ant Design Rune 首页",
                 search_placeholder: "输入关键字搜索...",
                 drawer_search_placeholder: "搜索组件并回车跳转...",
@@ -80,6 +86,8 @@ impl CustomLocale for GalleryShellLocale {
             Self {
                 nav_design: "Design",
                 nav_components: "Components",
+                nav_desktop: "Desktop",
+                desktop_overview_title: "Desktop Workbench",
                 brand_home_label: "Ant Design Rune Home",
                 search_placeholder: "Search components...",
                 drawer_search_placeholder: "Search & press Enter...",
@@ -97,12 +105,13 @@ impl CustomLocale for GalleryShellLocale {
     }
 }
 
-/// Top-level site section (`设计` vs `组件`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Top-level site section (`设计` vs `组件` vs `桌面`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TopNavMode {
     Design,
     #[default]
     Components,
+    Desktop,
 }
 
 /// Full reactive state owned by the Ant Design v6 Documentation & Component Overview site.
@@ -120,10 +129,12 @@ pub struct GalleryState {
     pub version: String,
     pub version_open: bool,
 
-    // Site navigation (`设计` / `组件`, active spec slug, active component slug)
+    // Site navigation (`设计` / `组件` / `桌面`, active spec slug, component slug, desktop suite slug)
     pub top_mode: TopNavMode,
     pub active_spec: String,
     pub active_doc: String,
+    pub active_desktop: String,
+    pub desktop: crate::desktop_docs::state::DesktopShowcaseState,
     pub search: TextEdit,
     pub search_popup_open: bool,
     pub overview_search: TextEdit,
@@ -259,130 +270,6 @@ pub struct GalleryState {
     pub knobs: crate::dev_knobs::DevKnobs,
 }
 
-/// Real-time display-paced FPS & frame-time meter for the gallery navbar.
-#[derive(Clone, Debug)]
-pub struct FpsMeter {
-    pub continuous: bool,
-    pub fps: f32,
-    pub frame_ms: f32,
-    pub has_sample: bool,
-    pub live_text: rune::LiveText,
-    pub live_text_short: rune::LiveText,
-    last_t: Option<f64>,
-    win_start: Option<f64>,
-    win_frames: u32,
-}
-
-impl FpsMeter {
-    pub fn new() -> Self {
-        Self {
-            continuous: false,
-            fps: 0.0,
-            frame_ms: 0.0,
-            has_sample: false,
-            live_text: rune::LiveText::new("0 FPS · 按需"),
-            live_text_short: rune::LiveText::new("0 FPS"),
-            last_t: None,
-            win_start: None,
-            win_frames: 0,
-        }
-    }
-
-    pub fn color_tier(&self) -> u8 {
-        if !self.continuous {
-            0
-        } else if !self.has_sample {
-            1
-        } else if self.fps >= 55.0 {
-            2
-        } else if self.fps >= 30.0 {
-            3
-        } else {
-            4
-        }
-    }
-
-    pub fn set_readout(&self, full: &str, short: &str) {
-        self.live_text.set_instant(full);
-        self.live_text_short.set_instant(short);
-    }
-
-    pub fn reset_idle_readout(&self) {
-        if !self.continuous {
-            self.set_readout("0 FPS · 按需", "0 FPS");
-        }
-    }
-
-    pub fn reset_idle_readout_for(&self, locale: &AntLocale) {
-        if !self.continuous {
-            if is_zh_cn_tag(locale.lang_tag()) {
-                self.set_readout("0 FPS · 按需", "0 FPS");
-            } else {
-                self.set_readout("0 FPS · Idle", "0 FPS");
-            }
-        }
-    }
-
-    pub fn toggle_continuous(&mut self) {
-        self.continuous = !self.continuous;
-        self.fps = 0.0;
-        self.frame_ms = 0.0;
-        self.has_sample = false;
-        self.last_t = None;
-        self.win_start = None;
-        self.win_frames = 0;
-        if self.continuous {
-            self.set_readout("-- FPS · --ms", "-- FPS");
-        } else {
-            self.set_readout("0 FPS · 按需", "0 FPS");
-        }
-    }
-
-    /// Samples frame cadence across 0.25s windows only in explicit continuous benchmark mode.
-    /// Returns `true` only when the navbar pill's color tier changed so continuous frames never
-    /// force periodic full-tree `view()` rebuilds.
-    pub fn tick(&mut self, now: f64, is_isolate: bool, tx: &mut rune::Tx) -> bool {
-        if is_isolate || !self.continuous {
-            return false;
-        }
-        if let Some(prev) = self.last_t {
-            if now <= prev + 1e-6 {
-                return false;
-            }
-            if now - prev > 1.0 {
-                self.last_t = Some(now);
-                self.win_start = Some(now);
-                self.win_frames = 0;
-                tx.wake_after(std::time::Duration::ZERO);
-                return false;
-            }
-        }
-        self.last_t = Some(now);
-        tx.wake_after(std::time::Duration::ZERO);
-        let Some(start) = self.win_start else {
-            self.win_start = Some(now);
-            self.win_frames = 0;
-            return false;
-        };
-        self.win_frames = self.win_frames.saturating_add(1);
-        let win_dt = now - start;
-        if win_dt >= 0.25 {
-            let prev_tier = self.color_tier();
-            let frames = self.win_frames as f64;
-            self.fps = (frames / win_dt) as f32;
-            self.frame_ms = ((win_dt / frames) * 1000.0) as f32;
-            self.has_sample = true;
-            self.win_start = Some(now);
-            self.win_frames = 0;
-            let full = format!("{:.0} FPS · {:.1}ms", self.fps, self.frame_ms);
-            let short = format!("{:.0} FPS", self.fps);
-            self.set_readout(&full, &short);
-            return self.color_tier() != prev_tier;
-        }
-        false
-    }
-}
-
 impl GalleryState {
     pub fn theme(&self) -> AntTheme {
         let effective_density = if self.compact && !self.density.is_compact() {
@@ -421,13 +308,47 @@ impl GalleryState {
         self.compact = self.density.is_compact();
     }
 
+    pub fn set_locale_tag(&mut self, tag: &str) {
+        if is_zh_cn_tag(tag) {
+            self.locale = AntLocale::zh_cn();
+            rune::text::set_language(Some("zh-CN"));
+        } else {
+            self.locale = AntLocale::en_us();
+            rune::text::set_language(Some("en-US"));
+        }
+        self.fps.reset_idle_readout_for(&self.locale);
+    }
+
     pub fn open_doc(&mut self, slug: &str) {
+        if crate::desktop_docs::is_desktop_slug(slug) {
+            self.open_desktop(slug);
+            return;
+        }
         self.top_mode = TopNavMode::Components;
         self.active_doc = if slug == "qr-code" { "qrcode" } else { slug }.to_owned();
         self.active_anchor = "when-to-use".into();
         self.search_popup_open = false;
         self.mobile_nav_open = false;
         self.fps.reset_idle_readout_for(&self.locale);
+    }
+
+    pub fn open_desktop(&mut self, slug: &str) {
+        self.top_mode = TopNavMode::Desktop;
+        self.active_desktop = slug.to_owned();
+        self.active_anchor = "when-to-use".into();
+        self.search_popup_open = false;
+        self.mobile_nav_open = false;
+        self.fps.reset_idle_readout_for(&self.locale);
+    }
+
+    pub fn open_page(&mut self, page: &str) {
+        match page {
+            "design" | "spec" => self.open_spec("introduce"),
+            "components" | "overview" => self.open_doc("overview"),
+            "desktop" => self.open_desktop("desktop"),
+            slug if crate::desktop_docs::is_desktop_slug(slug) => self.open_desktop(slug),
+            slug => self.open_doc(slug),
+        }
     }
 
     pub fn open_spec(&mut self, slug: &str) {
@@ -464,6 +385,8 @@ pub fn base_state() -> GalleryState {
         top_mode: TopNavMode::Components,
         active_spec: "introduce".into(),
         active_doc: "overview".into(),
+        active_desktop: "desktop".into(),
+        desktop: crate::desktop_docs::state::DesktopShowcaseState::default(),
         search: TextEdit::default(),
         search_popup_open: false,
         overview_search: TextEdit::default(),
@@ -620,6 +543,8 @@ pub fn init_state() -> GalleryState {
     let mut i = 0;
     let mut demo_arg: Option<String> = None;
     let mut comp_arg: Option<String> = None;
+    let mut page_arg: Option<String> = None;
+    let mut locale_arg: Option<String> = None;
     let mut knobs_open = false;
     while i < args.len() {
         match args[i].as_str() {
@@ -641,6 +566,26 @@ pub fn init_state() -> GalleryState {
             arg if arg.starts_with("--component=") => {
                 comp_arg = Some(arg.trim_start_matches("--component=").to_owned());
             }
+            "--page" => {
+                if let Some(val) = args.get(i + 1) {
+                    page_arg = Some(val.clone());
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--page=") => {
+                page_arg = Some(arg.trim_start_matches("--page=").to_owned());
+            }
+            "--locale" => {
+                if let Some(val) = args.get(i + 1) {
+                    locale_arg = Some(val.clone());
+                    i += 1;
+                }
+            }
+            arg if arg.starts_with("--locale=") => {
+                locale_arg = Some(arg.trim_start_matches("--locale=").to_owned());
+            }
+            "--zh" => locale_arg = Some("zh-CN".to_owned()),
+            "--en" => locale_arg = Some("en-US".to_owned()),
             "--knobs" => knobs_open = true,
             "--dark" => s.dark = true,
             "--compact" => {
@@ -656,6 +601,12 @@ pub fn init_state() -> GalleryState {
         i += 1;
     }
 
+    if let Some(loc) = locale_arg {
+        s.set_locale_tag(&loc);
+    }
+    if let Some(page) = page_arg {
+        s.open_page(&page);
+    }
     if let Some(comp) = comp_arg {
         s.open_doc(&comp);
     }
@@ -744,5 +695,12 @@ pub static SCENES: &[(&str, fn(&mut GalleryState))] = &[
         s.open_doc("date-picker");
         s.date_open = true;
     }),
+    ("desktop", |s| s.open_desktop("desktop")),
+    ("desktop-window-chrome", |s| s.open_desktop("desktop-window-chrome")),
+    ("desktop-context-menu", |s| s.open_desktop("desktop-context-menu")),
+    ("desktop-command-palette", |s| s.open_desktop("desktop-command-palette")),
+    ("desktop-file-picker", |s| s.open_desktop("desktop-file-picker")),
+    ("desktop-data-grid", |s| s.open_desktop("desktop-data-grid")),
+    ("desktop-dock-workspace", |s| s.open_desktop("desktop-dock-workspace")),
     ("isolate", |_| {}),
 ];

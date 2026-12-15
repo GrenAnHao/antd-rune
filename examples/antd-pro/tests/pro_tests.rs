@@ -206,3 +206,97 @@ fn pro_locale_switch_ide_dense_and_widget_store_gc_sweep() {
     );
     assert_no_duplicate_keys(&rt);
 }
+
+#[test]
+fn pro_command_palette_context_menu_and_live_data_grid_work() {
+    use antd_rune::{
+        desktop::{KeyChord, PlatformTarget},
+        host::HeadlessHost,
+        store::DEFAULT_GRACE_EPOCHS,
+        testing::{
+            assertions::{assert_no_duplicate_keys, assert_no_sticky_mouse_focus},
+            drivers::{click_key, right_click_key},
+        },
+    };
+    use std::rc::Rc;
+
+    let host = Rc::new(HeadlessHost::new());
+    let mut rt = build_app().headless_runtime((1280.0, 860.0), Env::new(false, 1.0));
+    rt.state.host = Rc::clone(&host) as Rc<dyn antd_rune::DesktopHost>;
+    rt.frame(0.0);
+
+    // 1. Open CommandPalette via button trigger -> Escape closes without sticky mouse focus.
+    click_key(&mut rt, "pro-cmd-palette-btn");
+    rt.frame(0.016);
+    assert!(rt.state.palette_open);
+    assert!(rt.find("pro-cmd-palette-dialog").is_some());
+    rt.key(KeyEvent::from(Key::Escape));
+    for _ in 0..3 {
+        rt.frame(0.016);
+    }
+    assert!(!rt.state.palette_open);
+    assert_no_sticky_mouse_focus(&rt);
+
+    // 2. Open CommandPalette via Mod+K hotkey, filter for `grid`, press Enter to navigate to LiveGrid!
+    let mod_flags = KeyChord::mod_key('k').mods_for(PlatformTarget::current());
+    rt.key(KeyEvent {
+        key: Key::Command('k'),
+        mods: mod_flags,
+    });
+    for _ in 0..2 {
+        rt.frame(0.016);
+    }
+    assert!(rt.state.palette_open);
+    for ch in "Telemetry".chars() {
+        rt.key(KeyEvent::from(Key::Text(ch.to_string())));
+        rt.frame(0.016);
+    }
+    rt.key(KeyEvent::from(Key::Enter));
+    for _ in 0..3 {
+        rt.frame(0.016);
+    }
+    assert!(!rt.state.palette_open);
+    assert_eq!(rt.state.route, ProRoute::LiveGrid);
+    assert_no_duplicate_keys(&rt);
+
+    // 3. Verify 20k LiveGrid mounts O(viewport) rows, ContextMenu opens & copies TSV to HeadlessHost.
+    let mounted = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("pro-live-grid-row-")))
+        .count();
+    assert!(mounted > 0 && mounted < 80, "LiveGrid must mount bounded O(viewport) rows, got {mounted}");
+
+    click_key(&mut rt, "pro-live-grid-copy-btn");
+    rt.frame(0.016);
+    assert!(
+        host.clipboard_text().is_some_and(|tsv| tsv.contains("EVT-000001")),
+        "expected Copy button to export selected row TSV to HeadlessHost clipboard"
+    );
+
+    // Right-click grid ContextMenuArea and switch to zh-CN live.
+    right_click_key(&mut rt, "pro-live-grid-frame");
+    rt.frame(0.016);
+    assert!(rt.find("pro-grid-cm/menu").is_some());
+    rt.key(KeyEvent::from(Key::Escape));
+    rt.frame(0.016);
+
+    click_key(&mut rt, "pro-locale-btn");
+    rt.frame(0.016);
+    assert_eq!(rt.state.locale.lang_tag(), "zh-CN");
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("20,000 事件")),
+        "expected LiveGrid copy to translate to zh-CN immediately"
+    );
+
+    // 4. Return to Dashboard & check WidgetStore GC sweeps LiveGrid entries cleanly.
+    click_key(&mut rt, "pro-nav-menu/item-dashboard");
+    for _ in 0..=DEFAULT_GRACE_EPOCHS + 3 {
+        rt.invalidate();
+        let _ = rt.frame(1.0 / 60.0);
+    }
+    assert_no_sticky_mouse_focus(&rt);
+    assert_no_duplicate_keys(&rt);
+}

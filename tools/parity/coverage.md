@@ -100,3 +100,22 @@
 | `typography` | - | 12 | 7 | 11 | 0 | 1 | 100.0% |
 | `upload` | - | 22 | 18 | 19 | 0 | 3 | 100.0% |
 | `watermark` | - | 5 | 5 | 5 | 0 | 0 | 100.0% |
+
+## Tier-2 Desktop Extensions (`tier2-desktop`)
+
+- **Tier-2 Desktop Entries (`12`)**: Exempt from Web Playwright comparison (verified via headless `Runtime` + DX12 snapshots; excluded from Tier-1 official coverage metrics above).
+
+| Suite | Demo | Rune Demo | Gallery Slug | Verification | Reason |
+|---|---|---|---|---|---|
+| `desktop-window-chrome` | `dw-titlebar` | `dw-titlebar` | `desktop-window-chrome` | `headless+dx12` | Frameless desktop TitleBar & WindowFrame with drag spacer and DesktopHost actions |
+| `desktop-window-chrome` | `dw-macos-focus` | `dw-macos-focus` | `desktop-window-chrome` | `headless+dx12` | macOS traffic light caption controls and unfocused contrast dimming |
+| `desktop-context-menu` | `dcm-area` | `dcm-area` | `desktop-context-menu` | `headless+dx12` | Pointer-anchored ContextMenuArea with localized edit shortcuts and check/radio state |
+| `desktop-context-menu` | `dcm-edit-submenu` | `dcm-edit-submenu` | `desktop-context-menu` | `headless+dx12` | Cascading submenus with PopupFrame hover bridge and viewport edge flip |
+| `desktop-command-palette` | `dcp-palette` | `dcp-palette` | `desktop-command-palette` | `headless+dx12` | Global Mod+K CommandPalette with subsequence fuzzy search, LRU recents, and Escape focus return |
+| `desktop-command-palette` | `dcp-shortcuts` | `dcp-shortcuts` | `desktop-command-palette` | `headless+dx12` | Scoped vs global ShortcutRegistry precedence and platform conflict diagnostics |
+| `desktop-file-picker` | `dfp-pickers` | `dfp-pickers` | `desktop-file-picker` | `headless+dx12` | Pure-Rust DesktopHost FilePicker, DirectoryPicker, and PathInput validation |
+| `desktop-file-picker` | `dfp-dropzone` | `dfp-dropzone` | `desktop-file-picker` | `headless+dx12` | Typed FileDropZone with extension allowlist, max_count check, and drop-hover highlight |
+| `desktop-data-grid` | `ddg-virtual-100k` | `ddg-virtual-100k` | `desktop-data-grid` | `headless+dx12` | 100,000-row O(viewport) VirtualDataGrid with left/right pins, Escape-rollback resize, and TSV copy |
+| `desktop-data-grid` | `ddg-interactive-cells` | `ddg-interactive-cells` | `desktop-data-grid` | `headless+dx12` | VirtualDataGrid interactive cell customization embedding Ant Design Select via &UiCtx |
+| `desktop-dock-workspace` | `ddw-split-dock` | `ddw-split-dock` | `desktop-dock-workspace` | `headless+dx12` | Nested SplitWorkspace with 1:1 sash drag, Escape rollback, snap collapse, and JSON snapshot |
+| `desktop-dock-workspace` | `ddw-snapshot` | `ddw-snapshot` | `desktop-dock-workspace` | `headless+dx12` | Standalone DockPanel tabs, close, collapse/expand, and single-panel maximize/restore |

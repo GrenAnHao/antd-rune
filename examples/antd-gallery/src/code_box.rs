@@ -348,7 +348,12 @@ pub fn render_doc_page(
                 .selection_color(sel_tint),
         );
     if let Some(ver) = meta.version_tag {
-        title_row = title_row.child(Tag::new(format!("v{ver}")).color(TagColor::Success).build(cx));
+        let ver_lbl = if ver.bytes().next().is_some_and(|b| b.is_ascii_digit()) {
+            format!("v{ver}")
+        } else {
+            ver.to_owned()
+        };
+        title_row = title_row.child(Tag::new(ver_lbl).color(TagColor::Success).build(cx));
     }
 
     let header_sec = col()

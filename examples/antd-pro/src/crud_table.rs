@@ -1,12 +1,15 @@
 //! Work Orders CRUD Table, Filter Bar, Create Modal, Popconfirm & Inspect Drawer for `antd-pro`.
 
+use antd_rune::desktop::{ContextMenu, ContextMenuArea, ContextMenuItem, StandardEditAction};
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, TextEdit, col, row, text};
 
-use crate::{ProState, WorkOrder};
+use crate::locale::ProLocale;
+use crate::{ProRoute, ProState, WorkOrder};
 
 pub fn view(s: &ProState, cx: &UiCtx) -> El {
+    let loc = cx.locale_ext::<ProLocale>();
     let needle = s.search.text.trim().to_ascii_lowercase();
     let mut visible: Vec<WorkOrder> = s
         .orders
@@ -52,14 +55,14 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
             Row::new()
                 .gutter(10.0, 10.0)
                 .col(Col::new(
-                    7,
+                    5,
                     SearchInput::new("pro-wo-search", &s.search)
-                        .placeholder("Filter orders...")
+                        .placeholder(loc.wo_search_placeholder)
                         .on_edit(|st: &mut ProState| &mut st.search)
                         .build(cx),
                 ))
                 .col(Col::new(
-                    8,
+                    9,
                     Segmented::new(
                         "pro-wo-status-seg",
                         vec![
@@ -98,8 +101,8 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                     .build(cx),
                 ))
                 .col(Col::new(
-                    4,
-                    Button::new("New Work Order")
+                    5,
+                    Button::new(loc.wo_new_btn)
                         .key("pro-new-wo-btn")
                         .primary()
                         .block(true)
@@ -246,15 +249,49 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
     .on_page_change(|st: &mut ProState, p, _| st.page = p)
     .build(cx);
 
+    let table_cm = ContextMenuArea::new("pro-wo-cm-area", table)
+        .menu(
+            ContextMenu::new("pro-wo-cm")
+                .item(ContextMenuItem::new("new-order", loc.cm_new_order).icon(&icons::PLUS))
+                .item(ContextMenuItem::new("open-grid", loc.cm_open_grid).icon(&icons::TABLE_ICON))
+                .item(ContextMenuItem::edit(StandardEditAction::Copy))
+                .item(ContextMenuItem::divider())
+                .item(ContextMenuItem::new("reset-filters", loc.cm_reset_filters).icon(&icons::RELOAD))
+                .on_select::<ProState>(|st, id, _| {
+                    st.cm_last_action = id.to_owned();
+                    match id {
+                        "new-order" => st.modal_open = true,
+                        "open-grid" => st.route = ProRoute::LiveGrid,
+                        "reset-filters" => {
+                            st.search = TextEdit::default();
+                            st.status_filter = "All".into();
+                            st.priority_filter = None;
+                        }
+                        "copy" => {
+                            let summary = st
+                                .orders
+                                .iter()
+                                .map(|o| format!("{}\t{}\t{}", o.id, o.service, o.priority))
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            let _ = st.host.write_clipboard_text(&summary);
+                            st.grid_last_tsv = summary;
+                        }
+                        _ => {}
+                    }
+                }),
+        )
+        .build(cx);
+
     let table_card = Card::new()
         .key("pro-wo-table-card")
-        .title(format!("Work Orders ({})", visible.len()))
+        .title(format!("{} ({})", loc.title_orders, visible.len()))
         .extra(
             Popconfirm::new(
                 "pro-bulk-pop",
                 s.delete_confirm_id.as_deref() == Some("__BULK__"),
                 format!("Delete {} selected orders?", s.selected_rows.len()),
-                Button::new("Bulk Delete")
+                Button::new(loc.wo_bulk_delete)
                     .key("pro-bulk-del")
                     .size(ComponentSize::Small)
                     .danger(true)
@@ -272,7 +309,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
             .on_cancel(|st: &mut ProState, _| st.delete_confirm_id = None)
             .build(cx),
         )
-        .child(table)
+        .child(table_cm)
         .build(cx);
 
     // Create Work Order Modal

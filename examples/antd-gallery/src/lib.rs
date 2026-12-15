@@ -5,8 +5,10 @@
 pub mod catalog;
 pub mod catalog_more;
 pub mod code_box;
+pub mod desktop_docs;
 pub mod dev_knobs;
 pub mod docs;
+pub mod fps;
 pub mod miniatures;
 pub mod miniatures_display;
 pub mod navbar;
@@ -21,6 +23,7 @@ use antd_rune::prelude::*;
 use rune::{AppSpec, Cx, El, ScrollSpec, col};
 
 use catalog::{ALL_COMPONENTS, CATEGORY_GROUPS, SPEC_PAGES};
+use desktop_docs::DESKTOP_SUITES;
 use state::{GalleryShellLocale, GalleryState, TopNavMode, SCENES, base_state, init_state};
 
 pub const APP_BRAND: &str = "Ant Design Rune";
@@ -44,6 +47,10 @@ pub fn collect_all_demos() -> Vec<(String, String, String)> {
     }
     let bb_cx = cx.with_scope("doc/border-beam");
     let _ = docs::render_component_doc("border-beam", &s, &bb_cx);
+    for suite in &DESKTOP_SUITES {
+        let desk_cx = cx.with_scope(&format!("doc/{}", suite.slug));
+        let _ = docs::render_component_doc(suite.slug, &s, &desk_cx);
+    }
     code_box::take_demo_capture()
 }
 
@@ -71,8 +78,13 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     );
 
     if s.isolate_demo.is_some() {
-        let doc_cx = ui.with_scope(&format!("doc/{}", s.active_doc));
-        let stage = docs::render_component_doc(&s.active_doc, s, &doc_cx);
+        let iso_slug = if s.top_mode == TopNavMode::Desktop {
+            s.active_desktop.as_str()
+        } else {
+            s.active_doc.as_str()
+        };
+        let doc_cx = ui.with_scope(&format!("doc/{iso_slug}"));
+        let stage = docs::render_component_doc(iso_slug, s, &doc_cx);
         let root = AntApp::new(stage).build(ui);
         #[cfg(feature = "dev-knobs")]
         let root = if s.knobs.side_room() > 0.0 {
@@ -93,9 +105,10 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     let active_key = match s.top_mode {
         TopNavMode::Design => s.active_spec.as_str(),
         TopNavMode::Components => s.active_doc.as_str(),
+        TopNavMode::Desktop => s.active_desktop.as_str(),
     };
     let memo_key = (
-        matches!(s.top_mode, TopNavMode::Components),
+        s.top_mode,
         active_key,
         ui.locale().lang_tag().to_owned(),
         menu_indent.to_bits(),
@@ -158,6 +171,27 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                     })
                     .build(sub_cx)
             }
+            TopNavMode::Desktop => {
+                let mut items = vec![
+                    MenuItem::new("desktop", loc.desktop_overview_title).tag("tier2-desktop"),
+                ];
+                let suite_items: Vec<MenuItem> = DESKTOP_SUITES
+                    .iter()
+                    .map(|m| MenuItem::new(m.slug, m.en).sub_label(m.zh))
+                    .collect();
+                items.push(MenuItem::group("desktop-suites", "Desktop Suite", suite_items));
+
+                Menu::new("gal-desktop-menu", items)
+                    .menu_theme(MenuTheme::Light)
+                    .inline_indent(menu_indent)
+                    .group_divider(true)
+                    .selected(s.active_desktop.clone())
+                    .on_select(|st: &mut GalleryState, k, tx| {
+                        st.open_desktop(k);
+                        tx.scroll_to_y("gal-scroll", 0.0);
+                    })
+                    .build(sub_cx)
+            }
         };
         col().w_full().child(inner)
     });
@@ -214,6 +248,10 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                 docs::render_component_doc(slug, s, &doc_cx)
             }
         },
+        TopNavMode::Desktop => {
+            let doc_cx = ui.with_scope(&format!("doc/{}", s.active_desktop));
+            desktop_docs::render_desktop_doc(&s.active_desktop, s, &doc_cx)
+        }
     };
 
     let (body_pl, body_pr, body_pt, body_pb) = if scr.xl {
@@ -223,9 +261,13 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     } else {
         (16.0, 16.0, 16.0, 32.0)
     };
-    let is_comp_doc = s.top_mode == TopNavMode::Components
-        && s.active_doc != "overview"
-        && s.active_doc != "changelog";
+    let anchor_slug = match s.top_mode {
+        TopNavMode::Components if s.active_doc != "overview" && s.active_doc != "changelog" => {
+            Some(s.active_doc.as_str())
+        }
+        TopNavMode::Desktop if s.active_desktop != "desktop" => Some(s.active_desktop.as_str()),
+        _ => None,
+    };
     let mut scroll_body = col()
         .key("gal-scroll")
         .w_full()
@@ -239,12 +281,13 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
         .pb(body_pb)
         .scroll(ScrollSpec { stick_bottom: false })
         .child(page_body);
-    if is_comp_doc {
-        let doc_cx = ui.with_scope(&format!("doc/{}", s.active_doc));
-        scroll_body = Anchor::bind_viewport(&doc_cx, format!("doc-anchor-{}", s.active_doc), scroll_body);
+    if let Some(slug) = anchor_slug {
+        let doc_cx = ui.with_scope(&format!("doc/{slug}"));
+        scroll_body = Anchor::bind_viewport(&doc_cx, format!("doc-anchor-{slug}"), scroll_body);
     }
 
-    let show_back_top = s.top_mode == TopNavMode::Components && s.active_doc != "overview";
+    let show_back_top = matches!(s.top_mode, TopNavMode::Components | TopNavMode::Desktop)
+        && !(s.top_mode == TopNavMode::Components && s.active_doc == "overview");
     let mut content_wrap = Content::new().padding(0.0).child(scroll_body).build(ui);
     if show_back_top {
         let bt_off = if is_mobile { 16.0 } else { 24.0 };

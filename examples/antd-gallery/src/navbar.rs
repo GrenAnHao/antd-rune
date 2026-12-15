@@ -5,6 +5,7 @@ use antd_rune::prelude::*;
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::catalog::{ALL_COMPONENTS, SPEC_PAGES};
+use crate::desktop_docs::DESKTOP_SUITES;
 use crate::state::{GalleryShellLocale, GalleryState, TopNavMode};
 
 /// Official multi-color Ant Design brand mark SVG (`KDpgvguMpGfqaHPjicRK.svg`).
@@ -24,11 +25,12 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
     let shell_loc = cx.locale_ext::<GalleryShellLocale>();
     let scr = theme.screens();
     let is_mobile = scr.is_mobile();
+    let compact_xl = scr.xl && scr.width < 1380.0;
     let show_search = scr.lg;
     let show_swatches = scr.lg;
     let show_compact = scr.xl;
     let show_version = scr.md;
-    let show_brand_text = scr.width >= 440.0;
+    let show_brand_text = scr.width >= 520.0;
 
     // ── Left: Optional Mobile Hamburger + Brand Logo ("Ant Design Rune") aligned with Sidebar width ──
     let compact_mobile = scr.width < 520.0;
@@ -82,7 +84,9 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
             )
             .child(brand_btn)
     } else {
-        let (brand_w, brand_pl, brand_pr) = if scr.xl {
+        let (brand_w, brand_pl, brand_pr) = if compact_xl {
+            (236.0, 24.0, 8.0)
+        } else if scr.xl {
             (280.0, 40.0, 12.0)
         } else if scr.lg {
             (232.0, 20.0, 8.0)
@@ -95,7 +99,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
     // ── Right-aligned Search (`输入关键字搜索...`, visible at lg/xl; accessible in Drawer on narrow screens) ──
     let search_trigger_key = "nav-search-anchor";
     let query = s.search.text.trim().to_owned();
-    let search_w = if scr.xl { 220.0 } else { 152.0 };
+    let search_w = if compact_xl { 160.0 } else if scr.xl { 220.0 } else { 152.0 };
     let search_box = row()
         .key(search_trigger_key)
         .w(search_w)
@@ -128,6 +132,8 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
                     }
                     if let Some(comp) = ALL_COMPONENTS.iter().find(|c| c.matches_query(&q)) {
                         st.open_doc(comp.slug);
+                    } else if let Some(desk) = DESKTOP_SUITES.iter().find(|c| c.matches_query(&q)) {
+                        st.open_desktop(desk.slug);
                     } else if let Some(&(slug, _, _)) = SPEC_PAGES
                         .iter()
                         .find(|&&(sl, zh, desc)| sl.contains(&q) || zh.contains(&q) || desc.to_ascii_lowercase().contains(&q))
@@ -155,6 +161,11 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
             .filter(|c| c.matches_query(&q_low))
             .take(8)
             .collect();
+        let matched_desktop: Vec<_> = DESKTOP_SUITES
+            .iter()
+            .filter(|c| c.matches_query(&q_low))
+            .take(6)
+            .collect();
 
         cx.push_popup(rune_headless::scrim_handler(
             "nav-search-scrim",
@@ -162,7 +173,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
         ));
 
         let mut list = col().w(300.0).padding(6.0).gap(2.0);
-        if matched_specs.is_empty() && matched_comps.is_empty() {
+        if matched_specs.is_empty() && matched_comps.is_empty() && matched_desktop.is_empty() {
             list = list.child(
                 el().padding(12.0).child(
                     text(format!("未找到与 \"{query}\" 匹配的文档或组件"))
@@ -217,6 +228,29 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
                         .child(Tag::new(comp.category).size_hint(cx)),
                 );
             }
+            for desk in matched_desktop {
+                let target_slug = desk.slug;
+                list = list.child(
+                    row()
+                        .key(format!("nav-srch-desk-{}", desk.slug))
+                        .role("menuitem")
+                        .label(desk.display_title())
+                        .w_full()
+                        .px(10.0)
+                        .py(6.0)
+                        .radius(theme.border_radius_sm)
+                        .hover_fill(theme.primary.bg)
+                        .cursor(Cursor::Pointer)
+                        .justify_between()
+                        .center_y()
+                        .on_press(move |st: &mut GalleryState| {
+                            st.open_desktop(target_slug);
+                            st.search = rune::TextEdit::default();
+                        })
+                        .child(text(desk.display_title()).font(theme.font_base()).color(theme.color_text))
+                        .child(Tag::new("desktop").size_hint(cx)),
+                );
+            }
         }
 
         let mut popup = col()
@@ -230,8 +264,14 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
         cx.push_popup(popup);
     }
 
-    // ── Right: Top Nav Links (`设计` | `组件`), Version, Swatches, Compact & Dark
-    let tab_px = if compact_mobile { 7.0 } else if is_mobile { 10.0 } else { 14.0 };
+    // ── Right: Top Nav Links (`设计` | `组件` | `桌面`), Version, Swatches, Compact & Dark
+    let tab_px = if compact_mobile {
+        7.0
+    } else if is_mobile || compact_xl {
+        9.0
+    } else {
+        14.0
+    };
     let nav_tab = |key: &'static str, label: &'static str, active: bool, mode: TopNavMode| {
         let fg = if active { theme.primary.base } else { theme.color_text };
         let mut item = row()
@@ -273,12 +313,21 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
         item
     };
 
-    let nav_links = row()
+    let mut nav_links = row()
+        .key("gal-nav-links")
         .h(64.0)
-        .gap(4.0)
+        .gap(if is_mobile { 2.0 } else { 4.0 })
         .center_y()
         .child(nav_tab("nav-link-design", shell_loc.nav_design, s.top_mode == TopNavMode::Design, TopNavMode::Design))
         .child(nav_tab("nav-link-components", shell_loc.nav_components, s.top_mode == TopNavMode::Components, TopNavMode::Components));
+    if !compact_mobile {
+        nav_links = nav_links.child(nav_tab(
+            "nav-link-desktop",
+            shell_loc.nav_desktop,
+            s.top_mode == TopNavMode::Desktop,
+            TopNavMode::Desktop,
+        ));
+    }
 
     // Version dropdown (local crate version)
     let version_dd = Dropdown::new(
@@ -320,7 +369,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
         (PresetColor::Pink, "Pink"),
         (PresetColor::Orange, "Orange"),
     ];
-    let swatch_row = row().gap(3.0).center_y().children(presets.into_iter().map(|(preset, name)| {
+    let swatch_row = row().key("gal-swatch-row").gap(if compact_xl { 2.0 } else { 3.0 }).center_y().children(presets.into_iter().map(|(preset, name)| {
         render_brand_swatch(
             format!("gal-preset-{name}"),
             preset,
@@ -332,6 +381,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
     }));
 
     let compact_ctrl = row()
+        .key("gal-compact-ctrl")
         .gap(5.0)
         .center_y()
         .child(AntIcon::new(&icons::COMPRESS).size(14.0).color(if s.compact { theme.primary.base } else { theme.color_text_secondary }).build(cx))
@@ -406,7 +456,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
             theme.error.border,
         ),
     };
-    let fps_live = if scr.xl {
+    let fps_live = if scr.xl && !compact_xl {
         &s.fps.live_text
     } else {
         &s.fps.live_text_short
@@ -445,6 +495,7 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
 
     let dark_icon = if s.dark { &icons::MOON } else { &icons::SUN };
     let dark_ctrl = row()
+        .key("gal-dark-ctrl")
         .gap(5.0)
         .center_y()
         .child(AntIcon::new(dark_icon).size(14.0).color(if s.dark { theme.warning.base } else { theme.color_text_secondary }).build(cx))
@@ -457,8 +508,25 @@ pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
         );
 
     let mut right_controls = row()
-        .pr(if compact_mobile { 8.0 } else if is_mobile { 12.0 } else if scr.xl { 24.0 } else { 16.0 })
-        .gap(if compact_mobile { 5.0 } else if is_mobile { 7.0 } else if scr.xl { 12.0 } else { 9.0 })
+        .key("gal-right-controls")
+        .pr(if compact_mobile {
+            8.0
+        } else if is_mobile || compact_xl {
+            12.0
+        } else if scr.xl {
+            24.0
+        } else {
+            16.0
+        })
+        .gap(if compact_mobile {
+            5.0
+        } else if is_mobile || compact_xl {
+            7.0
+        } else if scr.xl {
+            12.0
+        } else {
+            9.0
+        })
         .center_y();
     if show_search {
         right_controls = right_controls.child(search_box);
@@ -526,12 +594,38 @@ pub fn render_drawer_controls(s: &GalleryState, cx: &UiCtx) -> El {
         DensityProfile::IdeDense => "IdeDense",
     };
 
+    let mode_val = match s.top_mode {
+        TopNavMode::Design => "design",
+        TopNavMode::Components => "components",
+        TopNavMode::Desktop => "desktop",
+    };
+
     col()
         .w_full()
         .px(16.0)
         .py(12.0)
         .gap(12.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
+        .child(
+            Segmented::new(
+                "gal-drawer-mode-seg",
+                vec![
+                    SegmentedOption::new("design", shell_loc.nav_design),
+                    SegmentedOption::new("components", shell_loc.nav_components),
+                    SegmentedOption::new("desktop", shell_loc.nav_desktop),
+                ],
+                mode_val,
+            )
+            .block(true)
+            .on_change(|st: &mut GalleryState, val, _| {
+                st.top_mode = match val {
+                    "design" => TopNavMode::Design,
+                    "desktop" => TopNavMode::Desktop,
+                    _ => TopNavMode::Components,
+                };
+            })
+            .build(cx),
+        )
         .child(
             Input::new("gal-drawer-search", &s.search)
                 .size(ComponentSize::Middle)
@@ -547,6 +641,8 @@ pub fn render_drawer_controls(s: &GalleryState, cx: &UiCtx) -> El {
                     }
                     if let Some(comp) = ALL_COMPONENTS.iter().find(|c| c.matches_query(&q)) {
                         st.open_doc(comp.slug);
+                    } else if let Some(desk) = DESKTOP_SUITES.iter().find(|c| c.matches_query(&q)) {
+                        st.open_desktop(desk.slug);
                     } else if let Some(&(slug, _, _)) = SPEC_PAGES
                         .iter()
                         .find(|&&(sl, zh, desc)| sl.contains(&q) || zh.contains(&q) || desc.to_ascii_lowercase().contains(&q))
