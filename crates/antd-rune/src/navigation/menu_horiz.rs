@@ -5,13 +5,14 @@ use std::collections::HashMap;
 use rune::{BoolHandler, Color, Cursor, El, TxHandler, el, row, text};
 use rune_headless::StrHandler;
 
-use super::menu_model::{MenuItem, MenuTriggerAction, MenuUiState};
+use super::menu_model::{MenuItem, MenuPart, MenuTriggerAction, MenuUiState};
 use super::menu_popup::{
     OVERFLOW_SUBMENU_KEY, PopupMenuCtx, attach_popup_trigger, menu_hover_anim, push_submenu_popups,
     toggle_key_in_selected,
 };
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 
 pub(crate) struct HorizBuildCfg<'a> {
@@ -35,6 +36,7 @@ pub(crate) struct HorizBuildCfg<'a> {
     pub(crate) on_select: &'a Option<StrHandler>,
     pub(crate) on_click: &'a Option<StrHandler>,
     pub(crate) on_open_change: &'a Option<StrHandler>,
+    pub(crate) parts: &'a PartModifiers<MenuPart>,
     pub(crate) ctx: PopupMenuCtx,
 }
 
@@ -131,6 +133,7 @@ pub(crate) fn build_horizontal(cfg: &HorizBuildCfg<'_>, cx: &UiCtx) -> El {
         if theme.motion {
             pill = pill.animated_changes();
         }
+        pill = cfg.parts.apply_part(MenuPart::Indicator, pill, theme);
         r = r.child(pill);
     }
 
@@ -238,21 +241,30 @@ fn build_horiz_item(
         }
         tab = tab.child(ic_b.build(cx));
     }
-    let mut lbl = text(item.label.clone()).font(theme.font_base()).color(fg);
-    if let Some(hc) = hover_fg {
-        lbl = lbl.group_color(hc);
-    }
+    let lbl = if let Some(ref slot) = item.label_slot {
+        slot.render_styled(cx, theme.font_base(), fg)
+    } else {
+        let mut t = text(item.label.clone()).font(theme.font_base()).color(fg);
+        if let Some(hc) = hover_fg {
+            t = t.group_color(hc);
+        }
+        t
+    };
     tab = tab.child(lbl);
 
     if item.disabled {
-        return tab.disabled(true).cursor(Cursor::NotAllowed);
+        return cfg.parts.apply_part(
+            if has_children { MenuPart::SubMenuTitle } else { MenuPart::Item },
+            tab.disabled(true).cursor(Cursor::NotAllowed),
+            theme,
+        );
     }
     tab = tab
         .hover_group_pointer()
         .cursor(Cursor::Pointer)
         .focus_ring(3.0, 1.0, theme.primary.border);
 
-    if has_children {
+    let built = if has_children {
         attach_popup_trigger(
             cx,
             tab,
@@ -310,7 +322,12 @@ fn build_horiz_item(
                 h(s, &k, tx);
             }
         }))
-    }
+    };
+    cfg.parts.apply_part(
+        if has_children { MenuPart::SubMenuTitle } else { MenuPart::Item },
+        built,
+        theme,
+    )
 }
 
 fn build_light_ink_bar(

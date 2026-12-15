@@ -1,11 +1,32 @@
 //! Ant Design `@rc-component/pagination` windowing tokens and page/ellipsis cell rendering.
 
+use std::rc::Rc;
+
 use rune::{Color, Cursor, Curve, Easing, El, TextStyle, el, text};
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 
 use super::PageChangeHandler;
+
+/// Semantic part identifiers for `Pagination` styling overrides via `PartModifiers<PaginationPart>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PaginationPart {
+    Root,
+    PrevButton,
+    NextButton,
+    PageItem,
+    ActivePageItem,
+    JumpPrev,
+    JumpNext,
+    Total,
+    SizeChanger,
+    QuickJumper,
+}
+
+/// Custom element wrapper/renderer for page/jump items (`Pagination::item_render`).
+pub type ItemRenderFn = Rc<dyn Fn(usize, PageToken, El, &UiCtx) -> El>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageToken {
@@ -122,6 +143,8 @@ pub(super) struct PagerWindowCfg<'a> {
     pub active_font: TextStyle,
     pub prev_jump_label: Option<&'a str>,
     pub next_jump_label: Option<&'a str>,
+    pub item_render: Option<&'a ItemRenderFn>,
+    pub parts: &'a PartModifiers<PaginationPart>,
     pub emit_page: &'a PageChangeHandler,
 }
 
@@ -241,6 +264,18 @@ pub(super) fn append_pager_window(mut bar: El, cfg: &PagerWindowCfg<'_>, cx: &Ui
                         .disabled(true)
                         .cursor(Cursor::NotAllowed);
                 }
+                if let Some(ir) = cfg.item_render {
+                    cell = ir(p, PageToken::Page(p), cell, cx);
+                }
+                cell = cfg.parts.apply_part(
+                    if active {
+                        PaginationPart::ActivePageItem
+                    } else {
+                        PaginationPart::PageItem
+                    },
+                    cell,
+                    theme,
+                );
                 bar = bar.child(cell);
             }
             PageToken::JumpPrev | PageToken::JumpNext => {
@@ -319,6 +354,18 @@ pub(super) fn append_pager_window(mut bar: El, cfg: &PagerWindowCfg<'_>, cx: &Ui
                 } else {
                     cell = cell.disabled(true).cursor(Cursor::NotAllowed);
                 }
+                if let Some(ir) = cfg.item_render {
+                    cell = ir(target, entry.token, cell, cx);
+                }
+                cell = cfg.parts.apply_part(
+                    if is_prev {
+                        PaginationPart::JumpPrev
+                    } else {
+                        PaginationPart::JumpNext
+                    },
+                    cell,
+                    theme,
+                );
                 bar = bar.child(cell);
             }
         }

@@ -11,6 +11,8 @@
 //!   tracks target positions in real time (zero view rebuilds while staying inside the same section)
 //!   and smoothly slides the active ink bar as sections cross the threshold.
 
+use std::rc::Rc;
+
 use rune::{Anim, Curve, Cursor, Easing, El, ScrollGlide, ScrollPos, Spring, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
@@ -19,7 +21,18 @@ use super::anchor_spy::{
     register_target_owner, sync_links_in_store,
 };
 use crate::context::UiCtx;
+use crate::primitives::{PartModifiers, Slot};
 use crate::theme::AntTheme;
+
+/// Semantic part identifiers for `Anchor` styling overrides via [`PartModifiers<AnchorPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AnchorPart {
+    Root,
+    Rail,
+    Ink,
+    Link,
+    Title,
+}
 
 /// Smooth critically-damped glide spring (~450ms visual settle, matching Ant Design `scrollTo`).
 const ANCHOR_SCROLL_SPRING: Spring = Spring::new(0.36, 0.0);
@@ -37,19 +50,27 @@ pub enum AnchorDirection {
 #[derive(Clone)]
 pub struct AnchorLink {
     pub key: String,
-    pub title: String,
+    pub title: Slot,
     pub target_key: String,
+    pub target_offset: Option<f32>,
     pub children: Vec<AnchorLink>,
 }
 
 impl AnchorLink {
-    pub fn new(key: impl Into<String>, title: impl Into<String>, target_key: impl Into<String>) -> Self {
+    pub fn new(key: impl Into<String>, title: impl Into<Slot>, target_key: impl Into<String>) -> Self {
         Self {
             key: key.into(),
             title: title.into(),
             target_key: target_key.into(),
+            target_offset: None,
             children: Vec::new(),
         }
+    }
+
+    /// Overrides the scroll & scroll-spy threshold offset for this individual link (`targetOffset-per-link`).
+    pub fn target_offset(mut self, offset: f32) -> Self {
+        self.target_offset = Some(offset.max(0.0));
+        self
     }
 
     pub fn children(mut self, children: Vec<AnchorLink>) -> Self {
@@ -58,8 +79,9 @@ impl AnchorLink {
     }
 }
 
-/// Sticky or static outline indicator (`Anchor`) with smooth glide scroll, sliding ink bar, and
-/// two-way scroll-spy support backed by [`crate::WidgetStore`].
+/// Sticky or static outline indicator (`Anchor`) with smooth glide scroll, sliding ink bar,
+/// per-link `targetOffset`, `getCurrentAnchor`, `PartModifiers<AnchorPart>`, and two-way scroll-spy
+/// support backed by [`crate::WidgetStore`].
 pub struct Anchor {
     key: String,
     active_key: String,
@@ -70,6 +92,8 @@ pub struct Anchor {
     target_offset: Option<f32>,
     bounds: f32,
     items: Vec<AnchorLink>,
+    get_current_anchor: Option<Rc<dyn Fn(&str) -> String>>,
+    parts: PartModifiers<AnchorPart>,
     on_click: Option<StrHandler>,
     on_change: Option<StrHandler>,
 }
@@ -86,6 +110,8 @@ impl Anchor {
             target_offset: None,
             bounds: 5.0,
             items,
+            get_current_anchor: None,
+            parts: PartModifiers::default(),
             on_click: None,
             on_change: None,
         }
@@ -125,6 +151,18 @@ impl Anchor {
     /// Bounding tolerance area of anchor in points (official Ant Design default: `5.0`).
     pub fn bounds(mut self, bounds: f32) -> Self {
         self.bounds = bounds.max(0.0);
+        self
+    }
+
+    /// Custom active anchor highlight override (`getCurrentAnchor(active_link) -> override_key`).
+    pub fn get_current_anchor(mut self, f: impl Fn(&str) -> String + 'static) -> Self {
+        self.get_current_anchor = Some(Rc::new(f));
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<AnchorPart>`].
+    pub fn parts(mut self, parts: PartModifiers<AnchorPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -258,7 +296,7 @@ impl Anchor {
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let eff_offset = self.effective_target_offset();
-        let active_key = Self::sync_links(
+        let spy_active = Self::sync_links(
             cx,
             self.key.clone(),
             &self.active_key,
@@ -266,28 +304,42 @@ impl Anchor {
             eff_offset,
             self.bounds,
         );
+        let active_key = if let Some(ref getter) = self.get_current_anchor {
+            let over = getter(&spy_active);
+            if over.is_empty() {
+                spy_active
+            } else {
+                over
+            }
+        } else {
+            spy_active
+        };
         let show_ink = self.affix || self.show_ink_in_fixed;
 
         if self.direction == AnchorDirection::Horizontal {
+            let rail = self.parts.apply_part(
+                AnchorPart::Rail,
+                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
+                    .h(1.0)
+                    .fill(theme.color_split)
+                    .inert(),
+                theme,
+            );
             let mut r = row()
                 .key(self.key.clone())
                 .role("navigation")
                 .label("Anchor")
                 .w_full()
                 .gap(theme.padding)
-                .child(
-                    el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                        .h(1.0)
-                        .fill(theme.color_split)
-                        .inert(),
-                );
+                .child(rail);
 
             for item in &self.items {
                 let active = item.key == active_key;
-                let a11y_label = if item.title.trim().is_empty() {
+                let plain_title = item.title.search_text().unwrap_or("").trim().to_owned();
+                let a11y_label = if plain_title.is_empty() {
                     item.key.clone()
                 } else {
-                    item.title.clone()
+                    plain_title
                 };
                 let fg = if active {
                     theme.primary.base
@@ -295,11 +347,16 @@ impl Anchor {
                     theme.color_text
                 };
 
-                let mut label_el = text(item.title.clone()).font(theme.font_base()).color(fg);
-                if !active {
-                    label_el = label_el.group_color(theme.primary.hover);
-                }
+                let label_el = item.title.render_text_with(cx, |txt, _| {
+                    let mut t = text(txt).font(theme.font_base()).color(fg);
+                    if !active {
+                        t = t.group_color(theme.primary.hover);
+                    }
+                    t
+                });
+                let label_el = self.parts.apply_part(AnchorPart::Title, label_el, theme);
 
+                let link_off = item.target_offset.unwrap_or(eff_offset);
                 let mut link = el()
                     .key(format!("{}/{}", self.key, item.key))
                     .role("link")
@@ -311,7 +368,7 @@ impl Anchor {
                     .focusable(true)
                     .keyboard_focus_only()
                     .focus_ring(2.0, 1.0, theme.primary.border)
-                    .on_press(self.press_handler(cx, &item.key, &item.target_key, eff_offset))
+                    .on_press(self.press_handler(cx, &item.key, &item.target_key, link_off))
                     .child(label_el);
 
                 if active && show_ink {
@@ -331,10 +388,14 @@ impl Anchor {
                     if theme.motion {
                         ink = ink.animated_changes();
                     }
+                    ink = self.parts.apply_part(AnchorPart::Ink, ink, theme);
                     link = link.child(ink);
                 }
+                link = self.parts.apply_part(AnchorPart::Link, link, theme);
                 r = r.child(link);
             }
+            let r = self.parts.apply_part(AnchorPart::Root, r, theme);
+            let r = self.parts.apply_root(r, theme);
             return if self.affix {
                 r.sticky_top(self.offset_top)
             } else {
@@ -350,16 +411,21 @@ impl Anchor {
             .w_full()
             .gap(0.0);
         if show_ink {
-            list = list.child(
+            let rail = self.parts.apply_part(
+                AnchorPart::Rail,
                 el().pin(Some(0.0), Some(0.0), None, Some(0.0))
                     .w(2.0)
                     .fill(theme.color_split)
                     .inert(),
+                theme,
             );
+            list = list.child(rail);
         }
         for item in &self.items {
             list = list.child(self.render_link(cx, item, 0, &active_key, show_ink, eff_offset, theme));
         }
+        let list = self.parts.apply_part(AnchorPart::Root, list, theme);
+        let list = self.parts.apply_root(list, theme);
         if self.affix {
             list.sticky_top(self.offset_top)
         } else {
@@ -415,10 +481,11 @@ impl Anchor {
         theme: &AntTheme,
     ) -> El {
         let active = item.key == active_key;
-        let a11y_label = if item.title.trim().is_empty() {
+        let plain_title = item.title.search_text().unwrap_or("").trim().to_owned();
+        let a11y_label = if plain_title.is_empty() {
             item.key.clone()
         } else {
-            item.title.clone()
+            plain_title
         };
 
         let pad_block = if depth == 0 {
@@ -435,14 +502,16 @@ impl Anchor {
             theme.color_text_secondary
         };
 
-        let mut label_el = text(item.title.clone())
-            .truncate()
-            .font(theme.font_base())
-            .color(fg);
-        if !active {
-            label_el = label_el.group_color(theme.primary.hover);
-        }
+        let label_el = item.title.render_text_with(cx, |txt, _| {
+            let mut t = text(txt).truncate().font(theme.font_base()).color(fg);
+            if !active {
+                t = t.group_color(theme.primary.hover);
+            }
+            t
+        });
+        let label_el = self.parts.apply_part(AnchorPart::Title, label_el, theme);
 
+        let link_off = item.target_offset.unwrap_or(eff_offset);
         let mut link = row()
             .key(format!("{}/{}", self.key, item.key))
             .role("link")
@@ -456,7 +525,7 @@ impl Anchor {
             .focusable(true)
             .keyboard_focus_only()
             .focus_ring(2.0, 1.0, theme.primary.border)
-            .on_press(self.press_handler(cx, &item.key, &item.target_key, eff_offset))
+            .on_press(self.press_handler(cx, &item.key, &item.target_key, link_off))
             .child(label_el);
 
         if active && show_ink {
@@ -476,8 +545,10 @@ impl Anchor {
             if theme.motion {
                 ink = ink.animated_changes();
             }
+            ink = self.parts.apply_part(AnchorPart::Ink, ink, theme);
             link = link.child(ink);
         }
+        link = self.parts.apply_part(AnchorPart::Link, link, theme);
 
         if item.children.is_empty() {
             link

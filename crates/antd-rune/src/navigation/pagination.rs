@@ -16,10 +16,11 @@ use pagination_parts::{
 };
 use pagination_select::build_size_changer;
 use pagination_tokens::{PagerWindowCfg, append_pager_window};
-pub use pagination_tokens::{PageToken, compute_page_tokens};
+pub use pagination_tokens::{ItemRenderFn, PageToken, PaginationPart, compute_page_tokens};
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::{PartModifiers, Slot};
 use crate::types::ComponentSize;
 
 /// Callback invoked when the page index changes: `(state, new_page_1_based, tx)`.
@@ -77,6 +78,9 @@ pub struct Pagination {
     prev_jump_label: Option<String>,
     next_jump_label: Option<String>,
     custom_size_changer: Option<El>,
+    item_render: Option<ItemRenderFn>,
+    show_total_slot: Option<Slot>,
+    parts: PartModifiers<PaginationPart>,
     on_change: Option<PageChangeHandler>,
     on_page_size_change: Option<PageSizeChangeHandler>,
 }
@@ -115,6 +119,9 @@ impl Pagination {
             prev_jump_label: None,
             next_jump_label: None,
             custom_size_changer: None,
+            item_render: None,
+            show_total_slot: None,
+            parts: PartModifiers::default(),
             on_change: None,
             on_page_size_change: None,
         }
@@ -283,6 +290,27 @@ impl Pagination {
         self
     }
 
+    /// Customizes rendered page / jump items (`itemRender(page, token, original_el, cx)`).
+    pub fn item_render(
+        mut self,
+        f: impl Fn(usize, PageToken, El, &UiCtx) -> El + 'static,
+    ) -> Self {
+        self.item_render = Some(Rc::new(f));
+        self
+    }
+
+    /// Custom [`Slot`] for rendering total item summary.
+    pub fn show_total_slot(mut self, slot: impl Into<Slot>) -> Self {
+        self.show_total_slot = Some(slot.into());
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<PaginationPart>`].
+    pub fn parts(mut self, parts: PartModifiers<PaginationPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, usize, &mut Tx) + 'static) -> Self {
         self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, p, tx| {
             f(s.downcast::<S>(), p, tx);
@@ -414,8 +442,20 @@ impl Pagination {
                 self.show_total_locale
                     .then(|| pg_loc.format_total(self.total))
             });
-        if let Some(summary) = total_summary {
-            bar = bar.child(
+        if let Some(total_slot) = self.show_total_slot {
+            let total_fg = if self.disabled {
+                theme.color_text_disabled
+            } else {
+                theme.color_text
+            };
+            bar = bar.child(self.parts.apply_part(
+                PaginationPart::Total,
+                total_slot.render_styled(cx, font, total_fg),
+                theme,
+            ));
+        } else if let Some(summary) = total_summary {
+            bar = bar.child(self.parts.apply_part(
+                PaginationPart::Total,
                 text(summary)
                     .font(font)
                     .color(if self.disabled {
@@ -424,7 +464,8 @@ impl Pagination {
                         theme.color_text
                     })
                     .selectable(true),
-            );
+                theme,
+            ));
         }
 
         let prev_disabled = self.disabled || !has_data || current <= 1;
@@ -487,13 +528,17 @@ impl Pagination {
 
         let prev_a11y = self.prev_text.as_deref().unwrap_or(&pg_loc.prev_page);
         let next_a11y = self.next_text.as_deref().unwrap_or(&pg_loc.next_page);
-        bar = bar.child(make_nav_btn(
-            "prev",
-            &crate::icons::LEFT,
-            self.prev_text.as_deref(),
-            current.saturating_sub(1).max(1),
-            prev_disabled,
-            prev_a11y,
+        bar = bar.child(self.parts.apply_part(
+            PaginationPart::PrevButton,
+            make_nav_btn(
+                "prev",
+                &crate::icons::LEFT,
+                self.prev_text.as_deref(),
+                current.saturating_sub(1).max(1),
+                prev_disabled,
+                prev_a11y,
+            ),
+            theme,
         ));
 
         if self.simple {
@@ -526,18 +571,24 @@ impl Pagination {
                 active_font,
                 prev_jump_label: self.prev_jump_label.as_deref(),
                 next_jump_label: self.next_jump_label.as_deref(),
+                item_render: self.item_render.as_ref(),
+                parts: &self.parts,
                 emit_page: &emit_page,
             };
             bar = append_pager_window(bar, &win_cfg, cx);
         }
 
-        bar = bar.child(make_nav_btn(
-            "next",
-            &crate::icons::RIGHT,
-            self.next_text.as_deref(),
-            (current + 1).min(total_pages),
-            next_disabled,
-            next_a11y,
+        bar = bar.child(self.parts.apply_part(
+            PaginationPart::NextButton,
+            make_nav_btn(
+                "next",
+                &crate::icons::RIGHT,
+                self.next_text.as_deref(),
+                (current + 1).min(total_pages),
+                next_disabled,
+                next_a11y,
+            ),
+            theme,
         ));
 
         let eff_size_changer = !self.simple
@@ -578,7 +629,11 @@ impl Pagination {
                         self.on_change.clone(),
                     ),
                 };
-                options_row = options_row.child(changer_el);
+                options_row = options_row.child(self.parts.apply_part(
+                    PaginationPart::SizeChanger,
+                    changer_el,
+                    theme,
+                ));
             }
             if eff_quick_jumper {
                 let prefix = self
@@ -596,27 +651,32 @@ impl Pagination {
                 } else {
                     None
                 };
-                options_row = options_row.child(build_quick_jumper(
-                    cx,
-                    &self.key,
-                    &ui_snap,
-                    current,
-                    page_size,
-                    self.total,
-                    total_pages,
-                    size,
-                    item_sz,
-                    item_gap,
-                    prefix,
-                    suffix,
-                    go_button,
-                    self.disabled,
-                    emit_page,
+                options_row = options_row.child(self.parts.apply_part(
+                    PaginationPart::QuickJumper,
+                    build_quick_jumper(
+                        cx,
+                        &self.key,
+                        &ui_snap,
+                        current,
+                        page_size,
+                        self.total,
+                        total_pages,
+                        size,
+                        item_sz,
+                        item_gap,
+                        prefix,
+                        suffix,
+                        go_button,
+                        self.disabled,
+                        emit_page,
+                    ),
+                    theme,
                 ));
             }
             bar = bar.child(options_row);
         }
 
-        bar
+        let bar = self.parts.apply_part(PaginationPart::Root, bar, theme);
+        self.parts.apply_root(bar, theme)
     }
 }

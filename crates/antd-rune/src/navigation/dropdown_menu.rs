@@ -6,11 +6,12 @@ use std::time::Duration;
 use rune::{Align, BoolHandler, El, PointerEvent, PointerHandler, Side, StateAccess, Transition, Tx, el};
 use rune_headless::StrHandler;
 
-use super::dropdown::{DropdownItem, DropdownOpenSource, DropdownTrigger};
+use super::dropdown::{DropdownItem, DropdownOpenSource, DropdownPart, DropdownPopupRenderFn, DropdownTrigger};
 use super::dropdown_popup::{
     build_arrow, build_menu_card, build_menu_list, slide_transition, wrap_hover_bridge,
 };
 use crate::context::UiCtx;
+use crate::primitives::PartModifiers;
 use crate::store::WidgetStore;
 use crate::types::Placement;
 
@@ -63,6 +64,8 @@ pub(crate) struct DropdownRenderSpec {
     pub(crate) mouse_enter_delay: f32,
     pub(crate) mouse_leave_delay: f32,
     pub(crate) popup_footer: Option<El>,
+    pub(crate) popup_render: Option<DropdownPopupRenderFn>,
+    pub(crate) parts: PartModifiers<DropdownPart>,
     pub(crate) on_close: Option<rune::TxHandler>,
     pub(crate) on_open_change: Option<OpenChangeHandler>,
     pub(crate) on_select: Option<StrHandler>,
@@ -335,6 +338,7 @@ pub(crate) fn render_dropdown(spec: DropdownRenderSpec, cx: &UiCtx) -> El {
             spec.mouse_leave_delay,
             &spec.on_select,
             &close_from_menu,
+            &spec.parts,
             &mut active_sub_out,
         );
 
@@ -349,14 +353,23 @@ pub(crate) fn render_dropdown(spec: DropdownRenderSpec, cx: &UiCtx) -> El {
                         .child(footer),
                 );
         }
+        card = spec.parts.apply_part(DropdownPart::Popup, card, theme);
+        if let Some(ref render_fn) = spec.popup_render {
+            card = render_fn(card, cx);
+        }
         if spec.arrow && ctx_anchor_pt.is_none() {
-            card = card.child(build_arrow(
-                side,
-                align,
-                spec.arrow_point_at_center,
-                rt_snap.trigger_size,
+            let arrow = spec.parts.apply_part(
+                DropdownPart::Arrow,
+                build_arrow(
+                    side,
+                    align,
+                    spec.arrow_point_at_center,
+                    rt_snap.trigger_size,
+                    theme,
+                ),
                 theme,
-            ));
+            );
+            card = card.child(arrow);
         }
         if can_self_close {
             card = card.on_escape_handler(close_from_trigger);
@@ -424,9 +437,14 @@ pub(crate) fn render_dropdown(spec: DropdownRenderSpec, cx: &UiCtx) -> El {
                 spec.mouse_leave_delay,
                 &spec.on_select,
                 &close_from_menu,
+                &spec.parts,
                 &mut nested,
             );
-            let sub_card = build_menu_card(format!("{}/submenu-{sub_key}", spec.key), sub_list, theme);
+            let sub_card = spec.parts.apply_part(
+                DropdownPart::Popup,
+                build_menu_card(format!("{}/submenu-{sub_key}", spec.key), sub_list, theme),
+                theme,
+            );
 
             let row_key = format!("{}/sub-row-{sub_key}", spec.key);
             let store_s = store.clone();
@@ -490,5 +508,7 @@ pub(crate) fn render_dropdown(spec: DropdownRenderSpec, cx: &UiCtx) -> El {
         }
     }
 
-    trigger
+    let trigger = spec.parts.apply_part(DropdownPart::Trigger, trigger, theme);
+    let trigger = spec.parts.apply_part(DropdownPart::Root, trigger, theme);
+    spec.parts.apply_root(trigger, theme)
 }

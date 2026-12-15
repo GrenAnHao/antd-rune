@@ -507,7 +507,8 @@ pub fn doc_menu(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             ApiRow::new("trigger_sub_menu_action", "SubMenu 展开/关闭的触发行为", "MenuTriggerAction (Hover | Click)", "Hover"),
             ApiRow::new("tooltip", "inline 折叠时叶子项的悬浮提示配置", "MenuTooltip (Auto | Disabled | Placement)", "Auto"),
             ApiRow::new("build_with_layer", "启用浮动子菜单、级联弹出层、溢出与折叠提示", "Fn(&AntTheme, &mut OverlayLayer) -> El", "-"),
-            ApiRow::new("MenuItem::theme / href / title / dashed", "子菜单独立主题、链接、折叠提示与虚线分割线", "Builder", "-"),
+            ApiRow::new("MenuItem::theme / href / title / dashed / label_slot", "子菜单独立主题、链接、提示、虚线与自定义 Slot", "Builder", "-"),
+            ApiRow::new("parts", "语义化结构样式覆盖", "PartModifiers<MenuPart>", "Default"),
         ],
         vec![
             TokenRow::new("itemHeight", "垂直/内嵌菜单项高度 (menu_item_height)", "f32", "40.0 / 32.0(Compact)"),

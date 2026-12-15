@@ -2,8 +2,20 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, Slot};
 use crate::types::{Placement, PresetColor};
+
+/// Semantic part identifiers for `Menu` styling overrides via `PartModifiers<MenuPart>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum MenuPart {
+    Root,
+    Item,
+    SubMenuTitle,
+    GroupTitle,
+    Popup,
+    Indicator,
+    Divider,
+}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MenuUiState {
@@ -57,6 +69,7 @@ pub enum MenuTooltip {
 pub struct MenuItem {
     pub key: String,
     pub label: String,
+    pub label_slot: Option<Slot>,
     pub sub_label: Option<String>,
     pub extra: Option<String>,
     pub title: Option<String>,
@@ -75,10 +88,14 @@ pub struct MenuItem {
 }
 
 impl MenuItem {
-    pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn new(key: impl Into<String>, label: impl Into<Slot>) -> Self {
+        let slot = label.into();
+        let plain = slot.search_text().unwrap_or("").to_owned();
+        let label_slot = (!matches!(slot, Slot::Text(_))).then_some(slot);
         Self {
             key: key.into(),
-            label: label.into(),
+            label: plain,
+            label_slot,
             sub_label: None,
             extra: None,
             title: None,
@@ -97,19 +114,29 @@ impl MenuItem {
         }
     }
 
-    pub fn submenu(key: impl Into<String>, label: impl Into<String>, children: Vec<MenuItem>) -> Self {
+    pub fn submenu(key: impl Into<String>, label: impl Into<Slot>, children: Vec<MenuItem>) -> Self {
         Self {
             children,
             ..Self::new(key, label)
         }
     }
 
-    pub fn group(key: impl Into<String>, label: impl Into<String>, children: Vec<MenuItem>) -> Self {
+    pub fn group(key: impl Into<String>, label: impl Into<Slot>, children: Vec<MenuItem>) -> Self {
         Self {
             children,
             is_group: true,
             ..Self::new(key, label)
         }
+    }
+
+    /// Sets a custom [`Slot`] renderer for this menu item's label.
+    pub fn label_slot(mut self, slot: impl Into<Slot>) -> Self {
+        let s = slot.into();
+        if let Some(txt) = s.search_text() {
+            self.label = txt.to_owned();
+        }
+        self.label_slot = Some(s);
+        self
     }
 
     pub fn divider(key: impl Into<String>) -> Self {

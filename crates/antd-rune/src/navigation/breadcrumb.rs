@@ -1,4 +1,7 @@
-//! Ant Design `Breadcrumb` (`Navigation`).
+//! Ant Design v6 `Breadcrumb` (`Navigation`) with `:param` route template substitution (`withParams`),
+//! custom `Slot` titles and separators, per-item dropdown menus, and `PartModifiers<BreadcrumbPart>`.
+
+use std::collections::HashMap;
 
 use rune::{Cursor, El, Tx, row, text};
 use rune_headless::{Acts, StrHandler};
@@ -6,25 +9,69 @@ use rune_headless::{Acts, StrHandler};
 use super::dropdown::{Dropdown, DropdownItem, DropdownTrigger};
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers, Slot};
 
-/// One item in a `Breadcrumb`, optionally carrying an icon, custom separator, or dropdown menu.
+/// Semantic part identifiers for `Breadcrumb` styling overrides via [`PartModifiers<BreadcrumbPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BreadcrumbPart {
+    Root,
+    Item,
+    Link,
+    Separator,
+    DropdownTrigger,
+}
+
+fn substitute_params(template: &str, params: &HashMap<String, String>) -> String {
+    if params.is_empty() || !template.contains(':') {
+        return template.to_owned();
+    }
+    let bytes = template.as_bytes();
+    let mut out = String::with_capacity(template.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b':' {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len()
+                && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_')
+            {
+                end += 1;
+            }
+            if end > start {
+                let name = &template[start..end];
+                if let Some(val) = params.get(name) {
+                    out.push_str(val);
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        let ch = template[i..].chars().next().unwrap_or('\0');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// One item in a `Breadcrumb`, optionally carrying an icon, custom separator slot, or dropdown menu.
 pub struct BreadcrumbItem {
-    pub title: String,
+    pub title: Slot,
     pub icon: Option<IconSource>,
     key: Option<String>,
-    separator: Option<String>,
+    href: Option<String>,
+    separator: Option<Slot>,
     menu_items: Vec<DropdownItem>,
     on_menu_select: Option<StrHandler>,
     acts: Acts,
 }
 
 impl BreadcrumbItem {
-    pub fn new(title: impl Into<String>) -> Self {
+    pub fn new(title: impl Into<Slot>) -> Self {
         Self {
             title: title.into(),
             icon: None,
             key: None,
+            href: None,
             separator: None,
             menu_items: Vec::new(),
             on_menu_select: None,
@@ -37,13 +84,19 @@ impl BreadcrumbItem {
         self
     }
 
+    /// Optional route/link metadata (`href`, participates in `:param` template substitution).
+    pub fn href(mut self, href: impl Into<String>) -> Self {
+        self.href = Some(href.into());
+        self
+    }
+
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
         self
     }
 
-    /// Custom separator rendered immediately after this item (Ant Design `separator-component.tsx`).
-    pub fn separator(mut self, sep: impl Into<String>) -> Self {
+    /// Custom separator [`Slot`] rendered immediately after this item (`separator-component.tsx`).
+    pub fn separator(mut self, sep: impl Into<Slot>) -> Self {
         self.separator = Some(sep.into());
         self
     }
@@ -73,20 +126,24 @@ impl BreadcrumbItem {
     }
 }
 
-/// Hierarchical navigation path (`Home / List / Detail`) with optional icons, per-item separators,
-/// and anchored dropdown menus.
+/// Hierarchical navigation path (`Home / List / Detail`) with `:param` substitution, icons,
+/// custom separator slots, anchored dropdown menus, and `PartModifiers<BreadcrumbPart>`.
 pub struct Breadcrumb {
     key: Option<String>,
-    separator: String,
+    separator: Slot,
+    params: HashMap<String, String>,
     items: Vec<BreadcrumbItem>,
+    parts: PartModifiers<BreadcrumbPart>,
 }
 
 impl Breadcrumb {
     pub fn new() -> Self {
         Self {
             key: None,
-            separator: "/".into(),
+            separator: Slot::text("/"),
+            params: HashMap::new(),
             items: Vec::new(),
+            parts: PartModifiers::default(),
         }
     }
 
@@ -95,8 +152,34 @@ impl Breadcrumb {
         self
     }
 
-    pub fn separator(mut self, sep: impl Into<String>) -> Self {
+    /// Sets global separator as text or custom [`Slot`].
+    pub fn separator(mut self, sep: impl Into<Slot>) -> Self {
         self.separator = sep.into();
+        self
+    }
+
+    /// Route template parameter map (`withParams`, e.g. `[("id", "1")]` replacing `:id`).
+    pub fn params<K, V, I>(mut self, params: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (k, v) in params {
+            self.params.insert(k.into(), v.into());
+        }
+        self
+    }
+
+    /// Inserts one route template parameter (`:key -> value`).
+    pub fn param(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.params.insert(key.into(), value.into());
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<BreadcrumbPart>`].
+    pub fn parts(mut self, parts: PartModifiers<BreadcrumbPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -130,17 +213,23 @@ impl Breadcrumb {
         for (idx, item) in self.items.into_iter().enumerate() {
             let is_last = idx + 1 == count;
             let has_menu = !item.menu_items.is_empty();
-            let clickable = has_menu || (!is_last && !item.acts.is_empty());
+            let has_href = item.href.as_ref().is_some_and(|h| !h.is_empty());
+            let clickable = has_menu || (!is_last && (!item.acts.is_empty() || has_href));
             let fg = if is_last {
                 theme.color_text
             } else {
                 theme.color_text_tertiary
             };
 
-            let a11y_label = if item.title.trim().is_empty() {
+            let resolved_title = match &item.title {
+                Slot::Text(raw) => Slot::text(substitute_params(raw, &self.params)),
+                _ => item.title.clone(),
+            };
+            let plain_title = resolved_title.search_text().unwrap_or("").trim().to_owned();
+            let a11y_label = if plain_title.is_empty() {
                 format!("Breadcrumb {}", idx + 1)
             } else {
-                item.title.clone()
+                plain_title
             };
 
             let mut node = row()
@@ -161,11 +250,18 @@ impl Breadcrumb {
                 }
                 node = node.child(ic_b.build(cx));
             }
-            if !item.title.is_empty() {
-                let mut lbl = text(item.title).font(theme.font_base()).color(fg);
-                if clickable {
-                    lbl = lbl.group_color(theme.color_text);
-                }
+            let title_non_empty = match &resolved_title {
+                Slot::Text(t) => !t.is_empty(),
+                _ => true,
+            };
+            if title_non_empty {
+                let lbl = resolved_title.render_text_with(cx, |txt, _| {
+                    let mut t = text(txt).font(theme.font_base()).color(fg);
+                    if clickable {
+                        t = t.group_color(theme.color_text);
+                    }
+                    t
+                });
                 node = node.child(lbl);
             }
             if has_menu {
@@ -192,10 +288,16 @@ impl Breadcrumb {
                 if !has_menu {
                     node = item.acts.apply(node, true);
                 }
+                node = self.parts.apply_part(BreadcrumbPart::Link, node, theme);
+            } else {
+                node = self.parts.apply_part(BreadcrumbPart::Item, node, theme);
             }
 
             if has_menu {
-                let mut dd = Dropdown::new(format!("{bc_key}/dd-{idx}"), node, item.menu_items)
+                let trig = self
+                    .parts
+                    .apply_part(BreadcrumbPart::DropdownTrigger, node, theme);
+                let mut dd = Dropdown::new(format!("{bc_key}/dd-{idx}"), trig, item.menu_items)
                     .triggers([DropdownTrigger::Hover, DropdownTrigger::Click]);
                 if let Some(sel_h) = item.on_menu_select {
                     dd = dd.on_select_raw(sel_h);
@@ -206,20 +308,18 @@ impl Breadcrumb {
             children.push(node);
 
             if !is_last {
-                let sep_str = item.separator.unwrap_or_else(|| self.separator.clone());
-                children.push(
-                    row()
-                        .h(item_h)
-                        .center_y()
-                        .child(
-                            text(sep_str)
-                                .font(theme.font_base())
-                                .color(theme.color_text_tertiary),
-                        ),
+                let sep_slot = item.separator.unwrap_or_else(|| self.separator.clone());
+                let sep_content = sep_slot.render_styled(cx, theme.font_base(), theme.color_text_tertiary);
+                let sep_el = self.parts.apply_part(
+                    BreadcrumbPart::Separator,
+                    row().h(item_h).center_y().child(sep_content),
+                    theme,
                 );
+                children.push(sep_el);
             }
         }
-        r.children(children)
+        let out = self.parts.apply_part(BreadcrumbPart::Root, r.children(children), theme);
+        self.parts.apply_root(out, theme)
     }
 }
 

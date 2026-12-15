@@ -5,7 +5,7 @@ use std::time::Duration;
 use rune::{BoolHandler, Color, Cursor, El, Spring, TxHandler, col, el, row, text};
 
 use super::menu::Menu;
-use super::menu_model::{MenuItem, MenuMode, MenuTheme, MenuUiState};
+use super::menu_model::{MenuItem, MenuMode, MenuPart, MenuTheme, MenuUiState};
 use super::menu_popup::{
     attach_popup_trigger, menu_hover_anim, toggle_key_in_selected, vertical_item_colors,
 };
@@ -31,15 +31,18 @@ impl Menu {
         let dark_sider = self.menu_theme == MenuTheme::Dark;
 
         if item.is_divider {
-            return el()
-                .key(format!("{}/div-{}", self.key, item.key))
-                .w_full()
-                .h(1.0)
-                .fill(if dark_sider {
-                    Color::WHITE.alpha(0.12)
-                } else {
-                    theme.color_split
-                });
+            return self.parts.apply_part(
+                MenuPart::Divider,
+                el().key(format!("{}/div-{}", self.key, item.key))
+                    .w_full()
+                    .h(1.0)
+                    .fill(if dark_sider {
+                        Color::WHITE.alpha(0.12)
+                    } else {
+                        theme.color_split
+                    }),
+                theme,
+            );
         }
 
         if item.is_group {
@@ -54,13 +57,18 @@ impl Menu {
                 } else {
                     theme.color_text_tertiary
                 };
-                let mut hdr = col().w_full().py(theme.padding_xs).gap(8.0).child(
+                let gt_lbl = if let Some(ref slot) = item.label_slot {
+                    slot.render_styled(cx, theme.font_base(), title_c)
+                } else {
                     text(item.label.clone())
-                        .pl(title_pl)
-                        .pr(16.0)
                         .font(theme.font_base())
-                        .color(title_c),
-                );
+                        .color(title_c)
+                };
+                let mut hdr = col()
+                    .w_full()
+                    .py(theme.padding_xs)
+                    .gap(8.0)
+                    .child(gt_lbl.pl(title_pl).pr(16.0));
                 if self.group_divider {
                     let split_c = if dark_sider {
                         Color::WHITE.alpha(0.12)
@@ -74,7 +82,7 @@ impl Menu {
                             .child(el().w_full().h(1.0).fill(split_c)),
                     );
                 }
-                g = g.child(hdr);
+                g = g.child(self.parts.apply_part(MenuPart::GroupTitle, hdr, theme));
             }
             for child in &item.children {
                 g = g.child(self.render_item(
@@ -289,6 +297,11 @@ impl Menu {
         } else {
             r = r.disabled(true).cursor(Cursor::NotAllowed);
         }
+        r = self.parts.apply_part(
+            if has_children { MenuPart::SubMenuTitle } else { MenuPart::Item },
+            r,
+            theme,
+        );
 
         if has_children && is_inline_open && !self.inline_collapsed && !use_popup {
             let sub_bg = if dark_sider {
@@ -374,14 +387,19 @@ impl Menu {
                     .child(text(sub.clone()).truncate().font(theme.font_sm()).color(sub_fg)),
             );
         } else {
-            let mut main_lbl = text(item.label.clone())
-                .grow(1.0)
-                .truncate()
-                .font(theme.font_base())
-                .color(fg);
-            if let Some(hc) = hover_fg {
-                main_lbl = main_lbl.group_color(hc);
-            }
+            let mut main_lbl = if let Some(ref slot) = item.label_slot {
+                slot.render_styled(cx, theme.font_base(), fg)
+            } else {
+                let mut t = text(item.label.clone())
+                    .truncate()
+                    .font(theme.font_base())
+                    .color(fg);
+                if let Some(hc) = hover_fg {
+                    t = t.group_color(hc);
+                }
+                t
+            };
+            main_lbl = main_lbl.grow(1.0);
             r = r.child(main_lbl);
         }
 

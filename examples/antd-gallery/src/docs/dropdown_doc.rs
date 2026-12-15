@@ -465,8 +465,9 @@ pub fn doc_dropdown(
             ApiRow::new("open / on_open_change", "受控显隐及变更回调 (open, source)", "Option<bool> / OpenChange", "None"),
             ApiRow::new("placement", "菜单弹出方位（12 种）", "Placement", "BottomLeft"),
             ApiRow::new("arrow / arrow_point_at_center", "是否显示箭头 / 箭头是否指向元素中心", "bool / bool", "false / false"),
-            ApiRow::new("DropdownItem::group / submenu", "分组标题项 / 多级子菜单项", "DropdownItem", "-"),
-            ApiRow::new("popup_footer / auto_close", "扩展底部节点 / 点击项自动关闭", "Option<El> / bool", "None / true"),
+            ApiRow::new("DropdownItem::group / submenu / label_slot", "分组标题项 / 多级子菜单项 / 自定义标签 Slot", "DropdownItem", "-"),
+            ApiRow::new("popup_footer / popup_render / auto_close", "扩展底部节点 / 自定义弹层包装渲染 / 点击项自动关闭", "Option<El> / DropdownPopupRenderFn / bool", "None / true"),
+            ApiRow::new("parts", "语义化结构样式覆盖", "PartModifiers<DropdownPart>", "Default"),
         ],
         vec![
             TokenRow::new("color_bg_elevated", "浮层容器背景色", "Color", "#FFFFFF / #1F1F1F"),

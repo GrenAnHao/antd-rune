@@ -25,6 +25,7 @@ pub(super) struct ClickLock {
 pub(super) struct AnchorSpyState {
     pub(super) initialized: bool,
     pub(super) links: Vec<(String, String)>,
+    pub(super) link_offsets: HashMap<String, f32>,
     pub(super) target_offset: f32,
     pub(super) bounds: f32,
     pub(super) has_viewport: bool,
@@ -42,6 +43,7 @@ impl Default for AnchorSpyState {
         Self {
             initialized: false,
             links: Vec::new(),
+            link_offsets: HashMap::new(),
             target_offset: 0.0,
             bounds: 5.0,
             has_viewport: false,
@@ -87,17 +89,24 @@ pub(super) fn register_target_owner(
     );
 }
 
-pub(super) fn flatten_links(items: &[AnchorLink], out: &mut Vec<(String, String)>) {
+pub(super) fn flatten_links(
+    items: &[AnchorLink],
+    out: &mut Vec<(String, String)>,
+    offsets: &mut HashMap<String, f32>,
+) {
     for item in items {
         out.push((item.key.clone(), item.target_key.clone()));
+        if let Some(off) = item.target_offset {
+            offsets.insert(item.key.clone(), off.max(0.0));
+        }
         if !item.children.is_empty() {
-            flatten_links(&item.children, out);
+            flatten_links(&item.children, out, offsets);
         }
     }
 }
 
-/// Official Ant Design v6 `getInternalCurrentAnchor` selection rule with click-lock and
-/// short-bottom-section support.
+/// Official Ant Design v6 `getInternalCurrentAnchor` selection rule with click-lock,
+/// per-link `targetOffset`, and short-bottom-section support.
 fn compute_active(spy: &AnchorSpyState) -> Option<String> {
     if let Some(lock) = &spy.click_lock {
         return Some(lock.key.clone());
@@ -120,7 +129,6 @@ fn compute_active(spy: &AnchorSpyState) -> Option<String> {
         return Some(k.clone());
     }
 
-    let threshold = spy.target_offset + spy.bounds;
     let mut best: Option<(&str, f32)> = None;
     let mut first_bound: Option<&str> = None;
 
@@ -131,6 +139,12 @@ fn compute_active(spy: &AnchorSpyState) -> Option<String> {
         if first_bound.is_none() {
             first_bound = Some(link_key.as_str());
         }
+        let eff_offset = spy
+            .link_offsets
+            .get(link_key)
+            .copied()
+            .unwrap_or(spy.target_offset);
+        let threshold = eff_offset + spy.bounds;
         let top = content_y - spy.scroll_y;
         if top <= threshold && best.is_none_or(|(_, best_top)| top > best_top) {
             best = Some((link_key.as_str(), top));
@@ -262,8 +276,10 @@ pub(super) fn sync_links_in_store(
     let handle = ensure_spy(store, scope, anchor_id);
     let mut spy = handle.0.borrow_mut();
 
-    spy.links.clear();
-    flatten_links(items, &mut spy.links);
+    let s = &mut *spy;
+    s.links.clear();
+    s.link_offsets.clear();
+    flatten_links(items, &mut s.links, &mut s.link_offsets);
     spy.target_offset = target_offset.max(0.0);
     spy.bounds = bounds.max(0.0);
 

@@ -11,8 +11,23 @@ use super::dropdown_menu::{
 };
 use crate::context::UiCtx;
 use crate::general::{Button, ButtonType};
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers, Slot};
 use crate::types::{ComponentSize, Placement};
+
+/// Semantic part identifiers for `Dropdown` & `DropdownButton` overrides via `PartModifiers<DropdownPart>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DropdownPart {
+    Root,
+    Trigger,
+    Popup,
+    Item,
+    GroupTitle,
+    Divider,
+    Arrow,
+}
+
+/// Custom popup wrapper/renderer (`popupRender(menu_el, cx)`).
+pub type DropdownPopupRenderFn = Rc<dyn Fn(El, &UiCtx) -> El>;
 
 /// Interaction mode that opens a [`Dropdown`] or [`DropdownButton`] menu
 /// (aligned 1:1 with Ant Design `trigger?: ('click' | 'hover' | 'contextMenu')[]`).
@@ -37,6 +52,7 @@ pub enum DropdownOpenSource {
 pub struct DropdownItem {
     pub key: String,
     pub label: String,
+    pub label_slot: Option<Slot>,
     pub icon: Option<IconSource>,
     pub extra: Option<String>,
     pub selected: bool,
@@ -48,10 +64,14 @@ pub struct DropdownItem {
 }
 
 impl DropdownItem {
-    pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn new(key: impl Into<String>, label: impl Into<Slot>) -> Self {
+        let slot = label.into();
+        let plain = slot.search_text().unwrap_or("").to_owned();
+        let label_slot = (!matches!(slot, Slot::Text(_))).then_some(slot);
         Self {
             key: key.into(),
-            label: label.into(),
+            label: plain,
+            label_slot,
             icon: None,
             extra: None,
             selected: false,
@@ -66,7 +86,7 @@ impl DropdownItem {
     /// Creates a non-clickable section header with grouped child items (`type: 'group'`).
     pub fn group(
         key: impl Into<String>,
-        label: impl Into<String>,
+        label: impl Into<Slot>,
         children: Vec<DropdownItem>,
     ) -> Self {
         Self {
@@ -79,13 +99,23 @@ impl DropdownItem {
     /// Creates a cascading submenu entry whose child list opens on hover/press (`children`).
     pub fn submenu(
         key: impl Into<String>,
-        label: impl Into<String>,
+        label: impl Into<Slot>,
         children: Vec<DropdownItem>,
     ) -> Self {
         Self {
             children,
             ..Self::new(key, label)
         }
+    }
+
+    /// Sets a custom [`Slot`] renderer for this item label.
+    pub fn label_slot(mut self, slot: impl Into<Slot>) -> Self {
+        let s = slot.into();
+        if let Some(txt) = s.search_text() {
+            self.label = txt.to_owned();
+        }
+        self.label_slot = Some(s);
+        self
     }
 
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
@@ -138,6 +168,8 @@ pub struct Dropdown {
     mouse_enter_delay: f32,
     mouse_leave_delay: f32,
     popup_footer: Option<El>,
+    popup_render: Option<DropdownPopupRenderFn>,
+    parts: PartModifiers<DropdownPart>,
     on_close: Option<rune::TxHandler>,
     on_open_change: Option<OpenChangeHandler>,
     on_select: Option<StrHandler>,
@@ -160,6 +192,8 @@ impl Dropdown {
             mouse_enter_delay: 0.15,
             mouse_leave_delay: 0.10,
             popup_footer: None,
+            popup_render: None,
+            parts: PartModifiers::default(),
             on_close: None,
             on_open_change: None,
             on_select: None,
@@ -236,6 +270,21 @@ impl Dropdown {
         self
     }
 
+    /// Customizes or wraps the rendered popup menu container (`popupRender`).
+    pub fn popup_render(
+        mut self,
+        f: impl Fn(El, &UiCtx) -> El + 'static,
+    ) -> Self {
+        self.popup_render = Some(Rc::new(f));
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<DropdownPart>`].
+    pub fn parts(mut self, parts: PartModifiers<DropdownPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_close = Some(rune::TxHandler::new(f));
         self
@@ -280,6 +329,8 @@ impl Dropdown {
                 mouse_enter_delay: self.mouse_enter_delay,
                 mouse_leave_delay: self.mouse_leave_delay,
                 popup_footer: self.popup_footer,
+                popup_render: self.popup_render,
+                parts: self.parts,
                 on_close: self.on_close,
                 on_open_change: self.on_open_change,
                 on_select: self.on_select,
@@ -306,6 +357,7 @@ pub struct DropdownButton {
     triggers: Option<Vec<DropdownTrigger>>,
     mouse_enter_delay: f32,
     mouse_leave_delay: f32,
+    parts: PartModifiers<DropdownPart>,
     acts: Acts,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
@@ -331,6 +383,7 @@ impl DropdownButton {
             triggers: None,
             mouse_enter_delay: 0.15,
             mouse_leave_delay: 0.10,
+            parts: PartModifiers::default(),
             acts: Acts::new(),
             on_toggle: None,
             on_close: None,
@@ -406,6 +459,12 @@ impl DropdownButton {
 
     pub fn mouse_leave_delay(mut self, secs: f32) -> Self {
         self.mouse_leave_delay = secs.max(0.0);
+        self
+    }
+
+    /// Attaches semantic part style/attribute overrides via [`PartModifiers<DropdownPart>`].
+    pub fn parts(mut self, parts: PartModifiers<DropdownPart>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -534,6 +593,8 @@ impl DropdownButton {
             mouse_enter_delay: self.mouse_enter_delay,
             mouse_leave_delay: self.mouse_leave_delay,
             popup_footer: None,
+            popup_render: None,
+            parts: self.parts.clone(),
             on_close: effective_close,
             on_open_change: effective_open_change,
             on_select: self.on_select,
@@ -548,6 +609,7 @@ impl DropdownButton {
                     .fill(theme.components.button_primary_color.alpha(0.25)),
             );
         }
-        wrap.child(right_dd)
+        let out = self.parts.apply_part(DropdownPart::Root, wrap.child(right_dd), theme);
+        self.parts.apply_root(out, theme)
     }
 }

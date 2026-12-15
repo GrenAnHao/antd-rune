@@ -8,8 +8,10 @@ use crate::context::UiCtx;
 use crate::theme::AntTheme;
 use crate::types::linear_to_srgb;
 
+use crate::primitives::PartModifiers;
+
 use super::steps_parts::{StepPalette, make_step_label, resolve_step_palette};
-use super::steps_styles::{DisplayStep, StepsCurrentState};
+use super::steps_styles::{DisplayStep, StepsCurrentState, StepsPart};
 use super::{StepStatus, StepsVariant};
 
 const PANEL_CHEVRON_WGSL: &str = r#"
@@ -191,6 +193,7 @@ pub(super) fn build_panel_steps(
     clickable_uncontrolled: bool,
     controlled: bool,
     on_change: Option<std::rc::Rc<dyn Fn(rune::StateAccess<'_>, usize, &mut Tx)>>,
+    parts: &PartModifiers<StepsPart>,
     cx: &UiCtx,
 ) -> El {
     let theme = cx.theme();
@@ -283,21 +286,42 @@ pub(super) fn build_panel_steps(
             theme.color_text_secondary
         };
 
-        let title_txt = text(ds.item.title.clone())
-            .font(if st == StepStatus::Process || is_active {
-                title_active
-            } else {
-                title_font
-            })
-            .color(title_c);
+        let title_font_resolved = if st == StepStatus::Process || is_active {
+            title_active
+        } else {
+            title_font
+        };
+        let title_txt = if let Some(ref slot) = ds.item.title_slot {
+            slot.render_styled(cx, title_font_resolved, title_c)
+        } else {
+            text(ds.item.title.clone())
+                .font(title_font_resolved)
+                .color(title_c)
+        };
+        let title_txt = parts.apply_part(StepsPart::Title, title_txt, theme);
         let mut hdr = row().center_y().gap(8.0).child(title_txt);
-        if let Some(sub) = ds.item.sub_title {
-            hdr = hdr.child(text(sub).font(sub_font).color(sub_c));
+        if ds.item.sub_title_slot.is_some() || ds.item.sub_title.is_some() {
+            let sub_el = if let Some(ref slot) = ds.item.sub_title_slot {
+                slot.render_styled(cx, sub_font, sub_c)
+            } else {
+                text(ds.item.sub_title.as_deref().unwrap_or_default())
+                    .font(sub_font)
+                    .color(sub_c)
+            };
+            hdr = hdr.child(parts.apply_part(StepsPart::SubTitle, sub_el, theme));
         }
 
         let mut sec = col().grow(1.0).min_w(0.0).gap(2.0).child(hdr);
-        if let Some(desc) = ds.item.description {
-            sec = sec.child(text(desc).font(desc_font).color(content_c).wrap());
+        if ds.item.description_slot.is_some() || ds.item.description.is_some() {
+            let desc_el = if let Some(ref slot) = ds.item.description_slot {
+                slot.render_styled(cx, desc_font, content_c)
+            } else {
+                text(ds.item.description.as_deref().unwrap_or_default())
+                    .font(desc_font)
+                    .color(content_c)
+                    .wrap()
+            };
+            sec = sec.child(parts.apply_part(StepsPart::Description, desc_el, theme));
         }
 
         let pl = if is_first { pad + bw } else { pad + arrow_w };
@@ -343,6 +367,7 @@ pub(super) fn build_panel_steps(
         } else if ds.item.disabled {
             cell = cell.disabled(true).cursor(Cursor::NotAllowed);
         }
+        cell = parts.apply_part(StepsPart::Item, cell, theme);
 
         container = container.child(cell);
     }
