@@ -1,24 +1,50 @@
-//! Popup panel builder for `ColorPicker`: 2D HSV canvas, rainbow Hue & Alpha sliders,
-//! format switcher, HEX input / copyable readout, clear button, and grouped or default presets.
+//! Popup and pure-panel content builder for `ColorPicker`: 2D HSV canvas, rainbow Hue & Alpha
+//! sliders, multi-stop linear gradient bar, format switcher, HEX input / readout, clear button,
+//! solid/gradient presets, `panel_render`, directional popup transition, and `ColorPickerPart`.
 
 use std::f32::consts::FRAC_PI_2;
+use std::rc::Rc;
 
-use rune::{Align, Color, Cursor, Drag, DragHandler, El, Phase, Shadow, Transition, col, el, row, text};
+use rune::{Align, Color, Cursor, Drag, DragHandler, El, Phase, Shadow, Side, Tx, Tween, col, el, row, text};
 
+use super::color_picker_gradient::{build_gradient_bar, build_mode_switcher};
 use super::{
-    ColorEmit, ColorFormat, ColorPicker, PickerUiState, checkerboard, clear_slash, color_with_hsva,
-    resolve_hsv, store_hsv, swatch_box,
+    ColorEmit, ColorFormat, ColorPanelComponents, ColorPicker, ColorPickerMode, ColorPickerPart,
+    ColorPresetItem, GradientEmit, GradientStop, PickerUiState, checkerboard, clear_slash,
+    color_with_hsva, gradient_swatch_box, resolve_hsv, store_hsv, swatch_box,
 };
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::theme::palette::{hsv_to_rgb, rgb_to_hsv};
-use crate::types::{PresetColor, hex, parse_hex, relative_luminance, to_hex};
+use crate::types::{Placement, PresetColor, hex, parse_hex, relative_luminance, to_hex};
 
 const PANEL_W: f32 = 234.0;
 const PALETTE_H: f32 = 160.0;
 const SLIDER_W: f32 = 194.0;
 const THUMB_SZ: f32 = 12.0;
+
+pub(super) struct ColorPanelBuildCfg<'a, 'cx> {
+    pub(super) picker: ColorPicker<'a>,
+    pub(super) cx: &'cx UiCtx,
+    pub(super) trigger_key: String,
+    pub(super) cur_color: Color,
+    pub(super) cur_alpha: f32,
+    pub(super) fmt: ColorFormat,
+    pub(super) hex_str: String,
+    pub(super) display_str: String,
+    pub(super) eff_mode: ColorPickerMode,
+    pub(super) cur_stops: Vec<GradientStop>,
+    pub(super) active_stop: usize,
+    pub(super) emit_color: ColorEmit,
+    pub(super) emit_color_done: ColorEmit,
+    pub(super) emit_grad: GradientEmit,
+    pub(super) emit_grad_done: GradientEmit,
+    pub(super) close_handler: Option<rune::TxHandler>,
+    pub(super) pure_panel: bool,
+    pub(super) anchored: bool,
+    pub(super) enter_tween: Option<Tween<f32>>,
+}
 
 fn slider_thumb(key: String, x: f32, fill: Color) -> El {
     let inner = (THUMB_SZ - 4.0).max(4.0);
@@ -56,7 +82,7 @@ fn swatch_chip(
     c: Color,
     is_cur: bool,
     picker_key: String,
-    emit: ColorEmit,
+    on_pick: ColorEmit,
 ) -> El {
     let theme = cx.theme();
     let store = cx.store().clone();
@@ -69,7 +95,7 @@ fn swatch_chip(
         .on_press(rune::TxHandler::from_erased(move |s, tx| {
             let (nh, ns, nv) = rgb_to_hsv(c);
             store_hsv(&store, &scope, &picker_key, nh, ns, nv);
-            emit(s, c, tx);
+            on_pick(s, c, tx);
         }));
     if is_cur {
         let chk_c = if relative_luminance(c) > 0.55 { theme.color_text } else { theme.color_text_light_solid };
@@ -78,34 +104,59 @@ fn swatch_chip(
     chip
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_popup(
-    picker: ColorPicker<'_>,
-    cx: &UiCtx,
-    trigger_key: String,
-    cur_color: Color,
-    cur_alpha: f32,
-    fmt: ColorFormat,
-    hex_str: String,
-    display_str: String,
-    emit_color: ColorEmit,
-    close_handler: rune::TxHandler,
-) -> El {
+pub(super) fn build_panel_content(cfg: ColorPanelBuildCfg<'_, '_>) -> El {
+    let picker = cfg.picker;
+    let cx = cfg.cx;
     let theme = cx.theme();
     let store = cx.store();
     let scope = cx.scope();
+    let cur_color = cfg.cur_color;
+    let cur_alpha = cfg.cur_alpha;
+    let is_gradient = cfg.eff_mode == ColorPickerMode::Gradient;
+
     let (cur_h, cur_s, cur_v) = resolve_hsv(store, scope, &picker.key, cur_color);
     let pure_hue = hsv_to_rgb(cur_h, 1.0, 1.0);
     let solid_cur = hsv_to_rgb(cur_h, cur_s, cur_v);
     let lift_alpha = if cur_alpha <= 0.001 { 1.0 } else { cur_alpha };
 
-    // 1. 2D Saturation × Value interactive canvas (`234×160`, unclipped ring handle)
+    // Route single-color edits to either single-color callbacks OR active gradient stop
+    let make_routed_emit = |is_done: bool| -> ColorEmit {
+        let ec = if is_done { cfg.emit_color_done.clone() } else { cfg.emit_color.clone() };
+        let eg = if is_done { cfg.emit_grad_done.clone() } else { cfg.emit_grad.clone() };
+        let stops_snap = cfg.cur_stops.clone();
+        let active_idx = cfg.active_stop;
+        let k = picker.key.clone();
+        let st = store.clone();
+        let sc = scope.to_owned();
+        Rc::new(move |mut s, c, tx| {
+            if is_gradient {
+                let mut next = stops_snap.clone();
+                let idx = st.get::<PickerUiState>(&sc, &k).map_or(active_idx, |u| u.active_stop).min(next.len().saturating_sub(1));
+                if let Some(slot) = next.get_mut(idx) {
+                    slot.color = c;
+                }
+                eg(s.reborrow(), next, tx);
+            } else {
+                ec(s, c, tx);
+            }
+        })
+    };
+    let live_emit = make_routed_emit(false);
+    let done_emit = make_routed_emit(true);
+    let click_emit: ColorEmit = {
+        let l = live_emit.clone();
+        let d = done_emit.clone();
+        Rc::new(move |mut s, c, tx| {
+            l(s.reborrow(), c, tx);
+            d(s, c, tx);
+        })
+    };
+
+    // 1. 2D Saturation x Value interactive canvas
     let sv_x = (cur_s * PANEL_W - 8.0).clamp(-6.0, PANEL_W - 10.0);
     let sv_y = ((1.0 - cur_v) * PALETTE_H - 8.0).clamp(-6.0, PALETTE_H - 10.0);
-    let sv_emit = emit_color.clone();
-    let sv_key = picker.key.clone();
-    let sv_store = store.clone();
-    let sv_scope = scope.to_owned();
+    let (sv_live, sv_done) = (live_emit.clone(), done_emit.clone());
+    let (sv_key, sv_store, sv_scope) = (picker.key.clone(), store.clone(), scope.to_owned());
 
     let palette_area = el()
         .key(format!("{}/palette", picker.key))
@@ -131,45 +182,46 @@ pub(super) fn build_popup(
         .child(
             el().key(format!("{}/sv-handle", picker.key))
                 .pin(Some(sv_x), Some(sv_y), None, None)
-                .w(16.0).h(16.0).radius(8.0)
-                .fill(Color::WHITE)
+                .w(16.0).h(16.0).radius(8.0).fill(Color::WHITE)
                 .box_shadow(Shadow { blur: 3.0, color: Color::BLACK.alpha(0.45), ..Shadow::default() })
-                .center()
-                .inert()
+                .center().inert()
                 .child(el().w(12.0).h(12.0).radius(6.0).fill(solid_cur)),
         )
-        .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
+        .on_drag_handler(DragHandler::from_erased(move |mut s, d: &mut Drag, tx| {
             let w = if d.w > 1.0 { d.w } else { PANEL_W };
             let h = if d.h > 1.0 { d.h } else { PALETTE_H };
             if d.phase == Phase::Down {
                 d.set_data_rect([cur_h, cur_s, cur_v, cur_color.a]);
                 let (ns, nv) = ((d.x / w).clamp(0.0, 1.0), (1.0 - d.y / h).clamp(0.0, 1.0));
                 store_hsv(&sv_store, &sv_scope, &sv_key, cur_h, ns, nv);
-                sv_emit(s, color_with_hsva(cur_h, ns, nv, lift_alpha), tx);
+                sv_live(s, color_with_hsva(cur_h, ns, nv, lift_alpha), tx);
                 return;
             }
             let [h0, s0, v0, a0] = d.data_rect();
             if d.cancelled() {
                 store_hsv(&sv_store, &sv_scope, &sv_key, h0, s0, v0);
-                sv_emit(s, color_with_hsva(h0, s0, v0, a0), tx);
+                sv_live(s, color_with_hsva(h0, s0, v0, a0), tx);
                 return;
             }
             let (ns, nv) = ((d.x / w).clamp(0.0, 1.0), (1.0 - d.y / h).clamp(0.0, 1.0));
+            let next_c = color_with_hsva(h0, ns, nv, lift_alpha);
             store_hsv(&sv_store, &sv_scope, &sv_key, h0, ns, nv);
-            sv_emit(s, color_with_hsva(h0, ns, nv, lift_alpha), tx);
+            sv_live(s.reborrow(), next_c, tx);
+            if d.phase == Phase::Up {
+                sv_done(s, next_c, tx);
+            }
         }));
+    let palette_part = picker.parts.apply_part(ColorPickerPart::Palette, palette_area, theme);
 
-    // 2. Smooth 13-stop Rainbow Hue Slider (`194×12`, `8px` pill track)
+    // 2. Smooth 13-stop Rainbow Hue Slider + Alpha Slider + Swatch preview
     let hue_stops: [(f32, Color); 13] = core::array::from_fn(|i| {
         let t = i as f32 / 12.0;
         (t, hsv_to_rgb(t * 360.0, 1.0, 1.0))
     });
     let usable = SLIDER_W - THUMB_SZ;
     let hue_thumb_x = ((cur_h / 360.0).clamp(0.0, 1.0) * usable).clamp(0.0, usable);
-    let hue_emit = emit_color.clone();
-    let hue_key = picker.key.clone();
-    let hue_store = store.clone();
-    let hue_scope = scope.to_owned();
+    let (hue_live, hue_done) = (live_emit.clone(), done_emit.clone());
+    let (hue_key, hue_store, hue_scope) = (picker.key.clone(), store.clone(), scope.to_owned());
     let hue_slider = el()
         .key(format!("{}/hue", picker.key)).role("slider").label(format!("Hue {:.0}", cur_h))
         .w(SLIDER_W).h(THUMB_SZ).center_y().cursor(Cursor::Pointer)
@@ -179,33 +231,36 @@ pub(super) fn build_popup(
                 .border(1.0, Color::BLACK.alpha(0.06)).inert(),
         )
         .child(slider_thumb(format!("{}/hue-thumb", picker.key), hue_thumb_x, pure_hue))
-        .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
+        .on_drag_handler(DragHandler::from_erased(move |mut s, d: &mut Drag, tx| {
             let u = (if d.w > THUMB_SZ { d.w } else { SLIDER_W }) - THUMB_SZ;
             if d.phase == Phase::Down {
                 d.set_data_rect([cur_h, cur_s, cur_v, cur_color.a]);
                 let (ts, tv, ta) = if cur_color.a <= 0.001 { (1.0, 1.0, 1.0) } else { (cur_s, cur_v, cur_alpha) };
                 let nh = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 359.5).clamp(0.0, 359.5);
                 store_hsv(&hue_store, &hue_scope, &hue_key, nh, ts, tv);
-                hue_emit(s, color_with_hsva(nh, ts, tv, ta), tx);
+                hue_live(s, color_with_hsva(nh, ts, tv, ta), tx);
                 return;
             }
             let [h0, s0, v0, a0] = d.data_rect();
             if d.cancelled() {
                 store_hsv(&hue_store, &hue_scope, &hue_key, h0, s0, v0);
-                hue_emit(s, color_with_hsva(h0, s0, v0, a0), tx);
+                hue_live(s, color_with_hsva(h0, s0, v0, a0), tx);
                 return;
             }
             let (ds, dv, da) = if a0 <= 0.001 { (1.0, 1.0, 1.0) } else { (s0, v0, a0) };
             let nh = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 359.5).clamp(0.0, 359.5);
+            let next_c = color_with_hsva(nh, ds, dv, da);
             store_hsv(&hue_store, &hue_scope, &hue_key, nh, ds, dv);
-            hue_emit(s, color_with_hsva(nh, ds, dv, da), tx);
+            hue_live(s.reborrow(), next_c, tx);
+            if d.phase == Phase::Up {
+                hue_done(s, next_c, tx);
+            }
         }));
 
-    // 3. Alpha Slider (`194×12`, checkerboard + alpha gradient) + 28×28 Preview Swatch
     let mut slider_stack = col().w(SLIDER_W).gap(8.0).child(hue_slider);
     if !picker.disabled_alpha {
         let a_thumb_x = (cur_alpha * usable).clamp(0.0, usable);
-        let a_emit = emit_color.clone();
+        let (a_live, a_done) = (live_emit.clone(), done_emit.clone());
         let a_slider = el()
             .key(format!("{}/alpha", picker.key)).role("slider").label(format!("Opacity {:.0}%", cur_alpha * 100.0))
             .w(SLIDER_W).h(THUMB_SZ).center_y().cursor(Cursor::Pointer)
@@ -221,67 +276,65 @@ pub(super) fn build_popup(
                     .inert(),
             )
             .child(slider_thumb(format!("{}/alpha-thumb", picker.key), a_thumb_x, cur_color))
-            .on_drag_handler(DragHandler::from_erased(move |s, d: &mut Drag, tx| {
+            .on_drag_handler(DragHandler::from_erased(move |mut s, d: &mut Drag, tx| {
                 let u = (if d.w > THUMB_SZ { d.w } else { SLIDER_W }) - THUMB_SZ;
                 if d.phase == Phase::Down {
                     d.set_data_rect([cur_h, cur_s, cur_v, cur_alpha]);
                     let na = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 100.0).round() / 100.0;
-                    a_emit(s, color_with_hsva(cur_h, cur_s, cur_v, na), tx);
+                    a_live(s, color_with_hsva(cur_h, cur_s, cur_v, na), tx);
                     return;
                 }
                 let [h0, s0, v0, a0] = d.data_rect();
                 if d.cancelled() {
-                    a_emit(s, color_with_hsva(h0, s0, v0, a0), tx);
+                    a_live(s, color_with_hsva(h0, s0, v0, a0), tx);
                     return;
                 }
                 let na = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 100.0).round() / 100.0;
-                a_emit(s, color_with_hsva(h0, s0, v0, na), tx);
+                let next_c = color_with_hsva(h0, s0, v0, na);
+                a_live(s.reborrow(), next_c, tx);
+                if d.phase == Phase::Up {
+                    a_done(s, next_c, tx);
+                }
             }));
         slider_stack = slider_stack.child(a_slider);
     }
 
-    let preview_box = swatch_box(28.0, theme.border_radius_sm, 7.0, cur_color, theme);
-    let slider_row = row().w(PANEL_W).gap(12.0).center_y().child(slider_stack).child(preview_box);
+    let preview_box = if is_gradient {
+        gradient_swatch_box(28.0, theme.border_radius_sm, 7.0, &cfg.cur_stops, theme)
+    } else {
+        swatch_box(28.0, theme.border_radius_sm, 7.0, cur_color, theme)
+    };
+    let slider_row = picker.parts.apply_part(
+        ColorPickerPart::Sliders,
+        row().w(PANEL_W).gap(12.0).center_y().child(slider_stack).child(preview_box),
+        theme,
+    );
 
-    // 4. Format switcher + editable HEX / copyable readout + Alpha % steppers
+    // 3. Format switcher + HEX input / copyable readout + Alpha % steppers
     let mut fmt_btn = row()
-        .key(format!("{}/fmt", picker.key)).role("button").label(format!("Color format {}", fmt.label()))
-        .h(24.0).px(5.0).gap(3.0).center_y().radius(theme.border_radius_sm)
-        .keyboard_focus_only()
-        .child(text(fmt.label()).font(theme.font_sm()).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text }))
+        .key(format!("{}/fmt", picker.key)).role("button").label(format!("Color format {}", cfg.fmt.label()))
+        .h(24.0).px(5.0).gap(3.0).center_y().radius(theme.border_radius_sm).keyboard_focus_only()
+        .child(text(cfg.fmt.label()).font(theme.font_sm()).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text }))
         .child(AntIcon::new(&crate::icons::DOWN).size(10.0).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text_tertiary }).build(cx));
     if picker.disabled_format {
         fmt_btn = fmt_btn.disabled(true).cursor(Cursor::NotAllowed);
     } else {
-        let fmt_key = picker.key.clone();
-        let fmt_store = store.clone();
-        let fmt_scope = scope.to_owned();
-        let next_fmt = fmt.next();
+        let (fmt_key, fmt_store, fmt_scope) = (picker.key.clone(), store.clone(), scope.to_owned());
+        let next_fmt = cfg.fmt.next();
         let user_fmt = picker.on_format_change.clone();
-        fmt_btn = fmt_btn
-            .hover_fill(theme.color_fill_tertiary)
-            .cursor(Cursor::Pointer)
-            .on_press(rune::TxHandler::from_erased(move |s, tx| {
-                let _ = fmt_store.update::<PickerUiState>(
-                    &fmt_scope,
-                    &fmt_key,
-                    PickerUiState::default,
-                    |st| st.format = Some(next_fmt),
-                );
-                if let Some(cb) = &user_fmt { cb(s, next_fmt, tx); }
-            }));
+        fmt_btn = fmt_btn.hover_fill(theme.color_fill_tertiary).cursor(Cursor::Pointer).on_press(rune::TxHandler::from_erased(move |s, tx| {
+            let _ = fmt_store.update::<PickerUiState>(&fmt_scope, &fmt_key, PickerUiState::default, |st| st.format = Some(next_fmt));
+            if let Some(cb) = &user_fmt { cb(s, next_fmt, tx); }
+        }));
     }
 
     let mut compact_mono = theme.font_code().lh(18.0);
     compact_mono.size = 12.0;
-    let value_box = if fmt == ColorFormat::Hex && let Some(edit) = picker.hex_edit {
+    let value_box = if cfg.fmt == ColorFormat::Hex && let Some(edit) = picker.hex_edit {
         let mut acts = picker.hex_acts;
         if let Some(reader) = picker.hex_reader {
-            let hex_emit = emit_color.clone();
-            let hex_key = picker.key.clone();
-            let hex_store = store.clone();
-            let hex_scope = scope.to_owned();
-            let dis_a = picker.disabled_alpha;
+            let hex_emit = click_emit.clone();
+            let (hex_key, hex_store, hex_scope, dis_a) = (picker.key.clone(), store.clone(), scope.to_owned(), picker.disabled_alpha);
             acts.change_handler(rune::TxHandler::from_erased(move |mut s, tx| {
                 let raw = reader(s.reborrow());
                 let trimmed = raw.trim();
@@ -289,8 +342,7 @@ pub(super) fn build_popup(
                     let (nh, ns, nv) = rgb_to_hsv(parsed);
                     store_hsv(&hex_store, &hex_scope, &hex_key, nh, ns, nv);
                     let has_alpha = trimmed.trim_start_matches('#').len() == 8 && !dis_a;
-                    let final_c = if has_alpha { parsed } else { parsed.alpha(lift_alpha) };
-                    hex_emit(s, final_c, tx);
+                    hex_emit(s, if has_alpha { parsed } else { parsed.alpha(lift_alpha) }, tx);
                 }
             }));
         }
@@ -298,135 +350,181 @@ pub(super) fn build_popup(
             .key(format!("{}/hex-input", picker.key)).label("HEX color").single_line()
             .grow(1.0).min_w(0.0).h_full().align_y(Align::Center)
             .color(theme.color_text).caret(theme.primary.base, theme.primary.base.alpha(0.22))
-            .placeholder(hex_str.clone(), theme.color_text_placeholder);
-        row()
-            .grow(1.0).min_w(0.0).h(24.0).px(6.0).center_y()
+            .placeholder(cfg.hex_str.clone(), theme.color_text_placeholder);
+        row().grow(1.0).min_w(0.0).h(24.0).px(6.0).center_y()
             .radius(theme.border_radius_sm).fill(theme.color_bg_container)
             .border(1.0, theme.color_border).hover_border(theme.primary.hover).border_layout()
             .child(acts.apply(field, false))
     } else {
-        let copy_str = display_str.clone();
-        row()
-            .key(format!("{}/value-readout", picker.key)).role("button")
+        let copy_str = cfg.display_str.clone();
+        row().key(format!("{}/value-readout", picker.key)).role("button")
             .label(format!("Copy {copy_str}")).help("点击复制色值")
             .grow(1.0).min_w(0.0).h(24.0).px(6.0).center_y()
             .radius(theme.border_radius_sm).fill(theme.color_bg_container)
             .border(1.0, theme.color_border).hover_border(theme.primary.hover).border_layout()
             .cursor(Cursor::Pointer).keyboard_focus_only()
             .on_press(rune::TxHandler::from_erased(move |_, tx| tx.copy(copy_str.clone())))
-            .child(text(display_str).font(compact_mono).color(theme.color_text).truncate())
+            .child(text(cfg.display_str).font(compact_mono).color(theme.color_text).truncate())
     };
 
     let mut input_row = row().w(PANEL_W).gap(6.0).center_y().child(fmt_btn).child(value_box);
     if !picker.disabled_alpha {
         let pct = (cur_alpha * 100.0).round() as i32;
-        let (em_dec, em_inc) = (emit_color.clone(), emit_color.clone());
+        let (em_dec, em_inc) = (click_emit.clone(), click_emit.clone());
         let alpha_ctrl = row()
             .h(24.0).px(3.0).gap(2.0).center_y().radius(theme.border_radius_sm)
             .fill(theme.color_bg_container).border(1.0, theme.color_border).border_layout()
-            .child(alpha_step_btn(
-                format!("{}/alpha-dec", picker.key), "Decrease opacity", "-", theme,
-                rune::TxHandler::from_erased(move |s, tx| {
-                    let na = ((pct - 10).clamp(0, 100) as f32) / 100.0;
-                    em_dec(s, color_with_hsva(cur_h, cur_s, cur_v, na), tx);
-                }),
-            ))
+            .child(alpha_step_btn(format!("{}/alpha-dec", picker.key), "Decrease opacity", "-", theme, rune::TxHandler::from_erased(move |s, tx| {
+                em_dec(s, color_with_hsva(cur_h, cur_s, cur_v, ((pct - 10).clamp(0, 100) as f32) / 100.0), tx);
+            })))
             .child(text(format!("{pct}%")).font(theme.font_sm()).color(theme.color_text))
-            .child(alpha_step_btn(
-                format!("{}/alpha-inc", picker.key), "Increase opacity", "+", theme,
-                rune::TxHandler::from_erased(move |s, tx| {
-                    let na = ((pct + 10).clamp(0, 100) as f32) / 100.0;
-                    em_inc(s, color_with_hsva(cur_h, cur_s, cur_v, na), tx);
-                }),
-            ));
+            .child(alpha_step_btn(format!("{}/alpha-inc", picker.key), "Increase opacity", "+", theme, rune::TxHandler::from_erased(move |s, tx| {
+                em_inc(s, color_with_hsva(cur_h, cur_s, cur_v, ((pct + 10).clamp(0, 100) as f32) / 100.0), tx);
+            })));
         input_row = input_row.child(alpha_ctrl);
     }
+    let input_part = picker.parts.apply_part(ColorPickerPart::Input, input_row, theme);
 
-    // 5. Custom grouped presets OR default 16 Recommended swatches
+    // 4. Assemble Picker sub-panel (optional mode bar, gradient stops bar, clear row, SV, sliders, input)
+    let mut picker_col = col().w(PANEL_W).gap(10.0);
+    let show_header_row = picker.mode == ColorPickerMode::Both || picker.allow_clear;
+    if show_header_row {
+        let mut hdr = row().w(PANEL_W).gap(8.0).center_y();
+        if picker.mode == ColorPickerMode::Both {
+            let (k_m, st_m, sc_m, u_mode) = (picker.key.clone(), store.clone(), scope.to_owned(), picker.on_mode_change.clone());
+            let on_m: Rc<dyn Fn(rune::StateAccess<'_>, ColorPickerMode, &mut Tx)> =
+                Rc::new(move |s, m: ColorPickerMode, tx: &mut Tx| {
+                    let _ = st_m.update::<PickerUiState>(&sc_m, &k_m, PickerUiState::default, |u| u.active_mode = Some(m));
+                    if let Some(cb) = &u_mode { cb(s, m, tx); }
+                });
+            hdr = hdr.child(el().grow(1.0).child(build_mode_switcher(cx, &picker.key, cfg.eff_mode, on_m)));
+        } else {
+            hdr = hdr.justify_end();
+        }
+        if picker.allow_clear {
+            let clr_emit = click_emit.clone();
+            let user_clr = picker.on_clear.clone();
+            let clear_btn = el()
+                .key(format!("{}/clear", picker.key)).role("button").label("Clear color").help("清除颜色")
+                .w(24.0).h(24.0).radius(theme.border_radius_sm).fill(theme.color_bg_container)
+                .border(1.0, theme.color_border).hover_border(theme.primary.hover).cursor(Cursor::Pointer).keyboard_focus_only()
+                .child(clear_slash(22.0))
+                .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
+                    clr_emit(s.reborrow(), Color::TRANSPARENT, tx);
+                    if let Some(cb) = &user_clr { cb.call(s, tx); }
+                }));
+            hdr = hdr.child(clear_btn);
+        }
+        picker_col = picker_col.child(hdr);
+    }
+    if is_gradient {
+        picker_col = picker_col.child(build_gradient_bar(
+            cx, &picker.key, PANEL_W, cfg.cur_stops.clone(), cfg.active_stop, cfg.emit_grad.clone(), cfg.emit_grad_done.clone(),
+        ));
+    }
+    picker_col = picker_col.child(palette_part).child(slider_row).child(input_part);
+
+    // 5. Presets section (solid + gradient presets)
     let mut presets_sec = col().w(PANEL_W).gap(8.0);
     if let Some(groups) = picker.presets {
-        for (gi, (label, colors)) in groups.into_iter().enumerate() {
+        for (gi, grp) in groups.into_iter().enumerate() {
             let mut swatches = row().w(PANEL_W).flex_wrap().gap(6.0);
-            for (ci, c) in colors.into_iter().enumerate() {
-                let is_cur = cur_color.a > 0.01 && to_hex(c) == hex_str;
-                swatches = swatches.child(swatch_chip(
-                    cx,
-                    format!("{}/preset-{gi}-{ci}", picker.key),
-                    format!("{label} {}", to_hex(c)),
-                    c,
-                    is_cur,
-                    picker.key.clone(),
-                    emit_color.clone(),
-                ));
+            for (ci, item) in grp.items.into_iter().enumerate() {
+                match item {
+                    ColorPresetItem::Solid(c) => {
+                        let is_cur = cur_color.a > 0.01 && to_hex(c) == cfg.hex_str;
+                        swatches = swatches.child(swatch_chip(
+                            cx, format!("{}/preset-{gi}-{ci}", picker.key), format!("{} {}", grp.label, to_hex(c)),
+                            c, is_cur, picker.key.clone(), click_emit.clone(),
+                        ));
+                    }
+                    ColorPresetItem::Gradient(stops) => {
+                        let (eg, egd, k_gp, st_gp, sc_gp) = (
+                            cfg.emit_grad.clone(), cfg.emit_grad_done.clone(), picker.key.clone(), store.clone(), scope.to_owned(),
+                        );
+                        let chip = el()
+                            .key(format!("{}/preset-grad-{gi}-{ci}", picker.key)).role("button")
+                            .label(format!("{} gradient preset {}", grp.label, ci + 1))
+                            .w(22.0).h(22.0).center().radius(theme.border_radius_sm)
+                            .border(1.0, theme.color_border_secondary).hover_border(theme.color_text_secondary)
+                            .cursor(Cursor::Pointer).keyboard_focus_only()
+                            .child(gradient_swatch_box(20.0, theme.border_radius_xs, 5.0, &stops, theme))
+                            .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
+                                let _ = st_gp.update::<PickerUiState>(&sc_gp, &k_gp, PickerUiState::default, |st| {
+                                    st.active_mode = Some(ColorPickerMode::Gradient);
+                                    st.active_stop = 0;
+                                });
+                                eg(s.reborrow(), stops.clone(), tx);
+                                egd(s, stops.clone(), tx);
+                            }));
+                        swatches = swatches.child(chip);
+                    }
+                }
             }
             presets_sec = presets_sec
-                .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
+                .child(text(grp.label).font(theme.font_sm()).color(theme.color_text_secondary))
                 .child(swatches);
         }
     } else {
-        let mut preset_list: Vec<(&'static str, Color)> = PresetColor::ALL
-            .iter()
-            .map(|&(p, name)| (name, p.seed()))
-            .collect();
-        preset_list.extend([
-            ("black", hex(0x000000)),
-            ("charcoal", hex(0x434343)),
-            ("gray", hex(0x8C8C8C)),
-            ("white", hex(0xFFFFFF)),
-        ]);
+        let mut preset_list: Vec<(&'static str, Color)> = PresetColor::ALL.iter().map(|&(p, name)| (name, p.seed())).collect();
+        preset_list.extend([("black", hex(0x000000)), ("charcoal", hex(0x434343)), ("gray", hex(0x8C8C8C)), ("white", hex(0xFFFFFF))]);
         let mut swatches = row().w(PANEL_W).flex_wrap().gap(8.0);
         for (name, c) in preset_list {
-            let is_cur = cur_color.a > 0.01 && to_hex(c) == hex_str;
+            let is_cur = cur_color.a > 0.01 && to_hex(c) == cfg.hex_str;
             swatches = swatches.child(swatch_chip(
-                cx,
-                format!("{}/sw-{name}", picker.key),
-                name.to_owned(),
-                c,
-                is_cur,
-                picker.key.clone(),
-                emit_color.clone(),
+                cx, format!("{}/sw-{name}", picker.key), name.to_owned(), c, is_cur, picker.key.clone(), click_emit.clone(),
             ));
         }
         presets_sec = presets_sec
             .child(text("Recommended").font(theme.font_sm()).color(theme.color_text_secondary))
             .child(swatches);
     }
+    let presets_part = picker.parts.apply_part(ColorPickerPart::Presets, presets_sec, theme);
 
-    let mut popup = col()
-        .key(format!("{}/popup", picker.key))
-        .hit()
-        .on_press(rune::TxHandler::any(|tx: &mut rune::Tx| tx.live_only()))
-        .padding(12.0)
+    let default_body = col()
+        .w(PANEL_W)
         .gap(10.0)
-        .radius(theme.border_radius_lg).fill(theme.color_bg_elevated)
-        .transition(Transition::scale(0.96).combined(Transition::opacity()))
-        .anchored_fit(trigger_key.clone(), picker.placement, Align::Start, 4.0);
-
-    if picker.allow_clear {
-        let clr_emit = emit_color.clone();
-        let user_clr = picker.on_clear.clone();
-        let clear_btn = el()
-            .key(format!("{}/clear", picker.key)).role("button").label("Clear color").help("清除颜色")
-            .w(24.0).h(24.0).radius(theme.border_radius_sm).fill(theme.color_bg_container)
-            .border(1.0, theme.color_border).hover_border(theme.primary.hover).cursor(Cursor::Pointer).keyboard_focus_only()
-            .child(clear_slash(22.0))
-            .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                clr_emit(s.reborrow(), Color::TRANSPARENT, tx);
-                if let Some(cb) = &user_clr { cb.call(s, tx); }
-            }));
-        popup = popup.child(row().w(PANEL_W).justify_end().child(clear_btn));
-    }
-
-    popup = popup
-        .child(palette_area)
-        .child(slider_row)
-        .child(input_row)
+        .child(picker_col.clone())
         .child(el().w(PANEL_W).h(1.0).fill(theme.color_split))
-        .child(presets_sec)
-        .focus_return(trigger_key)
-        .on_escape_handler(close_handler);
-    if theme.dark {
-        popup = popup.border(1.0, theme.color_border_secondary);
+        .child(presets_part.clone());
+    let content = if let Some(pr) = picker.panel_render {
+        pr(default_body, ColorPanelComponents { picker: picker_col, presets: presets_part }, cx)
+    } else {
+        default_body
+    };
+
+    let mut card = col()
+        .key(format!("{}/popup", picker.key))
+        .padding(12.0)
+        .radius(theme.border_radius_lg)
+        .fill(theme.color_bg_elevated)
+        .child(content);
+    if let Some(pw) = picker.popup_width {
+        card = card.w(pw);
     }
-    theme.apply_shadow(popup, &theme.box_shadow_secondary)
+    if theme.dark {
+        card = card.border(1.0, theme.color_border_secondary);
+    }
+    card = picker.parts.apply_part(ColorPickerPart::Popup, theme.apply_shadow(card, &theme.box_shadow_secondary), theme);
+
+    if cfg.pure_panel {
+        return card;
+    }
+
+    let placement = match picker.placement {
+        Side::Top => Placement::TopLeft,
+        Side::Right => Placement::RightTop,
+        Side::Left => Placement::LeftTop,
+        Side::Bottom => Placement::BottomLeft,
+    };
+    card = card.hit().on_press(rune::TxHandler::any(|tx: &mut Tx| tx.live_only()));
+    if cfg.anchored {
+        card = card
+            .anchored_fit(cfg.trigger_key.clone(), picker.placement, Align::Start, 4.0)
+            .focus_return(cfg.trigger_key);
+        if let Some(cl) = cfg.close_handler {
+            card = card.on_escape_handler(cl);
+        }
+    }
+    crate::motion::apply_picker_slide_transition(card, placement, theme, cfg.enter_tween.as_ref())
 }

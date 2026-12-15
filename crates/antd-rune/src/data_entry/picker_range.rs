@@ -8,15 +8,15 @@ use std::rc::Rc;
 use rune::{Cursor, El, Tx, TxHandler, el, row, text};
 
 use super::picker_chrome_mod::{
-    PickerAffix, build_picker_affix, build_suffix_with_clear, get_range_ui, get_range_ui_scoped,
-    picker_clear_btn, picker_prefix_color, picker_suffix_color, style_picker_trigger_styled,
-    update_range_ui,
+    PickerAffix, attach_picker_open_keys, build_picker_affix, build_suffix_with_clear,
+    get_range_ui, get_range_ui_scoped, picker_clear_btn, picker_prefix_color,
+    picker_suffix_color, style_picker_trigger_styled, update_range_ui,
 };
 use super::picker_date_mod::{
-    CalendarDate, CellRenderFn, DateFormatFn, DateViewCb, DisabledDateFn, DisabledDateInfo,
-    DisabledRangeTimeFn, DisabledTime, ExtraFooterFn, PickerCellInfo, PickerMode, PickerStyleInfo,
-    PickerStyles, PickerStylesFn, RangeChangeCb, RangePart, RangePreset, RangeTimeChangeCb,
-    ShowTimeConfig,
+    CalendarDate, CellRenderFn, DateFormatFn, DatePickerPart, DateViewCb, DisabledDateFn,
+    DisabledDateInfo, DisabledRangeTimeFn, DisabledTime, ExtraFooterFn, PickerCellInfo, PickerMode,
+    PickerStyleInfo, PickerStyles, PickerStylesFn, RangeChangeCb, RangePart, RangePreset,
+    RangeTimeChangeCb, ShowTimeConfig,
 };
 use super::picker_range_popup_mod::{EmitRangeFn, RangePopupCfg, push_range_popup};
 use crate::context::UiCtx;
@@ -24,7 +24,7 @@ use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
 use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
 use crate::locale::is_zh_cn_tag;
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
@@ -77,6 +77,7 @@ pub struct RangePicker {
     on_ok: Option<TxHandler>,
     on_clear: Option<TxHandler>,
     on_view_change: Option<DateViewCb>,
+    parts: PartModifiers<DatePickerPart>,
 }
 
 impl RangePicker {
@@ -134,6 +135,7 @@ impl RangePicker {
             on_ok: None,
             on_clear: None,
             on_view_change: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -271,6 +273,18 @@ impl RangePicker {
     }
     pub fn on_view_change<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_view_change = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx)));
+        self
+    }
+    pub fn parts(mut self, parts: PartModifiers<DatePickerPart>) -> Self {
+        self.parts.extend_from(parts);
+        self
+    }
+    pub fn map_part(mut self, part: DatePickerPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f);
+        self
+    }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f);
         self
     }
 
@@ -422,6 +436,7 @@ impl RangePicker {
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
         let allow_empty = self.allow_empty;
+        let need_conf = self.need_confirm || has_time;
         let er_close = emit_range.clone();
         let store_cl = store.clone();
         let scope_cl = scope.to_owned();
@@ -434,8 +449,13 @@ impl RangePicker {
             };
             let incomplete = (live_pair.0.is_some() && live_pair.1.is_none() && !allow_empty[1])
                 || (live_pair.0.is_none() && live_pair.1.is_some() && !allow_empty[0]);
-            let revert_to = if incomplete && !has_pick_only {
+            let revert_to = if (incomplete || need_conf) && !has_pick_only {
                 ui_now.open_snapshot
+            } else {
+                None
+            };
+            let revert_times = if need_conf && !has_pick_only {
+                ui_now.open_time_snapshot
             } else {
                 None
             };
@@ -444,11 +464,12 @@ impl RangePicker {
                 st.hover_date = None;
                 st.panel_mode = None;
                 st.open_snapshot = None;
+                st.open_time_snapshot = None;
                 st.confirmed_start_in_session = false;
                 st.popup_flipped_top = None;
             });
             if let Some((ra, rb)) = revert_to {
-                er_close(s.reborrow(), ra, rb, None, tx);
+                er_close(s.reborrow(), ra, rb, revert_times, tx);
             }
             if let Some(cl) = &user_close {
                 cl.call(s, tx);
@@ -467,8 +488,10 @@ impl RangePicker {
                     st.open = opening;
                     if opening {
                         st.open_snapshot = Some((cur_start, cur_end));
+                        st.open_time_snapshot = Some((cur_st_t, cur_en_t));
                     } else {
                         st.open_snapshot = None;
+                        st.open_time_snapshot = None;
                         st.popup_flipped_top = None;
                     }
                     st.hover_date = None;
@@ -544,6 +567,7 @@ impl RangePicker {
                     update_range_ui(&store_p, &scope_p, &k_p, |st| {
                         if !st.open {
                             st.open_snapshot = Some((cur_start, cur_end));
+                            st.open_time_snapshot = Some((cur_st_t, cur_en_t));
                             st.confirmed_start_in_session = false;
                         } else if part == RangePart::Start {
                             st.confirmed_start_in_session = false;
@@ -565,14 +589,18 @@ impl RangePicker {
         let has_prefix = self.prefix.is_some();
         let pre_el = self
             .prefix
-            .map(|p| build_picker_affix(cx, p, font, pre_c, None));
-        let suf_el = build_picker_affix(
-            cx,
-            self.suffix
-                .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
-            font,
-            suf_c,
-            resolved_styles.suffix_opacity,
+            .map(|p| self.parts.apply_part(DatePickerPart::Prefix, build_picker_affix(cx, p, font, pre_c, None), theme));
+        let suf_el = self.parts.apply_part(
+            DatePickerPart::Suffix,
+            build_picker_affix(
+                cx,
+                self.suffix
+                    .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
+                font,
+                suf_c,
+                resolved_styles.suffix_opacity,
+            ),
+            theme,
         );
 
         let range_aria = if is_zh_cn_tag(cx.locale().lang_tag()) {
@@ -631,7 +659,8 @@ impl RangePicker {
                 }
             })
             .flatten()
-            .map(|ch| picker_clear_btn(cx, format!("{}/clear", self.key), "Clear date range", ch));
+            .map(|ch| picker_clear_btn(cx, format!("{}/clear", self.key), "Clear date range", ch))
+            .map(|btn| self.parts.apply_part(DatePickerPart::ClearButton, btn, theme));
         trigger = trigger.child(build_suffix_with_clear(suf_el, clear_btn, is_open).ml(4.0));
         trigger = style_picker_trigger_styled(
             cx,
@@ -640,9 +669,18 @@ impl RangePicker {
             self.status,
             all_disabled,
             is_open,
-            toggle_handler,
+            toggle_handler.clone(),
             &resolved_styles,
         );
+        if !all_disabled {
+            trigger = attach_picker_open_keys(
+                trigger,
+                is_open,
+                true,
+                toggle_handler,
+                Some(close_handler.clone()),
+            );
+        }
         let k_lay = self.key.clone();
         let store_lay = store.clone();
         let scope_lay = scope.to_owned();
@@ -677,7 +715,7 @@ impl RangePicker {
                     today: self.today,
                     has_time,
                     show_sec,
-                    need_conf: self.need_confirm || has_time,
+                    need_conf,
                     hide_disabled: self.show_time.as_ref().is_some_and(|c| c.hide_disabled_options),
                     active_part,
                     arrow_x,
@@ -701,10 +739,11 @@ impl RangePicker {
                     user_ok: self.on_ok.take(),
                     emit_range,
                     close_handler,
+                    parts: &self.parts,
                 },
                 cx,
             );
         }
-        trigger
+        self.parts.apply_root(self.parts.apply_part(DatePickerPart::Trigger, trigger, theme), theme)
     }
 }

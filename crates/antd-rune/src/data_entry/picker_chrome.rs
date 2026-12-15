@@ -1,7 +1,7 @@
 //! Shared `WidgetStore` picker state, 4-variant focus/open trigger chrome, placement anchoring,
 //! mask editing, and format resolution for `DatePicker`, `RangePicker`, and `TimePicker`.
 
-use rune::{Color, Cursor, El, Shadow, TextEdit, TextStyle, Tx, el};
+use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, Shadow, TextEdit, TextStyle, Tx, el};
 
 use super::picker_date_mod::{
     CalendarDate, PickerPanelMode, PickerPopupStyles, PickerStyles, RangePart,
@@ -33,6 +33,7 @@ pub(crate) struct RangeUiState {
     pub(crate) open: bool,
     pub(crate) range: Option<(Option<CalendarDate>, Option<CalendarDate>)>,
     pub(crate) open_snapshot: Option<(Option<CalendarDate>, Option<CalendarDate>)>,
+    pub(crate) open_time_snapshot: Option<(TimeValue, TimeValue)>,
     pub(crate) times: (Option<TimeValue>, Option<TimeValue>),
     pub(crate) view_month: Option<CalendarDate>,
     pub(crate) panel_mode: Option<PickerPanelMode>,
@@ -99,28 +100,6 @@ pub(crate) fn picker_clear_btn(
                 .group_color(theme.color_text_tertiary)
                 .build(cx),
         )
-}
-
-/// Applies exact Ant Design v6 4-variant trigger chrome (`TimePicker` compatibility wrapper).
-pub(crate) fn style_picker_trigger(
-    cx: &UiCtx,
-    trigger: El,
-    variant: Variant,
-    status: Option<ValidateStatus>,
-    disabled: bool,
-    open: bool,
-    on_toggle: Option<rune::TxHandler>,
-) -> El {
-    style_picker_trigger_styled(
-        cx,
-        trigger,
-        variant,
-        status,
-        disabled,
-        open,
-        on_toggle,
-        &PickerStyles::default(),
-    )
 }
 
 /// Applies exact Ant Design v6 4-variant trigger chrome plus semantic [`PickerStyles`].
@@ -230,6 +209,46 @@ pub(crate) fn style_picker_trigger_styled(
     }
 }
 
+/// Attaches keyboard open (`Enter`/`Down`/`Space`) and close (`Escape`) handlers to a picker trigger.
+pub(crate) fn attach_picker_open_keys(
+    mut trigger: El,
+    is_open: bool,
+    capture_return_and_space: bool,
+    on_toggle: Option<rune::TxHandler>,
+    on_close: Option<rune::TxHandler>,
+) -> El {
+    if capture_return_and_space {
+        trigger = trigger.press_on_return();
+    }
+    trigger.on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| match &ev.key {
+        Key::Down if !is_open => {
+            if let Some(t) = &on_toggle {
+                t.call(s, tx);
+                true
+            } else {
+                false
+            }
+        }
+        Key::Text(txt) if capture_return_and_space && !is_open && txt == " " => {
+            if let Some(t) = &on_toggle {
+                t.call(s, tx);
+                true
+            } else {
+                false
+            }
+        }
+        Key::Escape if is_open => {
+            if let Some(c) = &on_close {
+                c.call(s, tx);
+                true
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }))
+}
+
 /// Anchors and styles a picker popup with explicit `Placement` and semantic [`PickerPopupStyles`].
 pub(crate) fn finish_picker_popup_placed(
     cx: &UiCtx,
@@ -267,24 +286,6 @@ pub(crate) fn finish_picker_popup_placed(
         popup = popup.on_escape_handler(cl);
     }
     theme.apply_shadow(popup, &theme.box_shadow_secondary)
-}
-
-pub(crate) fn finish_picker_popup(
-    cx: &UiCtx,
-    popup: El,
-    trigger_key: String,
-    on_close: Option<rune::TxHandler>,
-    enter_tween: Option<&rune::Tween<f32>>,
-) -> El {
-    finish_picker_popup_placed(
-        cx,
-        popup,
-        trigger_key,
-        Placement::BottomLeft,
-        on_close,
-        &PickerPopupStyles::default(),
-        enter_tween,
-    )
 }
 
 /// Prefix/suffix input representation preserving theme token inheritance for icons and text.

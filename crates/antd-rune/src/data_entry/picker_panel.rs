@@ -6,8 +6,8 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, Tx, TxHandler, col, el, row, text};
 
 use super::picker_date_mod::{
-    CalendarDate, CellRenderFn, CustomPanelContext, CustomPanelFn, DateChangeCb, DateViewCb,
-    DisabledDateFn, DisabledDateInfo, PickerCellInfo, PickerMode, PickerPanelMode,
+    CalendarDate, CellRenderFn, CustomPanelContext, CustomPanelFn, DateChangeCb, DatePickerPart,
+    DateViewCb, DisabledDateFn, DisabledDateInfo, PickerCellInfo, PickerMode, PickerPanelMode,
     PickerPopupStyles,
 };
 use super::picker_panel_extra_mod::{FooterOpts, append_panel_footer};
@@ -17,6 +17,7 @@ use super::picker_panel_matrix_mod::{
 use super::picker_panel_week_mod::build_week_grid;
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DualSide {
@@ -62,6 +63,7 @@ pub(crate) struct CalendarPanelOpts<'a> {
     pub(crate) on_hover_cell: Option<Rc<dyn Fn(CalendarDate, bool, &mut Tx)>>,
     pub(crate) on_pick: Option<DateChangeCb>,
     pub(crate) extra: PanelExtraOpts<'a>,
+    pub(crate) parts: Option<&'a PartModifiers<DatePickerPart>>,
 }
 
 pub(crate) fn dual_right_view(mode: PickerMode, base: CalendarDate) -> CalendarDate {
@@ -115,7 +117,9 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
             .instant_changes();
     }
 
-    let header = build_panel_header(&opts);
+    let header = opts
+        .parts
+        .map_or_else(|| build_panel_header(&opts), |p| p.apply_part(DatePickerPart::Header, build_panel_header(&opts), theme));
     let body = match pmode {
         PickerPanelMode::Date => build_date_grid(&opts),
         PickerPanelMode::Week => build_week_grid(&opts),
@@ -130,6 +134,11 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
         body
     }
     .key(format!("{key}/body-{pmode:?}"));
+    let styled_body = if let Some(p) = opts.parts {
+        p.apply_part(DatePickerPart::Body, styled_body, theme)
+    } else {
+        styled_body
+    };
 
     let mut panel = col()
         .key(format!("{key}/panel"))
@@ -179,6 +188,7 @@ pub(crate) fn build_calendar_panel(opts: CalendarPanelOpts<'_>) -> El {
             on_today: Some(today_btn_action),
             on_now: opts.extra.on_now_pick,
             on_ok: opts.extra.on_confirm,
+            parts: opts.parts,
         },
     );
     panel.instant_changes()

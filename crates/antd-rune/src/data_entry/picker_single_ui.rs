@@ -11,9 +11,9 @@ use super::picker_chrome_mod::{
     DateUiState, apply_mask_edit, finish_picker_popup_placed, update_date_ui,
 };
 use super::picker_date_mod::{
-    CalendarDate, CellRenderFn, CustomPanelFn, DateChangeCb, DatePreset, DateViewCb,
-    DisabledDateFn, DisabledTime, DisabledTimeFn, ExtraFooterFn, PickerMode, PickerPanelMode,
-    PickerStyles, ShowTimeConfig,
+    CalendarDate, CellRenderFn, CustomPanelFn, DateChangeCb, DatePickerPart, DatePreset,
+    DateViewCb, DisabledDateFn, DisabledTime, DisabledTimeFn, ExtraFooterFn, PickerMode,
+    PickerPanelMode, PickerStyles, ShowTimeConfig,
 };
 use super::picker_panel_extra_mod::{
     FooterOpts, append_panel_footer, build_date_presets_rail, build_time_subpanel,
@@ -23,6 +23,7 @@ use crate::context::UiCtx;
 use crate::data_entry::input::{apply_uncontrolled_text_key_diff, field_pad_x};
 use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 use crate::types::{ComponentSize, Placement, Variant};
 
 pub(crate) type EmitCommitFn =
@@ -315,6 +316,7 @@ pub(crate) struct DatePopupCfg<'a> {
     pub(crate) emit_view: DateViewCb,
     pub(crate) user_ok: Option<TxHandler>,
     pub(crate) close_handler: TxHandler,
+    pub(crate) parts: &'a PartModifiers<DatePickerPart>,
 }
 
 pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
@@ -467,6 +469,7 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
             on_close: close_on_pick,
             on_today_close: Some(cfg.close_handler.clone()),
         },
+        parts: Some(cfg.parts),
     });
 
     let core = if show_time_footer {
@@ -515,6 +518,7 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
                 on_today: None,
                 on_now: outer_now,
                 on_ok: outer_ok,
+                parts: Some(cfg.parts),
             },
         )
     } else {
@@ -541,7 +545,7 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
         row().key(format!("{}/popup", cfg.key)).gap(0.0).child(rail).child(core)
     };
 
-    cx.push_popup(finish_picker_popup_placed(
+    let popup_el = finish_picker_popup_placed(
         cx,
         popup_body,
         cfg.trigger_key,
@@ -549,5 +553,6 @@ pub(crate) fn push_date_popup(cfg: DatePopupCfg<'_>, cx: &UiCtx) {
         Some(cfg.close_handler),
         &cfg.styles.popup,
         cfg.enter_tween.as_ref(),
-    ));
+    );
+    cx.push_popup(cfg.parts.apply_part(DatePickerPart::Popup, popup_el, theme));
 }

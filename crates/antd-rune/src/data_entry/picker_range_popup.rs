@@ -6,9 +6,9 @@ use rune::{Align, Cursor, Side, Tx, TxHandler, el, row, text};
 
 use super::picker_chrome_mod::{get_range_ui_scoped, update_range_ui};
 use super::picker_date_mod::{
-    CalendarDate, CellRenderFn, DateChangeCb, DateViewCb, DisabledDateFn, DisabledRangeTimeFn,
-    DisabledTime, ExtraFooterFn, PickerMode, PickerPanelMode, PickerPopupStyles, RangePart,
-    RangePreset,
+    CalendarDate, CellRenderFn, DateChangeCb, DatePickerPart, DateViewCb, DisabledDateFn,
+    DisabledRangeTimeFn, DisabledTime, ExtraFooterFn, PickerMode, PickerPanelMode,
+    PickerPopupStyles, RangePart, RangePreset,
 };
 use super::picker_panel_extra_mod::{build_range_presets_rail, build_time_subpanel};
 use super::picker_panel_mod::{
@@ -16,6 +16,7 @@ use super::picker_panel_mod::{
 };
 use crate::context::UiCtx;
 use crate::data_entry::time_picker::TimeValue;
+use crate::primitives::PartModifiers;
 use crate::types::Placement;
 
 pub(crate) type EmitRangeFn = Rc<
@@ -65,6 +66,7 @@ pub(crate) struct RangePopupCfg<'a> {
     pub(crate) user_ok: Option<TxHandler>,
     pub(crate) emit_range: EmitRangeFn,
     pub(crate) close_handler: TxHandler,
+    pub(crate) parts: &'a PartModifiers<DatePickerPart>,
 }
 
 pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
@@ -230,6 +232,7 @@ pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
         on_hover_cell: on_hover.clone(),
         on_pick: Some(emit_pick.clone()),
         extra: make_extra(),
+        parts: Some(cfg.parts),
     });
 
     let panels_row = if cfg.has_time {
@@ -290,6 +293,7 @@ pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
             on_hover_cell: on_hover,
             on_pick: Some(emit_pick),
             extra: make_extra(),
+            parts: Some(cfg.parts),
         });
         row()
             .gap(0.0)
@@ -359,6 +363,7 @@ pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
                 } else {
                     update_range_ui(&store_ok, &scope_ok, &k_ok, |st| {
                         st.open_snapshot = None;
+                        st.open_time_snapshot = None;
                         st.confirmed_start_in_session = false;
                     });
                     cl_ok.call(s, tx);
@@ -372,16 +377,15 @@ pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
                 .on_press(ok_h)
                 .child(text(ok_label.clone()).font(theme.font_sm()).color(theme.color_text_light_solid));
         }
-        main_col = main_col.child(
-            row().w_full()
-                .h(38.0)
-                .px(12.0)
-                .center_y()
-                .justify_end()
-                .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split)
-                .border_layout()
-                .child(ok_btn),
-        );
+        let footer_row = row().w_full()
+            .h(38.0)
+            .px(12.0)
+            .center_y()
+            .justify_end()
+            .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split)
+            .border_layout()
+            .child(ok_btn);
+        main_col = main_col.child(cfg.parts.apply_part(DatePickerPart::Footer, footer_row, theme));
     }
 
     let radius = cfg.popup_styles.container_radius.unwrap_or(theme.border_radius_lg);
@@ -412,7 +416,7 @@ pub(crate) fn push_range_popup(cfg: RangePopupCfg<'_>, cx: &UiCtx) {
     } else if theme.dark {
         card = card.border(1.0, theme.color_border_secondary);
     }
-    card = theme.apply_shadow(card, &theme.box_shadow_secondary);
+    card = cfg.parts.apply_part(DatePickerPart::Popup, theme.apply_shadow(card, &theme.box_shadow_secondary), theme);
 
     let (side, align) = cfg.placement.to_side_align();
     let default_top = side == Side::Top;

@@ -280,7 +280,7 @@ pub fn render(
             ApiRow::new("presets / preset_items / DatePanel", "左侧快捷预设栏 / 可独立嵌入的日历面板组件", "Vec<DatePreset> / Vec<RangePreset>", "[]"),
             ApiRow::new("RangePicker::disabled_pair / allow_empty / separator", "双侧独立禁用 / 允许单端留空 / 分隔符 (默认 SwapRightOutlined)", "[bool; 2] / El", "[false, false]"),
             ApiRow::new("variant / size / status / placement", "形态变体 / 三档尺寸 / 校验状态 / 四角弹出位置", "Variant / ComponentSize / ValidateStatus / Placement", "Outlined / Middle / BottomLeft"),
-            ApiRow::new("prefix / suffix / styles / styles_fn", "自定义前后缀与对象/函数形式的语义结构样式", "El / PickerStyles / Fn", "None"),
+            ApiRow::new("prefix / suffix / styles / parts", "自定义前后缀、语义结构样式及 DatePickerPart 定制", "El / PickerStyles / PartModifiers<DatePickerPart>", "None"),
         ],
         vec![
             TokenRow::new("cellWidth / cellHeight", "日期单元格宽与选中徽章高度", "f32", "36.0 / 24.0"),
