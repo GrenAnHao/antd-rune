@@ -5,6 +5,17 @@ use rune::Color;
 
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
+/// Semantic part identifiers for [`crate::Input`] customization via [`crate::primitives::PartModifiers`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum InputPart {
+    Root,
+    Frame,
+    Prefix,
+    Suffix,
+    ClearButton,
+    Count,
+}
+
 /// Snapshot of state passed into `Input::styles_fn` / `PasswordInput::styles_fn`.
 #[derive(Clone, Copy, Debug)]
 pub struct InputStyleInfo {

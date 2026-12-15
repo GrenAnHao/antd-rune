@@ -1,24 +1,38 @@
 //! Ant Design `Upload` (`Data Entry`): click button, `Dragger` drop zone, `text` / `picture` /
 //! `picture-card` / `picture-circle` list types, `max_count`, upload progress, and uncontrolled fallback.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::general::Button;
+use crate::host::{DesktopHost, FileDialogOptions};
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
 use crate::types::rgba;
 
-thread_local! {
-    static UPLOAD_UI: RefCell<HashMap<String, Vec<UploadFile>>> = RefCell::new(HashMap::new());
+#[derive(Clone, Debug, Default)]
+struct UploadUiState {
+    files: Option<Vec<UploadFile>>,
+    next_seq: usize,
 }
 
-/// Clears uncontrolled `Upload` file list caches (useful for isolated tests).
-pub fn clear_upload_cache() {
-    UPLOAD_UI.with(|m| m.borrow_mut().clear());
+fn path_display_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_owned)
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+fn next_unique_uid(next_seq: &mut usize, existing: &[UploadFile]) -> String {
+    loop {
+        *next_seq += 1;
+        let candidate = format!("u-{}", *next_seq);
+        if !existing.iter().any(|f| f.uid == candidate) {
+            return candidate;
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,13 +125,18 @@ impl Upload {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let store = cx.store();
+        let scope = cx.scope();
         let controlled = self.on_trigger.is_some() || self.on_remove.is_some();
         let files = if controlled {
             self.files
         } else {
-            UPLOAD_UI
-                .with(|m| m.borrow().get(&self.key).cloned())
+            store
+                .get::<UploadUiState>(scope, &self.key)
+                .and_then(|st| st.files)
                 .unwrap_or(self.files)
         };
 
@@ -125,26 +144,60 @@ impl Upload {
         let is_card = matches!(self.list_type, UploadListType::PictureCard | UploadListType::PictureCircle);
         let init_files = files.clone();
         let k_trig = self.key.clone();
+        let dialog_title = self
+            .button_text
+            .clone()
+            .or_else(|| self.title.clone())
+            .unwrap_or_else(|| {
+                if self.dragger {
+                    locale.upload.dragger_title.clone()
+                } else if is_card {
+                    locale.upload.upload_text.clone()
+                } else {
+                    locale.upload.click_to_upload.clone()
+                }
+            });
         let trigger_h = if let Some(h) = self.on_trigger {
             Some(h)
         } else if !controlled {
-            Some(rune::TxHandler::from_erased(move |_, _| {
-                UPLOAD_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let list = map.entry(k_trig.clone()).or_insert_with(|| init_files.clone());
-                    let n = list.len() + 1;
-                    let ext = if is_card { "png" } else { "pdf" };
-                    let next = UploadFile {
-                        uid: format!("u-{n}"),
-                        name: format!("upload-{n}.{ext}"),
-                        status: UploadStatus::Done,
-                    };
+            let host: Rc<dyn DesktopHost> = Rc::clone(cx.host());
+            let st_trig = store.clone();
+            let sc_trig = scope.to_owned();
+            let opts = FileDialogOptions::new()
+                .title(dialog_title)
+                .multiple(max_c != Some(1));
+            Some(rune::TxHandler::from_erased(move |_, tx| {
+                let picked = host.pick_files(&opts);
+                if picked.is_empty() {
+                    return;
+                }
+                let _ = st_trig.update::<UploadUiState>(&sc_trig, &k_trig, UploadUiState::default, |st| {
+                    let next_seq = &mut st.next_seq;
+                    let list = st.files.get_or_insert_with(|| init_files.clone());
                     if max_c == Some(1) {
-                        *list = vec![next];
-                    } else if max_c.is_none_or(|mc| list.len() < mc) {
-                        list.push(next);
+                        if let Some(path) = picked.into_iter().next() {
+                            let uid = next_unique_uid(next_seq, list);
+                            *list = vec![UploadFile {
+                                uid,
+                                name: path_display_name(&path),
+                                status: UploadStatus::Done,
+                            }];
+                        }
+                    } else {
+                        for path in picked {
+                            if max_c.is_some_and(|mc| list.len() >= mc) {
+                                break;
+                            }
+                            let uid = next_unique_uid(next_seq, list);
+                            list.push(UploadFile {
+                                uid,
+                                name: path_display_name(&path),
+                                status: UploadStatus::Done,
+                            });
+                        }
                     }
                 });
+                tx.instant();
             }))
         } else {
             None
@@ -155,10 +208,11 @@ impl Upload {
         let remove_h: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>> = if let Some(h) = self.on_remove {
             Some(h)
         } else if !controlled {
+            let st_rem = store.clone();
+            let sc_rem = scope.to_owned();
             Some(Rc::new(move |_, uid: &str, _| {
-                UPLOAD_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let list = map.entry(k_rem.clone()).or_insert_with(|| init_rem.clone());
+                let _ = st_rem.update::<UploadUiState>(&sc_rem, &k_rem, UploadUiState::default, |st| {
+                    let list = st.files.get_or_insert_with(|| init_rem.clone());
                     list.retain(|f| f.uid != uid);
                 });
             }))
@@ -199,7 +253,7 @@ impl Upload {
                     let frac = (pct.min(100) as f32) / 100.0;
                     tile = tile.child(
                         col().w_full().center().gap(8.0)
-                            .child(text("Uploading...").font(theme.font_sm()).color(theme.color_text_tertiary))
+                            .child(text(locale.upload.uploading.clone()).font(theme.font_sm()).color(theme.color_text_tertiary))
                             .child(
                                 row().w_full().h(2.0).radius(1.0).fill(theme.color_fill_secondary)
                                     .child(el().w(0.0).grow(frac).h(2.0).radius(1.0).fill(theme.primary.base))
@@ -216,7 +270,7 @@ impl Upload {
                     };
                     let inner = col()
                         .w_full().h_full().radius(inner_r).fill(thumb_bg).center().gap(4.0).px(4.0)
-                        .child(AntIcon::new(&crate::icons::PICTURE).size(24.0).color(thumb_ic).build(theme))
+                        .child(AntIcon::new(&crate::icons::PICTURE).size(24.0).color(thumb_ic).build(cx))
                         .child(
                             text(file.name.clone()).w_full().truncate()
                                 .font(theme.font_sm())
@@ -234,19 +288,19 @@ impl Upload {
                     if !is_err && let Some(prev) = self.on_preview.clone() {
                         let uid = file.uid.clone();
                         actions = actions.child(
-                            el().key(format!("{}/preview-{}", self.key, file.uid)).role("button").label("Preview")
+                            el().key(format!("{}/preview-{}", self.key, file.uid)).role("button").label(locale.upload.preview_file.clone())
                                 .w(24.0).h(24.0).center().cursor(Cursor::Pointer).keyboard_focus_only()
                                 .on_press(rune::TxHandler::from_erased(move |s, tx| prev(s, &uid, tx)))
-                                .child(AntIcon::new(&crate::icons::EYE).size(15.0).color(Color::WHITE).build(theme)),
+                                .child(AntIcon::new(&crate::icons::EYE).size(15.0).color(Color::WHITE).build(cx)),
                         );
                     }
                     if let Some(rem) = remove_h.clone() {
                         let uid = file.uid.clone();
                         actions = actions.child(
-                            el().key(format!("{}/del-{}", self.key, file.uid)).role("button").label("Remove file")
+                            el().key(format!("{}/del-{}", self.key, file.uid)).role("button").label(locale.upload.remove_file.clone())
                                 .w(24.0).h(24.0).center().cursor(Cursor::Pointer).keyboard_focus_only()
                                 .on_press(rune::TxHandler::from_erased(move |s, tx| rem(s, &uid, tx)))
-                                .child(AntIcon::new(&crate::icons::DELETE).size(15.0).color(rgba(255, 255, 255, 0.92)).build(theme)),
+                                .child(AntIcon::new(&crate::icons::DELETE).size(15.0).color(rgba(255, 255, 255, 0.92)).build(cx)),
                         );
                     }
                     tile = tile.child(actions);
@@ -256,7 +310,7 @@ impl Upload {
 
             let show_add = max_c.is_none_or(|mc| files.len() < mc);
             if show_add {
-                let lbl = self.button_text.unwrap_or_else(|| "Upload".into());
+                let lbl = self.button_text.unwrap_or_else(|| locale.upload.upload_text.clone());
                 let fg = if self.disabled { theme.color_text_disabled } else { theme.color_text };
                 let mut add_tile = col()
                     .key(format!("{}/card-trigger", self.key))
@@ -273,7 +327,7 @@ impl Upload {
                     .gap(6.0)
                     .focusable(!self.disabled)
                     .keyboard_focus_only()
-                    .child(AntIcon::new(&crate::icons::PLUS).size(16.0).color(fg).build(theme))
+                    .child(AntIcon::new(&crate::icons::PLUS).size(16.0).color(fg).build(cx))
                     .child(text(lbl).font(theme.font_base()).color(fg));
                 if !self.disabled {
                     add_tile = add_tile.hover_border(theme.primary.base).cursor(Cursor::Pointer);
@@ -292,11 +346,10 @@ impl Upload {
         let trigger = if self.dragger {
             let drag_title = self
                 .title
-                .unwrap_or_else(|| "Click or drag file to this area to upload".into());
-            let drag_hint = self.hint.unwrap_or_else(|| {
-                "Support for a single or bulk upload. Strictly prohibited from uploading company data or other banned files."
-                    .into()
-            });
+                .unwrap_or_else(|| locale.upload.dragger_title.clone());
+            let drag_hint = self
+                .hint
+                .unwrap_or_else(|| locale.upload.dragger_hint.clone());
             let (icon_c, title_c, hint_c) = if self.disabled {
                 (theme.color_text_disabled, theme.color_text_disabled, theme.color_text_disabled)
             } else {
@@ -305,7 +358,7 @@ impl Upload {
             let mut zone = col()
                 .key(format!("{}/dragger", self.key))
                 .role("button")
-                .label("Click or drag file to upload")
+                .label(drag_title.clone())
                 .w_full()
                 .py(20.0)
                 .px(16.0)
@@ -320,7 +373,7 @@ impl Upload {
                 .keyboard_focus_only()
                 .child(
                     el().pb(12.0)
-                        .child(AntIcon::new(&crate::icons::INBOX).size(48.0).color(icon_c).build(theme)),
+                        .child(AntIcon::new(&crate::icons::INBOX).size(48.0).color(icon_c).build(cx)),
                 )
                 .child(text(drag_title).font(theme.font_lg()).color(title_c))
                 .child(text(drag_hint).font(theme.font_base()).color(hint_c).wrap());
@@ -334,7 +387,9 @@ impl Upload {
             }
             zone
         } else {
-            let btn_lbl = self.button_text.unwrap_or_else(|| "Click to Upload".into());
+            let btn_lbl = self
+                .button_text
+                .unwrap_or_else(|| locale.upload.click_to_upload.clone());
             let mut btn = Button::new(btn_lbl)
                 .key(format!("{}/btn", self.key))
                 .icon(&crate::icons::UPLOAD)
@@ -342,7 +397,7 @@ impl Upload {
             if !self.disabled && let Some(h) = trigger_h {
                 btn = btn.on_press_handler(h);
             }
-            btn.build(theme)
+            btn.build(cx)
         };
 
         let has_files = !files.is_empty();
@@ -366,7 +421,7 @@ impl Upload {
                         .size(22.0)
                         .color(if is_err { theme.error.base } else { theme.primary.base })
                         .spin(is_up)
-                        .build(theme));
+                        .build(cx));
                 let mut mid = col().grow(1.0).min_w(0.0).gap(4.0)
                     .child(text(file.name).truncate().font(theme.font_base()).color(fg));
                 if let UploadStatus::Uploading(pct) = file.status {
@@ -389,11 +444,11 @@ impl Upload {
                 if let Some(rem) = remove_h.clone() {
                     let uid = file.uid.clone();
                     card_row = card_row.child(
-                        el().key(format!("{}/del-{}", self.key, file.uid)).role("button").label("Remove file")
+                        el().key(format!("{}/del-{}", self.key, file.uid)).role("button").label(locale.upload.remove_file.clone())
                             .w(22.0).h(22.0).center().radius(theme.border_radius_sm)
                             .hover_fill(theme.color_fill_tertiary).cursor(Cursor::Pointer).keyboard_focus_only()
                             .on_press(rune::TxHandler::from_erased(move |s, tx| rem(s, &uid, tx)))
-                            .child(AntIcon::new(&crate::icons::DELETE).size(14.0).color(icon_c).build(theme)),
+                            .child(AntIcon::new(&crate::icons::DELETE).size(14.0).color(icon_c).build(cx)),
                     );
                 }
                 list = list.child(card_row);
@@ -405,11 +460,11 @@ impl Upload {
                     .size(14.0)
                     .color(theme.color_text_tertiary)
                     .spin(true)
-                    .build(theme),
+                    .build(cx),
                 UploadStatus::Done | UploadStatus::Error => AntIcon::new(&crate::icons::PAPER_CLIP)
                     .size(14.0)
                     .color(icon_c)
-                    .build(theme),
+                    .build(cx),
             };
 
             let mut item_row = row()
@@ -435,7 +490,7 @@ impl Upload {
                 let mut del = el()
                     .key(format!("{}/del-{}", self.key, file.uid))
                     .role("button")
-                    .label("Remove file")
+                    .label(locale.upload.remove_file.clone())
                     .w(20.0)
                     .h(20.0)
                     .center()
@@ -445,7 +500,7 @@ impl Upload {
                     .focusable(true)
                     .keyboard_focus_only()
                     .on_press(rune::TxHandler::from_erased(move |s, tx| rem(s, &uid, tx)))
-                    .child(AntIcon::new(&crate::icons::DELETE).size(13.0).color(del_c).build(theme));
+                    .child(AntIcon::new(&crate::icons::DELETE).size(13.0).color(del_c).build(cx));
                 if !is_err {
                     del = del.group_opacity(0.0, 1.0);
                 }

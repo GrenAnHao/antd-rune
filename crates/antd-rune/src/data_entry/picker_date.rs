@@ -6,6 +6,7 @@ use std::rc::Rc;
 use rune::{Color, El, Tx};
 
 use crate::data_entry::time_picker::TimeValue;
+use crate::locale::DatePickerLocale;
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
@@ -48,6 +49,26 @@ impl PickerMode {
             Self::Month => ("Start month", "End month"),
             Self::Quarter => ("Start quarter", "End quarter"),
             Self::Year => ("Start year", "End year"),
+        }
+    }
+
+    pub fn localized_placeholder(self, loc: &DatePickerLocale) -> &str {
+        match self {
+            Self::Date => &loc.placeholder,
+            Self::Week => &loc.week_placeholder,
+            Self::Month => &loc.month_placeholder,
+            Self::Quarter => &loc.quarter_placeholder,
+            Self::Year => &loc.year_placeholder,
+        }
+    }
+
+    pub fn localized_range_placeholders(self, loc: &DatePickerLocale) -> (&str, &str) {
+        match self {
+            Self::Date => (&loc.range_placeholder_start, &loc.range_placeholder_end),
+            Self::Week => (&loc.range_week_placeholder_start, &loc.range_week_placeholder_end),
+            Self::Month => (&loc.range_month_placeholder_start, &loc.range_month_placeholder_end),
+            Self::Quarter => (&loc.range_quarter_placeholder_start, &loc.range_quarter_placeholder_end),
+            Self::Year => (&loc.range_year_placeholder_start, &loc.range_year_placeholder_end),
         }
     }
 
@@ -440,28 +461,44 @@ impl CalendarDate {
 
     /// Sunday starting this date's week (`en_US` locale week).
     pub fn start_of_week(self) -> Self {
-        self.add_days(-(self.weekday() as i32))
+        self.start_of_week_with(0)
     }
 
     /// Saturday ending this date's week (`en_US` locale week).
     pub fn end_of_week(self) -> Self {
-        self.add_days(6 - self.weekday() as i32)
+        self.end_of_week_with(0)
+    }
+
+    /// Locale-aware week start respecting `first_day_of_week` (`0 = Sun`, `1 = Mon`).
+    pub fn start_of_week_with(self, first_day_of_week: u8) -> Self {
+        let start = (first_day_of_week % 7) as i32;
+        let offset = (self.weekday() as i32 - start).rem_euclid(7);
+        self.add_days(-offset)
+    }
+
+    /// Locale-aware week end respecting `first_day_of_week` (`0 = Sun`, `1 = Mon`).
+    pub fn end_of_week_with(self, first_day_of_week: u8) -> Self {
+        self.start_of_week_with(first_day_of_week).add_days(6)
     }
 
     /// 1-based week of year matching dayjs `en_US` (`weekStart: Sunday`, week 1 contains Jan 1).
     pub fn week_of_year(self) -> u8 {
-        let sun = self.start_of_week();
-        let dec26 = Self::new(sun.year, 12, 26);
-        let target_year = if sun >= dec26 && sun.add_days(6).year > sun.year {
-            // Year wraps inside this week containing next year's Jan 1
-            let jan1_next = Self::new(sun.year + 1, 1, 1);
-            return ((self.diff_days(jan1_next.start_of_week()) / 7) + 1).clamp(1, 53) as u8;
+        self.week_of_year_with(0)
+    }
+
+    /// 1-based locale-aware week of year respecting `first_day_of_week`.
+    pub fn week_of_year_with(self, first_day_of_week: u8) -> u8 {
+        let wk_start = self.start_of_week_with(first_day_of_week);
+        let dec26 = Self::new(wk_start.year, 12, 26);
+        let target_year = if wk_start >= dec26 && wk_start.add_days(6).year > wk_start.year {
+            let jan1_next = Self::new(wk_start.year + 1, 1, 1);
+            return ((self.diff_days(jan1_next.start_of_week_with(first_day_of_week)) / 7) + 1).clamp(1, 53) as u8;
         } else {
             self.year
         };
         let jan1 = Self::new(target_year, 1, 1);
-        let w1_sun = jan1.start_of_week();
-        ((sun.diff_days(w1_sun) / 7) + 1).clamp(1, 53) as u8
+        let w1_start = jan1.start_of_week_with(first_day_of_week);
+        ((wk_start.diff_days(w1_start) / 7) + 1).clamp(1, 53) as u8
     }
 
     pub const fn decade_start(self) -> i32 {

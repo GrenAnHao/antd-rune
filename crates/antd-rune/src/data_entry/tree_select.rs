@@ -1,23 +1,19 @@
 //! Ant Design `TreeSelect` (`Data Entry`): tree-structured dropdown selector supporting single,
 //! multiple tag pills, `tree_checkable` cascading checkboxes, `tree_line`, `tree_default_expand_all`,
-//! `max_count`, `prefix`, live search filtering, uncontrolled fallback, Escape dismiss, and `focus_return`.
+//! `max_count`, `prefix`, live search filtering, lazy i18n, uncontrolled fallback, Escape dismiss,
+//! and `focus_return`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Align, Color, Cursor, El, Key, KeyEvent, KeyHandler, ScrollSpec, TextEdit, Transition, Tx, col, el, row, text};
 use rune_headless::{EditActs, StrHandler};
 
+use crate::context::UiCtx;
 use crate::data_display::tree::{Tree, TreeNode, compute_node_check_state, toggle_tree_node_checked};
-use crate::data_entry::cascader_tree::apply_select_trigger_chrome;
 use crate::data_entry::choice::Checkbox;
-use crate::data_entry::input::{
-    field_affix_color, field_colors, field_pad_x, field_radius, field_text_color,
-};
+use crate::data_entry::input::{field_affix_color, field_pad_x, field_radius, field_text_color};
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::{FieldChrome, PopupFrame};
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 #[derive(Clone, Debug, Default)]
@@ -26,16 +22,6 @@ struct TreeSelectUiState {
     selected: Option<Vec<String>>,
     expanded: Option<Vec<String>>,
     query: String,
-}
-
-thread_local! {
-    static TREE_SEL_UI: RefCell<HashMap<String, TreeSelectUiState>> = RefCell::new(HashMap::new());
-    static TREE_SEL_WIDTHS: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `TreeSelect` state caches (useful for isolated tests).
-pub fn clear_tree_select_cache() {
-    TREE_SEL_UI.with(|m| m.borrow_mut().clear());
 }
 
 fn find_title<'a>(nodes: &'a [TreeNode], key: &str) -> Option<&'a str> {
@@ -71,8 +57,8 @@ fn filter_nodes(nodes: &[TreeNode], needle: &str, auto_expand: &mut Vec<String>)
 }
 
 /// Tree-structured dropdown selector (`TreeSelect`) supporting single/multiple tag pills,
-/// `tree_checkable`, `tree_line`, `max_count`, `prefix`, search, uncontrolled fallback,
-/// Escape dismiss, and `focus_return`.
+/// `tree_checkable`, `tree_line`, `max_count`, `prefix`, search, lazy `cx.locale()`,
+/// uncontrolled fallback, Escape dismiss, and `focus_return`.
 pub struct TreeSelect<'a> {
     key: String,
     nodes: Vec<TreeNode>,
@@ -84,7 +70,8 @@ pub struct TreeSelect<'a> {
     max_count: Option<usize>,
     expanded_keys: Vec<String>,
     open: Option<bool>,
-    placeholder: String,
+    placeholder: Option<String>,
+    not_found_content: Option<String>,
     prefix: Option<String>,
     size: Option<ComponentSize>,
     variant: Variant,
@@ -114,7 +101,8 @@ impl<'a> TreeSelect<'a> {
             max_count: None,
             expanded_keys: Vec::new(),
             open: None,
-            placeholder: "Please select".into(),
+            placeholder: None,
+            not_found_content: None,
             prefix: None,
             size: None,
             variant: Variant::Outlined,
@@ -158,7 +146,8 @@ impl<'a> TreeSelect<'a> {
     pub fn max_count(mut self, max: usize) -> Self { self.max_count = Some(max.max(1)); self }
     pub fn expanded(mut self, keys: Vec<String>) -> Self { self.expanded_keys = keys; self }
     pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
-    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
+    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = Some(ph.into()); self }
+    pub fn not_found_content(mut self, msg: impl Into<String>) -> Self { self.not_found_content = Some(msg.into()); self }
     pub fn prefix(mut self, pre: impl Into<String>) -> Self { self.prefix = Some(pre.into()); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
@@ -207,6 +196,7 @@ impl<'a> TreeSelect<'a> {
 
     #[allow(clippy::too_many_arguments)]
     fn render_tree_node(
+        cx: &UiCtx,
         tree_key: &str,
         node: &TreeNode,
         depth: usize,
@@ -219,8 +209,8 @@ impl<'a> TreeSelect<'a> {
         emit_expand: &StrHandler,
         emit_pick: &StrHandler,
         close_on_pick: Option<&rune::TxHandler>,
-        theme: &AntTheme,
     ) -> El {
+        let theme = cx.theme();
         let has_children = !node.children.is_empty();
         let is_expanded = expanded.iter().any(|k| k == &node.key);
         let is_selected = selected.iter().any(|k| k == &node.key);
@@ -264,7 +254,7 @@ impl<'a> TreeSelect<'a> {
                 .hover_group_pointer().hover_fill(theme.color_bg_text_hover)
                 .cursor(Cursor::Pointer).focusable(true).keyboard_focus_only()
                 .on_press(rune::TxHandler::from_erased(move |s, tx| eh(s, &k, tx)))
-                .child(AntIcon::new(caret).size(11.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme));
+                .child(AntIcon::new(caret).size(11.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(cx));
             r = r.child(sw);
         } else if show_line && depth > 0 {
             r = r.child(el().w(22.0).h(22.0).center().child(el().w(10.0).h(1.0).fill(theme.color_border_secondary)));
@@ -284,7 +274,7 @@ impl<'a> TreeSelect<'a> {
             if !cb_dis {
                 cb = cb.on_press_handler(rune::TxHandler::from_erased(move |s, tx| ph(s, &k, tx)));
             }
-            r = r.child(cb.build(theme));
+            r = r.child(cb.build(cx));
         }
 
         let mut lbl = row()
@@ -295,7 +285,7 @@ impl<'a> TreeSelect<'a> {
                     .color(fg),
             );
         if is_selected && is_multi && !checkable {
-            lbl = lbl.child(AntIcon::new(&crate::icons::CHECK).size(12.0).color(theme.primary.base).build(theme));
+            lbl = lbl.child(AntIcon::new(&crate::icons::CHECK).size(12.0).color(theme.primary.base).build(cx));
         }
         if !row_dis {
             let ph = emit_pick.clone();
@@ -319,8 +309,8 @@ impl<'a> TreeSelect<'a> {
             let mut children_col = col().w_full().gap(2.0);
             for ch in &node.children {
                 children_col = children_col.child(Self::render_tree_node(
-                    tree_key, ch, depth + 1, expanded, selected, is_multi, checkable, show_line, at_max,
-                    emit_expand, emit_pick, close_on_pick, theme,
+                    cx, tree_key, ch, depth + 1, expanded, selected, is_multi, checkable, show_line, at_max,
+                    emit_expand, emit_pick, close_on_pick,
                 ));
             }
             if show_line {
@@ -340,18 +330,32 @@ impl<'a> TreeSelect<'a> {
         }
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let placeholder = self
+            .placeholder
+            .unwrap_or_else(|| locale.select.placeholder.clone());
+        let search_placeholder = locale.select.search_placeholder.clone();
+        let empty_text = self
+            .not_found_content
+            .unwrap_or_else(|| locale.select.not_found.clone());
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
         let radius = field_radius(theme, self.variant, size);
-        let (bg, border, accent, hover_bg) = field_colors(theme, self.variant, self.status, self.disabled);
         let fg = field_text_color(theme, self.variant, self.status, self.disabled);
         let affix_c = field_affix_color(theme, self.status, self.disabled);
         let has_builtin_search = self.search_edit.is_none() && self.searchable;
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let snap = TREE_SEL_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_default());
+        let snap = store
+            .get::<TreeSelectUiState>(scope, &self.key)
+            .unwrap_or_default();
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
         let cur_selected = if self.on_select.is_some() {
             self.selected_keys.clone()
@@ -375,10 +379,10 @@ impl<'a> TreeSelect<'a> {
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            TREE_SEL_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_cl.clone()).or_default();
+            store_cl.update(&scope_cl, &k_cl, TreeSelectUiState::default, |st| {
                 st.open = false;
                 st.query.clear();
             });
@@ -389,10 +393,10 @@ impl<'a> TreeSelect<'a> {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(rune::TxHandler::from_erased(move |_, _| {
-                TREE_SEL_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_tog.clone()).or_default();
+                store_tog.update(&scope_tog, &k_tog, TreeSelectUiState::default, |st| {
                     st.open = !st.open;
                     if !st.open { st.query.clear(); }
                 });
@@ -407,13 +411,13 @@ impl<'a> TreeSelect<'a> {
         let checkable = self.tree_checkable;
         let all_nodes_for_check = self.nodes.clone();
         let user_select = self.on_select.clone();
+        let store_sel = store.clone();
+        let scope_sel = scope.to_owned();
         let emit_select: StrHandler = Rc::new(move |s, k, tx| {
             if let Some(cb) = &user_select {
                 cb(s, k, tx);
             } else {
-                TREE_SEL_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_sel.clone()).or_default();
+                store_sel.update(&scope_sel, &k_sel, TreeSelectUiState::default, |st| {
                     let list = st.selected.get_or_insert_with(|| init_sel.clone());
                     if checkable {
                         let prev = list.clone();
@@ -437,13 +441,13 @@ impl<'a> TreeSelect<'a> {
         let k_exp = self.key.clone();
         let init_exp = cur_expanded.clone();
         let user_expand = self.on_expand.clone();
+        let store_exp = store.clone();
+        let scope_exp = scope.to_owned();
         let emit_expand: StrHandler = Rc::new(move |s, k, tx| {
             if let Some(cb) = &user_expand {
                 cb(s, k, tx);
             } else {
-                TREE_SEL_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_exp.clone()).or_default();
+                store_exp.update(&scope_exp, &k_exp, TreeSelectUiState::default, |st| {
                     let list = st.expanded.get_or_insert_with(|| init_exp.clone());
                     if let Some(p) = list.iter().position(|x| x == k) { list.remove(p); } else { list.push(k.to_owned()); }
                 });
@@ -451,7 +455,7 @@ impl<'a> TreeSelect<'a> {
         });
 
         let content_el = if cur_selected.is_empty() {
-            text(self.placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
+            text(placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
         } else if !is_multi {
             let k = &cur_selected[0];
             let lbl = find_title(&self.nodes, k).unwrap_or(k.as_str()).to_owned();
@@ -465,7 +469,7 @@ impl<'a> TreeSelect<'a> {
                     .w(14.0).h(14.0).center()
                     .cursor(if self.disabled { Cursor::NotAllowed } else { Cursor::Pointer })
                     .hover_group_pointer().keyboard_focus_only()
-                    .child(AntIcon::new(&crate::icons::CLOSE).size(10.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme));
+                    .child(AntIcon::new(&crate::icons::CLOSE).size(10.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(cx));
                 if !self.disabled {
                     let sh = emit_select.clone();
                     let key_owned = k.clone();
@@ -481,16 +485,12 @@ impl<'a> TreeSelect<'a> {
         };
 
         let trigger_key = format!("{}/trigger", self.key);
-        let layout_tk = trigger_key.clone();
         let mut trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(is_open)
+            .key(trigger_key.clone()).role("combobox").label(placeholder).expanded(is_open)
             .w_full().min_w(120.0).shrink().min_h(h).px(field_pad_x(size))
             .py(if is_multi && !cur_selected.is_empty() { 3.0 } else { 0.0 }).gap(theme.padding_xxs).center_y()
-            .fill(bg).radius(radius).focusable(!self.disabled).keyboard_focus_only()
-            .on_layout_any(move |rect, tx| {
-                TREE_SEL_WIDTHS.with(|m| { m.borrow_mut().insert(layout_tk.clone(), rect[2]); });
-                tx.live_only();
-            });
+            .radius(radius).focusable(!self.disabled).keyboard_focus_only();
+        trigger = PopupFrame::attach_trigger_width_observer(trigger, cx, trigger_key.clone(), is_open);
         if let Some(pre) = self.prefix {
             trigger = trigger.child(text(pre).font(font).color(affix_c));
         }
@@ -509,8 +509,12 @@ impl<'a> TreeSelect<'a> {
                 Some(h_clr)
             } else if self.on_select.is_none() {
                 let k_clr = self.key.clone();
+                let store_c = store.clone();
+                let scope_c = scope.to_owned();
                 Some(rune::TxHandler::from_erased(move |_, _| {
-                    TREE_SEL_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().selected = Some(Vec::new()); });
+                    store_c.update(&scope_c, &k_clr, TreeSelectUiState::default, |st| {
+                        st.selected = Some(Vec::new());
+                    });
                 }))
             } else {
                 None
@@ -520,19 +524,32 @@ impl<'a> TreeSelect<'a> {
                     el().key(format!("{}/clear", self.key)).role("button").label("Clear selection")
                         .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
                         .on_press(h_clr)
-                        .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme)),
+                        .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(cx)),
                 );
             }
         }
 
-        trigger = trigger.child(AntIcon::new(if is_open { &crate::icons::UP } else { &crate::icons::DOWN }).size(12.0).color(affix_c).build(theme));
-        trigger = apply_select_trigger_chrome(trigger, theme, self.variant, self.status, self.disabled, is_open, border, accent, hover_bg);
-        if !self.disabled && let Some(t) = toggle_handler {
-            trigger = trigger.on_press(t);
+        trigger = trigger.child(AntIcon::new(if is_open { &crate::icons::UP } else { &crate::icons::DOWN }).size(12.0).color(affix_c).build(cx));
+        trigger = FieldChrome::new(trigger_key.clone())
+            .variant(self.variant)
+            .size(size)
+            .status(self.status)
+            .disabled(self.disabled)
+            .focused(is_open)
+            .track_focus_within(false)
+            .radius(radius)
+            .apply(trigger, cx);
+        if self.disabled {
+            trigger = trigger.disabled(true).cursor(Cursor::NotAllowed);
+        } else {
+            trigger = trigger.cursor(Cursor::Pointer);
+            if let Some(t) = toggle_handler {
+                trigger = trigger.on_press(t);
+            }
         }
 
         if is_open {
-            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
             let needle = if let Some(ed) = self.search_edit {
                 ed.text.trim().to_ascii_lowercase()
             } else if has_builtin_search {
@@ -542,12 +559,17 @@ impl<'a> TreeSelect<'a> {
             };
             let mut expanded = cur_expanded;
             let visible_nodes = if needle.is_empty() { self.nodes } else { filter_nodes(&self.nodes, &needle, &mut expanded) };
-            let pop_w = TREE_SEL_WIDTHS.with(|m| m.borrow().get(&trigger_key).copied()).unwrap_or(240.0).max(220.0);
+            let pop_w = PopupFrame::measured_or_width(cx, &trigger_key, None, 240.0).max(220.0);
+            let pop_trans = if theme.motion {
+                Transition::scale(0.96).combined(Transition::opacity())
+            } else {
+                Transition::none()
+            };
 
             let mut popup = col()
                 .key(format!("{}/popup", self.key)).min_w(pop_w).py(theme.padding_xs).px(theme.padding_xxs).gap(4.0)
                 .radius(theme.border_radius_lg).fill(theme.color_bg_elevated)
-                .transition(Transition::scale(0.96).combined(Transition::opacity()))
+                .transition(pop_trans)
                 .anchored_fit(trigger_key.clone(), rune::Side::Bottom, rune::Align::Start, 4.0)
                 .focus_return(trigger_key);
             if theme.dark { popup = popup.border(1.0, theme.color_border_secondary); }
@@ -558,19 +580,21 @@ impl<'a> TreeSelect<'a> {
                     .key(format!("{}/search", self.key)).label("Search tree").single_line()
                     .grow(1.0).min_w(0.0).h_full().align_y(Align::Center)
                     .color(theme.color_text).caret(theme.primary.base, theme.primary.base.alpha(0.22))
-                    .placeholder("Search...", theme.color_text_placeholder);
+                    .placeholder(search_placeholder.clone(), theme.color_text_placeholder);
                 si = acts.apply(si, false).on_escape_handler(close_handler.clone());
                 popup = popup.child(
                     row().w_full().h(28.0).px(8.0).gap(6.0).center_y().radius(theme.border_radius_sm)
                         .fill(theme.color_bg_container).border(1.0, theme.color_border_secondary).border_layout()
                         .focus_within_ring(2.0, 0.0, theme.primary.base.alpha(0.18))
-                        .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_tertiary).build(theme))
+                        .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_tertiary).build(cx))
                         .child(si),
                 );
             } else if has_builtin_search {
                 let sk = format!("{}/search", self.key);
                 let focus_sk = sk.clone();
                 let k_q = self.key.clone();
+                let store_q = store.clone();
+                let scope_q = scope.to_owned();
                 let mut sb = row()
                     .key(sk).role("textbox").label("Search tree")
                     .w_full().h(28.0).px(8.0).gap(6.0).center_y().radius(theme.border_radius_sm)
@@ -582,33 +606,41 @@ impl<'a> TreeSelect<'a> {
                     .on_escape_handler(close_handler.clone())
                     .on_key_handler(KeyHandler::from_erased(move |_, ev: &KeyEvent, tx| match &ev.key {
                         Key::Text(txt) if !txt.chars().all(char::is_control) => {
-                            TREE_SEL_UI.with(|m| { m.borrow_mut().entry(k_q.clone()).or_default().query.push_str(txt); });
+                            store_q.update(&scope_q, &k_q, TreeSelectUiState::default, |st| {
+                                st.query.push_str(txt);
+                            });
                             tx.instant();
                             true
                         }
                         Key::Backspace => {
-                            TREE_SEL_UI.with(|m| { m.borrow_mut().entry(k_q.clone()).or_default().query.pop(); });
+                            store_q.update(&scope_q, &k_q, TreeSelectUiState::default, |st| {
+                                st.query.pop();
+                            });
                             tx.instant();
                             true
                         }
                         _ => false,
                     }))
-                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_tertiary).build(theme))
+                    .child(AntIcon::new(&crate::icons::SEARCH).size(12.0).color(theme.color_text_tertiary).build(cx))
                     .child(
-                        text(if snap.query.is_empty() { "Search...".into() } else { snap.query.clone() })
+                        text(if snap.query.is_empty() { search_placeholder } else { snap.query.clone() })
                             .grow(1.0).truncate().font(theme.font_sm())
                             .color(if snap.query.is_empty() { theme.color_text_placeholder } else { theme.color_text }),
                     );
                 if !snap.query.is_empty() {
                     let k_clr = self.key.clone();
+                    let store_qc = store.clone();
+                    let scope_qc = scope.to_owned();
                     sb = sb.child(
                         el().key(format!("{}/search-clear", self.key)).role("button").label("Clear search")
                             .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
                             .on_press(rune::TxHandler::from_erased(move |_, tx| {
-                                TREE_SEL_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().query.clear(); });
+                                store_qc.update(&scope_qc, &k_clr, TreeSelectUiState::default, |st| {
+                                    st.query.clear();
+                                });
                                 tx.instant();
                             }))
-                            .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme)),
+                            .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(cx)),
                     );
                 }
                 popup = popup.child(sb);
@@ -617,7 +649,7 @@ impl<'a> TreeSelect<'a> {
             let content = if visible_nodes.is_empty() {
                 col().w_full().py(16.0).center().gap(4.0)
                     .child(rune::icon(crate::icons::empty_simple(theme.dark), 40.0))
-                    .child(text("No Data").font(theme.font_sm()).color(theme.color_text_disabled))
+                    .child(text(empty_text).font(theme.font_sm()).color(theme.color_text_disabled))
             } else if !is_multi && !checkable && !self.tree_line {
                 let mut tree = Tree::new(format!("{}/tree", self.key), visible_nodes).expanded(expanded);
                 if let Some(sel) = cur_selected.first() { tree = tree.selected(sel.clone()); }
@@ -627,21 +659,21 @@ impl<'a> TreeSelect<'a> {
                     emit_select(s.reborrow(), k, tx);
                     cl_pick.call(s, tx);
                 }));
-                col().w_full().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(tree.build(theme))
+                col().w_full().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(tree.build(cx))
             } else {
                 let tree_key = format!("{}/tree", self.key);
                 let cl_opt = (!is_multi).then_some(&close_handler);
                 let mut list = col().key(tree_key.clone()).role("tree").w_full().gap(2.0);
                 for n in &visible_nodes {
                     list = list.child(Self::render_tree_node(
-                        &tree_key, n, 0, &expanded, &cur_selected, is_multi, checkable, self.tree_line, at_max,
-                        &emit_expand, &emit_select, cl_opt, theme,
+                        cx, &tree_key, n, 0, &expanded, &cur_selected, is_multi, checkable, self.tree_line, at_max,
+                        &emit_expand, &emit_select, cl_opt,
                     ));
                 }
                 col().w_full().max_h(260.0).scroll(ScrollSpec { stick_bottom: false }).child(list)
             };
             popup = popup.child(content).on_escape_handler(close_handler);
-            layer.push_popup(popup);
+            cx.push_popup(popup);
         }
 
         trigger

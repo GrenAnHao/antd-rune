@@ -2,27 +2,21 @@
 //! `keyboard` toggle, custom `formatter`, `prefix`/`suffix`/`addon`, `allow_clear`,
 //! out-of-range error highlighting, and zero sticky focus on steppers.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::data_entry::input::{
-    field_affix_color, field_colors, field_focus_halo, field_hover_border, field_pad_x, field_radius, field_text_color,
+    AffixContent, field_affix_color, field_colors, field_focus_halo, field_hover_border,
+    field_pad_x, field_radius, field_text_color,
 };
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
-thread_local! {
-    static INPUT_NUMBER_UI: RefCell<HashMap<String, f64>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `InputNumber` value caches (useful for isolated tests).
-pub fn clear_input_number_cache() {
-    INPUT_NUMBER_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Copy)]
+struct InputNumberUiState(f64);
 
 /// Applies a single keyboard edit (`Key`) to `val` and returns `Some(new_val)` when handled.
 pub(crate) fn apply_input_number_key(
@@ -97,7 +91,7 @@ pub struct InputNumber {
     keyboard: bool,
     size: Option<ComponentSize>,
     variant: Variant,
-    prefix: Option<El>,
+    prefix: Option<AffixContent>,
     suffix: Option<String>,
     addon_before: Option<String>,
     addon_after: Option<String>,
@@ -149,11 +143,11 @@ impl InputNumber {
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn prefix(mut self, p: impl Into<String>) -> Self {
         let s = p.into();
-        self.prefix = Some(text(s));
+        self.prefix = Some(AffixContent::El(text(s)));
         self
     }
-    pub fn prefix_icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.prefix = Some(rune::icon(icon, 14.0));
+    pub fn prefix_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.prefix = Some(AffixContent::Icon(icon.into()));
         self
     }
     pub fn suffix(mut self, s: impl Into<String>) -> Self { self.suffix = Some(s.into()); self }
@@ -183,7 +177,11 @@ impl InputNumber {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
@@ -194,7 +192,10 @@ impl InputNumber {
         let cur_val = if self.on_change.is_some() {
             self.value
         } else {
-            INPUT_NUMBER_UI.with(|m| m.borrow().get(&self.key).copied().unwrap_or(self.value))
+            store
+                .get::<InputNumberUiState>(scope, &self.key)
+                .map(|s| s.0)
+                .unwrap_or(self.value)
         };
         let out_of_range = cur_val < self.min || cur_val > self.max;
         let eff_status = if out_of_range && self.status.is_none() {
@@ -214,11 +215,13 @@ impl InputNumber {
 
         let k_emit = self.key.clone();
         let user_change = self.on_change.clone();
+        let store_emit = store.clone();
+        let scope_emit = scope.to_owned();
         let emit_val: NumEmit = Rc::new(move |s, next, tx| {
             if let Some(cb) = &user_change {
                 cb(s, next, tx);
             } else {
-                INPUT_NUMBER_UI.with(|m| { m.borrow_mut().insert(k_emit.clone(), next); });
+                store_emit.set(&scope_emit, &k_emit, InputNumberUiState(next));
             }
         });
 
@@ -289,7 +292,7 @@ impl InputNumber {
                     .size(9.0)
                     .color(icon_c)
                     .group_color(if enabled { theme.primary.base } else { icon_c })
-                    .build(theme),
+                    .build(cx),
             )
         };
 
@@ -376,7 +379,7 @@ impl InputNumber {
         }
 
         if let Some(pre) = self.prefix {
-            wrap = wrap.child(pre.font(font).color(affix_c));
+            wrap = wrap.child(pre.render(cx, 14.0, affix_c).font(font));
         }
         wrap = wrap.child(text(formatted).grow(1.0).pr(4.0).font(font).color(fg));
 
@@ -391,7 +394,7 @@ impl InputNumber {
                         em_clr(s.reborrow(), reset_val, tx);
                         if let Some(h) = &user_clr { h.call(s, tx); }
                     }))
-                    .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme)),
+                    .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(cx)),
             );
         }
         if let Some(suf) = self.suffix {

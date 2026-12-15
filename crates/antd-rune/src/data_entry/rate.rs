@@ -1,30 +1,23 @@
 //! Ant Design `Rate` 5-star interactive rating control (`Data Entry`) with `allow_half`,
 //! `allow_clear`, `tooltips`, custom character / icon, keyboard navigation, and uncontrolled fallback.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Icon, Key, KeyEvent, KeyHandler, Tx, el, row, text};
+use rune::{Color, Cursor, El, Key, KeyEvent, KeyHandler, Tx, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, hex};
 
-thread_local! {
-    static RATE_UI: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Rate` caches (useful for isolated tests).
-pub fn clear_rate_cache() {
-    RATE_UI.with(|m| m.borrow_mut().clear());
-}
+#[derive(Clone, Copy)]
+struct RateUiState(f32);
 
 #[derive(Clone)]
 enum RateChar {
     DefaultStar,
-    Icon(&'static Icon),
-    Icons(Vec<&'static Icon>),
+    Icon(IconSource),
+    Icons(Vec<IconSource>),
     Text(String),
     Texts(Vec<String>),
 }
@@ -113,15 +106,19 @@ impl Rate {
         self
     }
 
-    /// Custom official SVG icon (e.g. `&icons::HEART_FILLED`) replacing the default star.
-    pub fn character_icon(mut self, icon: &'static Icon) -> Self {
-        self.character = RateChar::Icon(icon);
+    /// Custom official or custom SVG icon (e.g. `&icons::HEART_FILLED` or `IconSource`) replacing the default star.
+    pub fn character_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.character = RateChar::Icon(icon.into());
         self
     }
 
-    /// Per-star custom official SVG icons (matching `character={({ index }) => customIcons[index]}`).
-    pub fn character_icons(mut self, icons: Vec<&'static Icon>) -> Self {
-        self.character = RateChar::Icons(icons);
+    /// Per-star custom SVG icons (matching `character={({ index }) => customIcons[index]}`).
+    pub fn character_icons<I, T>(mut self, icons: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<IconSource>,
+    {
+        self.character = RateChar::Icons(icons.into_iter().map(Into::into).collect());
         self
     }
 
@@ -138,13 +135,17 @@ impl Rate {
         self
     }
 
-    fn render_glyph(&self, idx: usize, sz: f32, col: Color, theme: &AntTheme) -> El {
+    fn render_glyph(&self, idx: usize, sz: f32, col: Color, cx: &UiCtx) -> El {
         match &self.character {
-            RateChar::DefaultStar => AntIcon::new(&crate::icons::STAR_FILLED).size(sz).color(col).build(theme),
-            RateChar::Icon(ic) => AntIcon::new(ic).size(sz).color(col).build(theme),
+            RateChar::DefaultStar => AntIcon::new(&crate::icons::STAR_FILLED).size(sz).color(col).build(cx),
+            RateChar::Icon(ic) => AntIcon::new(ic.clone()).size(sz).color(col).build(cx),
             RateChar::Icons(list) => {
-                let ic = list.get(idx - 1).or_else(|| list.last()).copied().unwrap_or(&crate::icons::STAR_FILLED);
-                AntIcon::new(ic).size(sz).color(col).build(theme)
+                let ic = list
+                    .get(idx - 1)
+                    .or_else(|| list.last())
+                    .cloned()
+                    .unwrap_or_else(|| IconSource::from(&crate::icons::STAR_FILLED));
+                AntIcon::new(ic).size(sz).color(col).build(cx)
             }
             RateChar::Text(t) => text(t.clone())
                 .font(rune::TextStyle::new(sz, 600.0).lh(sz))
@@ -156,7 +157,11 @@ impl Rate {
         }
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let active_gold = self.color.unwrap_or_else(|| hex(0xFADB14));
         let inactive = theme.color_fill_secondary;
         let star_sz = match self.size.unwrap_or(ComponentSize::Middle) {
@@ -171,18 +176,21 @@ impl Rate {
         let cur_val = if self.on_change.is_some() {
             self.value
         } else {
-            RATE_UI.with(|m| m.borrow().get(&self.key).copied()).unwrap_or(self.value)
+            store
+                .get::<RateUiState>(scope, &self.key)
+                .map(|s| s.0)
+                .unwrap_or(self.value)
         };
 
         let k_emit = self.key.clone();
         let user_cb = self.on_change.clone();
+        let store_emit = store.clone();
+        let scope_emit = scope.to_owned();
         let emit: Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)> = Rc::new(move |s, v, tx| {
             if let Some(cb) = &user_cb {
                 cb(s, v, tx);
             } else {
-                RATE_UI.with(|m| {
-                    m.borrow_mut().insert(k_emit.clone(), v);
-                });
+                store_emit.set(&scope_emit, &k_emit, RateUiState(v));
             }
         });
 
@@ -217,7 +225,7 @@ impl Rate {
                 .center()
                 .focusable(!self.disabled)
                 .keyboard_focus_only()
-                .child(self.render_glyph(idx, star_sz, if full { active_gold } else { inactive }, theme));
+                .child(self.render_glyph(idx, star_sz, if full { active_gold } else { inactive }, cx));
 
             if half {
                 star = star.child(
@@ -225,7 +233,7 @@ impl Rate {
                         el().w(star_sz)
                             .h(star_sz)
                             .center()
-                            .child(self.render_glyph(idx, star_sz, active_gold, theme)),
+                            .child(self.render_glyph(idx, star_sz, active_gold, cx)),
                     ),
                 );
             }

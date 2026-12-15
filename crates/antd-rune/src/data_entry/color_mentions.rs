@@ -3,8 +3,6 @@
 //! keyboard Up/Down/Enter option selection, and uncontrolled fallback.
 //! Also re-exports `ColorPicker` / `ColorFormat` for compatibility.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{
@@ -14,13 +12,12 @@ use rune::{
 use rune_headless::EditActs;
 
 pub use super::color_picker::{ColorFormat, ColorPicker};
+use crate::context::UiCtx;
 use crate::data_entry::input::{
-    apply_field_chrome, apply_uncontrolled_text_key, field_colors, field_pad_x, field_radius,
-    field_text_color,
+    FieldChromeOpts, apply_focus_field_chrome, apply_uncontrolled_text_key, field_colors,
+    field_pad_x, field_radius, field_text_color,
 };
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 #[derive(Clone, Debug, Default)]
@@ -28,15 +25,6 @@ struct MentionsUiState {
     dismissed_sig: Option<(usize, usize)>,
     active_idx: Option<usize>,
     edit: Option<TextEdit>,
-}
-
-thread_local! {
-    static MENTIONS_UI: RefCell<HashMap<String, MentionsUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Mentions` state caches (useful for isolated tests).
-pub fn clear_mentions_cache() {
-    MENTIONS_UI.with(|m| m.borrow_mut().clear());
 }
 
 fn find_active_mention<'a>(text_str: &'a str, prefixes: &'a [String]) -> Option<(usize, &'a str, &'a str)> {
@@ -155,15 +143,18 @@ impl<'a> Mentions<'a> {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
         let radius = field_radius(theme, self.variant, size);
-        let (bg, border, accent, hover_bg) = field_colors(theme, self.variant, self.status, self.disabled);
+        let (bg, _border, accent, _hover_bg) = field_colors(theme, self.variant, self.status, self.disabled);
         let fg = field_text_color(theme, self.variant, self.status, self.disabled);
 
-        let snap = MENTIONS_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_default());
+        let snap = store.get::<MentionsUiState>(scope, &self.key).unwrap_or_default();
         let effective_edit = if self.has_edit_lens {
             self.edit.clone()
         } else {
@@ -190,12 +181,12 @@ impl<'a> Mentions<'a> {
         };
 
         let k_cl = self.key.clone();
+        let st_cl = store.clone();
+        let sc_cl = scope.to_owned();
         let user_close = self.on_close.take();
         let cur_sig = active_match.as_ref().map(|(_, _, sig, _)| *sig);
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            MENTIONS_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_cl.clone()).or_default();
+            let _ = st_cl.update::<MentionsUiState>(&sc_cl, &k_cl, MentionsUiState::default, |st| {
                 st.dismissed_sig = cur_sig;
                 st.active_idx = None;
             });
@@ -203,6 +194,8 @@ impl<'a> Mentions<'a> {
         });
 
         let k_pk = self.key.clone();
+        let st_pk = store.clone();
+        let sc_pk = scope.to_owned();
         let has_lens = self.has_edit_lens;
         let user_pick = self.on_pick.clone();
         let base_text = effective_edit.text.clone();
@@ -212,9 +205,7 @@ impl<'a> Mentions<'a> {
                 if let Some((p_idx, pref)) = &active_idx_pref {
                     let prefix_part = &base_text[..*p_idx];
                     let next = format!("{prefix_part}{pref}{val} ");
-                    MENTIONS_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k_pk.clone()).or_default();
+                    let _ = st_pk.update::<MentionsUiState>(&sc_pk, &k_pk, MentionsUiState::default, |st| {
                         st.edit = Some(TextEdit::new(next));
                         st.active_idx = None;
                         st.dismissed_sig = None;
@@ -227,6 +218,8 @@ impl<'a> Mentions<'a> {
         if !self.disabled && !self.read_only {
             let nav_items = active_match.as_ref().map(|(_, _, _, it)| it.clone()).unwrap_or_default();
             let nav_key = self.key.clone();
+            let nav_st = store.clone();
+            let nav_sc = scope.to_owned();
             let nav_pick = emit_pick.clone();
             let nav_unc = !self.has_edit_lens;
             let init_edit = effective_edit.clone();
@@ -236,9 +229,7 @@ impl<'a> Mentions<'a> {
                     match &ev.key {
                         Key::Down => {
                             let len = nav_items.len();
-                            MENTIONS_UI.with(|m| {
-                                let mut map = m.borrow_mut();
-                                let st = map.entry(nav_key.clone()).or_default();
+                            let _ = nav_st.update::<MentionsUiState>(&nav_sc, &nav_key, MentionsUiState::default, |st| {
                                 st.active_idx = Some(match st.active_idx {
                                     Some(i) => (i + 1) % len,
                                     None => 0,
@@ -248,9 +239,7 @@ impl<'a> Mentions<'a> {
                         }
                         Key::Up => {
                             let len = nav_items.len();
-                            MENTIONS_UI.with(|m| {
-                                let mut map = m.borrow_mut();
-                                let st = map.entry(nav_key.clone()).or_default();
+                            let _ = nav_st.update::<MentionsUiState>(&nav_sc, &nav_key, MentionsUiState::default, |st| {
                                 st.active_idx = Some(match st.active_idx {
                                     Some(0) | None => len - 1,
                                     Some(i) => i - 1,
@@ -259,9 +248,10 @@ impl<'a> Mentions<'a> {
                             return true;
                         }
                         Key::Enter => {
-                            let picked = MENTIONS_UI.with(|m| {
-                                m.borrow().get(&nav_key).and_then(|st| st.active_idx).and_then(|i| nav_items.get(i).cloned())
-                            });
+                            let picked = nav_st
+                                .get::<MentionsUiState>(&nav_sc, &nav_key)
+                                .and_then(|st| st.active_idx)
+                                .and_then(|i| nav_items.get(i).cloned());
                             if let Some(u) = picked {
                                 nav_pick(s, &u, tx);
                                 return true;
@@ -272,9 +262,7 @@ impl<'a> Mentions<'a> {
                 }
                 if nav_unc {
                     let mut changed = false;
-                    MENTIONS_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(nav_key.clone()).or_default();
+                    let _ = nav_st.update::<MentionsUiState>(&nav_sc, &nav_key, MentionsUiState::default, |st| {
                         let cur = st.edit.get_or_insert_with(|| init_edit.clone());
                         if apply_uncontrolled_text_key(cur, ev, multi, None) {
                             changed = true;
@@ -321,14 +309,21 @@ impl<'a> Mentions<'a> {
             let mut btn = el()
                 .key(format!("{}/clear", self.key)).role("button").label("Clear mentions")
                 .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
-                .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme));
+                .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(cx));
             let user_clr = self.on_clear.take();
             let k_clr = self.key.clone();
+            let st_clr = store.clone();
+            let sc_clr = scope.to_owned();
             let unc = !self.has_edit_lens;
             if user_clr.is_some() || unc {
                 btn = btn.on_press(rune::TxHandler::from_erased(move |s, tx| {
                     if unc {
-                        MENTIONS_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().edit = Some(TextEdit::default()); });
+                        let _ = st_clr.update::<MentionsUiState>(
+                            &sc_clr,
+                            &k_clr,
+                            MentionsUiState::default,
+                            |st| st.edit = Some(TextEdit::default()),
+                        );
                     }
                     if let Some(cb) = &user_clr { cb.call(s, tx); }
                 }));
@@ -351,12 +346,18 @@ impl<'a> Mentions<'a> {
             if let Some(clr) = clear_el { r = r.child(clr); }
             r
         };
-        let box_row = apply_field_chrome(
-            box_el, theme, self.variant, self.status, self.disabled, border, accent, hover_bg, None,
+        let box_row = apply_focus_field_chrome(
+            box_el,
+            cx,
+            box_key.clone(),
+            self.variant,
+            self.status,
+            self.disabled,
+            FieldChromeOpts::default(),
         );
 
         if let Some((_, pref, _, matches)) = active_match {
-            layer.push_popup(rune_headless::scrim_handler(
+            cx.push_popup(rune_headless::scrim_handler(
                 format!("{}/scrim", self.key),
                 close_handler.clone(),
             ));
@@ -401,7 +402,7 @@ impl<'a> Mentions<'a> {
                 popup = popup.border(1.0, theme.color_border_secondary);
             }
             popup = theme.apply_shadow(popup, &theme.box_shadow_secondary);
-            layer.push_popup(popup);
+            cx.push_popup(popup);
         }
         box_row
     }

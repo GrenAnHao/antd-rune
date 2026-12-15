@@ -11,21 +11,23 @@ use rune::{
 };
 use rune_headless::StrHandler;
 
+use crate::context::UiCtx;
 use crate::data_entry::auto_complete_parts::{
-    AUTO_UI, AutoCompleteInputKind, GroupsGen, OptionsGen, apply_uncontrolled_edit_key,
+    AutoCompleteInputKind, AutoUiState, GroupsGen, OptionsGen, apply_uncontrolled_edit_key,
     build_popup, build_search_button, first_enabled_idx, last_enabled_idx, resolve_entries,
     step_enabled_idx,
 };
 pub use crate::data_entry::auto_complete_parts::{
     AutoCompleteGroup, AutoCompleteOption, AutoCompleteStyleInfo, AutoCompleteStyles,
-    PopupMatchWidth, clear_autocomplete_cache,
+    PopupMatchWidth,
 };
-use crate::data_entry::input::{field_affix_color, textarea_height_or, textarea_resize_grip};
+use crate::data_entry::input::{
+    AffixContent, field_affix_color, textarea_height_or, textarea_resize_grip,
+};
 use crate::data_entry::select::{
-    apply_field_frame, clear_button_with_icon, record_trigger_width, select_palette, size_radius,
+    apply_field_frame, clear_button_with_icon, select_palette, size_radius,
 };
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::{IconSource, PopupFrame};
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 type StylesFn = Rc<dyn Fn(AutoCompleteStyleInfo) -> AutoCompleteStyles>;
@@ -50,11 +52,11 @@ pub struct AutoComplete<'a> {
     status: Option<ValidateStatus>,
     disabled: bool,
     allow_clear: bool,
-    clear_icon: Option<&'static rune::Icon>,
+    clear_icon: Option<IconSource>,
     case_sensitive: bool,
     not_found_content: Option<String>,
-    prefix: Option<El>,
-    suffix: Option<El>,
+    prefix: Option<AffixContent>,
+    suffix: Option<AffixContent>,
     width: Option<f32>,
     input_kind: AutoCompleteInputKind,
     styles: Option<AutoCompleteStyles>,
@@ -158,13 +160,13 @@ impl<'a> AutoComplete<'a> {
     pub fn status_opt(mut self, status: Option<ValidateStatus>) -> Self { self.status = status; self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
     pub fn allow_clear(mut self, allow: bool) -> Self { self.allow_clear = allow; self }
-    pub fn clear_icon(mut self, icon: &'static rune::Icon) -> Self { self.clear_icon = Some(icon); self }
+    pub fn clear_icon(mut self, icon: impl Into<IconSource>) -> Self { self.clear_icon = Some(icon.into()); self }
     pub fn case_sensitive(mut self, sensitive: bool) -> Self { self.case_sensitive = sensitive; self }
     pub fn not_found_content(mut self, msg: impl Into<String>) -> Self { self.not_found_content = Some(msg.into()); self }
-    pub fn prefix(mut self, el: El) -> Self { self.prefix = Some(el); self }
-    pub fn prefix_icon(mut self, icon: &'static rune::Icon) -> Self { self.prefix = Some(rune::icon(icon, 14.0)); self }
-    pub fn suffix(mut self, el: El) -> Self { self.suffix = Some(el); self }
-    pub fn suffix_icon(mut self, icon: &'static rune::Icon) -> Self { self.suffix = Some(rune::icon(icon, 14.0)); self }
+    pub fn prefix(mut self, el: El) -> Self { self.prefix = Some(AffixContent::El(el)); self }
+    pub fn prefix_icon(mut self, icon: impl Into<IconSource>) -> Self { self.prefix = Some(AffixContent::Icon(icon.into())); self }
+    pub fn suffix(mut self, el: El) -> Self { self.suffix = Some(AffixContent::El(el)); self }
+    pub fn suffix_icon(mut self, icon: impl Into<IconSource>) -> Self { self.suffix = Some(AffixContent::Icon(icon.into())); self }
     pub fn width(mut self, width: f32) -> Self { self.width = Some(width); self }
     pub fn textarea(mut self, height: f32) -> Self { self.input_kind = AutoCompleteInputKind::TextArea { height }; self }
     pub fn search_input_default(mut self) -> Self { self.input_kind = AutoCompleteInputKind::Search { enter_button: None }; self }
@@ -228,17 +230,19 @@ impl<'a> AutoComplete<'a> {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let controlled_open = self.open.is_some();
         let has_lens = self.edit_lens.is_some();
-        let snap = AUTO_UI.with(|m| {
-            let mut map = m.borrow_mut();
-            let st = map.entry(self.key.clone()).or_default();
-            if self.default_open && !controlled_open && !st.initialized_default_open {
+        let default_open = self.default_open;
+        let snap = store.update(scope, &self.key, AutoUiState::default, |st| {
+            if default_open && !controlled_open && !st.initialized_default_open {
                 st.open = true;
                 st.initialized_default_open = true;
             }
-            st.clone()
         });
         let effective_edit = if has_lens {
             self.edit.clone()
@@ -277,10 +281,11 @@ impl<'a> AutoComplete<'a> {
         let user_open_cl = user_open_change.clone();
         let user_close = self.on_close;
         let k_open = self.key.clone();
+        let store_open = store.clone();
+        let scope_open = scope.to_owned();
         let open_handler = TxHandler::from_erased(move |s, tx| {
-            let became_open = AUTO_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_open.clone()).or_default();
+            let mut became_open = false;
+            store_open.update(&scope_open, &k_open, AutoUiState::default, |st| {
                 let was = if controlled_open { is_open } else { st.open };
                 if !controlled_open {
                     st.open = true;
@@ -288,7 +293,7 @@ impl<'a> AutoComplete<'a> {
                 if !was {
                     st.active_idx = default_idx;
                 }
-                !was
+                became_open = !was;
             });
             if became_open && let Some(h) = &user_open_change {
                 h.call(s, true, tx);
@@ -296,14 +301,14 @@ impl<'a> AutoComplete<'a> {
         });
 
         let k_cl = self.key.clone();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = TxHandler::from_erased(move |mut s, tx| {
-            let was_open = AUTO_UI.with(|m| {
-                let mut map = m.borrow_mut();
-                let st = map.entry(k_cl.clone()).or_default();
-                let was = st.open || is_open;
+            let mut was_open = false;
+            store_cl.update(&scope_cl, &k_cl, AutoUiState::default, |st| {
+                was_open = st.open || is_open;
                 st.open = false;
                 st.active_idx = None;
-                was
             });
             if was_open {
                 if let Some(h) = &user_open_cl {
@@ -319,11 +324,11 @@ impl<'a> AutoComplete<'a> {
         let lens_sel = self.edit_lens.clone();
         let user_select = self.on_select;
         let user_chg_sel = self.on_change.clone();
+        let store_sel = store.clone();
+        let scope_sel = scope.to_owned();
         let emit_select: StrHandler = Rc::new(move |mut s, val, tx| {
             if !has_lens {
-                AUTO_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_sel.clone()).or_default();
+                store_sel.update(&scope_sel, &k_sel, AutoUiState::default, |st| {
                     st.edit = Some(TextEdit::new(val));
                     st.open = false;
                     st.active_idx = None;
@@ -352,6 +357,7 @@ impl<'a> AutoComplete<'a> {
         let is_search = matches!(self.input_kind, AutoCompleteInputKind::Search { .. });
         let anchor_key = if is_search { format!("{}/root", self.key) } else { format!("{}/box", self.key) };
         let box_key = format!("{}/box", self.key);
+        let _ = PopupFrame::measured_trigger_width(cx, &anchor_key);
 
         let a11y_lbl = if !effective_edit.text.is_empty() {
             effective_edit.text.clone()
@@ -380,13 +386,11 @@ impl<'a> AutoComplete<'a> {
         }
 
         if !self.disabled {
-            let k_click = self.key.clone();
             let fkey = self.key.clone();
             let open_click = open_handler.clone();
             field = field.on_input_press_handler(InputPressHandler::from_erased(move |s, _, tx| {
                 open_click.call(s, tx);
                 if !has_lens {
-                    let _ = k_click;
                     tx.focus(&fkey, false);
                     true
                 } else {
@@ -399,9 +403,11 @@ impl<'a> AutoComplete<'a> {
             let search_chg = self.on_search.clone();
             let chg_user = self.on_change.clone();
             let k_act = self.key.clone();
+            let store_act = store.clone();
+            let scope_act = scope.to_owned();
             field = field.on_input_change_handler(TxHandler::from_erased(move |mut s, tx| {
-                AUTO_UI.with(|m| {
-                    m.borrow_mut().entry(k_act.clone()).or_default().active_idx = default_idx;
+                store_act.update(&scope_act, &k_act, AutoUiState::default, |st| {
+                    st.active_idx = default_idx;
                 });
                 open_chg.call(s.reborrow(), tx);
                 if let Some(sh) = &search_chg
@@ -427,10 +433,12 @@ impl<'a> AutoComplete<'a> {
             let nav_lens = self.edit_lens.clone();
             let init_edit = effective_edit.clone();
             let backfill = self.backfill;
+            let store_bf = store.clone();
+            let scope_bf = scope.to_owned();
             let apply_backfill = Rc::new(move |mut s: rune::StateAccess<'_>, val: &str| {
                 if !has_lens {
-                    AUTO_UI.with(|m| {
-                        m.borrow_mut().entry(nav_key.clone()).or_default().edit = Some(TextEdit::new(val));
+                    store_bf.update(&scope_bf, &nav_key, AutoUiState::default, |st| {
+                        st.edit = Some(TextEdit::new(val));
                     });
                 } else if let Some(lens) = &nav_lens
                     && let Some(ed) = lens.try_call(s.reborrow())
@@ -439,6 +447,9 @@ impl<'a> AutoComplete<'a> {
                 }
             });
             let k_nav = self.key.clone();
+            let store_nav = store.clone();
+            let scope_nav = scope.to_owned();
+            let def_first = self.default_active_first_option;
             field = field.on_input_key_handler(KeyHandler::from_erased(move |mut s, ev: &KeyEvent, tx| {
                 if let Some(uk) = &nav_user_key
                     && uk.call(s.reborrow(), ev, tx)
@@ -449,12 +460,11 @@ impl<'a> AutoComplete<'a> {
                     Key::Down | Key::Up => {
                         let delta = if matches!(ev.key, Key::Down) { 1 } else { -1 };
                         if is_open && !nav_items.is_empty() {
-                            let next = AUTO_UI.with(|m| {
-                                let mut map = m.borrow_mut();
-                                let st = map.entry(k_nav.clone()).or_default();
+                            let mut next = None;
+                            store_nav.update(&scope_nav, &k_nav, AutoUiState::default, |st| {
                                 let n = step_enabled_idx(&nav_items, st.active_idx.or(active_idx), delta);
                                 st.active_idx = n;
-                                n
+                                next = n;
                             });
                             if backfill && let Some(i) = next {
                                 apply_backfill(s.reborrow(), &nav_items[i].value);
@@ -468,8 +478,8 @@ impl<'a> AutoComplete<'a> {
                             } else {
                                 last_enabled_idx(&nav_items)
                             };
-                            AUTO_UI.with(|m| {
-                                m.borrow_mut().entry(k_nav.clone()).or_default().active_idx = picked;
+                            store_nav.update(&scope_nav, &k_nav, AutoUiState::default, |st| {
+                                st.active_idx = picked;
                             });
                             if backfill && let Some(i) = picked {
                                 apply_backfill(s.reborrow(), &nav_items[i].value);
@@ -478,9 +488,10 @@ impl<'a> AutoComplete<'a> {
                         }
                     }
                     Key::Enter if is_open => {
-                        let picked_idx = AUTO_UI.with(|m| {
-                            m.borrow().get(&k_nav).and_then(|st| st.active_idx).or(active_idx)
-                        });
+                        let picked_idx = store_nav
+                            .get::<AutoUiState>(&scope_nav, &k_nav)
+                            .and_then(|st| st.active_idx)
+                            .or(active_idx);
                         if let Some(i) = picked_idx
                             && let Some(opt) = nav_items.get(i)
                             && !opt.disabled
@@ -498,15 +509,13 @@ impl<'a> AutoComplete<'a> {
                 }
                 if !has_lens {
                     let (mut text_changed, mut caret_changed, mut next_txt) = (false, false, String::new());
-                    AUTO_UI.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let st = map.entry(k_nav.clone()).or_default();
+                    store_nav.update(&scope_nav, &k_nav, AutoUiState::default, |st| {
                         let cur = st.edit.get_or_insert_with(|| init_edit.clone());
                         let (tc, cc) = apply_uncontrolled_edit_key(cur, ev, is_textarea);
                         text_changed = tc;
                         caret_changed = cc;
                         if tc {
-                            st.active_idx = default_active_first_option_idx(self.default_active_first_option);
+                            st.active_idx = def_first.then_some(0);
                             next_txt = cur.text.clone();
                         }
                     });
@@ -525,10 +534,10 @@ impl<'a> AutoComplete<'a> {
             }));
         }
 
-        let mut box_row = row().key(box_key.clone()).px(pad_x).gap(6.0);
+        let mut box_row = row().key(box_key).px(pad_x).gap(6.0);
         let textarea_eff_h = match self.input_kind {
             AutoCompleteInputKind::TextArea { height } => {
-                let eh = textarea_height_or(&self.key, height.max(32.0));
+                let eh = textarea_height_or(cx, &self.key, height.max(32.0));
                 box_row = box_row.h(eh).py(4.0).items_start().radius(radius);
                 Some(eh)
             }
@@ -548,7 +557,7 @@ impl<'a> AutoComplete<'a> {
             }
         };
         if let Some(pre) = self.prefix {
-            box_row = box_row.child(pre.color(affix_c));
+            box_row = box_row.child(pre.render(cx, 14.0, affix_c));
         }
         let field_wrap = if textarea_eff_h.is_some() {
             col()
@@ -566,7 +575,7 @@ impl<'a> AutoComplete<'a> {
         if let Some(eh) = textarea_eff_h
             && !self.disabled
         {
-            box_row = box_row.child(textarea_resize_grip(self.key.clone(), eh, 32.0, theme));
+            box_row = box_row.child(textarea_resize_grip(cx, self.key.clone(), eh, 32.0));
         }
 
         if self.allow_clear && !self.disabled && !effective_edit.text.is_empty() {
@@ -575,10 +584,10 @@ impl<'a> AutoComplete<'a> {
             let user_clr = self.on_clear;
             let clr_search = self.on_search.clone();
             let clr_chg = self.on_change.clone();
+            let store_clr = store.clone();
+            let scope_clr = scope.to_owned();
             let clear_h = TxHandler::from_erased(move |mut s, tx| {
-                AUTO_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_clr.clone()).or_default();
+                store_clr.update(&scope_clr, &k_clr, AutoUiState::default, |st| {
                     if !has_lens {
                         st.edit = Some(TextEdit::default());
                     }
@@ -600,16 +609,16 @@ impl<'a> AutoComplete<'a> {
                 }
             });
             box_row = box_row.child(clear_button_with_icon(
+                cx,
                 format!("{}/clear", self.key),
                 "Clear input",
-                self.clear_icon.unwrap_or(&crate::icons::CLOSE_CIRCLE_FILLED),
+                self.clear_icon.unwrap_or_else(|| IconSource::from(&crate::icons::CLOSE_CIRCLE_FILLED)),
                 false,
                 Some(clear_h),
-                theme,
             ));
         }
         if let Some(suf) = self.suffix {
-            box_row = box_row.child(suf.color(affix_c));
+            box_row = box_row.child(suf.render(cx, 14.0, affix_c));
         }
 
         // In Search mode with primary enterButton on Outlined, keep left/top/bottom 3-side border flush
@@ -653,6 +662,7 @@ impl<'a> AutoComplete<'a> {
                     .center_y()
                     .child(box_row)
                     .child(build_search_button(
+                        cx,
                         &self.key,
                         h,
                         radius,
@@ -660,7 +670,6 @@ impl<'a> AutoComplete<'a> {
                         enter_button.as_ref(),
                         self.disabled,
                         Some(s_press),
-                        theme,
                     ))
             }
             _ => box_row,
@@ -670,11 +679,15 @@ impl<'a> AutoComplete<'a> {
 
         let k_layout = self.key.clone();
         let a_layout = anchor_key.clone();
+        let store_lay = store.clone();
+        let scope_lay = scope.to_owned();
         root_el = root_el.on_layout_any(move |rect, tx| {
-            AUTO_UI.with(|m| {
-                m.borrow_mut().entry(k_layout.clone()).or_default().box_rect = Some(rect);
+            store_lay.update(&scope_lay, &k_layout, AutoUiState::default, |st| {
+                st.box_rect = Some(rect);
             });
-            let changed = record_trigger_width(a_layout.clone(), rect[2]);
+            let changed = rect[2].is_finite()
+                && rect[2] > 0.0
+                && store_lay.set_trigger_width(&scope_lay, &a_layout, rect[2]);
             if !(is_open && changed) {
                 tx.live_only();
             }
@@ -685,9 +698,11 @@ impl<'a> AutoComplete<'a> {
             let fw_close = close_handler.clone();
             let u_foc = self.on_focus;
             let u_blur = self.on_blur;
+            let store_foc = store.clone();
+            let scope_foc = scope.to_owned();
             root_el = root_el.on_focus_within_change_handler(BoolHandler::from_erased(move |mut s, within, tx| {
-                AUTO_UI.with(|m| {
-                    m.borrow_mut().entry(k_foc.clone()).or_default().focused = within;
+                store_foc.update(&scope_foc, &k_foc, AutoUiState::default, |st| {
+                    st.focused = within;
                 });
                 if within {
                     if let Some(h) = &u_foc {
@@ -704,7 +719,8 @@ impl<'a> AutoComplete<'a> {
 
         let show_popup = is_open && (!flat_matches.is_empty() || self.not_found_content.is_some());
         if show_popup {
-            layer.push_popup(build_popup(
+            cx.push_popup(build_popup(
+                cx,
                 &self.key,
                 &anchor_key,
                 self.width,
@@ -716,14 +732,9 @@ impl<'a> AutoComplete<'a> {
                 &resolved_styles,
                 emit_select,
                 close_handler,
-                theme,
             ));
         }
 
         root_el
     }
-}
-
-fn default_active_first_option_idx(enabled: bool) -> Option<usize> {
-    enabled.then_some(0)
 }

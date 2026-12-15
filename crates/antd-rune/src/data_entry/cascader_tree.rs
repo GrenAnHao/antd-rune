@@ -1,20 +1,16 @@
 //! Ant Design `Cascader` hierarchical multi-column dropdown (`Data Entry`) with
 //! `change_on_select`, `multiple` checkable tags, per-node `disabled`, `placement`,
-//! uncontrolled fallback, Escape dismiss, and `focus_return`. (`TreeSelect` lives in `tree_select.rs`.)
+//! lazy i18n, uncontrolled fallback, Escape dismiss, and `focus_return`.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, ScrollSpec, Side, Transition, Tx, col, el, row, text};
 
-use crate::data_entry::input::{
-    field_affix_color, field_colors, field_hover_border, field_pad_x, field_radius, field_text_color,
-};
-pub use crate::data_entry::tree_select::{TreeSelect, clear_tree_select_cache};
+use crate::context::UiCtx;
+use crate::data_entry::input::{AffixContent, field_affix_color, field_pad_x, field_radius, field_text_color};
+pub use crate::data_entry::tree_select::TreeSelect;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::{FieldChrome, IconSource};
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 #[derive(Clone, Debug, Default)]
@@ -23,50 +19,6 @@ struct CascaderUiState {
     path: Option<Vec<String>>,
     expanded: Option<Vec<String>>,
     multi_paths: Option<Vec<Vec<String>>>,
-}
-
-thread_local! {
-    static CASCADER_UI: RefCell<HashMap<String, CascaderUiState>> = RefCell::new(HashMap::new());
-}
-
-/// Clears uncontrolled `Cascader` & `TreeSelect` state caches (useful for isolated tests).
-pub fn clear_cascader_cache() {
-    CASCADER_UI.with(|m| m.borrow_mut().clear());
-    clear_tree_select_cache();
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_select_trigger_chrome(
-    mut trigger: El,
-    theme: &AntTheme,
-    variant: Variant,
-    status: Option<ValidateStatus>,
-    disabled: bool,
-    open: bool,
-    border: Option<Color>,
-    accent: Color,
-    hover_bg: Color,
-) -> El {
-    let hover_b = field_hover_border(theme, status);
-    match (variant, border) {
-        (Variant::Underlined, Some(b)) => {
-            trigger = trigger.border_sides([0.0, 0.0, 1.0, 0.0], if open && !disabled { accent } else { b }).border_layout();
-            if !disabled { trigger = trigger.hover_border(hover_b); }
-        }
-        (Variant::Filled, Some(b)) => {
-            trigger = trigger.border(1.0, if open && !disabled { accent } else { b }).border_layout();
-            if !disabled { trigger = trigger.hover_fill(hover_bg); }
-        }
-        (Variant::Outlined, Some(b)) => {
-            trigger = trigger.border(1.0, if open && !disabled { accent } else { b }).border_layout();
-            if !disabled {
-                trigger = trigger.hover_border(hover_b);
-                if open { trigger = trigger.box_shadow(theme.focus_ring(accent)); }
-            }
-        }
-        _ => {}
-    }
-    if disabled { trigger.disabled(true).cursor(Cursor::NotAllowed) } else { trigger.cursor(Cursor::Pointer) }
 }
 
 /// Multi-level `Cascader` node.
@@ -123,7 +75,8 @@ fn resolve_path_labels<'a>(nodes: &'a [CascaderNode], path: &[String]) -> Vec<&'
     labels
 }
 
-fn cascader_check_box(checked: bool, indeterminate: bool, disabled: bool, theme: &AntTheme) -> El {
+fn cascader_check_box(cx: &UiCtx, checked: bool, indeterminate: bool, disabled: bool) -> El {
+    let theme = cx.theme();
     let active = checked && !indeterminate;
     let (bg, border) = if disabled {
         (theme.color_bg_container_disabled, theme.color_border)
@@ -137,7 +90,7 @@ fn cascader_check_box(checked: bool, indeterminate: bool, disabled: bool, theme:
         .fill(bg).border(1.0, border).border_layout().center();
     if active {
         let fg = if disabled { theme.color_text_disabled } else { theme.color_text_light_solid };
-        box_el = box_el.child(AntIcon::new(&crate::icons::CHECK).size(9.0).color(fg).build(theme));
+        box_el = box_el.child(AntIcon::new(&crate::icons::CHECK).size(9.0).color(fg).build(cx));
     } else if indeterminate {
         box_el = box_el.child(
             el().w(7.0).h(7.0).radius(1.0).fill(if disabled { theme.color_text_disabled } else { theme.primary.base }),
@@ -150,7 +103,7 @@ type PathHandler = Rc<dyn Fn(rune::StateAccess<'_>, Vec<String>, &mut Tx)>;
 type MultiPathHandler = Rc<dyn Fn(rune::StateAccess<'_>, Vec<Vec<String>>, &mut Tx)>;
 
 /// Multi-column drill-down `Cascader` with `change_on_select`, `multiple` mode,
-/// per-option `disabled`, `placement`, uncontrolled fallback, and `focus_return`.
+/// per-option `disabled`, `placement`, lazy `cx.locale()`, uncontrolled fallback, and `focus_return`.
 pub struct Cascader {
     key: String,
     nodes: Vec<CascaderNode>,
@@ -159,7 +112,7 @@ pub struct Cascader {
     multiple: bool,
     change_on_select: bool,
     open: Option<bool>,
-    placeholder: String,
+    placeholder: Option<String>,
     size: Option<ComponentSize>,
     variant: Variant,
     status: Option<ValidateStatus>,
@@ -167,7 +120,7 @@ pub struct Cascader {
     allow_clear: bool,
     placement: Side,
     align: rune::Align,
-    prefix: Option<El>,
+    prefix: Option<AffixContent>,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
     on_change: Option<PathHandler>,
@@ -184,7 +137,7 @@ impl Cascader {
             multiple: false,
             change_on_select: false,
             open: None,
-            placeholder: "Please select".into(),
+            placeholder: None,
             size: None,
             variant: Variant::Outlined,
             status: None,
@@ -201,7 +154,7 @@ impl Cascader {
     }
 
     pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
-    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = ph.into(); self }
+    pub fn placeholder(mut self, ph: impl Into<String>) -> Self { self.placeholder = Some(ph.into()); self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn variant(mut self, variant: Variant) -> Self { self.variant = variant; self }
     pub fn status(mut self, status: ValidateStatus) -> Self { self.status = Some(status); self }
@@ -220,7 +173,11 @@ impl Cascader {
         self.align = align;
         self
     }
-    pub fn prefix(mut self, el: El) -> Self { self.prefix = Some(el); self }
+    pub fn prefix(mut self, el: El) -> Self { self.prefix = Some(AffixContent::El(el)); self }
+    pub fn prefix_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.prefix = Some(AffixContent::Icon(icon.into()));
+        self
+    }
 
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
         self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
@@ -248,17 +205,25 @@ impl Cascader {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
+        let placeholder = self
+            .placeholder
+            .unwrap_or_else(|| cx.locale().select.placeholder.clone());
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let font = theme.size_font(size);
         let radius = field_radius(theme, self.variant, size);
-        let (bg, border, accent, hover_bg) = field_colors(theme, self.variant, self.status, self.disabled);
         let fg = field_text_color(theme, self.variant, self.status, self.disabled);
         let affix_c = field_affix_color(theme, self.status, self.disabled);
 
         let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let snap = CASCADER_UI.with(|m| m.borrow().get(&self.key).cloned().unwrap_or_default());
+        let snap = store
+            .get::<CascaderUiState>(scope, &self.key)
+            .unwrap_or_default();
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
         let cur_path = if self.on_change.is_some() {
             self.path.clone()
@@ -280,8 +245,12 @@ impl Cascader {
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();
+        let store_cl = store.clone();
+        let scope_cl = scope.to_owned();
         let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            CASCADER_UI.with(|m| { m.borrow_mut().entry(k_cl.clone()).or_default().open = false; });
+            store_cl.update(&scope_cl, &k_cl, CascaderUiState::default, |st| {
+                st.open = false;
+            });
             if let Some(cl) = &user_close { cl.call(s, tx); }
         });
 
@@ -289,10 +258,10 @@ impl Cascader {
             Some(t)
         } else if !controlled_open {
             let k_tog = self.key.clone();
+            let store_tog = store.clone();
+            let scope_tog = scope.to_owned();
             Some(rune::TxHandler::from_erased(move |_, _| {
-                CASCADER_UI.with(|m| {
-                    let mut map = m.borrow_mut();
-                    let st = map.entry(k_tog.clone()).or_default();
+                store_tog.update(&scope_tog, &k_tog, CascaderUiState::default, |st| {
                     st.open = !st.open;
                 });
             }))
@@ -302,27 +271,35 @@ impl Cascader {
 
         let k_chg = self.key.clone();
         let user_change = self.on_change.clone();
+        let store_chg = store.clone();
+        let scope_chg = scope.to_owned();
         let emit_change: PathHandler = Rc::new(move |s, path, tx| {
             if let Some(cb) = &user_change {
                 cb(s, path, tx);
             } else {
-                CASCADER_UI.with(|m| { m.borrow_mut().entry(k_chg.clone()).or_default().path = Some(path); });
+                store_chg.update(&scope_chg, &k_chg, CascaderUiState::default, |st| {
+                    st.path = Some(path);
+                });
             }
         });
 
         let k_mchg = self.key.clone();
         let user_mchange = self.on_change_multiple.clone();
+        let store_mchg = store.clone();
+        let scope_mchg = scope.to_owned();
         let emit_multi: MultiPathHandler = Rc::new(move |s, paths, tx| {
             if let Some(cb) = &user_mchange {
                 cb(s, paths, tx);
             } else {
-                CASCADER_UI.with(|m| { m.borrow_mut().entry(k_mchg.clone()).or_default().multi_paths = Some(paths); });
+                store_mchg.update(&scope_mchg, &k_mchg, CascaderUiState::default, |st| {
+                    st.multi_paths = Some(paths);
+                });
             }
         });
 
         let display = if self.multiple {
             if cur_multi.is_empty() {
-                text(self.placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
+                text(placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
             } else {
                 let mut tags = row().grow(1.0).min_w(0.0).flex_wrap().gap(4.0).py(2.0).center_y();
                 let max_show = 3usize;
@@ -343,7 +320,7 @@ impl Cascader {
                             el().key(format!("{}/tag-x-{ti}", self.key)).role("button").label(format!("Remove {tag_lbl}"))
                                 .w(14.0).h(14.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
                                 .on_press(rune::TxHandler::from_erased(move |s, tx| em(s, next_paths.clone(), tx)))
-                                .child(AntIcon::new(&crate::icons::CLOSE).size(9.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(theme)),
+                                .child(AntIcon::new(&crate::icons::CLOSE).size(9.0).color(theme.color_text_tertiary).group_color(theme.color_text).build(cx)),
                         );
                     }
                     tags = tags.child(chip);
@@ -361,7 +338,7 @@ impl Cascader {
         } else {
             let labels = resolve_path_labels(&self.nodes, &cur_path);
             if labels.is_empty() {
-                text(self.placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
+                text(placeholder.clone()).grow(1.0).truncate().font(font).color(theme.color_text_placeholder)
             } else {
                 text(labels.join(" / ")).grow(1.0).truncate().font(font).color(fg)
             }
@@ -369,13 +346,13 @@ impl Cascader {
 
         let trigger_key = format!("{}/trigger", self.key);
         let mut trigger = row()
-            .key(trigger_key.clone()).role("combobox").label(self.placeholder.clone()).expanded(is_open)
+            .key(trigger_key.clone()).role("combobox").label(placeholder).expanded(is_open)
             .w_full().min_w(120.0).shrink()
             .px(field_pad_x(size)).gap(theme.padding_xxs).center_y()
-            .fill(bg).radius(radius).focusable(!self.disabled).keyboard_focus_only();
+            .radius(radius).focusable(!self.disabled).keyboard_focus_only();
         trigger = if self.multiple { trigger.min_h(h) } else { trigger.h(h) };
         if let Some(pre) = self.prefix {
-            trigger = trigger.child(pre.color(affix_c));
+            trigger = trigger.child(pre.render(cx, 14.0, affix_c));
         }
         trigger = trigger.child(display);
 
@@ -385,31 +362,53 @@ impl Cascader {
             let chg_h = emit_change.clone();
             let mchg_h = emit_multi.clone();
             let is_multi = self.multiple;
+            let store_c = store.clone();
+            let scope_c = scope.to_owned();
             trigger = trigger.child(
                 el().key(format!("{}/clear", self.key)).role("button").label("Clear selection")
                     .w(16.0).h(16.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
                     .on_press(rune::TxHandler::from_erased(move |s, tx| {
-                        CASCADER_UI.with(|m| { m.borrow_mut().entry(k_clr.clone()).or_default().expanded = Some(Vec::new()); });
+                        store_c.update(&scope_c, &k_clr, CascaderUiState::default, |st| {
+                            st.expanded = Some(Vec::new());
+                        });
                         if is_multi { mchg_h(s, Vec::new(), tx); } else { chg_h(s, Vec::new(), tx); }
                     }))
-                    .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(theme)),
+                    .child(AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED).size(12.0).color(theme.color_text_quaternary).group_color(theme.color_text_tertiary).build(cx)),
             );
         }
 
-        trigger = trigger.child(AntIcon::new(if is_open { &crate::icons::UP } else { &crate::icons::DOWN }).size(12.0).color(affix_c).build(theme));
-        trigger = apply_select_trigger_chrome(trigger, theme, self.variant, self.status, self.disabled, is_open, border, accent, hover_bg);
-        if !self.disabled && let Some(t) = toggle_handler {
-            trigger = trigger.on_press(t);
+        trigger = trigger.child(AntIcon::new(if is_open { &crate::icons::UP } else { &crate::icons::DOWN }).size(12.0).color(affix_c).build(cx));
+        trigger = FieldChrome::new(trigger_key.clone())
+            .variant(self.variant)
+            .size(size)
+            .status(self.status)
+            .disabled(self.disabled)
+            .focused(is_open)
+            .track_focus_within(false)
+            .radius(radius)
+            .apply(trigger, cx);
+        if self.disabled {
+            trigger = trigger.disabled(true).cursor(Cursor::NotAllowed);
+        } else {
+            trigger = trigger.cursor(Cursor::Pointer);
+            if let Some(t) = toggle_handler {
+                trigger = trigger.on_press(t);
+            }
         }
 
         if is_open {
-            layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            let pop_trans = if theme.motion {
+                Transition::scale(0.96).combined(Transition::opacity())
+            } else {
+                Transition::none()
+            };
             let mut cols_row = row()
                 .key(format!("{}/popup", self.key))
                 .hit()
                 .on_press(rune::TxHandler::any(|tx: &mut Tx| tx.live_only()))
                 .radius(theme.border_radius_lg).fill(theme.color_bg_elevated)
-                .transition(Transition::scale(0.96).combined(Transition::opacity()))
+                .transition(pop_trans)
                 .anchored_fit(trigger_key.clone(), self.placement, self.align, 4.0)
                 .focus_return(trigger_key);
             if theme.dark { cols_row = cols_row.border(1.0, theme.color_border_secondary); }
@@ -456,7 +455,7 @@ impl Cascader {
                         let mut chk_el = el()
                             .key(format!("{}/col-{depth}-chk-{i}", self.key))
                             .w(18.0).h(18.0).center().keyboard_focus_only()
-                            .child(cascader_check_box(all_checked, indet, node.disabled, theme));
+                            .child(cascader_check_box(cx, all_checked, indet, node.disabled));
                         if !node.disabled {
                             let cur_m = cur_multi.clone();
                             let leaves_c = leaves.clone();
@@ -483,7 +482,7 @@ impl Cascader {
                             .color(lbl_color),
                     );
                     if !is_leaf {
-                        item = item.child(AntIcon::new(&crate::icons::RIGHT).size(11.0).color(if node.disabled { theme.color_text_disabled } else { theme.color_text_tertiary }).build(theme));
+                        item = item.child(AntIcon::new(&crate::icons::RIGHT).size(11.0).color(if node.disabled { theme.color_text_disabled } else { theme.color_text_tertiary }).build(cx));
                     }
 
                     if node.disabled {
@@ -495,12 +494,14 @@ impl Cascader {
                         let cos = self.change_on_select;
                         let is_multi = self.multiple;
                         let cur_m = cur_multi.clone();
+                        let store_exp = store.clone();
+                        let scope_exp = scope.to_owned();
                         item = item
                             .hover_fill(if is_active { theme.primary.bg } else { theme.color_fill_tertiary })
                             .cursor(Cursor::Pointer)
                             .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
-                                CASCADER_UI.with(|m| {
-                                    m.borrow_mut().entry(k_exp.clone()).or_default().expanded = Some(new_path.clone());
+                                store_exp.update(&scope_exp, &k_exp, CascaderUiState::default, |st| {
+                                    st.expanded = Some(new_path.clone());
                                 });
                                 if is_multi {
                                     if is_leaf {
@@ -530,7 +531,7 @@ impl Cascader {
                 }
             }
             cols_row = cols_row.on_escape_handler(close_handler);
-            layer.push_popup(cols_row);
+            cx.push_popup(cols_row);
         }
 
         trigger

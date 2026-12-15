@@ -6,9 +6,10 @@ use std::f32::consts::FRAC_PI_2;
 use rune::{Align, Color, Cursor, Drag, DragHandler, El, Phase, Shadow, Transition, col, el, row, text};
 
 use super::{
-    ColorEmit, ColorFormat, ColorPicker, PICKER_UI, checkerboard, clear_slash, color_with_hsva,
+    ColorEmit, ColorFormat, ColorPicker, PickerUiState, checkerboard, clear_slash, color_with_hsva,
     resolve_hsv, store_hsv, swatch_box,
 };
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::theme::palette::{hsv_to_rgb, rgb_to_hsv};
@@ -47,15 +48,19 @@ fn alpha_step_btn(
         .child(text(glyph).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn swatch_chip(
+    cx: &UiCtx,
     key: String,
     aria_label: String,
     c: Color,
     is_cur: bool,
     picker_key: String,
     emit: ColorEmit,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
     let mut chip = el()
         .key(key).role("button").label(aria_label)
         .w(22.0).h(22.0).center().radius(theme.border_radius_sm).fill(c)
@@ -63,12 +68,12 @@ fn swatch_chip(
         .hover_border(theme.color_text_secondary).cursor(Cursor::Pointer).keyboard_focus_only()
         .on_press(rune::TxHandler::from_erased(move |s, tx| {
             let (nh, ns, nv) = rgb_to_hsv(c);
-            store_hsv(&picker_key, nh, ns, nv);
+            store_hsv(&store, &scope, &picker_key, nh, ns, nv);
             emit(s, c, tx);
         }));
     if is_cur {
         let chk_c = if relative_luminance(c) > 0.55 { theme.color_text } else { theme.color_text_light_solid };
-        chip = chip.child(AntIcon::new(&crate::icons::CHECK).size(11.0).color(chk_c).build(theme));
+        chip = chip.child(AntIcon::new(&crate::icons::CHECK).size(11.0).color(chk_c).build(cx));
     }
     chip
 }
@@ -76,7 +81,7 @@ fn swatch_chip(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_popup(
     picker: ColorPicker<'_>,
-    theme: &AntTheme,
+    cx: &UiCtx,
     trigger_key: String,
     cur_color: Color,
     cur_alpha: f32,
@@ -86,7 +91,10 @@ pub(super) fn build_popup(
     emit_color: ColorEmit,
     close_handler: rune::TxHandler,
 ) -> El {
-    let (cur_h, cur_s, cur_v) = resolve_hsv(&picker.key, cur_color);
+    let theme = cx.theme();
+    let store = cx.store();
+    let scope = cx.scope();
+    let (cur_h, cur_s, cur_v) = resolve_hsv(store, scope, &picker.key, cur_color);
     let pure_hue = hsv_to_rgb(cur_h, 1.0, 1.0);
     let solid_cur = hsv_to_rgb(cur_h, cur_s, cur_v);
     let lift_alpha = if cur_alpha <= 0.001 { 1.0 } else { cur_alpha };
@@ -96,6 +104,8 @@ pub(super) fn build_popup(
     let sv_y = ((1.0 - cur_v) * PALETTE_H - 8.0).clamp(-6.0, PALETTE_H - 10.0);
     let sv_emit = emit_color.clone();
     let sv_key = picker.key.clone();
+    let sv_store = store.clone();
+    let sv_scope = scope.to_owned();
 
     let palette_area = el()
         .key(format!("{}/palette", picker.key))
@@ -134,18 +144,18 @@ pub(super) fn build_popup(
             if d.phase == Phase::Down {
                 d.set_data_rect([cur_h, cur_s, cur_v, cur_color.a]);
                 let (ns, nv) = ((d.x / w).clamp(0.0, 1.0), (1.0 - d.y / h).clamp(0.0, 1.0));
-                store_hsv(&sv_key, cur_h, ns, nv);
+                store_hsv(&sv_store, &sv_scope, &sv_key, cur_h, ns, nv);
                 sv_emit(s, color_with_hsva(cur_h, ns, nv, lift_alpha), tx);
                 return;
             }
             let [h0, s0, v0, a0] = d.data_rect();
             if d.cancelled() {
-                store_hsv(&sv_key, h0, s0, v0);
+                store_hsv(&sv_store, &sv_scope, &sv_key, h0, s0, v0);
                 sv_emit(s, color_with_hsva(h0, s0, v0, a0), tx);
                 return;
             }
             let (ns, nv) = ((d.x / w).clamp(0.0, 1.0), (1.0 - d.y / h).clamp(0.0, 1.0));
-            store_hsv(&sv_key, h0, ns, nv);
+            store_hsv(&sv_store, &sv_scope, &sv_key, h0, ns, nv);
             sv_emit(s, color_with_hsva(h0, ns, nv, lift_alpha), tx);
         }));
 
@@ -158,6 +168,8 @@ pub(super) fn build_popup(
     let hue_thumb_x = ((cur_h / 360.0).clamp(0.0, 1.0) * usable).clamp(0.0, usable);
     let hue_emit = emit_color.clone();
     let hue_key = picker.key.clone();
+    let hue_store = store.clone();
+    let hue_scope = scope.to_owned();
     let hue_slider = el()
         .key(format!("{}/hue", picker.key)).role("slider").label(format!("Hue {:.0}", cur_h))
         .w(SLIDER_W).h(THUMB_SZ).center_y().cursor(Cursor::Pointer)
@@ -173,19 +185,19 @@ pub(super) fn build_popup(
                 d.set_data_rect([cur_h, cur_s, cur_v, cur_color.a]);
                 let (ts, tv, ta) = if cur_color.a <= 0.001 { (1.0, 1.0, 1.0) } else { (cur_s, cur_v, cur_alpha) };
                 let nh = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 359.5).clamp(0.0, 359.5);
-                store_hsv(&hue_key, nh, ts, tv);
+                store_hsv(&hue_store, &hue_scope, &hue_key, nh, ts, tv);
                 hue_emit(s, color_with_hsva(nh, ts, tv, ta), tx);
                 return;
             }
             let [h0, s0, v0, a0] = d.data_rect();
             if d.cancelled() {
-                store_hsv(&hue_key, h0, s0, v0);
+                store_hsv(&hue_store, &hue_scope, &hue_key, h0, s0, v0);
                 hue_emit(s, color_with_hsva(h0, s0, v0, a0), tx);
                 return;
             }
             let (ds, dv, da) = if a0 <= 0.001 { (1.0, 1.0, 1.0) } else { (s0, v0, a0) };
             let nh = (((d.x - THUMB_SZ * 0.5) / u).clamp(0.0, 1.0) * 359.5).clamp(0.0, 359.5);
-            store_hsv(&hue_key, nh, ds, dv);
+            store_hsv(&hue_store, &hue_scope, &hue_key, nh, ds, dv);
             hue_emit(s, color_with_hsva(nh, ds, dv, da), tx);
         }));
 
@@ -237,18 +249,25 @@ pub(super) fn build_popup(
         .h(24.0).px(5.0).gap(3.0).center_y().radius(theme.border_radius_sm)
         .keyboard_focus_only()
         .child(text(fmt.label()).font(theme.font_sm()).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text }))
-        .child(AntIcon::new(&crate::icons::DOWN).size(10.0).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text_tertiary }).build(theme));
+        .child(AntIcon::new(&crate::icons::DOWN).size(10.0).color(if picker.disabled_format { theme.color_text_disabled } else { theme.color_text_tertiary }).build(cx));
     if picker.disabled_format {
         fmt_btn = fmt_btn.disabled(true).cursor(Cursor::NotAllowed);
     } else {
         let fmt_key = picker.key.clone();
+        let fmt_store = store.clone();
+        let fmt_scope = scope.to_owned();
         let next_fmt = fmt.next();
         let user_fmt = picker.on_format_change.clone();
         fmt_btn = fmt_btn
             .hover_fill(theme.color_fill_tertiary)
             .cursor(Cursor::Pointer)
             .on_press(rune::TxHandler::from_erased(move |s, tx| {
-                PICKER_UI.with(|m| { m.borrow_mut().entry(fmt_key.clone()).or_default().format = Some(next_fmt); });
+                let _ = fmt_store.update::<PickerUiState>(
+                    &fmt_scope,
+                    &fmt_key,
+                    PickerUiState::default,
+                    |st| st.format = Some(next_fmt),
+                );
                 if let Some(cb) = &user_fmt { cb(s, next_fmt, tx); }
             }));
     }
@@ -260,13 +279,15 @@ pub(super) fn build_popup(
         if let Some(reader) = picker.hex_reader {
             let hex_emit = emit_color.clone();
             let hex_key = picker.key.clone();
+            let hex_store = store.clone();
+            let hex_scope = scope.to_owned();
             let dis_a = picker.disabled_alpha;
             acts.change_handler(rune::TxHandler::from_erased(move |mut s, tx| {
                 let raw = reader(s.reborrow());
                 let trimmed = raw.trim();
                 if let Some(parsed) = parse_hex(trimmed) {
                     let (nh, ns, nv) = rgb_to_hsv(parsed);
-                    store_hsv(&hex_key, nh, ns, nv);
+                    store_hsv(&hex_store, &hex_scope, &hex_key, nh, ns, nv);
                     let has_alpha = trimmed.trim_start_matches('#').len() == 8 && !dis_a;
                     let final_c = if has_alpha { parsed } else { parsed.alpha(lift_alpha) };
                     hex_emit(s, final_c, tx);
@@ -329,13 +350,13 @@ pub(super) fn build_popup(
             for (ci, c) in colors.into_iter().enumerate() {
                 let is_cur = cur_color.a > 0.01 && to_hex(c) == hex_str;
                 swatches = swatches.child(swatch_chip(
+                    cx,
                     format!("{}/preset-{gi}-{ci}", picker.key),
                     format!("{label} {}", to_hex(c)),
                     c,
                     is_cur,
                     picker.key.clone(),
                     emit_color.clone(),
-                    theme,
                 ));
             }
             presets_sec = presets_sec
@@ -357,13 +378,13 @@ pub(super) fn build_popup(
         for (name, c) in preset_list {
             let is_cur = cur_color.a > 0.01 && to_hex(c) == hex_str;
             swatches = swatches.child(swatch_chip(
+                cx,
                 format!("{}/sw-{name}", picker.key),
                 name.to_owned(),
                 c,
                 is_cur,
                 picker.key.clone(),
                 emit_color.clone(),
-                theme,
             ));
         }
         presets_sec = presets_sec

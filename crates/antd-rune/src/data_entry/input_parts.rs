@@ -1,15 +1,15 @@
-//! Shared state caches, counting helpers, semantic style structs, and 4-variant focus chrome
-//! for `Input`, `PasswordInput`, `TextArea`, `SearchInput`, and `OtpInput`.
+//! Shared `WidgetStore` state records, counting helpers, semantic styles, and 4-variant focus
+//! chrome helpers for `Input`, `PasswordInput`, `TextArea`, `SearchInput`, and `OtpInput`.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use rune::{
-    Color, Cursor, EditLens, El, Key, KeyEvent, KeyHandler, Shadow, TextEdit, Tx, TxHandler, el,
+    Color, Cursor, EditLens, El, Key, KeyEvent, KeyHandler, TextEdit, Tx, TxHandler, el, row,
 };
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::{FieldChrome, IconSource};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
@@ -17,29 +17,37 @@ pub(crate) type CountStrategyFn = Rc<dyn Fn(&str) -> usize>;
 pub(crate) type ExceedFormatterFn = Rc<dyn Fn(&str, usize) -> String>;
 pub(crate) type CountFormatFn = Rc<dyn Fn(usize, Option<usize>) -> String>;
 
-thread_local! {
-    pub(crate) static INPUT_TEXT: RefCell<HashMap<String, TextEdit>> = RefCell::new(HashMap::new());
-    pub(crate) static INPUT_FOCUSED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-    pub(crate) static PWD_VIS: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-    pub(crate) static TEXTAREA_HEIGHTS: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
-    pub(crate) static OTP_FOCUSED: RefCell<HashMap<String, usize>> = RefCell::new(HashMap::new());
+/// Persistent uncontrolled `TextEdit` state stored in [`crate::WidgetStore`].
+#[derive(Clone, Default)]
+pub(crate) struct InputTextState(pub(crate) TextEdit);
+
+/// Persistent uncontrolled `PasswordInput` visibility state stored in [`crate::WidgetStore`].
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PasswordVisibleState(pub(crate) bool);
+
+/// Persistent resizable `TextArea` height stored in [`crate::WidgetStore`].
+#[derive(Clone, Copy)]
+pub(crate) struct TextAreaHeightState(pub(crate) f32);
+
+/// Persistent active cell index for `OtpInput` stored in [`crate::WidgetStore`].
+#[derive(Clone, Copy)]
+pub(crate) struct OtpFocusedCellState(pub(crate) usize);
+
+/// Optional prefix/suffix content allowing lazy `IconSource` rendering inside `.build(cx)`.
+pub(crate) enum AffixContent {
+    El(El),
+    Icon(IconSource),
 }
 
-/// Clears uncontrolled `Input` / `PasswordInput` / `TextArea` / `SearchInput` / `OtpInput` caches.
-pub fn clear_input_cache() {
-    INPUT_TEXT.with(|m| m.borrow_mut().clear());
-    INPUT_FOCUSED.with(|m| m.borrow_mut().clear());
-    PWD_VIS.with(|m| m.borrow_mut().clear());
-    TEXTAREA_HEIGHTS.with(|m| m.borrow_mut().clear());
-    OTP_FOCUSED.with(|m| m.borrow_mut().clear());
-}
-
-pub(crate) fn clear_textarea_heights() {
-    TEXTAREA_HEIGHTS.with(|m| m.borrow_mut().clear());
-}
-
-pub(crate) fn is_input_focused(key: &str) -> bool {
-    INPUT_FOCUSED.with(|m| m.borrow().contains(key))
+impl AffixContent {
+    pub(crate) fn render(self, cx: &UiCtx, icon_size: f32, color: Color) -> El {
+        match self {
+            Self::El(el) => row().center_y().color(color).child(el),
+            Self::Icon(src) => row()
+                .center_y()
+                .child(AntIcon::new(src).size(icon_size).color(color).build(cx)),
+        }
+    }
 }
 
 /// Programmatic caret/selection placement mode matching Ant Design `focus({ cursor })`.
@@ -71,12 +79,19 @@ pub fn focus_edit(edit: &mut TextEdit, key: &str, cursor: FocusCursor, tx: &mut 
 }
 
 /// Moves focus onto an uncontrolled `Input` / `TextArea` and positions its caret or selection.
-pub fn focus_uncontrolled_input(key: &str, seed: &str, cursor: FocusCursor, tx: &mut Tx) {
-    INPUT_TEXT.with(|m| {
-        let mut map = m.borrow_mut();
-        let ed = map.entry(key.to_owned()).or_insert_with(|| TextEdit::new(seed));
-        focus_edit(ed, key, cursor, tx);
-    });
+pub fn focus_uncontrolled_input(
+    cx: &UiCtx,
+    key: &str,
+    seed: &str,
+    cursor: FocusCursor,
+    tx: &mut Tx,
+) {
+    cx.store().update(
+        cx.scope(),
+        key,
+        || InputTextState(TextEdit::new(seed)),
+        |st| focus_edit(&mut st.0, key, cursor, tx),
+    );
 }
 
 /// Extended Ant Design `count` configuration (`show`, `max`, `strategy`, `exceed_formatter`, `formatter`).
@@ -257,21 +272,25 @@ pub(crate) fn format_count_config(
     (label, over)
 }
 
-pub(crate) fn textarea_height_or(key: &str, initial: f32) -> f32 {
-    TEXTAREA_HEIGHTS
-        .with(|m| m.borrow().get(key).copied())
+pub(crate) fn textarea_height_or(cx: &UiCtx, key: &str, initial: f32) -> f32 {
+    cx.store()
+        .get::<TextAreaHeightState>(cx.scope(), key)
+        .map(|s| s.0)
         .unwrap_or(initial)
 }
 
 /// Bottom-right diagonal-step corner resize grip for fixed/resizable `TextArea` boxes.
 pub(crate) fn textarea_resize_grip(
+    cx: &UiCtx,
     key: String,
     current_h: f32,
     min_h: f32,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let grip_c = theme.color_text_quaternary;
     let grip_key = format!("{key}/resize-grip");
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
     el()
         .key(grip_key)
         .pin(None, None, Some(2.0), Some(2.0))
@@ -295,9 +314,7 @@ pub(crate) fn textarea_resize_grip(
             } else {
                 (start_h + d.dy).clamp(min_h, 480.0)
             };
-            TEXTAREA_HEIGHTS.with(|m| {
-                m.borrow_mut().insert(key.clone(), next_h);
-            });
+            store.set(&scope, &key, TextAreaHeightState(next_h));
             tx.instant();
         }))
 }
@@ -337,15 +354,25 @@ pub(crate) fn apply_uncontrolled_text_key(
     tc || cc
 }
 
-pub(crate) fn resolve_uncontrolled_edit(key: &str, seed: &TextEdit, has_lens: bool) -> TextEdit {
+pub(crate) fn resolve_uncontrolled_edit(
+    cx: &UiCtx,
+    key: &str,
+    seed: &TextEdit,
+    has_lens: bool,
+) -> TextEdit {
     if has_lens {
         seed.clone()
     } else {
-        INPUT_TEXT.with(|m| m.borrow().get(key).cloned().unwrap_or_else(|| seed.clone()))
+        cx.store()
+            .get::<InputTextState>(cx.scope(), key)
+            .map(|s| s.0)
+            .unwrap_or_else(|| seed.clone())
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn wire_uncontrolled_text_field_with_count(
+    cx: &UiCtx,
     field: El,
     key: String,
     seed: TextEdit,
@@ -361,6 +388,8 @@ pub(crate) fn wire_uncontrolled_text_field_with_count(
         return field;
     }
     let fkey = key.clone();
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
     field
         .focusable(true)
         .on_input_press_handler(rune::InputPressHandler::any(move |_, tx| {
@@ -380,15 +409,20 @@ pub(crate) fn wire_uncontrolled_text_field_with_count(
                 sub.call(s, tx);
                 return true;
             }
-            let (mut text_changed, mut caret_changed) = (false, false);
-            INPUT_TEXT.with(|m| {
-                let mut map = m.borrow_mut();
-                let cur = map.entry(key.clone()).or_insert_with(|| seed.clone());
-                let (tc, cc) = apply_uncontrolled_text_key_diff(cur, ev, multi_line, max_len);
-                let ex = apply_exceed_formatter(cur, count_cfg.as_ref());
-                text_changed = tc || ex;
-                caret_changed = cc;
-            });
+            let mut text_changed = false;
+            let mut caret_changed = false;
+            store.update(
+                &scope,
+                &key,
+                || InputTextState(seed.clone()),
+                |st| {
+                    let (tc, cc) =
+                        apply_uncontrolled_text_key_diff(&mut st.0, ev, multi_line, max_len);
+                    let ex = apply_exceed_formatter(&mut st.0, count_cfg.as_ref());
+                    text_changed = tc || ex;
+                    caret_changed = cc;
+                },
+            );
             if text_changed && let Some(ch) = &user_on_change {
                 ch.call(s, tx);
             }
@@ -402,69 +436,29 @@ pub(crate) fn field_colors(
     status: Option<ValidateStatus>,
     disabled: bool,
 ) -> (Color, Option<Color>, Color, Color) {
+    let pal = FieldChrome::palette(theme, variant, status, disabled);
     let accent = match status {
         Some(ValidateStatus::Error) => theme.error.base,
         Some(ValidateStatus::Warning) => theme.warning.base,
         _ => theme.primary.base,
     };
-    let (bg, hover_bg) = if disabled {
-        match variant {
-            Variant::Borderless => (Color::TRANSPARENT, Color::TRANSPARENT),
-            Variant::Underlined => (theme.components.input_bg, theme.components.input_bg),
-            Variant::Outlined | Variant::Filled => (theme.color_bg_container_disabled, theme.color_bg_container_disabled),
-        }
-    } else {
-        match variant {
-            Variant::Outlined | Variant::Underlined => (theme.components.input_bg, theme.components.input_bg),
-            Variant::Filled => match status {
-                Some(ValidateStatus::Error) => (theme.error.bg, theme.error.bg_hover),
-                Some(ValidateStatus::Warning) => (theme.warning.bg, theme.warning.bg_hover),
-                _ => (theme.color_fill_tertiary, theme.color_fill_secondary),
-            },
-            Variant::Borderless => (Color::TRANSPARENT, Color::TRANSPARENT),
-        }
-    };
-    let border = match (variant, status, disabled) {
-        (Variant::Borderless, _, _) => None,
-        (Variant::Filled, _, false) => Some(Color::TRANSPARENT),
-        (_, Some(ValidateStatus::Error), _) => Some(theme.error.base),
-        (_, Some(ValidateStatus::Warning), _) => Some(theme.warning.base),
-        _ => Some(theme.color_border),
-    };
-    (bg, border, accent, hover_bg)
+    (pal.bg, pal.border, accent, pal.hover_bg)
 }
 
 pub(crate) fn field_hover_border(theme: &AntTheme, status: Option<ValidateStatus>) -> Color {
-    match status {
-        Some(ValidateStatus::Error) => theme.error.border_hover,
-        Some(ValidateStatus::Warning) => theme.warning.hover,
-        _ => theme.primary.hover,
-    }
+    FieldChrome::hover_border(theme, status)
 }
 
 pub(crate) fn field_focus_halo(theme: &AntTheme, status: Option<ValidateStatus>) -> Color {
-    let alpha = if theme.dark { 0.24 } else { 0.10 };
-    match status {
-        Some(ValidateStatus::Error) => theme.error.base.alpha(alpha),
-        Some(ValidateStatus::Warning) => theme.warning.base.alpha(if theme.dark { 0.24 } else { 0.12 }),
-        _ => theme.primary.base.alpha(alpha),
-    }
+    FieldChrome::focus_halo(theme, status)
 }
 
 pub(crate) fn field_radius(theme: &AntTheme, variant: Variant, size: ComponentSize) -> f32 {
-    if variant == Variant::Underlined {
-        0.0
-    } else {
-        match size {
-            ComponentSize::Small => theme.border_radius_sm,
-            ComponentSize::Middle => theme.border_radius,
-            ComponentSize::Large => theme.border_radius_lg,
-        }
-    }
+    FieldChrome::default_radius(theme, variant, size)
 }
 
 pub(crate) fn field_pad_x(size: ComponentSize) -> f32 {
-    if size == ComponentSize::Small { 7.0 } else { 11.0 }
+    FieldChrome::default_pad_x(size)
 }
 
 pub(crate) fn field_text_color(
@@ -473,177 +467,72 @@ pub(crate) fn field_text_color(
     status: Option<ValidateStatus>,
     disabled: bool,
 ) -> Color {
-    if disabled {
-        theme.color_text_disabled
-    } else if matches!(variant, Variant::Filled | Variant::Borderless) {
-        match status {
-            Some(ValidateStatus::Error) => theme.error.base,
-            Some(ValidateStatus::Warning) => theme.warning.base,
-            _ => theme.color_text,
-        }
-    } else {
-        theme.color_text
-    }
+    FieldChrome::text_color(theme, variant, status, disabled)
 }
 
-pub(crate) fn field_affix_color(theme: &AntTheme, status: Option<ValidateStatus>, disabled: bool) -> Color {
-    if disabled {
-        theme.color_text_disabled
-    } else {
-        match status {
-            Some(ValidateStatus::Error) => theme.error.base,
-            Some(ValidateStatus::Warning) => theme.warning.base,
-            _ => theme.color_text_tertiary,
-        }
-    }
-}
-
-/// Applies legacy 4-variant chrome (kept for sibling modules like `Mentions`).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn apply_field_chrome(
-    mut box_el: El,
+pub(crate) fn field_affix_color(
     theme: &AntTheme,
-    variant: Variant,
     status: Option<ValidateStatus>,
     disabled: bool,
-    border: Option<Color>,
-    accent: Color,
-    hover_bg: Color,
-    border_sides_override: Option<[f32; 4]>,
-) -> El {
-    let hover_b = field_hover_border(theme, status);
-    let halo = field_focus_halo(theme, status);
-    match (variant, border) {
-        (Variant::Underlined, Some(b)) => {
-            box_el = box_el.border_sides([0.0, 0.0, 1.0, 0.0], b).border_layout();
-            if !disabled { box_el = box_el.hover_border(hover_b); }
-        }
-        (Variant::Filled, Some(b)) => {
-            box_el = match border_sides_override {
-                Some(sides) => box_el.border_sides(sides, b).border_layout(),
-                None => box_el.border(1.0, b).border_layout(),
-            };
-            if !disabled {
-                box_el = box_el.hover_fill(hover_bg).focus_within_ring(1.5, 0.0, accent.alpha(0.85));
-            }
-        }
-        (Variant::Outlined, Some(b)) => {
-            box_el = match border_sides_override {
-                Some(sides) => box_el.border_sides(sides, b).border_layout(),
-                None => box_el.border(1.0, b).border_layout(),
-            };
-            if !disabled {
-                box_el = box_el.hover_border(hover_b).hover_fill(hover_bg).focus_within_ring(2.0, 0.0, halo);
-            }
-        }
-        _ => {}
-    }
-    if disabled { box_el.cursor(Cursor::NotAllowed) } else { box_el }
+) -> Color {
+    FieldChrome::affix_color(theme, status, disabled)
 }
 
+#[derive(Default)]
 pub(crate) struct FieldChromeOpts {
-    pub focused: bool,
     pub border_sides_override: Option<[f32; 4]>,
     pub border_override: Option<Color>,
     pub bg_override: Option<Color>,
     pub border_width_override: Option<f32>,
 }
 
-/// Focus-within-aware 4-variant Ant Design v6 field chrome (`Outlined`, `Filled`, `Underlined`, `Borderless`).
+/// Applies focus-within-aware 4-variant Ant Design v6 field chrome via [`FieldChrome`].
 pub(crate) fn apply_focus_field_chrome(
-    mut box_el: El,
+    box_el: El,
+    cx: &UiCtx,
     key: String,
-    theme: &AntTheme,
     variant: Variant,
     status: Option<ValidateStatus>,
     disabled: bool,
     opts: FieldChromeOpts,
 ) -> El {
-    let (rest_bg, rest_border, accent, rest_hover_bg) = field_colors(theme, variant, status, disabled);
-    let hover_b = field_hover_border(theme, status);
-    let active = opts.focused && !disabled;
-    let bw = opts.border_width_override.unwrap_or(1.0);
-
-    let bg = opts.bg_override.unwrap_or_else(|| {
-        if active && variant == Variant::Filled { theme.color_bg_container } else { rest_bg }
-    });
-    box_el = box_el.fill(bg);
-
-    if bw > 0.0 && variant != Variant::Borderless {
-        let base_border = match variant {
-            Variant::Filled if active => accent,
-            Variant::Filled => rest_border.unwrap_or(Color::TRANSPARENT),
-            _ if active => accent,
-            _ => rest_border.unwrap_or(theme.color_border),
-        };
-        let eff_border = if active { base_border } else { opts.border_override.unwrap_or(base_border) };
-        box_el = match (variant, opts.border_sides_override) {
-            (Variant::Underlined, _) => box_el.border_sides([0.0, 0.0, bw, 0.0], eff_border).border_layout(),
-            (_, Some(sides)) => box_el
-                .border_sides([sides[0] * bw, sides[1] * bw, sides[2] * bw, sides[3] * bw], eff_border)
-                .border_layout(),
-            _ => box_el.border(bw, eff_border).border_layout(),
-        };
+    let mut fc = FieldChrome::new(key)
+        .variant(variant)
+        .status(status)
+        .disabled(disabled);
+    if let Some(sides) = opts.border_sides_override {
+        fc = fc.border_sides(sides);
     }
-
-    if !disabled {
-        let hover_bg = opts.bg_override.unwrap_or_else(|| {
-            if active && variant == Variant::Filled { theme.color_bg_container } else { rest_hover_bg }
-        });
-        match variant {
-            Variant::Outlined => {
-                box_el = box_el
-                    .hover_border(if active { accent } else { hover_b })
-                    .hover_fill(hover_bg);
-                if active {
-                    box_el = box_el.box_shadow(Shadow {
-                        spread: 2.0,
-                        color: field_focus_halo(theme, status),
-                        ..Shadow::default()
-                    });
-                }
-            }
-            Variant::Filled => {
-                box_el = box_el
-                    .hover_border(if active { accent } else { Color::TRANSPARENT })
-                    .hover_fill(hover_bg);
-            }
-            Variant::Underlined => {
-                box_el = box_el.hover_border(if active { accent } else { hover_b });
-            }
-            Variant::Borderless => {}
-        }
-        box_el = box_el.on_focus_within_change_any(move |within, _| {
-            INPUT_FOCUSED.with(|m| {
-                let mut set = m.borrow_mut();
-                if within {
-                    set.insert(key.clone());
-                } else {
-                    set.remove(&key);
-                }
-            });
-        });
-    } else {
-        box_el = box_el.cursor(Cursor::NotAllowed);
+    if let Some(bc) = opts.border_override {
+        fc = fc.border_color(bc);
     }
-    box_el
+    if let Some(bg) = opts.bg_override {
+        fc = fc.bg(bg);
+    }
+    if let Some(bw) = opts.border_width_override {
+        fc = fc.border_width(bw);
+    }
+    fc.apply(box_el, cx)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn input_clear_button_with_icon(
+    cx: &UiCtx,
     key: String,
     label: &'static str,
-    icon_glyph: &'static rune::Icon,
+    icon_glyph: IconSource,
     color_override: Option<Color>,
     user_clear: Option<TxHandler>,
     edit_lens: Option<EditLens>,
     on_change: Option<TxHandler>,
     focus_target: String,
     has_lens: bool,
-    theme: &AntTheme,
 ) -> El {
+    let theme = cx.theme();
     let icon_c = color_override.unwrap_or(theme.color_text_quaternary);
     let hover_c = color_override.unwrap_or(theme.color_text_tertiary);
+    let store = cx.store().clone();
+    let scope = cx.scope().to_owned();
     el()
         .key(key)
         .role("button")
@@ -662,13 +551,11 @@ pub(crate) fn input_clear_button_with_icon(
                 .size(12.0)
                 .color(icon_c)
                 .group_color(hover_c)
-                .build(theme),
+                .build(cx),
         )
         .on_press(TxHandler::from_erased(move |mut s, tx| {
             if !has_lens {
-                INPUT_TEXT.with(|m| {
-                    m.borrow_mut().insert(focus_target.clone(), TextEdit::default());
-                });
+                store.set(&scope, &focus_target, InputTextState(TextEdit::default()));
             }
             if let Some(h) = &user_clear {
                 h.call(s.reborrow(), tx);

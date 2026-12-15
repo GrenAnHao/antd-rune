@@ -10,11 +10,11 @@ use rune::{
 };
 
 use super::input_parts::{
-    INPUT_TEXT, OTP_FOCUSED, field_colors, field_focus_halo, field_hover_border, field_radius,
-    field_text_color, resolve_uncontrolled_edit,
+    InputTextState, OtpFocusedCellState, field_colors, field_focus_halo, field_hover_border,
+    field_radius, field_text_color, resolve_uncontrolled_edit,
 };
 use super::input_styles::{OtpStyleInfo, OtpStyles};
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
 type FormatterFn = Rc<dyn Fn(&str) -> String>;
@@ -179,7 +179,11 @@ impl<'a> OtpInput<'a> {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let size = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(size);
         let radius = field_radius(theme, self.variant, size);
@@ -196,14 +200,14 @@ impl<'a> OtpInput<'a> {
             .unwrap_or_else(|| field_text_color(theme, self.variant, self.status, self.disabled));
 
         let has_lens = self.edit_lens.is_some();
-        let effective_edit = resolve_uncontrolled_edit(&self.key, self.edit, has_lens);
+        let effective_edit = resolve_uncontrolled_edit(cx, &self.key, self.edit, has_lens);
         let raw_chars: Vec<char> = if self.uppercase {
             effective_edit.text.to_uppercase().chars().take(self.length).collect()
         } else {
             effective_edit.text.chars().take(self.length).collect()
         };
         let focused_idx = (!self.disabled)
-            .then(|| OTP_FOCUSED.with(|m| m.borrow().get(&self.key).copied()))
+            .then(|| store.get::<OtpFocusedCellState>(scope, &self.key).map(|s| s.0))
             .flatten();
         let first_empty_idx = raw_chars.len().min(self.length.saturating_sub(1));
 
@@ -276,20 +280,23 @@ impl<'a> OtpInput<'a> {
             if !self.disabled {
                 let k_foc = self.key.clone();
                 let focus_target = format!("{}/cell-{}", self.key, i.min(first_empty_idx));
+                let store_f = store.clone();
+                let scope_f = scope.to_owned();
                 cell = cell
                     .hover_border(if active { accent } else if self.variant == Variant::Filled { Color::TRANSPARENT } else { hover_b })
                     .on_press(TxHandler::from_erased(move |_, tx| {
                         tx.focus(&focus_target, false);
                     }))
                     .on_focus_change_handler(BoolHandler::from_erased(move |_, foc, _| {
-                        OTP_FOCUSED.with(|m| {
-                            let mut map = m.borrow_mut();
-                            if foc {
-                                map.insert(k_foc.clone(), i);
-                            } else if map.get(&k_foc).copied() == Some(i) {
-                                map.remove(&k_foc);
-                            }
-                        });
+                        if foc {
+                            store_f.set(&scope_f, &k_foc, OtpFocusedCellState(i));
+                        } else if store_f
+                            .get::<OtpFocusedCellState>(&scope_f, &k_foc)
+                            .map(|s| s.0)
+                            == Some(i)
+                        {
+                            store_f.remove::<OtpFocusedCellState>(&scope_f, &k_foc);
+                        }
                     }));
                 if self.variant == Variant::Filled {
                     cell = cell.hover_fill(if active { theme.color_bg_container } else { hover_bg });
@@ -311,6 +318,8 @@ impl<'a> OtpInput<'a> {
                 let len_max = self.length;
                 let chg_h = self.on_change.clone();
                 let inp_h = self.on_input.clone();
+                let store_op = store.clone();
+                let scope_op = scope.to_owned();
 
                 let run_edit = Rc::new(
                     move |mut s: rune::StateAccess<'_>, inserted: &str, clear_cell: bool, move_idx: Option<usize>, tx: &mut Tx| {
@@ -319,12 +328,10 @@ impl<'a> OtpInput<'a> {
                         {
                             ed.text.clone()
                         } else {
-                            INPUT_TEXT.with(|m| {
-                                m.borrow()
-                                    .get(&k_op)
-                                    .map(|e| e.text.clone())
-                                    .unwrap_or_else(|| seed_txt.clone())
-                            })
+                            store_op
+                                .get::<InputTextState>(&scope_op, &k_op)
+                                .map(|e| e.0.text.clone())
+                                .unwrap_or_else(|| seed_txt.clone())
                         };
                         if clear_cell && inserted.is_empty() && cur_txt.chars().nth(i).is_none() {
                             if let Some(prev) = i.checked_sub(1) {
@@ -348,9 +355,7 @@ impl<'a> OtpInput<'a> {
                             {
                                 *ed = next_ed;
                             } else {
-                                INPUT_TEXT.with(|m| {
-                                    m.borrow_mut().insert(k_op.clone(), next_ed);
-                                });
+                                store_op.set(&scope_op, &k_op, InputTextState(next_ed));
                             }
                             if let Some(ih) = &inp_h {
                                 ih(s.reborrow(), &cells_vec, tx);
