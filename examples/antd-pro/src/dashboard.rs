@@ -5,12 +5,12 @@ use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
-use crate::locale::ProLocale;
+use crate::locale::ProAppLocale;
 use crate::{ProRoute, ProState};
 
 pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let theme = cx.theme();
-    let loc = cx.locale_ext::<ProLocale>();
+    let loc = cx.locale_ext::<ProAppLocale>();
     let banner = Alert::new(loc.dash_banner)
         .key("pro-dash-banner")
         .alert_type(AlertType::Info)

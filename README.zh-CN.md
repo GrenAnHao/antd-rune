@@ -9,7 +9,7 @@
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-<p align="center"><a href="#-核心特性"><img src="https://img.shields.io/badge/Ant%20Design-v6.7.3%20Parity-1677FF?style=flat-square" alt="Ant Design v6.7.3 Parity" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" /></a> <a href="crates/antd-rune/src/lib.rs"><img src="https://img.shields.io/badge/Safety-100%25%20Safe%20Rust-52C41A?style=flat-square" alt="100% Safe Rust" /></a> <a href="#-应用与主题实机预览"><img src="https://img.shields.io/badge/GPU-DX12%20%7C%20Metal%20%7C%20Vulkan-13C2C2?style=flat-square" alt="WGPU Backends" /></a> <a href="#-71-个组件全览快照"><img src="https://img.shields.io/badge/Components-71%20%2F%2071-722ED1?style=flat-square" alt="71 Components" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/License-MIT-F5222D?style=flat-square" alt="MIT License" /></a></p>
+<p align="center"><a href="#-核心特性"><img src="https://img.shields.io/badge/Ant%20Design-v6.7.3%20Parity-1677FF?style=flat-square" alt="Ant Design v6.7.3 Parity" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Safety-100%25%20Safe%20Rust-52C41A?style=flat-square" alt="100% Safe Rust" /></a> <a href="#-应用与主题实机预览"><img src="https://img.shields.io/badge/GPU-DX12%20%7C%20Metal%20%7C%20Vulkan-13C2C2?style=flat-square" alt="WGPU Backends" /></a> <a href="#-71-个组件全览快照"><img src="https://img.shields.io/badge/Components-71%20%2F%2071-722ED1?style=flat-square" alt="71 Components" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/License-MIT-F5222D?style=flat-square" alt="MIT License" /></a></p>
 
 <p align="center">
   <a href="#-核心特性">核心特性</a> ·
@@ -727,38 +727,87 @@
 3. **可组合算法（`ThemeAlgorithm`）**：在 `ConfigProvider` 中自由组合 `Default`、`Dark` 与 `Compact`。
 
 ```rust
+use std::rc::Rc;
 use antd_rune::prelude::*;
 
 let theme = ConfigProvider::new()
     .primary(PresetColor::Blue.seed())
     .dark(false)
-    .compact(false)
+    .density(DensityProfile::Standard)
     .border_radius(6.0)
     .component_size(ComponentSize::Middle)
     .resolve();
 
-let mut overlays = OverlayLayer::new();
+let ui = UiCtx::new(theme, AntLocale::zh_cn(), store.clone(), Rc::new(NoopHost));
 let body = Button::new("Primary Action")
     .primary()
     .on_press(|st: &mut AppState| st.clicked += 1)
-    .build(&theme);
+    .build(&ui);
 
-AntApp::new(body, overlays).build(&theme)
+AntApp::new(body).build(&ui)
 ```
 
 ---
 
 ## 📦 工作区架构
 
+`antd-rune` 采用严格单向无环（DAG）的 **6 包分层 Cargo Workspace**（外加 2 个桌面示例应用），全工作区统一开启 `#![forbid(unsafe_code)]`、`unused_must_use = "deny"` 与单文件 `< 800` 行约束：
+
+```text
+antd-tokens       (线性 sRGB 色彩、三层 Token、DensityProfile、CustomToken、AntLocale、CustomLocale)
+     │
+     ▼
+antd-primitives   (UiCtx、四层 OverlayCollector、WidgetStore、DesktopHost、AntApp、核心图标、primitives/*、testing/*)
+     │
+     ├───────────────────┐
+     ▼                   ▼
+antd-widgets       antd-desktop         (71 个标准组件 + full-icons；6 大桌面原生套件 + DesktopLocale)
+     │                   │
+     └─────────┬─────────┘
+               ▼
+          antd-pro-kit                  (SchemaForm、ProToolbar、CrudToolbar、ProLocale)
+               │
+               ▼
+           antd-rune                    (模块化 Cargo Feature 裁剪伞状门面包)
+```
+
 | 路径 | 职责说明 |
 | --- | --- |
-| [`crates/antd-rune`](crates/antd-rune/src/lib.rs) | 核心 Ant Design v6 Token 引擎、7 大分类共 71 个 GPU 组件与官方矢量图标库 |
-| [`examples/antd-gallery`](examples/antd-gallery/src/lib.rs) | 文档与组件展示站点 — `设计`（5 篇设计规范 + Token Playground）、`组件总览`（71 个定制微缩预览 + 搜索）与全量交互式 `CodeBox` + `API` + `Design Token` 文档页 |
-| [`examples/antd-pro`](examples/antd-pro/src/lib.rs) | 企业级中后台示例 — `#001529` 可折叠深色侧栏、KPI 看板、工单 CRUD 表格与三步发布向导 |
-| [`tools/capture_readme_snaps.py`](tools/capture_readme_snaps.py) | 自动化批量渲染并优化本 README 展示图与 71 个组件 DX12 快照的 Python 脚本 |
-| [`tools/dev_watch.ps1`](tools/dev_watch.ps1) | 监听改动自动编译重启，配合官方 Demo 页面并排热调试 |
-| [`tools/parity`](tools/parity/pyproject.toml) | 官方 React Web (`Playwright`) vs `antd-rune` 像素与几何结构自动化对比门禁（详见 [coverage.md](tools/parity/coverage.md)） |
+| [`crates/antd-tokens`](crates/antd-tokens/src/lib.rs) | 纯 Rust 线性 sRGB 色彩算法、三层 Design Token、`DensityProfile`、`CustomToken`、`AntLocale` 与 `CustomLocale` |
+| [`crates/antd-primitives`](crates/antd-primitives/src/lib.rs) | `UiCtx`、四层 `OverlayCollector`、帧代 GC `WidgetStore`、纯 Rust `DesktopHost`、`AntApp`、核心系统图标、`primitives/*` 与可选 `testing` 套件（`RuneTestHarness`） |
+| [`crates/antd-widgets`](crates/antd-widgets/src/lib.rs) | 7 大分类共 71 个标准 Ant Design v6 GPU 组件与官方 `1024×1024` SVG 矢量图标目录 |
+| [`crates/antd-desktop`](crates/antd-desktop/src/lib.rs) | 原生桌面生产力套件（`TitleBar`/`WindowFrame`、`ContextMenu`、`ShortcutRegistry`、`CommandPalette`、`FilePicker`、`VirtualDataGrid`、`SplitWorkspace`/`DockPanel`）及 `DesktopLocale` |
+| [`crates/antd-pro-kit`](crates/antd-pro-kit/src/lib.rs) | 企业级高阶复合组件（`SchemaForm`、`ProToolbar`、`CrudToolbar`）与 `ProLocale` 多语言包 |
+| [`crates/antd-rune`](crates/antd-rune/src/lib.rs) | 顶层伞状门面包，在根模块与 `antd_rune::prelude::*` 按需重导出已启用的组件与原语层 |
+| [`examples/antd-gallery`](examples/antd-gallery/src/lib.rs) | 文档与组件展示站点 — `设计`（5 篇设计规范 + Token Playground）、`组件总览`（71 个定制微缩预览 + 搜索）、桌面套件文档与交互式 `CodeBox` + `API` + `Design Token` 文档页 |
+| [`examples/antd-pro`](examples/antd-pro/src/lib.rs) | 企业级控制台示例 — `#001529` 可折叠深色侧栏、KPI 看板、`CrudToolbar` + `SchemaForm` 工单 CRUD、2 万行 `VirtualDataGrid` + `ProToolbar` + `ContextMenu`、`CommandPalette` 与三步发布向导 |
+| [`docs/CUSTOM_WIDGET_GUIDE.md`](docs/CUSTOM_WIDGET_GUIDE.md) | 自定义组件扩展开发指南：基于 `antd-tokens` + `antd-primitives` 实现 `CustomToken`、`CustomLocale` 与 `RuneTestHarness` 自动化测试 |
 | [`docs/REACT_TO_ANTD_RUNE.md`](docs/REACT_TO_ANTD_RUNE.md) | React `antd` JSX → `antd-rune` Rust 迁移对照指南 |
+| [`tools/capture_readme_snaps.py`](tools/capture_readme_snaps.py) | 自动化批量渲染并优化本 README 展示图与 71 个组件 DX12 快照的 Python 脚本 |
+| [`tools/dev_watch.ps1`](tools/dev_watch.ps1) | 监听 `crates/*/src` 与 `examples/antd-gallery/src` 自动编译重启，配合官方 Demo 并排热调试 |
+| [`tools/parity`](tools/parity/pyproject.toml) | 官方 React Web (`Playwright`) vs `antd-rune` 像素与几何结构自动化对比门禁（详见 [coverage.md](tools/parity/coverage.md)） |
+
+### Cargo Feature 裁剪矩阵（`antd-rune`）
+
+`antd-rune` 默认开启 `default = ["widgets-full", "desktop", "full-icons"]`。轻量级桌面客户端可配置 `default-features = false` 并仅勾选所需特性（所有合法特性子集均零警告编译）：
+
+| Feature | 启用内容 | 说明 |
+| --- | --- | --- |
+| `widgets-full` | `general`, `layout`, `navigation`, `data-entry`, `data-display`, `feedback`, `other` | `antd-widgets` 全部 71 个标准组件 |
+| `general`, `layout`, `navigation`, `data-entry`, `data-display`, `feedback`, `other`, `tree-transfer` | 细粒度标准组件分类子集 | 自动按需拉取必要内部依赖分类（如 `data-entry` 自动开启 `general`、`feedback`） |
+| `desktop` | `antd-desktop` | 原生桌面专属套件，不拉取 `antd-widgets` 或 `antd-pro-kit` |
+| `pro` | `antd-pro-kit` + `desktop` + 核心标准组件域 | `SchemaForm`、`ProToolbar`、`CrudToolbar`、`ProLocale` |
+| `full-icons` | 700+ 全量官方图标目录（`antd-widgets/full-icons`） | 省略时仅保留内置核心 UI 图标静态定义 |
+| `native-host` | `antd-primitives/native-host`（并向已启用的 `antd-widgets` 透传） | 可选原生系统对话框/剪贴板宿主适配开关 |
+| `testing` | `antd-primitives/testing`（并透传至已启用的上层测试支持） | 公开 `RuneTestHarness`、`HeadlessHost`、`run_matrix` 与 `ScriptBuilder` |
+
+### 自定义组件扩展与无头自动化测试（`antd-primitives/testing`）
+
+第三方或业务扩展包可仅依赖 `antd-tokens` 与 `antd-primitives`（无需引入 `antd-widgets`、`antd-desktop` 或 `antd-rune`），即可构建完整支持 `CustomToken`、中英文 `CustomLocale` 联动、4 变体 `FieldChrome`、锚定 `PopupFrame` 与 `WidgetStore` 的自定义组件，并在 `[dev-dependencies]` 开启 `antd-primitives/testing` 使用 `RuneTestHarness`：
+
+- 多帧指针交互驱动（`press_hold_release`、`drag_and_cancel_with_escape`、`hover_bridge`）与核心合规断言（`assert_no_duplicate_keys`、`assert_no_sticky_mouse_focus`、`assert_focus_returned`、`assert_motion_curve_and_zero_fps_idle`、`assert_store_gc_clean`）。
+- 8 维矩阵巡检 `run_matrix`（`Light/Dark × Standard/IdeDense × en-US/zh-CN`）与无 BOM `ScriptBuilder`（配合 `--script` / `--strip` 导出 DX12 动效胶片条）。
+- 详见 [`docs/CUSTOM_WIDGET_GUIDE.md`](docs/CUSTOM_WIDGET_GUIDE.md) 与黑盒契约测试 [`crates/antd-primitives/tests/custom_widget_contract.rs`](crates/antd-primitives/tests/custom_widget_contract.rs)。
 
 ---
 
@@ -768,11 +817,16 @@ AntApp::new(body, overlays).build(&theme)
 # 1. 启动文档与 71 组件展示站点
 cargo run -p antd-gallery
 
-# 2. 启动 Ant Design Pro 企业级控制台示例
+# 2. 启动 Ant Design Pro 企业级控制台示例（集成 ProToolbar / CrudToolbar / SchemaForm）
 cargo run -p antd-pro
 
-# 3. 运行工作区全量单元测试、无头交互测试与 DX12 回归测试
+# 3. 校验模块化 Feature 裁剪矩阵（0 警告）并运行工作区全量测试
+cargo check -p antd-rune --no-default-features
+cargo check -p antd-rune --no-default-features --features desktop
+cargo check -p antd-rune --no-default-features --features general,data-entry
 cargo test --workspace
+cargo test --workspace --doc
+cargo test -p antd-primitives --features testing --test custom_widget_contract
 
 # 4. 一键重新渲染并优化 README 全部 6 张 Showcase + 71 张组件 DX12 快照
 cargo build --profile test-quick -p antd-gallery --features dev-knobs
@@ -788,5 +842,5 @@ uv run --project tools/parity parity check
 
 ## 📄 开源协议与致谢
 
-- 基于 [MIT License](crates/antd-rune/Cargo.toml) 开源。
+- 基于 [MIT License](Cargo.toml) 开源。
 - 设计语言、Token 体系与组件范式致敬 [`ant-design/ant-design`](https://github.com/ant-design/ant-design)；原生 WGPU 渲染与交互运行时由 [`anomalyco/rune`](https://github.com/anomalyco/rune) 强力驱动。

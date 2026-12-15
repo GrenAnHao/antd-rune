@@ -158,10 +158,14 @@ try {
         Dirty = $false
         LastChange = Get-Date
     })
-    $watchPaths = @(
-        (Join-Path $RepoRoot "crates\antd-rune\src"),
-        (Join-Path $RepoRoot "examples\antd-gallery\src")
-    )
+    $watchPaths = @()
+    $crateSrcDirs = Get-ChildItem -Path (Join-Path $RepoRoot "crates") -Directory -ErrorAction SilentlyContinue |
+        ForEach-Object { Join-Path $_.FullName "src" } |
+        Where-Object { Test-Path $_ }
+    if ($crateSrcDirs) {
+        $watchPaths += $crateSrcDirs
+    }
+    $watchPaths += (Join-Path $RepoRoot "examples\antd-gallery\src")
     foreach ($wp in $watchPaths) {
         if (-not (Test-Path $wp)) { continue }
         $fsw = New-Object System.IO.FileSystemWatcher
@@ -179,7 +183,7 @@ try {
         }
     }
 
-    Write-Host "[dev-watch] Watching crates\antd-rune\src & examples\antd-gallery\src (*.rs). Save any file to reload; Ctrl+C to stop." -ForegroundColor Cyan
+    Write-Host "[dev-watch] Watching crates\*\src & examples\antd-gallery\src (*.rs). Save any file to reload; Ctrl+C to stop." -ForegroundColor Cyan
     while ($true) {
         Start-Sleep -Milliseconds 150
         if ($sync.Dirty) {

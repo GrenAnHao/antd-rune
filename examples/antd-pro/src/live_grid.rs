@@ -1,4 +1,5 @@
-//! High-density `VirtualDataGrid` + `ContextMenuArea` route (`ProRoute::LiveGrid`) for `antd-pro`.
+//! High-density `ProToolbar` + `VirtualDataGrid` + `ContextMenuArea` route (`ProRoute::LiveGrid`)
+//! for `antd-pro`.
 
 use antd_rune::desktop::{
     ContextMenu, ContextMenuArea, ContextMenuItem, GridAlign, GridColumn, GridFilterOption,
@@ -6,9 +7,9 @@ use antd_rune::desktop::{
 };
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{El, col, text};
 
-use crate::locale::ProLocale;
+use crate::locale::ProAppLocale;
 use crate::{ProRoute, ProState};
 
 /// Synthetic high-volume cluster event row generated lazily for `O(viewport)` scrolling.
@@ -60,7 +61,7 @@ fn status_tag(status: &str) -> TagColor {
 
 pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let theme = cx.theme();
-    let loc = cx.locale_ext::<ProLocale>();
+    let loc = cx.locale_ext::<ProAppLocale>();
 
     let rows = GridRows::lazy(s.grid_row_count, TelemetryEventRow::synth);
     let overrides = s.grid_tier_overrides.clone();
@@ -70,32 +71,42 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
             .min_width(96.0)
             .fixed(GridPin::Left)
             .sorter(|a, b| a.index.cmp(&b.index)),
-        GridColumn::text("service", loc.grid_col_service, |r: &TelemetryEventRow| r.service.to_owned())
-            .width(152.0)
-            .sorter(|a, b| a.service.cmp(b.service))
-            .filters([
-                GridFilterOption::new("api-gateway", "api-gateway"),
-                GridFilterOption::new("gpu-scheduler", "gpu-scheduler"),
-                GridFilterOption::new("auth-core", "auth-core"),
-            ])
-            .on_filter(|r, val| r.service == val),
-        GridColumn::text("region", loc.grid_col_region, |r: &TelemetryEventRow| r.region.to_owned())
-            .width(136.0)
-            .filters([
-                GridFilterOption::new("cn-hangzhou-a", "cn-hangzhou-a"),
-                GridFilterOption::new("cn-shanghai-b", "cn-shanghai-b"),
-                GridFilterOption::new("us-west-2", "us-west-2"),
-            ])
-            .on_filter(|r, val| r.region == val),
+        GridColumn::text("service", loc.grid_col_service, |r: &TelemetryEventRow| {
+            r.service.to_owned()
+        })
+        .width(152.0)
+        .sorter(|a, b| a.service.cmp(b.service))
+        .filters([
+            GridFilterOption::new("api-gateway", "api-gateway"),
+            GridFilterOption::new("gpu-scheduler", "gpu-scheduler"),
+            GridFilterOption::new("auth-core", "auth-core"),
+        ])
+        .on_filter(|r, val| r.service == val),
+        GridColumn::text("region", loc.grid_col_region, |r: &TelemetryEventRow| {
+            r.region.to_owned()
+        })
+        .width(136.0)
+        .filters([
+            GridFilterOption::new("cn-hangzhou-a", "cn-hangzhou-a"),
+            GridFilterOption::new("cn-shanghai-b", "cn-shanghai-b"),
+            GridFilterOption::new("us-west-2", "us-west-2"),
+        ])
+        .on_filter(|r, val| r.region == val),
         GridColumn::new("tier", loc.grid_col_tier)
             .width(154.0)
             .cell_text(move |r: &TelemetryEventRow, _| {
-                overrides.get(&r.index).map_or(r.tier, String::as_str).to_owned()
+                overrides
+                    .get(&r.index)
+                    .map_or(r.tier, String::as_str)
+                    .to_owned()
             })
             .render({
                 let ov = s.grid_tier_overrides.clone();
                 move |r: &TelemetryEventRow, _, cell_cx| {
-                    let cur = ov.get(&r.index).map_or(r.tier, String::as_str).to_owned();
+                    let cur = ov
+                        .get(&r.index)
+                        .map_or(r.tier, String::as_str)
+                        .to_owned();
                     let row_idx = r.index;
                     Select::new(
                         format!("pro-grid-tier-{}", r.id),
@@ -198,32 +209,55 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
         )
         .build(cx);
 
-    let controls = row()
-        .w_full()
-        .flex_wrap()
-        .gap(8.0)
-        .center_y()
-        .child(
-            Segmented::new(
-                "pro-grid-size-seg",
-                vec![
-                    SegmentedOption::new("20k", loc.grid_rows_btn_20k),
-                    SegmentedOption::new("1k", loc.grid_rows_btn_1k),
-                ],
-                if s.grid_row_count >= 20_000 { "20k" } else { "1k" },
-            )
-            .size(ComponentSize::Small)
-            .on_change(|st: &mut ProState, val, _| {
-                st.grid_row_count = if val == "20k" { 20_000 } else { 1_000 };
-            })
-            .build(cx),
-        )
-        .child(Tag::new(format!("Selected: {}", s.grid_selected.len())).color(TagColor::Processing).build(cx));
-
-    Card::new()
-        .key("pro-live-grid-card")
+    let toolbar = ProToolbar::new("pro-grid-toolbar")
         .title(loc.grid_title)
-        .extra(controls)
+        .total_count(s.grid_row_count)
+        .bordered(true)
+        .show_search(false)
+        .view_options(vec![
+            ProToolbarViewOption::new("20k", loc.grid_rows_btn_20k),
+            ProToolbarViewOption::new("1k", loc.grid_rows_btn_1k),
+        ])
+        .active_view(if s.grid_row_count >= 20_000 { "20k" } else { "1k" })
+        .on_view_change(|st: &mut ProState, val, _| {
+            st.grid_row_count = if val == "20k" { 20_000 } else { 1_000 };
+        })
+        .show_density(true)
+        .density(s.density)
+        .on_density_change(|st: &mut ProState, d, _| {
+            st.density = d;
+            st.compact = d.is_compact();
+        })
+        .show_reset(true)
+        .on_reset(|st: &mut ProState, _| {
+            st.grid_filters.clear();
+            st.grid_sort = None;
+            st.grid_widths.clear();
+        })
+        .selected_count(s.grid_selected.len())
+        .on_clear_selection(|st: &mut ProState, _| st.grid_selected.clear())
+        .bulk_action(
+            ProBulkAction::new("copy-tsv", loc.cm_copy_summary)
+                .icon(&icons::COPY)
+                .on_press::<ProState>(|st, _| {
+                    let tsv = st
+                        .grid_selected
+                        .iter()
+                        .map(|idx| {
+                            let r = TelemetryEventRow::synth(*idx);
+                            format!("{}\t{}\t{}\t{}ms", r.id, r.service, r.region, r.latency_ms)
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let _ = st.host.write_clipboard_text(&tsv);
+                    st.grid_last_tsv = tsv;
+                    st.messages.success("Copied selected grid summary TSV");
+                }),
+        )
+        .build(cx);
+
+    let grid_card = Card::new()
+        .key("pro-live-grid-card")
         .child(
             col()
                 .w_full()
@@ -237,5 +271,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                         .wrap(),
                 ),
         )
-        .build(cx)
+        .build(cx);
+
+    col().w_full().gap(16.0).child(toolbar).child(grid_card)
 }

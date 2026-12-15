@@ -7,13 +7,13 @@ description = "Native GPU-rendered Ant Design (v5/v6) component library for Rune
 
 [features]
 default = ["widgets-full", "desktop", "full-icons"]
-general = ["antd-widgets/general"]
-layout = ["antd-widgets/layout"]
+general = ["__widgets", "antd-widgets/general"]
+layout = ["__widgets", "antd-widgets/layout"]
 navigation = ["general", "antd-widgets/navigation"]
 data-entry = ["general", "feedback", "antd-widgets/data-entry"]
 data-display = ["general", "layout", "feedback", "antd-widgets/data-display"]
 feedback = ["general", "antd-widgets/feedback"]
-other = ["antd-widgets/other"]
+other = ["__widgets", "antd-widgets/other"]
 tree-transfer = ["data-display", "data-entry", "antd-widgets/tree-transfer"]
 widgets-full = [
     "general",
@@ -26,22 +26,41 @@ widgets-full = [
     "antd-widgets/widgets-full",
 ]
 desktop = ["dep:antd-desktop"]
-full-icons = ["antd-widgets/full-icons"]
-native-host = ["antd-primitives/native-host", "antd-widgets/native-host"]
-testing = ["antd-primitives/testing", "antd-widgets/testing", "antd-desktop?/testing"]
+pro = [
+    "general",
+    "layout",
+    "navigation",
+    "data-entry",
+    "data-display",
+    "feedback",
+    "desktop",
+    "dep:antd-pro-kit",
+]
+full-icons = ["__widgets", "antd-widgets/full-icons"]
+native-host = ["antd-primitives/native-host", "antd-widgets?/native-host"]
+testing = [
+    "antd-primitives/testing",
+    "antd-widgets?/testing",
+    "antd-desktop?/testing",
+    "antd-pro-kit?/testing",
+]
+
+# Internal non-public marker active whenever `antd-widgets` is enabled.
+__widgets = ["dep:antd-widgets"]
 
 [dependencies]
 antd-desktop = { workspace = true, optional = true }
 antd-primitives.workspace = true
+antd-pro-kit = { workspace = true, optional = true }
 antd-tokens.workspace = true
-antd-widgets = { workspace = true, default-features = false }
+antd-widgets = { workspace = true, default-features = false, optional = true }
 rune.workspace = true
+
+[dev-dependencies]
+antd-rune = { path = ".", default-features = false, features = ["testing"] }
 rune-headless.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-antd-rune = { path = ".", features = ["testing"] }
 
 [lints]
 workspace = true

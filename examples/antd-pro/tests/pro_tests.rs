@@ -37,6 +37,13 @@ fn work_order_select_all_popconfirm_delete_and_drawer_escape() {
     rt.frame(0.016);
     assert_eq!(rt.state.selected_rows.len(), initial_len);
 
+    // CrudToolbar bulk selection bar appears with localized count & bulk actions.
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("4 items selected"))
+    );
+
     rt.click("pro-wo-table/sel-all");
     rt.frame(0.016);
     assert!(rt.state.selected_rows.is_empty());
@@ -73,7 +80,7 @@ fn work_order_select_all_popconfirm_delete_and_drawer_escape() {
 }
 
 #[test]
-fn work_order_modal_validation_creation_and_wizard_flow() {
+fn work_order_schema_form_modal_validation_creation_and_wizard_flow() {
     let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
     rt.frame(0.0);
 
@@ -81,26 +88,31 @@ fn work_order_modal_validation_creation_and_wizard_flow() {
     rt.frame(0.016);
     let initial_len = rt.state.orders.len();
 
-    // Open New Work Order modal.
-    rt.click("pro-new-wo-btn");
+    // Open New Work Order modal via CrudToolbar create button.
+    rt.click("pro-wo-toolbar/create");
     rt.frame(0.016);
     assert!(rt.state.modal_open);
     assert!(rt.duplicate_keys().is_empty());
 
-    // Submit empty title -> stays open and sets validation error.
-    rt.click("pro-wo-modal/ok");
+    // Submit empty title via SchemaForm -> stays open and shows ProLocale validation error.
+    rt.click("pro-wo-schema/submit");
     rt.frame(0.016);
     assert!(rt.state.modal_open);
-    assert!(rt.state.title_error.is_some());
+    assert!(
+        rt.elements()
+            .into_iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("Please enter Order Title")),
+        "expected SchemaForm required validation error"
+    );
 
     // Enter title and submit -> adds WorkOrder and closes modal.
-    rt.click("pro-wo-title-input");
+    rt.click("pro-wo-schema/field/title");
     rt.frame(0.016);
     for ch in "Enable Edge HTTP/3".chars() {
         rt.key(KeyEvent::from(Key::Text(ch.to_string())));
         rt.frame(0.016);
     }
-    rt.click("pro-wo-modal/ok");
+    rt.click("pro-wo-schema/submit");
     rt.frame(0.016);
     assert!(!rt.state.modal_open);
     assert_eq!(rt.state.orders.len(), initial_len + 1);
@@ -147,15 +159,24 @@ fn pro_locale_switch_ide_dense_and_widget_store_gc_sweep() {
         texts_en.iter().any(|t| t == "OK") && texts_en.iter().any(|t| t == "Cancel"),
         "expected English Popconfirm buttons in en-US locale: {texts_en:?}"
     );
+    assert!(texts_en.iter().any(|t| t == "New") && texts_en.iter().any(|t| t == "Reload"));
     assert_no_sticky_mouse_focus(&rt);
 
     // Close Popconfirm before toggling header locale button (active Popconfirm scrim intercepts outside clicks).
     click_key(&mut rt, "pro-del-pop-WO-1039/no");
     assert!(rt.state.delete_confirm_id.is_none());
 
-    // Toggle header locale button -> zh-CN updates nested Table cell Popconfirm buttons immediately.
+    // Toggle header locale button -> zh-CN updates AntLocale + ProLocale immediately in one frame.
     click_key(&mut rt, "pro-locale-btn");
     assert_eq!(rt.state.locale.lang_tag(), AntLocale::zh_cn().lang_tag());
+    let toolbar_zh: Vec<String> = rt.elements().into_iter().filter_map(|e| e.text).collect();
+    assert!(
+        toolbar_zh.iter().any(|t| t == "新 建" || t == "新建")
+            && toolbar_zh.iter().any(|t| t == "刷 新" || t == "刷新")
+            && toolbar_zh.iter().any(|t| t == "重 置" || t == "重置"),
+        "expected CrudToolbar ProLocale labels in zh-CN: {toolbar_zh:?}"
+    );
+
     click_key(&mut rt, "pro-del-btn-WO-1039");
     let texts_zh: Vec<String> = rt.elements().into_iter().filter_map(|e| e.text).collect();
     assert!(
@@ -165,15 +186,17 @@ fn pro_locale_switch_ide_dense_and_widget_store_gc_sweep() {
     click_key(&mut rt, "pro-del-pop-WO-1039/no");
     assert!(rt.state.delete_confirm_id.is_none());
 
-    // Toggle IdeDense density profile and verify control height scales down to 24px.
+    // Toggle IdeDense density profile via CrudToolbar density dropdown and verify 24px control height.
     let std_h = rt.state.theme().control_height;
-    rt.update(|s, _| s.density = DensityProfile::IdeDense);
-    rt.frame(0.016);
-    let ide_h = rt.state.theme().control_height;
     assert_eq!(std_h, 32.0);
-    assert_eq!(ide_h, 24.0);
+    click_key(&mut rt, "pro-wo-toolbar/density-btn");
+    rt.frame(0.016);
+    click_key(&mut rt, "pro-wo-toolbar/density/item-3");
+    rt.frame(0.016);
+    assert_eq!(rt.state.density, DensityProfile::IdeDense);
+    assert_eq!(rt.state.theme().control_height, 24.0);
 
-    // Measure settled Dashboard baseline, then mount WorkOrders modal/select & Wizard range-picker,
+    // Measure settled Dashboard baseline, then mount WorkOrders SchemaForm modal,
     // return to Dashboard, and verify WidgetStore GC reclaims all unmounted route entries.
     click_key(&mut rt, "pro-nav-menu/item-dashboard");
     for _ in 0..=DEFAULT_GRACE_EPOCHS + 2 {
@@ -183,12 +206,12 @@ fn pro_locale_switch_ide_dense_and_widget_store_gc_sweep() {
     let dash_baseline = rt.state.store.active_entry_count();
 
     click_key(&mut rt, "pro-nav-menu/item-orders");
-    click_key(&mut rt, "pro-new-wo-btn");
+    click_key(&mut rt, "pro-wo-toolbar/create");
     assert!(rt.state.modal_open);
     let during_modal_entries = rt.state.store.active_entry_count();
     assert!(
         during_modal_entries > dash_baseline,
-        "expected transient WidgetStore entries while WorkOrders modal is mounted: {during_modal_entries} vs {dash_baseline}"
+        "expected transient WidgetStore entries while WorkOrders SchemaForm modal is mounted: {during_modal_entries} vs {dash_baseline}"
     );
     click_key(&mut rt, "pro-wo-modal/cancel");
     assert!(!rt.state.modal_open);
@@ -237,7 +260,7 @@ fn pro_command_palette_context_menu_and_live_data_grid_work() {
     assert!(!rt.state.palette_open);
     assert_no_sticky_mouse_focus(&rt);
 
-    // 2. Open CommandPalette via Mod+K hotkey, filter for `grid`, press Enter to navigate to LiveGrid!
+    // 2. Open CommandPalette via Mod+K hotkey, filter for `Telemetry`, press Enter to navigate to LiveGrid!
     let mod_flags = KeyChord::mod_key('k').mods_for(PlatformTarget::current());
     rt.key(KeyEvent {
         key: Key::Command('k'),
@@ -259,13 +282,21 @@ fn pro_command_palette_context_menu_and_live_data_grid_work() {
     assert_eq!(rt.state.route, ProRoute::LiveGrid);
     assert_no_duplicate_keys(&rt);
 
-    // 3. Verify 20k LiveGrid mounts O(viewport) rows, ContextMenu opens & copies TSV to HeadlessHost.
+    // 3. Verify 20k LiveGrid mounts O(viewport) rows, ProToolbar switches 20k/1k,
+    // ContextMenu opens & copies TSV to HeadlessHost.
     let mounted = rt
         .elements()
         .into_iter()
         .filter(|e| !e.exiting && e.key.as_deref().is_some_and(|k| k.starts_with("pro-live-grid-row-")))
         .count();
     assert!(mounted > 0 && mounted < 80, "LiveGrid must mount bounded O(viewport) rows, got {mounted}");
+
+    click_key(&mut rt, "pro-grid-toolbar/view/1k");
+    rt.frame(0.016);
+    assert_eq!(rt.state.grid_row_count, 1_000);
+    click_key(&mut rt, "pro-grid-toolbar/view/20k");
+    rt.frame(0.016);
+    assert_eq!(rt.state.grid_row_count, 20_000);
 
     click_key(&mut rt, "pro-live-grid-copy-btn");
     rt.frame(0.016);
@@ -274,7 +305,7 @@ fn pro_command_palette_context_menu_and_live_data_grid_work() {
         "expected Copy button to export selected row TSV to HeadlessHost clipboard"
     );
 
-    // Right-click grid ContextMenuArea and switch to zh-CN live.
+    // Right-click grid ContextMenuArea and switch to zh-CN live (syncing AntLocale + DesktopLocale + ProLocale).
     right_click_key(&mut rt, "pro-live-grid-frame");
     rt.frame(0.016);
     assert!(rt.find("pro-grid-cm/menu").is_some());
@@ -284,11 +315,17 @@ fn pro_command_palette_context_menu_and_live_data_grid_work() {
     click_key(&mut rt, "pro-locale-btn");
     rt.frame(0.016);
     assert_eq!(rt.state.locale.lang_tag(), "zh-CN");
+    let grid_zh_texts: Vec<String> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| !e.exiting)
+        .filter_map(|e| e.text)
+        .collect();
     assert!(
-        rt.elements()
-            .into_iter()
-            .any(|e| !e.exiting && e.text.as_deref() == Some("20,000 事件")),
-        "expected LiveGrid copy to translate to zh-CN immediately"
+        grid_zh_texts.iter().any(|t| t == "20,000 事件")
+            && grid_zh_texts.iter().any(|t| t == "已选择 2 项")
+            && grid_zh_texts.iter().any(|t| t == "共 20000 条"),
+        "expected LiveGrid ProAppLocale & ProToolbar ProLocale to translate to zh-CN immediately: {grid_zh_texts:?}"
     );
 
     // 4. Return to Dashboard & check WidgetStore GC sweeps LiveGrid entries cleanly.

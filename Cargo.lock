@@ -164,6 +164,7 @@ version = "0.1.0"
 dependencies = [
  "antd-desktop",
  "antd-primitives",
+ "antd-pro-kit",
  "antd-rune",
  "antd-tokens",
  "antd-widgets",

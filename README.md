@@ -9,7 +9,7 @@
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p align="center"><a href="#-key-features"><img src="https://img.shields.io/badge/Ant%20Design-v6.7.3%20Parity-1677FF?style=flat-square" alt="Ant Design v6.7.3 Parity" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" /></a> <a href="crates/antd-rune/src/lib.rs"><img src="https://img.shields.io/badge/Safety-100%25%20Safe%20Rust-52C41A?style=flat-square" alt="100% Safe Rust" /></a> <a href="#-live-app-previews"><img src="https://img.shields.io/badge/GPU-DX12%20%7C%20Metal%20%7C%20Vulkan-13C2C2?style=flat-square" alt="WGPU Backends" /></a> <a href="#-all-71-components-showcase"><img src="https://img.shields.io/badge/Components-71%20%2F%2071-722ED1?style=flat-square" alt="71 Components" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/License-MIT-F5222D?style=flat-square" alt="MIT License" /></a></p>
+<p align="center"><a href="#-key-features"><img src="https://img.shields.io/badge/Ant%20Design-v6.7.3%20Parity-1677FF?style=flat-square" alt="Ant Design v6.7.3 Parity" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-2024%20Edition-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust 2024" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/Safety-100%25%20Safe%20Rust-52C41A?style=flat-square" alt="100% Safe Rust" /></a> <a href="#-live-app-previews"><img src="https://img.shields.io/badge/GPU-DX12%20%7C%20Metal%20%7C%20Vulkan-13C2C2?style=flat-square" alt="WGPU Backends" /></a> <a href="#-all-71-components-showcase"><img src="https://img.shields.io/badge/Components-71%20%2F%2071-722ED1?style=flat-square" alt="71 Components" /></a> <a href="Cargo.toml"><img src="https://img.shields.io/badge/License-MIT-F5222D?style=flat-square" alt="MIT License" /></a></p>
 
 <p align="center">
   <a href="#-key-features">Key Features</a> ·
@@ -726,38 +726,87 @@ Full coverage across all **7** Ant Design v6 categories and **71** components (c
 3. **Composable Algorithms (`ThemeAlgorithm`)**: freely combine `Default`, `Dark`, and `Compact` via `ConfigProvider`.
 
 ```rust
+use std::rc::Rc;
 use antd_rune::prelude::*;
 
 let theme = ConfigProvider::new()
     .primary(PresetColor::Blue.seed())
     .dark(false)
-    .compact(false)
+    .density(DensityProfile::Standard)
     .border_radius(6.0)
     .component_size(ComponentSize::Middle)
     .resolve();
 
-let mut overlays = OverlayLayer::new();
+let ui = UiCtx::new(theme, AntLocale::en_us(), store.clone(), Rc::new(NoopHost));
 let body = Button::new("Primary Action")
     .primary()
     .on_press(|st: &mut AppState| st.clicked += 1)
-    .build(&theme);
+    .build(&ui);
 
-AntApp::new(body, overlays).build(&theme)
+AntApp::new(body).build(&ui)
 ```
 
 ---
 
 ## 📦 Workspace Architecture
 
+`antd-rune` is structured as a strictly acyclic 6-crate Cargo workspace DAG (plus 2 desktop example applications) with workspace-enforced `#![forbid(unsafe_code)]`, `unused_must_use = "deny"`, and `< 800` lines per `.rs` file:
+
+```text
+antd-tokens       (color math, 3-tier tokens, DensityProfile, CustomToken, AntLocale, CustomLocale)
+     │
+     ▼
+antd-primitives   (UiCtx, OverlayCollector, WidgetStore, DesktopHost, AntApp, core icons, primitives/*, testing/*)
+     │
+     ├───────────────────┐
+     ▼                   ▼
+antd-widgets       antd-desktop         (71 standard components + full-icons; 6 desktop-native suites + DesktopLocale)
+     │                   │
+     └─────────┬─────────┘
+               ▼
+          antd-pro-kit                  (SchemaForm, ProToolbar, CrudToolbar, ProLocale)
+               │
+               ▼
+           antd-rune                    (modular feature-gated umbrella facade)
+```
+
 | Path | Role |
 | --- | --- |
-| [`crates/antd-rune`](crates/antd-rune/src/lib.rs) | Core Ant Design v6 Token engine, all 71 GPU components across 7 categories, and official SVG vector icons |
-| [`examples/antd-gallery`](examples/antd-gallery/src/lib.rs) | Interactive gallery & docs site — `Design` (5 spec pages + Token Playground), `Overview` (71 custom miniature cards + search), and live `CodeBox` + `API` + `Design Token` pages |
-| [`examples/antd-pro`](examples/antd-pro/src/lib.rs) | Enterprise console demo — collapsible `#001529` dark sider, KPI dashboard, CRUD work-orders table, and 3-step release wizard |
-| [`tools/capture_readme_snaps.py`](tools/capture_readme_snaps.py) | Python script to batch-render and optimize the 6 showcase previews and 71 component DX12 snapshots |
-| [`tools/dev_watch.ps1`](tools/dev_watch.ps1) | Hot-reload watcher for side-by-side comparison against official React demos |
-| [`tools/parity`](tools/parity/pyproject.toml) | Automated React Web (`Playwright`) vs `antd-rune` pixel and geometry parity gate (see [coverage.md](tools/parity/coverage.md)) |
+| [`crates/antd-tokens`](crates/antd-tokens/src/lib.rs) | Pure-Rust linear-sRGB color pipeline, 3-tier Design Tokens, `DensityProfile`, `CustomToken`, `AntLocale`, and `CustomLocale` |
+| [`crates/antd-primitives`](crates/antd-primitives/src/lib.rs) | `UiCtx`, 4-tier `OverlayCollector`, frame-GC `WidgetStore`, pure-Rust `DesktopHost`, `AntApp`, core UI icons, `primitives/*`, and optional `testing` (`RuneTestHarness`) |
+| [`crates/antd-widgets`](crates/antd-widgets/src/lib.rs) | All 71 standard Ant Design v6 components across 7 feature-gated categories + official `1024×1024` SVG icon catalog |
+| [`crates/antd-desktop`](crates/antd-desktop/src/lib.rs) | Desktop-first productivity suites (`TitleBar`/`WindowFrame`, `ContextMenu`, `ShortcutRegistry`, `CommandPalette`, `FilePicker`, `VirtualDataGrid`, `SplitWorkspace`/`DockPanel`) and `DesktopLocale` |
+| [`crates/antd-pro-kit`](crates/antd-pro-kit/src/lib.rs) | Enterprise composite builders (`SchemaForm`, `ProToolbar`, `CrudToolbar`) and `ProLocale` |
+| [`crates/antd-rune`](crates/antd-rune/src/lib.rs) | Umbrella facade re-exporting enabled workspace layers at crate root and via `antd_rune::prelude::*` |
+| [`examples/antd-gallery`](examples/antd-gallery/src/lib.rs) | Interactive gallery & docs site — `Design` (5 spec pages + Token Playground), `Overview` (71 custom miniature cards + search), Desktop Suite docs, and live `CodeBox` + `API` + `Design Token` pages |
+| [`examples/antd-pro`](examples/antd-pro/src/lib.rs) | Enterprise console demo — `#001529` dark sider, KPI dashboard, `CrudToolbar` + `SchemaForm` work-orders CRUD, 20k `VirtualDataGrid` + `ProToolbar` + `ContextMenu`, `CommandPalette`, and 3-step release wizard |
+| [`docs/CUSTOM_WIDGET_GUIDE.md`](docs/CUSTOM_WIDGET_GUIDE.md) | Extension authoring guide for building custom widgets on `antd-tokens` + `antd-primitives` with `CustomToken`, `CustomLocale`, and `RuneTestHarness` |
 | [`docs/REACT_TO_ANTD_RUNE.md`](docs/REACT_TO_ANTD_RUNE.md) | Migration guide from React `antd` JSX to `antd-rune` Rust builders |
+| [`tools/capture_readme_snaps.py`](tools/capture_readme_snaps.py) | Python script to batch-render and optimize the 6 showcase previews and 71 component DX12 snapshots |
+| [`tools/dev_watch.ps1`](tools/dev_watch.ps1) | Hot-reload watcher across `crates/*/src` and `examples/antd-gallery/src` for side-by-side comparison against official React demos |
+| [`tools/parity`](tools/parity/pyproject.toml) | Automated React Web (`Playwright`) vs `antd-rune` pixel and geometry parity gate (see [coverage.md](tools/parity/coverage.md)) |
+
+### Feature Matrix (`antd-rune`)
+
+By default `antd-rune` enables `default = ["widgets-full", "desktop", "full-icons"]`. Lightweight desktop clients can set `default-features = false` and opt into only the layers they use (with zero unused-import warnings):
+
+| Feature | Enables | Notes |
+| --- | --- | --- |
+| `widgets-full` | `general`, `layout`, `navigation`, `data-entry`, `data-display`, `feedback`, `other` | All 71 standard components from `antd-widgets` |
+| `general`, `layout`, `navigation`, `data-entry`, `data-display`, `feedback`, `other`, `tree-transfer` | Granular `antd-widgets` category subsets | Automatically pulls required internal category deps (e.g. `data-entry` enables `general`, `feedback`) |
+| `desktop` | `antd-desktop` | Desktop-native suites without requiring `antd-widgets` or `antd-pro-kit` |
+| `pro` | `antd-pro-kit` + `desktop` + core widget domains | `SchemaForm`, `ProToolbar`, `CrudToolbar`, `ProLocale` |
+| `full-icons` | Full 700+ Ant Design icon catalog (`antd-widgets/full-icons`) | Omit to keep only the lightweight built-in core icon statics |
+| `native-host` | `antd-primitives/native-host` (+ `antd-widgets/native-host` when active) | Opt-in native OS dialog/clipboard adapter flag |
+| `testing` | `antd-primitives/testing` (and enabled upper-crate test hooks) | Exposes `RuneTestHarness`, `HeadlessHost`, `run_matrix`, and `ScriptBuilder` |
+
+### Custom Widgets & Headless Testing (`antd-primitives/testing`)
+
+External crates can build fully themed, bilingual (`en-US` / `zh-CN`), keyboard-accessible desktop widgets depending **only** on `antd-tokens` and `antd-primitives` (without pulling in `antd-widgets`, `antd-desktop`, or `antd-rune`), and verify them deterministically with `RuneTestHarness` (`features = ["testing"]`):
+
+- Multi-frame interaction drivers (`press_hold_release`, `drag_and_cancel_with_escape`, `hover_bridge`) and contract assertions (`assert_no_duplicate_keys`, `assert_no_sticky_mouse_focus`, `assert_focus_returned`, `assert_motion_curve_and_zero_fps_idle`, `assert_store_gc_clean`).
+- 8-way `run_matrix` (`Light/Dark × Standard/IdeDense × en-US/zh-CN`) and BOM-free `ScriptBuilder` (`--script` / `--strip` DX12 filmstrip debugging).
+- See [`docs/CUSTOM_WIDGET_GUIDE.md`](docs/CUSTOM_WIDGET_GUIDE.md) and the black-box contract suite [`crates/antd-primitives/tests/custom_widget_contract.rs`](crates/antd-primitives/tests/custom_widget_contract.rs).
 
 ---
 
@@ -767,11 +816,16 @@ AntApp::new(body, overlays).build(&theme)
 # 1. Launch the interactive 71-component gallery & documentation app
 cargo run -p antd-gallery
 
-# 2. Launch the Ant Design Pro enterprise dashboard demo
+# 2. Launch the Ant Design Pro enterprise dashboard demo (with ProToolbar, CrudToolbar & SchemaForm)
 cargo run -p antd-pro
 
-# 3. Run unit, headless interaction, and DX12 snapshot regression tests
+# 3. Verify modular facade feature subsets (0 warnings) & run all workspace tests
+cargo check -p antd-rune --no-default-features
+cargo check -p antd-rune --no-default-features --features desktop
+cargo check -p antd-rune --no-default-features --features general,data-entry
 cargo test --workspace
+cargo test --workspace --doc
+cargo test -p antd-primitives --features testing --test custom_widget_contract
 
 # 4. Re-render and optimize all 6 showcase + 71 component DX12 snapshots
 cargo build --profile test-quick -p antd-gallery --features dev-knobs
@@ -787,5 +841,5 @@ uv run --project tools/parity parity check
 
 ## 📄 License and Acknowledgments
 
-- Released under the [MIT License](crates/antd-rune/Cargo.toml).
+- Released under the [MIT License](Cargo.toml).
 - Design language, token system, and component patterns are inspired by [`ant-design/ant-design`](https://github.com/ant-design/ant-design); native WGPU rendering and interaction runtime are powered by [`anomalyco/rune`](https://github.com/anomalyco/rune).

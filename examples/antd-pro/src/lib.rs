@@ -19,7 +19,7 @@ use antd_rune::locale::is_zh_cn_tag;
 use antd_rune::prelude::*;
 use rune::{AppSpec, Color, Cursor, Cx, El, ScrollSpec, TextEdit, col, el, row, text};
 
-use locale::ProLocale;
+use locale::ProAppLocale;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProRoute {
@@ -84,11 +84,7 @@ pub struct ProState {
     pub selected_rows: Vec<String>,
     pub page: usize,
     pub modal_open: bool,
-    pub new_title: TextEdit,
-    pub new_service: Option<String>,
-    pub new_service_open: bool,
-    pub new_priority: String,
-    pub title_error: Option<String>,
+    pub create_values: SchemaFormValues,
     pub drawer_order_id: Option<String>,
     pub delete_confirm_id: Option<String>,
 
@@ -142,6 +138,12 @@ impl ProState {
         };
         self.compact = self.density.is_compact();
     }
+}
+
+pub fn default_create_order_values() -> SchemaFormValues {
+    SchemaFormValues::new()
+        .with("service", "api-gateway")
+        .with("priority", "P1")
 }
 
 pub fn init_state() -> ProState {
@@ -233,11 +235,7 @@ pub fn init_state() -> ProState {
         selected_rows: Vec::new(),
         page: 1,
         modal_open: false,
-        new_title: TextEdit::default(),
-        new_service: Some("api-gateway".into()),
-        new_service_open: false,
-        new_priority: "P1".into(),
-        title_error: None,
+        create_values: default_create_order_values(),
         drawer_order_id: None,
         delete_confirm_id: None,
 
@@ -330,7 +328,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
     );
     let ui = &ui_ctx;
     let theme = ui.theme();
-    let loc = ui.locale_ext::<ProLocale>();
+    let loc = ui.locale_ext::<ProAppLocale>();
     let is_zh = is_zh_cn_tag(ui.locale().lang_tag());
 
     s.messages.render(ui, |st: &mut ProState, id| st.messages.dismiss(id));

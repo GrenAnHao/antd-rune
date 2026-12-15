@@ -14,6 +14,8 @@ pub mod app_root {
 
 #[cfg(feature = "desktop")]
 pub use antd_desktop as desktop;
+#[cfg(feature = "pro")]
+pub use antd_pro_kit as pro;
 
 #[cfg(feature = "data-display")]
 pub use antd_widgets::data_display;
@@ -23,7 +25,10 @@ pub use antd_widgets::data_entry;
 pub use antd_widgets::feedback;
 #[cfg(feature = "general")]
 pub use antd_widgets::general;
+#[cfg(feature = "__widgets")]
 pub use antd_widgets::icons;
+#[cfg(not(feature = "__widgets"))]
+pub use antd_primitives::icons;
 #[cfg(feature = "layout")]
 pub use antd_widgets::layout;
 #[cfg(feature = "navigation")]
@@ -34,7 +39,7 @@ pub use antd_widgets::other;
 pub use antd_primitives::{context, host, motion, overlay, primitives, store, wave};
 #[cfg(any(test, feature = "testing"))]
 pub use antd_primitives::testing;
-pub use antd_tokens::{locale, types};
+pub use antd_tokens::{breakpoint, calendar, locale, types};
 
 pub mod theme {
     //! Ant Design v5/v6 design tokens and context/element extension traits (`AntThemeExt`,
@@ -44,6 +49,9 @@ pub mod theme {
     pub use antd_tokens::theme::*;
 }
 
+pub use antd_tokens::{
+    Breakpoint, CalendarDate, ScreenMap, TimeValue, active_breakpoints, alpha_over,
+};
 pub use app_root::{AntApp, configure_cx, default_font_families, default_font_smoothing};
 #[cfg(feature = "feedback")]
 pub use app_root::{AppFeedback, AppModalDialog};
@@ -78,6 +86,13 @@ pub use primitives::{
     MotionPrimitives, OpenChangeFn, PartModifierFn, PartModifiers, PopupFrame,
     PopupTriggerController, PopupTriggerMode, PopupTriggerState, PopupWidthMode,
     SelectionKeyOutcome, SelectionMode, SelectionModel, Slot,
+};
+#[cfg(feature = "pro")]
+pub use pro::{
+    CrudModalLocale, CrudToolbar, ProBulkAction, ProLocale, ProLocaleExt, ProToolbar,
+    ProToolbarLocale, ProToolbarSnapshot, ProToolbarTag, ProToolbarViewOption, SchemaField,
+    SchemaFieldError, SchemaFieldKind, SchemaForm, SchemaFormLocale, SchemaFormValues,
+    SchemaValidatorFn, SchemaValue,
 };
 pub use store::WidgetStore;
 pub use theme::{
@@ -130,10 +145,18 @@ pub mod prelude {
         PopupTriggerController, PopupTriggerMode, PopupTriggerState, PopupWidthMode,
         SelectionKeyOutcome, SelectionMode, SelectionModel, Slot,
     };
+    #[cfg(feature = "pro")]
+    pub use crate::pro::{
+        CrudModalLocale, CrudToolbar, ProBulkAction, ProLocale, ProLocaleExt, ProToolbar,
+        ProToolbarLocale, ProToolbarSnapshot, ProToolbarTag, ProToolbarViewOption, SchemaField,
+        SchemaFieldError, SchemaFieldKind, SchemaForm, SchemaFormLocale, SchemaFormValues,
+        SchemaValidatorFn, SchemaValue,
+    };
     pub use crate::store::WidgetStore;
     pub use crate::theme::{
         AntTheme, AntThemeExt, ConfigProvider, ConfigProviderCtxExt, CustomToken, DensityProfile,
         RenderEmptyHook, SeedToken, ThemeAlgorithm, ThemeConfig, ThemeExtensions,
     };
     pub use crate::types::{ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, rgba};
+    pub use crate::{Breakpoint, CalendarDate, ScreenMap, TimeValue, active_breakpoints};
 }

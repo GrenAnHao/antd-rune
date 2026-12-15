@@ -1,10 +1,11 @@
-//! Localized shell and view copy for `antd-pro` (`en-US` and `zh-CN`) via `CustomLocale`.
+//! Localized console shell and dashboard/grid copy for `antd-pro` (`en-US` and `zh-CN`)
+//! paired with [`antd_rune::ProLocale`] (`antd-pro-kit`) and [`antd_rune::DesktopLocale`].
 
 use antd_rune::locale::{CustomLocale, is_zh_cn_tag};
 
-/// Application copy resolved lazily via `cx.locale_ext::<ProLocale>()`.
+/// Application-specific shell copy resolved lazily via `cx.locale_ext::<ProAppLocale>()`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProLocale {
+pub struct ProAppLocale {
     pub nav_dashboard: &'static str,
     pub nav_orders: &'static str,
     pub nav_grid: &'static str,
@@ -27,10 +28,6 @@ pub struct ProLocale {
     pub dash_telemetry_title: &'static str,
     pub dash_timeline_title: &'static str,
     pub dash_calendar_title: &'static str,
-    // Work Orders
-    pub wo_search_placeholder: &'static str,
-    pub wo_new_btn: &'static str,
-    pub wo_bulk_delete: &'static str,
     // Live Grid
     pub grid_title: &'static str,
     pub grid_hint: &'static str,
@@ -51,7 +48,7 @@ pub struct ProLocale {
     pub cm_copy_summary: &'static str,
 }
 
-impl CustomLocale for ProLocale {
+impl CustomLocale for ProAppLocale {
     fn for_locale(lang_tag: &str) -> Self {
         if is_zh_cn_tag(lang_tag) {
             Self {
@@ -76,9 +73,6 @@ impl CustomLocale for ProLocale {
                 dash_telemetry_title: "区域遥测与配额分布（支持右键菜单）",
                 dash_timeline_title: "近期变更记录",
                 dash_calendar_title: "维护窗口日历",
-                wo_search_placeholder: "检索工单...",
-                wo_new_btn: "新建工单",
-                wo_bulk_delete: "批量删除",
                 grid_title: "生产集群遥测流 (VirtualDataGrid + 右键菜单)",
                 grid_hint: "支持 20,000+ 行虚拟滚动、固定首尾列、Escape 撤销调宽、嵌套 Select 调度等级，及 Mod+C / 右键 TSV 复制。",
                 grid_rows_btn_20k: "20,000 事件",
@@ -119,9 +113,6 @@ impl CustomLocale for ProLocale {
                 dash_telemetry_title: "Region Telemetry & Quota Breakdown (Right-Click Menu)",
                 dash_timeline_title: "Recent Operations",
                 dash_calendar_title: "Maintenance Calendar",
-                wo_search_placeholder: "Filter orders...",
-                wo_new_btn: "New Order",
-                wo_bulk_delete: "Bulk Delete",
                 grid_title: "Cluster Telemetry Stream (VirtualDataGrid + ContextMenu)",
                 grid_hint: "O(viewport) virtualized 20k stream with pinned ID/Status, Escape-rollback resizing, nested Select tiers, and Mod+C / ContextMenu TSV copy.",
                 grid_rows_btn_20k: "20,000 Events",

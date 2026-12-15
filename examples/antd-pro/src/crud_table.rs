@@ -1,15 +1,20 @@
-//! Work Orders CRUD Table, Filter Bar, Create Modal, Popconfirm & Inspect Drawer for `antd-pro`.
+//! Work Orders CRUD Table powered by `antd-pro-kit` (`CrudToolbar`, `SchemaForm`, `ProLocale`),
+//! `ContextMenuArea`, `Popconfirm`, `Modal`, and `Drawer` for `antd-pro`.
 
 use antd_rune::desktop::{ContextMenu, ContextMenuArea, ContextMenuItem, StandardEditAction};
 use antd_rune::icons;
+use antd_rune::locale::is_zh_cn_tag;
 use antd_rune::prelude::*;
 use rune::{El, TextEdit, col, row, text};
 
-use crate::locale::ProLocale;
-use crate::{ProRoute, ProState, WorkOrder};
+use crate::locale::ProAppLocale;
+use crate::{ProRoute, ProState, WorkOrder, default_create_order_values};
 
 pub fn view(s: &ProState, cx: &UiCtx) -> El {
-    let loc = cx.locale_ext::<ProLocale>();
+    let app_loc = cx.locale_ext::<ProAppLocale>();
+    let pro_loc = cx.pro_locale();
+    let is_zh = is_zh_cn_tag(cx.locale().lang_tag());
+
     let needle = s.search.text.trim().to_ascii_lowercase();
     let mut visible: Vec<WorkOrder> = s
         .orders
@@ -49,106 +54,150 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
         });
     }
 
-    let filter_card = Card::new()
-        .key("pro-wo-filters")
-        .child(
-            Row::new()
-                .gutter(10.0, 10.0)
-                .col(Col::new(
-                    5,
-                    SearchInput::new("pro-wo-search", &s.search)
-                        .placeholder(loc.wo_search_placeholder)
-                        .on_edit(|st: &mut ProState| &mut st.search)
-                        .build(cx),
-                ))
-                .col(Col::new(
-                    9,
-                    Segmented::new(
-                        "pro-wo-status-seg",
-                        vec![
-                            SegmentedOption::new("All", "All"),
-                            SegmentedOption::new("Running", "Running"),
-                            SegmentedOption::new("Pending", "Pending"),
-                            SegmentedOption::new("Resolved", "Resolved"),
-                        ],
-                        s.status_filter.clone(),
-                    )
-                    .block(true)
-                    .on_change(|st: &mut ProState, v, _| {
-                        st.status_filter = v.to_owned();
-                        st.page = 1;
-                    })
-                    .build(cx),
-                ))
-                .col(Col::new(
-                    5,
-                    Select::new(
-                        "pro-prio-filter",
-                        vec![
-                            SelectOption::new("P0", "P0 Critical"),
-                            SelectOption::new("P1", "P1 High"),
-                            SelectOption::new("P2", "P2 Normal"),
-                        ],
-                    )
-                    .placeholder("All Priorities")
-                    .allow_clear(true)
-                    .value(s.priority_filter.as_deref())
-                    .open(s.priority_open)
-                    .on_toggle(|st: &mut ProState| st.priority_open = !st.priority_open)
-                    .on_close(|st: &mut ProState, _| st.priority_open = false)
-                    .on_choose(|st: &mut ProState, v, _| st.priority_filter = Some(v.to_owned()))
-                    .on_clear(|st: &mut ProState, _| st.priority_filter = None)
-                    .build(cx),
-                ))
-                .col(Col::new(
-                    5,
-                    Button::new(loc.wo_new_btn)
-                        .key("pro-new-wo-btn")
-                        .primary()
-                        .block(true)
-                        .icon(&icons::PLUS)
-                        .on_press(|st: &mut ProState| {
-                            st.modal_open = true;
-                            st.title_error = None;
-                        })
-                        .build(cx),
-                ))
-                .build(cx),
-        )
+    let toolbar = CrudToolbar::new("pro-wo-toolbar")
+        .title(app_loc.title_orders)
+        .total_count(visible.len())
+        .bordered(true)
+        .search_value(s.search.text.clone())
+        .on_search_change(|st: &mut ProState, q, _| {
+            st.search = TextEdit::new(q);
+            st.page = 1;
+        })
+        .on_search(|st: &mut ProState, q, _| {
+            st.search = TextEdit::new(q);
+            st.page = 1;
+        })
+        .view_options(vec![
+            ProToolbarViewOption::new("All", pro_loc.toolbar.all_filter_label.clone()),
+            ProToolbarViewOption::new("Running", "Running"),
+            ProToolbarViewOption::new("Pending", "Pending"),
+            ProToolbarViewOption::new("Resolved", "Resolved"),
+        ])
+        .active_view(s.status_filter.clone())
+        .on_view_change(|st: &mut ProState, v, _| {
+            st.status_filter = v.to_owned();
+            st.page = 1;
+        })
+        .filter_options(vec![
+            SelectOption::new("P0", "P0 Critical"),
+            SelectOption::new("P1", "P1 High"),
+            SelectOption::new("P2", "P2 Normal"),
+        ])
+        .filter_value(s.priority_filter.as_deref())
+        .on_filter_change(|st: &mut ProState, v, _| {
+            st.priority_filter = v.map(str::to_owned);
+            st.page = 1;
+        })
+        .show_density(true)
+        .density(s.density)
+        .on_density_change(|st: &mut ProState, d, _| {
+            st.density = d;
+            st.compact = d.is_compact();
+        })
+        .show_reload(true)
+        .on_reload(|st: &mut ProState, _| {
+            st.messages.info("Work orders refreshed");
+        })
+        .show_reset(true)
+        .on_reset(|st: &mut ProState, _| {
+            st.search = TextEdit::default();
+            st.status_filter = "All".into();
+            st.priority_filter = None;
+            st.page = 1;
+        })
+        .selected_count(s.selected_rows.len())
+        .on_clear_selection(|st: &mut ProState, _| st.selected_rows.clear())
+        .on_bulk_export(|st: &mut ProState, _| {
+            let tsv = st
+                .orders
+                .iter()
+                .filter(|o| st.selected_rows.contains(&o.id))
+                .map(|o| format!("{}\t{}\t{}\t{}", o.id, o.title, o.service, o.priority))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let _ = st.host.write_clipboard_text(&tsv);
+            st.grid_last_tsv = tsv;
+            st.messages.success("Exported selected orders TSV");
+        })
+        .on_bulk_delete(|st: &mut ProState, _| {
+            let ids = std::mem::take(&mut st.selected_rows);
+            let cnt = ids.len();
+            st.orders.retain(|o| !ids.contains(&o.id));
+            st.messages.success(format!("Archived {cnt} orders"));
+        })
+        .on_create(|st: &mut ProState, _| {
+            st.modal_open = true;
+        })
+        .empty(visible.is_empty())
         .build(cx);
 
     let confirm_id = s.delete_confirm_id.clone();
     let visible_ids: Vec<String> = visible.iter().map(|w| w.id.clone()).collect();
+    let inspect_lbl = pro_loc.crud.inspect_action.clone();
+    let delete_lbl = pro_loc.crud.delete_action.clone();
+    let del_desc = pro_loc.crud.delete_confirm_desc.clone();
 
     let table = Table::new(
         "pro-wo-table",
         vec![
-            TableColumn::text("id", "Order ID", ColumnWidth::Fixed(96.0), |w: &WorkOrder| w.id.clone()).sortable(true),
-            TableColumn::text("title", "Title", ColumnWidth::Flex(1.8), |w: &WorkOrder| w.title.clone()).sortable(true),
-            TableColumn::text("service", "Service", ColumnWidth::Flex(1.0), |w: &WorkOrder| w.service.clone()).sortable(true),
-            TableColumn::custom("priority", "Priority", ColumnWidth::Fixed(90.0), |w: &WorkOrder, _, cell_cx| {
-                let tc = match w.priority.as_str() {
-                    "P0" => TagColor::Error,
-                    "P1" => TagColor::Warning,
-                    _ => TagColor::Default,
-                };
-                Tag::new(w.priority.clone()).color(tc).build(cell_cx)
+            TableColumn::text("id", "Order ID", ColumnWidth::Fixed(96.0), |w: &WorkOrder| {
+                w.id.clone()
             })
             .sortable(true),
-            TableColumn::custom("status", "Status", ColumnWidth::Fixed(116.0), |w: &WorkOrder, _, cell_cx| {
-                Badge::status(w.status, w.status_label.clone()).build(cell_cx)
-            }),
-            TableColumn::custom("owner", "Owner", ColumnWidth::Fixed(130.0), |w: &WorkOrder, _, cell_cx| {
-                let th = cell_cx.theme();
-                let init = w.owner.chars().next().unwrap_or('A').to_string();
-                row()
-                    .gap(6.0)
-                    .center_y()
-                    .child(Avatar::text(init).size(AvatarSize::Small).bg(th.primary.base).build(cell_cx))
-                    .child(text(w.owner.clone()).font(th.font_sm()).color(th.color_text))
-            }),
+            TableColumn::text("title", "Title", ColumnWidth::Flex(1.8), |w: &WorkOrder| {
+                w.title.clone()
+            })
+            .sortable(true),
+            TableColumn::text("service", "Service", ColumnWidth::Flex(1.0), |w: &WorkOrder| {
+                w.service.clone()
+            })
+            .sortable(true),
+            TableColumn::custom(
+                "priority",
+                "Priority",
+                ColumnWidth::Fixed(90.0),
+                |w: &WorkOrder, _, cell_cx| {
+                    let tc = match w.priority.as_str() {
+                        "P0" => TagColor::Error,
+                        "P1" => TagColor::Warning,
+                        _ => TagColor::Default,
+                    };
+                    Tag::new(w.priority.clone()).color(tc).build(cell_cx)
+                },
+            )
+            .sortable(true),
+            TableColumn::custom(
+                "status",
+                "Status",
+                ColumnWidth::Fixed(116.0),
+                |w: &WorkOrder, _, cell_cx| {
+                    Badge::status(w.status, w.status_label.clone()).build(cell_cx)
+                },
+            ),
+            TableColumn::custom(
+                "owner",
+                "Owner",
+                ColumnWidth::Fixed(130.0),
+                |w: &WorkOrder, _, cell_cx| {
+                    let th = cell_cx.theme();
+                    let init = w.owner.chars().next().unwrap_or('A').to_string();
+                    row()
+                        .gap(6.0)
+                        .center_y()
+                        .child(
+                            Avatar::text(init)
+                                .size(AvatarSize::Small)
+                                .bg(th.primary.base)
+                                .build(cell_cx),
+                        )
+                        .child(text(w.owner.clone()).font(th.font_sm()).color(th.color_text))
+                },
+            ),
             TableColumn::custom("actions", "Actions", ColumnWidth::Fixed(148.0), {
                 let confirm_id = confirm_id.clone();
+                let inspect_lbl = inspect_lbl.clone();
+                let delete_lbl = delete_lbl.clone();
+                let del_desc = del_desc.clone();
                 move |w: &WorkOrder, _, cell_cx| {
                     let row_id = w.id.clone();
                     let row_id_inspect = row_id.clone();
@@ -156,14 +205,16 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                     let row_id_del = row_id.clone();
                     let pop_open = confirm_id.as_deref() == Some(row_id.as_str());
 
-                    let inspect = Button::new("Inspect")
+                    let inspect = Button::new(inspect_lbl.clone())
                         .key(format!("pro-inspect-{row_id}"))
                         .size(ComponentSize::Small)
                         .link_btn()
-                        .on_press(move |st: &mut ProState| st.drawer_order_id = Some(row_id_inspect.clone()))
+                        .on_press(move |st: &mut ProState| {
+                            st.drawer_order_id = Some(row_id_inspect.clone())
+                        })
                         .build(cell_cx);
 
-                    let del_trigger = Button::new("Delete")
+                    let del_trigger = Button::new(delete_lbl.clone())
                         .key(format!("pro-del-btn-{row_id}"))
                         .size(ComponentSize::Small)
                         .text_btn()
@@ -183,7 +234,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                         format!("Delete work order {row_id}?"),
                         del_trigger,
                     )
-                    .description("This removes the work order from the active queue.")
+                    .description(del_desc.clone())
                     .on_confirm(move |st: &mut ProState, _| {
                         st.orders.retain(|x| x.id != row_id_del);
                         st.selected_rows.retain(|x| x != &row_id_del);
@@ -196,11 +247,7 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                     .on_cancel(|st: &mut ProState, _| st.delete_confirm_id = None)
                     .build(cell_cx);
 
-                    row()
-                        .gap(4.0)
-                        .center_y()
-                        .child(inspect)
-                        .child(del_pop)
+                    row().gap(4.0).center_y().child(inspect).child(del_pop)
                 }
             }),
         ],
@@ -252,11 +299,17 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
     let table_cm = ContextMenuArea::new("pro-wo-cm-area", table)
         .menu(
             ContextMenu::new("pro-wo-cm")
-                .item(ContextMenuItem::new("new-order", loc.cm_new_order).icon(&icons::PLUS))
-                .item(ContextMenuItem::new("open-grid", loc.cm_open_grid).icon(&icons::TABLE_ICON))
+                .item(ContextMenuItem::new("new-order", app_loc.cm_new_order).icon(&icons::PLUS))
+                .item(
+                    ContextMenuItem::new("open-grid", app_loc.cm_open_grid)
+                        .icon(&icons::TABLE_ICON),
+                )
                 .item(ContextMenuItem::edit(StandardEditAction::Copy))
                 .item(ContextMenuItem::divider())
-                .item(ContextMenuItem::new("reset-filters", loc.cm_reset_filters).icon(&icons::RELOAD))
+                .item(
+                    ContextMenuItem::new("reset-filters", app_loc.cm_reset_filters)
+                        .icon(&icons::RELOAD),
+                )
                 .on_select::<ProState>(|st, id, _| {
                     st.cm_last_action = id.to_owned();
                     match id {
@@ -285,137 +338,114 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
 
     let table_card = Card::new()
         .key("pro-wo-table-card")
-        .title(format!("{} ({})", loc.title_orders, visible.len()))
-        .extra(
-            Popconfirm::new(
-                "pro-bulk-pop",
-                s.delete_confirm_id.as_deref() == Some("__BULK__"),
-                format!("Delete {} selected orders?", s.selected_rows.len()),
-                Button::new(loc.wo_bulk_delete)
-                    .key("pro-bulk-del")
-                    .size(ComponentSize::Small)
-                    .danger(true)
-                    .disabled(s.selected_rows.is_empty())
-                    .on_press(|st: &mut ProState| st.delete_confirm_id = Some("__BULK__".into()))
-                    .build(cx),
-            )
-            .on_confirm(|st: &mut ProState, _| {
-                let ids = std::mem::take(&mut st.selected_rows);
-                let cnt = ids.len();
-                st.orders.retain(|o| !ids.contains(&o.id));
-                st.delete_confirm_id = None;
-                st.messages.success(format!("Archived {cnt} orders"));
-            })
-            .on_cancel(|st: &mut ProState, _| st.delete_confirm_id = None)
-            .build(cx),
-        )
         .child(table_cm)
         .build(cx);
 
-    // Create Work Order Modal
-    let create_form = Form::new()
-        .key("pro-wo-form")
-        .layout(FormLayout::Vertical)
-        .item(
-            FormItem::new(
-                "pro-fi-title",
-                Input::new("pro-wo-title-input", &s.new_title)
-                    .placeholder("e.g., Tune Edge Gateway Keepalive")
-                    .status_opt(s.title_error.as_ref().map(|_| ValidateStatus::Error))
-                    .on_edit(|st: &mut ProState| &mut st.new_title)
-                    .on_change(|st: &mut ProState, _| {
-                        if !st.new_title.text.trim().is_empty() {
-                            st.title_error = None;
-                        }
-                    })
-                    .build(cx),
+    // Create Work Order Modal powered by `antd_pro_kit::SchemaForm`
+    if s.modal_open {
+        let fields = vec![
+            SchemaField::text("title", if is_zh { "工单标题" } else { "Order Title" })
+                .required(true)
+                .rule(FormRule::min_len(3))
+                .placeholder(if is_zh {
+                    "例如：优化边缘网关长连接保活"
+                } else {
+                    "e.g., Tune Edge Gateway Keepalive"
+                }),
+            SchemaField::select(
+                "service",
+                if is_zh { "目标服务" } else { "Target Service" },
+                vec![
+                    SelectOption::new("api-gateway", "api-gateway"),
+                    SelectOption::new("auth-core", "auth-core"),
+                    SelectOption::new("gpu-scheduler", "gpu-scheduler"),
+                ],
             )
-            .label("Order Title")
-            .required(true)
-            .error(s.title_error.as_deref())
-            .build(cx),
-        )
-        .item(
-            FormItem::new(
-                "pro-fi-svc",
-                Select::new(
-                    "pro-wo-svc-sel",
-                    vec![
-                        SelectOption::new("api-gateway", "api-gateway"),
-                        SelectOption::new("auth-core", "auth-core"),
-                        SelectOption::new("gpu-scheduler", "gpu-scheduler"),
-                    ],
-                )
-                .value(s.new_service.as_deref())
-                .open(s.new_service_open)
-                .on_toggle(|st: &mut ProState| st.new_service_open = !st.new_service_open)
-                .on_close(|st: &mut ProState, _| st.new_service_open = false)
-                .on_choose(|st: &mut ProState, v, _| st.new_service = Some(v.to_owned()))
-                .build(cx),
+            .required(true),
+            SchemaField::radio(
+                "priority",
+                if is_zh { "优先级" } else { "Priority" },
+                vec![
+                    ChoiceOption::new("P0", "P0 Critical"),
+                    ChoiceOption::new("P1", "P1 High"),
+                    ChoiceOption::new("P2", "P2 Normal"),
+                ],
             )
-            .label("Target Service")
-            .build(cx),
-        )
-        .item(
-            FormItem::new(
-                "pro-fi-prio",
-                RadioGroup::new(
-                    "pro-wo-prio-rg",
-                    vec![
-                        ChoiceOption::new("P0", "P0 Critical"),
-                        ChoiceOption::new("P1", "P1 High"),
-                        ChoiceOption::new("P2", "P2 Normal"),
-                    ],
-                    s.new_priority.clone(),
-                )
-                .option_type(RadioOptionType::Button)
-                .button_style(RadioButtonStyle::Solid)
-                .on_change(|st: &mut ProState, v, _| st.new_priority = v.to_owned())
-                .build(cx),
-            )
-            .label("Priority")
-            .build(cx),
-        )
-        .build(cx);
+            .radio_button(RadioButtonStyle::Solid),
+        ];
 
-    Modal::new("pro-wo-modal", s.modal_open, "Create Work Order", create_form)
-        .ok_text("Create Order")
-        .focus_return("pro-new-wo-btn")
-        .on_cancel(|st: &mut ProState, _| {
-            st.modal_open = false;
-            st.title_error = None;
-        })
-        .on_ok(|st: &mut ProState, _| {
-            let trimmed = st.new_title.text.trim().to_owned();
-            if trimmed.is_empty() {
-                st.title_error = Some("Work order title is required".into());
-                return;
-            }
-            let num = st.next_order_num;
-            st.next_order_num += 1;
-            let id = format!("WO-{num}");
-            let svc = st.new_service.clone().unwrap_or_else(|| "api-gateway".into());
-            st.orders.insert(
-                0,
-                WorkOrder {
-                    id: id.clone(),
-                    title: trimmed,
-                    service: svc,
-                    priority: st.new_priority.clone(),
-                    status: BadgeStatus::Processing,
-                    status_label: "Running".into(),
-                    owner: "Alice".into(),
-                    sla_pct: 99.0,
-                    created_at: "Just now".into(),
-                },
-            );
-            st.new_title = TextEdit::default();
-            st.title_error = None;
-            st.modal_open = false;
-            st.messages.success(format!("Created {id}"));
-            st.notifications.open(NoticeKind::Success, "Work Order Scheduled", format!("{id} queued for execution."));
-        })
+        let create_form = SchemaForm::new("pro-wo-schema", fields)
+            .values(&s.create_values)
+            .on_values_change(|st: &mut ProState, next, _| {
+                st.create_values = next;
+            })
+            .on_submit(|st: &mut ProState, vals, _| {
+                let title = vals.text("title").trim().to_owned();
+                let svc = {
+                    let s = vals.text("service").trim();
+                    if s.is_empty() {
+                        "api-gateway".to_owned()
+                    } else {
+                        s.to_owned()
+                    }
+                };
+                let prio = {
+                    let p = vals.text("priority").trim();
+                    if p.is_empty() {
+                        "P1".to_owned()
+                    } else {
+                        p.to_owned()
+                    }
+                };
+                let num = st.next_order_num;
+                st.next_order_num += 1;
+                let id = format!("WO-{num}");
+                st.orders.insert(
+                    0,
+                    WorkOrder {
+                        id: id.clone(),
+                        title,
+                        service: svc,
+                        priority: prio,
+                        status: BadgeStatus::Processing,
+                        status_label: "Running".into(),
+                        owner: "Alice".into(),
+                        sla_pct: 99.0,
+                        created_at: "Just now".into(),
+                    },
+                );
+                st.create_values = default_create_order_values();
+                st.modal_open = false;
+                st.messages.success(format!("Created {id}"));
+                st.notifications.open(
+                    NoticeKind::Success,
+                    "Work Order Scheduled",
+                    format!("{id} queued for execution."),
+                );
+            })
+            .on_reset(|st: &mut ProState, _| {
+                st.create_values = default_create_order_values();
+            })
+            .extra_actions(Slot::render(|c| {
+                let cancel_lbl = c.pro_locale().crud.cancel.clone();
+                Button::new(cancel_lbl)
+                    .key("pro-wo-modal/cancel")
+                    .on_press(|st: &mut ProState| st.modal_open = false)
+                    .build(c)
+            }))
+            .build(cx);
+
+        Modal::new(
+            "pro-wo-modal",
+            true,
+            pro_loc.crud.create_title.clone(),
+            create_form,
+        )
+        .no_footer()
+        .focus_return("pro-wo-toolbar/create")
+        .on_cancel(|st: &mut ProState, _| st.modal_open = false)
         .build(cx);
+    }
 
     // Detail Inspection Drawer
     if let Some(inspected) = s
@@ -432,7 +462,11 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                         DescriptionItem::text_ctx("Order ID", inspected.id.clone(), cx),
                         DescriptionItem::text_ctx("Service", inspected.service.clone(), cx),
                         DescriptionItem::text_ctx("Priority", inspected.priority.clone(), cx),
-                        DescriptionItem::custom("Status", Badge::status(inspected.status, inspected.status_label.clone()).build(cx)),
+                        DescriptionItem::custom(
+                            "Status",
+                            Badge::status(inspected.status, inspected.status_label.clone())
+                                .build(cx),
+                        ),
                         DescriptionItem::text_ctx("Owner", inspected.owner.clone(), cx),
                         DescriptionItem::text_ctx("Created", inspected.created_at.clone(), cx),
                     ])
@@ -447,9 +481,15 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
                         .title("Execution Audit Trail")
                         .child(
                             Timeline::new(vec![
-                                TimelineItem::new("Submitted by on-call engineer").label(inspected.created_at.clone()).color(TimelineColor::Blue),
-                                TimelineItem::new("Pre-flight checks passed (0 alerts)").label("T+2m").color(TimelineColor::Green),
-                                TimelineItem::new("Awaiting rollout verification").label("Current").color(TimelineColor::Gray),
+                                TimelineItem::new("Submitted by on-call engineer")
+                                    .label(inspected.created_at.clone())
+                                    .color(TimelineColor::Blue),
+                                TimelineItem::new("Pre-flight checks passed (0 alerts)")
+                                    .label("T+2m")
+                                    .color(TimelineColor::Green),
+                                TimelineItem::new("Awaiting rollout verification")
+                                    .label("Current")
+                                    .color(TimelineColor::Gray),
                             ])
                             .build(cx),
                         )
@@ -458,11 +498,16 @@ pub fn view(s: &ProState, cx: &UiCtx) -> El {
         )
         .build(cx);
 
-        Drawer::new("pro-wo-drawer", true, format!("Inspect {}", inspected.id), body)
-            .size(460.0)
-            .on_close(|st: &mut ProState, _| st.drawer_order_id = None)
-            .build(cx);
+        Drawer::new(
+            "pro-wo-drawer",
+            true,
+            format!("{}: {}", pro_loc.crud.detail_title, inspected.id),
+            body,
+        )
+        .size(460.0)
+        .on_close(|st: &mut ProState, _| st.drawer_order_id = None)
+        .build(cx);
     }
 
-    col().w_full().gap(16.0).child(filter_card).child(table_card)
+    col().w_full().gap(16.0).child(toolbar).child(table_card)
 }
