@@ -466,6 +466,7 @@ impl Tooltip {
                     self.auto_adjust_overflow,
                     self.max_width,
                     self.boundary_key.as_deref(),
+                    true,
                     None,
                     cx,
                     &self.parts,
@@ -578,6 +579,8 @@ impl Tooltip {
                 cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
             }
 
+            let uses_hover_bridge =
+                modes.contains(&PopupTriggerMode::Hover) && (trig_state.opened_by_hover || !has_click);
             let bubble = build_tooltip_bubble(
                 &self.key,
                 &trigger_key,
@@ -589,12 +592,13 @@ impl Tooltip {
                 self.auto_adjust_overflow,
                 self.max_width,
                 self.boundary_key.as_deref(),
+                !uses_hover_bridge,
                 close_h,
                 cx,
                 &self.parts,
             );
 
-            if modes.contains(&PopupTriggerMode::Hover) && (trig_state.opened_by_hover || !has_click) {
+            if uses_hover_bridge {
                 let mut bridged = ctrl.wrap_popup_hover_bridge(
                     cx,
                     format!("{}/bridge", self.key),
@@ -631,6 +635,7 @@ fn build_tooltip_bubble(
     auto_adjust_overflow: bool,
     max_width: f32,
     boundary_key: Option<&str>,
+    use_anchor: bool,
     close_h: Option<rune::TxHandler>,
     cx: &UiCtx,
     parts: &PartModifiers<TooltipPart>,
@@ -655,6 +660,7 @@ fn build_tooltip_bubble(
     let mut bubble = el()
         .key(format!("{key}/tip"))
         .role("tooltip")
+        .w_fit()
         .min_w(32.0)
         .max_w(max_width)
         .min_h(theme.control_height)
@@ -665,13 +671,15 @@ fn build_tooltip_bubble(
         .radius(radius)
         .fill(bg)
         .focus_return(trigger_key.to_owned());
-    bubble = if auto_adjust_overflow {
-        bubble.anchored_fit(trigger_key.to_owned(), side, align, 10.0)
-    } else {
-        bubble.anchored(trigger_key.to_owned(), side, align, 10.0)
-    };
-    if let Some(bk) = boundary_key {
-        bubble = bubble.anchored_in(bk.to_owned());
+    if use_anchor {
+        bubble = if auto_adjust_overflow {
+            bubble.anchored_fit(trigger_key.to_owned(), side, align, 10.0)
+        } else {
+            bubble.anchored(trigger_key.to_owned(), side, align, 10.0)
+        };
+        if let Some(bk) = boundary_key {
+            bubble = bubble.anchored_in(bk.to_owned());
+        }
     }
     if arrow {
         let arrow_align = if arrow_point_at_center { Align::Center } else { align };
@@ -679,7 +687,12 @@ fn build_tooltip_bubble(
         bubble = bubble.child(parts.apply_part(TooltipPart::Arrow, arrow_el, theme));
     }
     let content_el = match title {
-        Slot::Text(s) => text(s).font(theme.font_base()).color(fg).wrap(),
+        Slot::Text(s) => text(s)
+            .font(theme.font_base())
+            .color(fg)
+            .shrink()
+            .min_w(0.0)
+            .wrap(),
         Slot::Custom { render, .. } => render(cx),
     };
     bubble = bubble.child(parts.apply_part(TooltipPart::Content, content_el, theme));

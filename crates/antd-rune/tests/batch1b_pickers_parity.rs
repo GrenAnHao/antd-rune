@@ -517,7 +517,12 @@ fn slider_multi_editable_disabled_handle_escape_rollback_rate_slot_and_radio_opt
     rt.frame(0.0);
     rt.frame(0.016);
 
-    // 1. Multi-handle 3 handles rendered
+    // 1. Multi-handle 3 handles rendered with zero handle-halo/tooltip overflow warnings
+    assert!(
+        rt.overflow_warnings().is_empty(),
+        "slider handles/halos/tooltips must produce zero overflow warnings: {:?}",
+        rt.overflow_warnings()
+    );
     assert!(has_key(&rt, "sl-m/handle-0") && has_key(&rt, "sl-m/handle-1") && has_key(&rt, "sl-m/handle-2"));
 
     // 2. Editable click rail midpoint adds 3rd handle -> Escape mid-drag reverts handle count!

@@ -32,6 +32,7 @@ export interface ProbeElement {
   focused: boolean;
   outline: string;
   isPortal: boolean;
+  disabled: boolean;
   scrollTop: number;
 }
 
@@ -185,6 +186,11 @@ export function runProbe(): ProbePayload {
         const fs = parseFloat(cs.fontSize) || 14;
         const ariaLabel = el.getAttribute('aria-label') ?? '';
         const textVal = directText(el);
+        const disabled =
+          (el as HTMLButtonElement | HTMLInputElement).disabled === true ||
+          el.getAttribute('aria-disabled') === 'true' ||
+          el.hasAttribute('disabled') ||
+          Boolean(el.closest('[disabled], [aria-disabled="true"]'));
         const idx = counter++;
 
         elements.push({
@@ -222,6 +228,7 @@ export function runProbe(): ProbePayload {
           focused,
           outline: cs.outlineWidth !== '0px' && cs.outlineStyle !== 'none' ? `${cs.outlineWidth} ${cs.outlineStyle} ${cssColorToHex8(cs.outlineColor)}` : '',
           isPortal,
+          disabled,
           scrollTop: (el as HTMLElement).scrollTop || 0,
         });
       }

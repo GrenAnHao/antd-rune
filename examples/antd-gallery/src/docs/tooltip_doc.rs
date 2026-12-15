@@ -217,6 +217,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .border(1.0, theme.color_border_secondary)
                 .child(
                     row()
+                        .flex_wrap()
                         .gap(8.0)
                         .child(
                             Button::new(if st.force_loaded { "Reset Layout" } else { "Load Content (+48px)" })
@@ -238,12 +239,22 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         ),
                 )
                 .children(st.force_loaded.then(|| {
-                    el().h(48.0)
+                    el().key("tt-force-loaded")
+                        .w_full()
+                        .min_h(48.0)
                         .px(8.0)
+                        .py(6.0)
                         .center_y()
                         .radius(theme.border_radius_sm)
                         .fill(theme.info.bg)
-                        .child(text("Async content loaded — trigger shifted down!").font(theme.font_sm()).color(theme.info.text))
+                        .child(
+                            text("Async content loaded — trigger shifted down!")
+                                .grow(1.0)
+                                .min_w(0.0)
+                                .font(theme.font_sm())
+                                .color(theme.info.text)
+                                .wrap(),
+                        )
                 }))
                 .child(
                     Tooltip::new(

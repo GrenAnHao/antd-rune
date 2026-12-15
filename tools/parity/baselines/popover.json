@@ -1,17 +1,15 @@
 {
   "component": "popover",
-  "mapped_demos": 5,
-  "missing_demos": 2,
+  "mapped_demos": 7,
+  "missing_demos": 0,
   "passed_scenarios": 0,
-  "total_scenarios": 10,
-  "total_findings": 457,
+  "total_scenarios": 14,
+  "total_findings": 483,
   "findings_by_category": {
-    "missing-element": 15,
-    "extra-element": 101,
-    "interaction-broken": 1,
+    "missing-element": 18,
+    "extra-element": 122,
     "layout-major": 280,
-    "layout-minor": 56,
-    "color": 2,
-    "missing-demo": 2
+    "layout-minor": 60,
+    "color": 3
   }
 }

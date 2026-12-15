@@ -2,5 +2,5 @@ popover/basic:
   - name: hover_popover
     steps:
       - capture: before
-      - hover: { role: button, text: "Hover me" }
+      - hover: { web_selector: "#parity-root button", rune_key: "pop-doc-btn" }
       - capture: opened

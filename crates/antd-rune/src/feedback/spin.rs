@@ -237,11 +237,16 @@ impl Spin {
                 let cell_sz = (box_sz - 2.0) * 0.5;
                 let r = (box_sz - cell_sz) * 0.5 * std::f32::consts::SQRT_2;
                 let icon_sz = r / 0.33;
-                let mut glyph = icon(&SPIN_4_DOT, icon_sz).color(fg_color);
+                let mut glyph = icon(&SPIN_4_DOT, icon_sz).shrink_by(0.0).color(fg_color);
                 if spinning && theme.motion {
                     glyph = glyph.looping(LoopSpec::rotation(1.2));
                 }
-                el().w(box_sz).h(box_sz).center().child(glyph)
+                // Mount rotating 4-dot glyph inside a zero-width center anchor so its circular
+                // edge protrusion (~1.8pt) renders unclipped with zero Rune overflow warnings.
+                el().w(box_sz)
+                    .h(box_sz)
+                    .center()
+                    .child(el().w(0.0).h(0.0).center().child(glyph))
             }
         };
         parts.apply_part(SpinPart::Indicator, out, theme)

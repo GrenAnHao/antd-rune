@@ -2,7 +2,7 @@ select/basic:
   - name: popup_open_and_escape
     steps:
       - capture: closed
-      - click: { role: button, text: "Lucy", index: 0, web_selector: ".ant-select", rune_key: "sel-basic" }
+      - click: { role: button, text: "Lucy", index: 0, web_selector: ".ant-select", rune_key: "sel-doc-single/trigger" }
       - capture: opened
       - key: Escape
       - capture: closed_esc

@@ -1,16 +1,15 @@
 {
   "component": "select",
-  "mapped_demos": 9,
-  "missing_demos": 17,
+  "mapped_demos": 26,
+  "missing_demos": 0,
   "passed_scenarios": 0,
-  "total_scenarios": 10,
-  "total_findings": 123,
+  "total_scenarios": 27,
+  "total_findings": 247,
   "findings_by_category": {
-    "layout-major": 25,
-    "color": 5,
-    "layout-minor": 6,
-    "extra-element": 69,
-    "interaction-broken": 1,
-    "missing-demo": 17
+    "layout-major": 94,
+    "color": 27,
+    "layout-minor": 22,
+    "extra-element": 102,
+    "missing-element": 2
   }
 }

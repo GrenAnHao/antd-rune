@@ -34,8 +34,11 @@ fn build_handle_slot(
     let handle_circle = spec.parts.apply_part(SliderPart::Handle, handle_circle, theme);
 
     let mut slot = el().w(HANDLE_SZ).h(HANDLE_SZ).center();
+    let mut adornments = el().w(0.0).h(0.0).absolute(0.0, 0.0).inert();
+    let mut has_adornments = false;
     if !handle_disabled {
-        slot = slot.child(
+        has_adornments = true;
+        adornments = adornments.child(
             el().w(24.0)
                 .h(24.0)
                 .radius(12.0)
@@ -45,9 +48,8 @@ fn build_handle_slot(
                 .inert(),
         );
     }
-    slot = slot.child(handle_circle);
-
     if spec.tooltip_visible() && !handle_disabled {
+        has_adornments = true;
         let tip = theme.apply_shadow(
             el().min_w(28.0)
                 .px(7.0)
@@ -68,9 +70,13 @@ fn build_handle_slot(
         if spec.tooltip_mode == super::slider_types::TooltipMode::Hover {
             tip_wrap = tip_wrap.group_opacity(0.0, 1.0);
         }
-        slot = slot.child(tip_wrap);
+        adornments = adornments.child(tip_wrap);
     }
-    slot
+    if has_adornments {
+        // Zero-width anchor keeps decorative halo/tooltip out of HANDLE_SZ overflow checks.
+        slot = slot.child(adornments);
+    }
+    slot.child(handle_circle)
 }
 
 fn collect_dot_values(spec: &SliderRenderSpec) -> Vec<f32> {

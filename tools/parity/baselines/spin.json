@@ -1,15 +1,14 @@
 {
   "component": "spin",
-  "mapped_demos": 7,
-  "missing_demos": 1,
+  "mapped_demos": 8,
+  "missing_demos": 0,
   "passed_scenarios": 2,
-  "total_scenarios": 10,
-  "total_findings": 155,
+  "total_scenarios": 11,
+  "total_findings": 164,
   "findings_by_category": {
-    "missing-element": 84,
+    "missing-element": 85,
     "layout-major": 15,
-    "layout-minor": 34,
-    "extra-element": 21,
-    "missing-demo": 1
+    "layout-minor": 41,
+    "extra-element": 23
   }
 }

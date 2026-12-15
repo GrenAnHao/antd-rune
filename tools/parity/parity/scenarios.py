@@ -101,19 +101,31 @@ def build_auto_interaction_scenarios(
     rune_probe: dict[str, Any],
     max_controls: int = 2,
 ) -> list[Scenario]:
-    """Synthesizes shared hover + press + Tab focus checks for controls present on both sides."""
+    """Synthesizes shared hover + press + Tab focus checks for enabled controls present on both sides."""
+    disabled_pairs: set[tuple[str, str]] = set()
+    for probe in (web_probe, rune_probe):
+        for el in probe.get("elements", []):
+            if el.get("disabled"):
+                r = normalize_role(el.get("role"))
+                txt = (el.get("name") or el.get("text") or "").strip()
+                if r and txt:
+                    disabled_pairs.add((r, txt))
+
     web_controls: list[tuple[str, str]] = []
     for el in web_probe.get("elements", []):
+        if el.get("disabled"):
+            continue
         r = normalize_role(el.get("role"))
         txt = (el.get("name") or el.get("text") or "").strip()
         if r in INTERACTIVE_ROLES and txt and len(txt) <= 40:
             pair = (r, txt)
-            if pair not in web_controls:
+            if pair not in disabled_pairs and pair not in web_controls:
                 web_controls.append(pair)
 
     rune_pairs = {
         (normalize_role(el.get("role")), (el.get("name") or el.get("text") or "").strip())
         for el in rune_probe.get("elements", [])
+        if not el.get("disabled")
     }
     shared = [p for p in web_controls if p in rune_pairs][:max_controls]
 

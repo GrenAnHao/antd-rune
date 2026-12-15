@@ -82,11 +82,11 @@ fn task21_tooltip_shift_force_align_group_glide_disabled_and_parts() {
         let elems = h.elements();
         let tip = any_elem(&elems, "edge-tip/tip").expect("tooltip popup present");
         assert!(tip.rect[0] >= 0.0 && tip.rect[1] >= 0.0, "{pl:?}: clipped negative {:?}", tip.rect);
-        assert!(
-            tip.rect[0] + tip.rect[2] <= 320.5 && tip.rect[1] + tip.rect[3] <= 220.5,
-            "{pl:?}: escaped viewport {:?}",
-            tip.rect
-        );
+        assert!(tip.rect[0] + tip.rect[2] <= 320.5 && tip.rect[1] + tip.rect[3] <= 220.5, "{pl:?}: escaped viewport {:?}", tip.rect);
+        assert!(tip.rect[2] >= 150.0 && tip.rect[2] <= 250.5, "{pl:?}: bubble width collapse {:?}", tip.rect);
+        let tip_txt = elems.iter().find(|e| e.text.as_deref() == Some("Edge collision clamping tooltip text across viewport bounds")).expect("tooltip text element");
+        assert!(tip_txt.rect[2] <= tip.rect[2] - 15.0 + 0.5, "{pl:?}: wrapped text must fit inside bubble ({:?} vs {:?})", tip_txt.rect, tip.rect);
+        assert!(h.overflow_warnings().is_empty(), "{pl:?}: overflow: {:?}", h.overflow_warnings());
         assert!(any_elem(&elems, "dis-tip/tip").is_none(), "None title must suppress tooltip");
         h.assert_no_duplicate_keys();
     }

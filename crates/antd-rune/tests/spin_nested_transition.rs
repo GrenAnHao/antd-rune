@@ -289,6 +289,11 @@ fn spin_standalone_and_row_sizing() {
     );
     rt.frame(0.0);
 
+    assert!(
+        rt.overflow_warnings().is_empty(),
+        "Spin indicators must produce zero overflow warnings: {:?}",
+        rt.overflow_warnings()
+    );
     let r_on = rect_of(&rt, "sp-solo");
     assert!(r_on[2] > 0.0 && r_on[3] > 0.0, "spinning=true must occupy positive bounds");
     assert!(all_text(&rt).contains("Wait"));

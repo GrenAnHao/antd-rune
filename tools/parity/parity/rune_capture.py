@@ -132,6 +132,7 @@ def normalize_rune_tree(raw: dict[str, Any]) -> dict[str, Any]:
                 "focused": bool(el.get("focused", False)),
                 "outline": "",
                 "isPortal": is_portal,
+                "disabled": bool(el.get("disabled", False) or a11y.get("disabled", False)),
                 "a11yActions": a11y.get("actions") or [],
             }
         )
