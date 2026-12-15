@@ -169,16 +169,19 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
         .child(Progress::new(60.0).percent_position(ProgressPercentAlign::End, ProgressPercentType::Inner).build(cx))
         .child(Progress::new(45.0).percent_position(ProgressPercentAlign::Start, ProgressPercentType::Outer).stroke_linecap(ProgressLineCap::Square).build(cx));
 
+    let mut prog_demos = vec![
+        CodeBoxSpec::new("prog-line", "标准进度条与动态调节", "默认 8px 胶囊轨道，Active 态含 2.4s GPU 扫光动画，100% 自动切换绿色完成图标。", "Progress::new(50.0).status(ProgressStatus::Active).build(&theme)", d1),
+        CodeBoxSpec::new("prog-circle", "进度圈与小型进度条", "360° 圆角环形进度圈（含完成/异常居中图标）与 6px Small 紧凑线形条。", "Progress::new(75.0).progress_type(ProgressType::Circle).size(96.0).build(&theme)", d2),
+        CodeBoxSpec::new("prog-dashboard", "仪表盘与缺口方位", "交互式切换 gapDegree 与四方向 gapPlacement (bottom / top / start / end)。", "Progress::new(70.0).progress_type(ProgressType::Dashboard).gap_degree(75.0).gap_placement(ProgressGapPlacement::Bottom).build(&theme)", d3),
+        CodeBoxSpec::new("prog-gradient", "自定义渐变色进度条与环", "线形使用原生 GPU 线性渐变，环形/仪表盘采用 sRGB 空间多段插值无暗沉渐变。", "Progress::new(99.9).stroke_gradient(hex(0x108EE9), hex(0x87D068)).build(&theme)", d4),
+        CodeBoxSpec::new("prog-steps", "步骤条、步骤圈与分段进度", "支持 steps 离散砖块（含逐格独立配色）、圆形步骤环及 success_percent 双段叠层。", "Progress::new(60.0).steps(5).step_colors(vec![green, green, red]).build(&theme)\nProgress::new(60.0).success_percent(30.0).build(&theme)", d5),
+        CodeBoxSpec::new("prog-format", "自定义文字、边缘形状与数值位置", "支持 format_fn 自定义文案、Butt/Square 端点形状以及 Inner/Outer 数值位置。", "Progress::new(75.0).progress_type(ProgressType::Circle).format_fn(|p, _| format!(\"{p:.0} Days\")).build(&theme)", d6),
+    ];
+    prog_demos.extend(super::part6::progress_extra_boxes(s, cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("prog-line", "标准进度条与动态调节", "默认 8px 胶囊轨道，Active 态含 2.4s GPU 扫光动画，100% 自动切换绿色完成图标。", "Progress::new(50.0).status(ProgressStatus::Active).build(&theme)", d1),
-            CodeBoxSpec::new("prog-circle", "进度圈与小型进度条", "360° 圆角环形进度圈（含完成/异常居中图标）与 6px Small 紧凑线形条。", "Progress::new(75.0).progress_type(ProgressType::Circle).size(96.0).build(&theme)", d2),
-            CodeBoxSpec::new("prog-dashboard", "仪表盘与缺口方位", "交互式切换 gapDegree 与四方向 gapPlacement (bottom / top / start / end)。", "Progress::new(70.0).progress_type(ProgressType::Dashboard).gap_degree(75.0).gap_placement(ProgressGapPlacement::Bottom).build(&theme)", d3),
-            CodeBoxSpec::new("prog-gradient", "自定义渐变色进度条与环", "线形使用原生 GPU 线性渐变，环形/仪表盘采用 sRGB 空间多段插值无暗沉渐变。", "Progress::new(99.9).stroke_gradient(hex(0x108EE9), hex(0x87D068)).build(&theme)", d4),
-            CodeBoxSpec::new("prog-steps", "步骤条、步骤圈与分段进度", "支持 steps 离散砖块（含逐格独立配色）、圆形步骤环及 success_percent 双段叠层。", "Progress::new(60.0).steps(5).step_colors(vec![green, green, red]).build(&theme)\nProgress::new(60.0).success_percent(30.0).build(&theme)", d5),
-            CodeBoxSpec::new("prog-format", "自定义文字、边缘形状与数值位置", "支持 format_fn 自定义文案、Butt/Square 端点形状以及 Inner/Outer 数值位置。", "Progress::new(75.0).progress_type(ProgressType::Circle).format_fn(|p, _| format!(\"{p:.0} Days\")).build(&theme)", d6),
-        ],
+        prog_demos,
         vec![
             ApiRow::new("progress_type", "进度形态", "ProgressType (Line | Circle | Dashboard)", "Line"),
             ApiRow::new("status", "状态色、Active 扫光与完成/错误图标", "ProgressStatus (Normal | Success | Exception | Active)", "Normal"),
@@ -262,12 +265,13 @@ pub(super) fn doc_result(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> 
         .extra(Button::new("Next").key("res-custom-next").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "进入下一步流程", tx)).build(cx))
         .build(cx);
 
+    let mut res_demos = super::part6::result_preset_boxes(cx);
+    res_demos.push(CodeBoxSpec::new("res-basic", "多状态结果页交互切换与错误明细", "内置 72px 官方实心状态图标与 403/404/500 多色矢量插画，切换 Error 态展示官方底部错误明细卡片。", "ResultView::new(ResultStatus::NotFound404, \"404\")\n    .sub_title(\"Sorry, the page you visited does not exist.\")\n    .extra(Button::new(\"Back Home\").primary().build(&theme))\n    .build(&theme)", d1));
+    res_demos.push(CodeBoxSpec::new("res-custom", "自定义 Icon 结果页", "通过 .icon(El) 覆盖默认状态图形，展示自定义 Smile 图标与操作按钮。", "ResultView::new(ResultStatus::Info, \"Great!\")\n    .icon(AntIcon::new(&icons::SMILE).size(72.0).color(theme.primary.base).build(&theme))\n    .build(&theme)", d2));
+
     render_doc_page(
         meta, s, cx, false,
-        vec![
-            CodeBoxSpec::new("res-basic", "多状态结果页与 403/404/500 插画", "内置 72px 官方实心状态图标与 403/404/500 多色矢量插画，切换 Error 态展示官方底部错误明细卡片。", "ResultView::new(ResultStatus::NotFound404, \"404\")\n    .sub_title(\"Sorry, the page you visited does not exist.\")\n    .extra(Button::new(\"Back Home\").primary().build(&theme))\n    .build(&theme)", d1),
-            CodeBoxSpec::new("res-custom", "自定义 Icon 结果页", "通过 .icon(El) 覆盖默认状态图形，展示自定义 Smile 图标与操作按钮。", "ResultView::new(ResultStatus::Info, \"Great!\")\n    .icon(AntIcon::new(&icons::SMILE).size(72.0).color(theme.primary.base).build(&theme))\n    .build(&theme)", d2),
-        ],
+        res_demos,
         vec![
             ApiRow::new("status", "结果语义或 HTTP 异常状态码", "ResultStatus (Success | Info | Warning | Error | 403 | 404 | 500)", "Info"),
             ApiRow::new("title / sub_title", "24px 主标题与 14px 次级说明（支持拖选）", "String / Option<String>", "-"),
@@ -387,13 +391,16 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
                 ),
         );
 
+    let mut skel_demos = super::part6::skeleton_extra_boxes(cx);
+    skel_demos.extend([
+        CodeBoxSpec::new("skel-complex", "复杂组合、动画与圆角段落", "支持 avatar 头像占位、4 行段落条、active 1.4s GPU 扫光与 round 胶囊圆角。", "Skeleton::new().active(true).round(true).avatar(true).rows(4).build(&theme)", d1),
+        CodeBoxSpec::new("skel-sub", "包含子组件切换", "loading(true) 渲染占位骨架，关闭开关后无缝切换为真实正文。", "Skeleton::new().loading(s.loading).avatar(true).rows(3).child(article).build(&theme)", d2),
+        CodeBoxSpec::new("skel-element", "按钮 / 头像 / 输入框 / 图像 / 自定义节点", "独立原子骨架组件 SkeletonButton / SkeletonAvatar / SkeletonInput / SkeletonImage / SkeletonNode，实时调节尺寸与形状。", "SkeletonButton::new().active(true).shape(SkeletonShape::Round).build(&theme)\nSkeletonInput::new().active(true).build(&theme)\nSkeletonImage::new().active(true).build(&theme)", d3),
+    ]);
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("skel-complex", "复杂组合、动画与圆角段落", "支持 avatar 头像占位、4 行段落条、active 1.4s GPU 扫光与 round 胶囊圆角。", "Skeleton::new().active(true).round(true).avatar(true).rows(4).build(&theme)", d1),
-            CodeBoxSpec::new("skel-sub", "包含子组件切换", "loading(true) 渲染占位骨架，关闭开关后无缝切换为真实正文。", "Skeleton::new().loading(s.loading).avatar(true).rows(3).child(article).build(&theme)", d2),
-            CodeBoxSpec::new("skel-element", "按钮 / 头像 / 输入框 / 图像 / 自定义节点", "独立原子骨架组件 SkeletonButton / SkeletonAvatar / SkeletonInput / SkeletonImage / SkeletonNode，实时调节尺寸与形状。", "SkeletonButton::new().active(true).shape(SkeletonShape::Round).build(&theme)\nSkeletonInput::new().active(true).build(&theme)\nSkeletonImage::new().active(true).build(&theme)", d3),
-        ],
+        skel_demos,
         vec![
             ApiRow::new("loading / active / round", "显示骨架态 / 1.4s 扫光动画 / 胶囊圆角", "bool", "true / true / false"),
             ApiRow::new("avatar / title / rows", "头像占位 / 标题条 / 段落行数", "bool / bool / usize", "false / true / 3"),

@@ -4,28 +4,40 @@ pub mod alert;
 pub(crate) mod circular_arc;
 pub mod drawer;
 pub mod indicators;
+pub mod message;
 pub mod modal;
+pub mod modal_queue;
 pub mod notices;
+pub mod notification;
 pub mod overlays;
 pub mod popconfirm;
 pub mod progress;
 pub mod result;
 pub mod skeleton;
+pub mod spin;
 pub mod spin_watermark;
+pub mod watermark;
 
-pub use alert::{Alert, AlertType, AlertVariant};
-pub use drawer::{Drawer, DrawerClosePlacement, DrawerPlacement, DrawerSize};
-pub use modal::{Modal, ModalConfirmKind, modal_with_typed_dismiss};
-pub use notices::{
-    MessageEntry, MessageState, NoticeKind, NotificationEntry, NotificationPlacement, NotificationState,
+pub use alert::{Alert, AlertErrorBoundary, AlertPart, AlertType, AlertVariant};
+pub use drawer::{Drawer, DrawerClosePlacement, DrawerPart, DrawerPlacement, DrawerSize};
+pub use message::{
+    MessageEntry, MessagePart, MessageStackConfig, MessageState, MessageStyle, NoticeKind,
 };
-pub use popconfirm::Popconfirm;
+pub use modal::{Modal, ModalConfirmKind, ModalMaskStyle, ModalPart, modal_with_typed_dismiss};
+pub use modal_queue::{ModalConfirmInstance, ModalConfirmQueue};
+pub use notification::{
+    NotificationEntry, NotificationPart, NotificationPlacement, NotificationSpec,
+    NotificationStackConfig, NotificationState,
+};
+pub use popconfirm::{Popconfirm, PopconfirmPart};
 pub use progress::{
-    Progress, ProgressGapPlacement, ProgressLineCap, ProgressPercentAlign, ProgressPercentType,
-    ProgressStatus, ProgressType,
+    Progress, ProgressGapPlacement, ProgressLineCap, ProgressPart, ProgressPercentAlign,
+    ProgressPercentType, ProgressStatus, ProgressType,
 };
-pub use result::{ResultStatus, ResultView};
+pub use result::{ResultPart, ResultStatus, ResultView};
 pub use skeleton::{
-    Skeleton, SkeletonAvatar, SkeletonButton, SkeletonImage, SkeletonInput, SkeletonNode, SkeletonShape,
+    Skeleton, SkeletonAvatar, SkeletonButton, SkeletonImage, SkeletonInput, SkeletonNode,
+    SkeletonPart, SkeletonShape,
 };
-pub use spin_watermark::{Spin, Watermark};
+pub use spin::{Spin, SpinPart};
+pub use watermark::{Watermark, WatermarkPart, WatermarkSpec};

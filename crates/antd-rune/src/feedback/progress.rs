@@ -9,7 +9,20 @@ use rune::{Color, Easing, El, LoopSpec, col, el, row, text};
 use super::circular_arc::{ArcCap, CircularArcSpec, build_circular_arc};
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
+use crate::theme::AntTheme;
 use crate::types::ComponentSize;
+
+/// Semantic sub-parts of [`Progress`] customizable via [`PartModifiers<ProgressPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ProgressPart {
+    Root,
+    Rail,
+    Fill,
+    SuccessFill,
+    Steps,
+    Info,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ProgressType {
@@ -84,12 +97,14 @@ pub struct Progress {
     status: ProgressStatus,
     small: bool,
     stroke_width: Option<f32>,
+    line_width: Option<f32>,
     size: f32,
     gap_degree: f32,
     gap_placement: ProgressGapPlacement,
     linecap: ProgressLineCap,
     steps: Option<usize>,
     step_colors: Option<Vec<Color>>,
+    segments: Vec<(f32, Color)>,
     show_info: bool,
     stroke_color: Option<Color>,
     stroke_gradient: Option<Vec<(f32, Color)>>,
@@ -97,6 +112,7 @@ pub struct Progress {
     percent_align: ProgressPercentAlign,
     percent_type: ProgressPercentType,
     formatter: Option<Rc<dyn Fn(f32, Option<f32>) -> String>>,
+    parts: PartModifiers<ProgressPart>,
 }
 
 impl Progress {
@@ -115,12 +131,14 @@ impl Progress {
             },
             small: false,
             stroke_width: None,
+            line_width: None,
             size: 120.0,
             gap_degree: 75.0,
             gap_placement: ProgressGapPlacement::Bottom,
             linecap: ProgressLineCap::Round,
             steps: None,
             step_colors: None,
+            segments: Vec::new(),
             show_info: true,
             stroke_color: None,
             stroke_gradient: None,
@@ -128,6 +146,7 @@ impl Progress {
             percent_align: ProgressPercentAlign::End,
             percent_type: ProgressPercentType::Outer,
             formatter: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -140,12 +159,20 @@ impl Progress {
         self
     }
     pub fn stroke_width(mut self, w: f32) -> Self { self.stroke_width = Some(w.max(2.0)); self }
+    /// Explicit `[width, stroke_height]` dimensions for horizontal line progress (`progress/demo/size.tsx`).
+    pub fn line_size(mut self, width: f32, height: f32) -> Self {
+        self.line_width = Some(width.max(40.0));
+        self.stroke_width = Some(height.max(2.0));
+        self
+    }
     pub fn size(mut self, sz: f32) -> Self { self.size = sz.max(20.0); self }
     pub fn gap_degree(mut self, deg: f32) -> Self { self.gap_degree = deg.clamp(0.0, 295.0); self }
     pub fn gap_placement(mut self, place: ProgressGapPlacement) -> Self { self.gap_placement = place; self }
     pub fn stroke_linecap(mut self, cap: ProgressLineCap) -> Self { self.linecap = cap; self }
     pub fn steps(mut self, steps: usize) -> Self { self.steps = Some(steps.clamp(2, 24)); self }
     pub fn step_colors(mut self, colors: Vec<Color>) -> Self { self.step_colors = Some(colors); self }
+    /// Multi-color segment pairs `(percent_0_to_100, Color)` layered across the progress bar.
+    pub fn segments(mut self, segments: Vec<(f32, Color)>) -> Self { self.segments = segments; self }
     pub fn show_info(mut self, show: bool) -> Self { self.show_info = show; self }
     pub fn stroke_color(mut self, c: Color) -> Self { self.stroke_color = Some(c); self }
     pub fn stroke_gradient(mut self, from: Color, to: Color) -> Self {
@@ -165,6 +192,18 @@ impl Progress {
     pub fn percent_position(mut self, align: ProgressPercentAlign, kind: ProgressPercentType) -> Self {
         self.percent_align = align;
         self.percent_type = kind;
+        self
+    }
+    /// Alias for [`Self::percent_position`].
+    pub fn info_position(self, align: ProgressPercentAlign, kind: ProgressPercentType) -> Self {
+        self.percent_position(align, kind)
+    }
+    pub fn parts(mut self, parts: PartModifiers<ProgressPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+    pub fn map_part(mut self, part: ProgressPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts = self.parts.map_part(part, f);
         self
     }
     pub fn format(mut self, text_str: impl Into<String>) -> Self {
@@ -225,6 +264,10 @@ impl Progress {
 
         let track = if let Some(n_steps) = self.steps {
             let filled = ((frac * n_steps as f32).round() as usize).min(n_steps);
+            let step_r = match self.linecap {
+                ProgressLineCap::Round => (h * 0.4).min(3.0),
+                ProgressLineCap::Butt | ProgressLineCap::Square => 0.0,
+            };
             let mut bricks = row().grow(1.0).min_w(0.0).gap(2.0);
             for i in 0..n_steps {
                 let c = if i < filled {
@@ -235,9 +278,9 @@ impl Progress {
                 } else {
                     trail_c
                 };
-                bricks = bricks.child(el().grow(1.0).min_w(2.0).h(h).radius(1.0).fill(c));
+                bricks = bricks.child(el().grow(1.0).min_w(2.0).h(h).radius(step_r).fill(c));
             }
-            bricks
+            self.parts.apply_part(ProgressPart::Steps, bricks, theme)
         } else {
             let mut fill_bar = el().w_frac(frac).h(h).radius(r).clip_soft(0.0);
             if let Some(ref stops) = self.stroke_gradient {
@@ -274,6 +317,7 @@ impl Progress {
                     inner_row.child(text(label_str.clone()).font(theme.font_sm()).color(theme.color_text_light_solid)),
                 );
             }
+            let fill_bar = self.parts.apply_part(ProgressPart::Fill, fill_bar, theme);
 
             let mut rail = el()
                 .grow(1.0)
@@ -284,27 +328,51 @@ impl Progress {
                 .clip_soft(0.0)
                 .child(fill_bar);
 
+            if !self.segments.is_empty() {
+                for &(seg_pct, seg_color) in self.segments.iter().rev() {
+                    let sf = (seg_pct / 100.0).clamp(0.0, 1.0);
+                    if sf > 0.0 {
+                        rail = rail.child(
+                            el().pin(Some(0.0), Some(0.0), None, Some(0.0))
+                                .w_frac(sf)
+                                .h(h)
+                                .radius(r)
+                                .fill(seg_color),
+                        );
+                    }
+                }
+            }
             if let Some(sp) = self.success_percent {
                 let sf = (sp / 100.0).clamp(0.0, 1.0);
                 if sf > 0.0 {
-                    rail = rail.child(
+                    let succ_bar = self.parts.apply_part(
+                        ProgressPart::SuccessFill,
                         el().pin(Some(0.0), Some(0.0), None, Some(0.0))
                             .w_frac(sf)
                             .h(h)
                             .radius(r)
                             .fill(success_c),
+                        theme,
                     );
+                    rail = rail.child(succ_bar);
                 }
             }
-            rail
+            self.parts.apply_part(ProgressPart::Rail, rail, theme)
         };
 
-        if !self.show_info || is_inner {
-            let mut out = row().role("progressbar").w_full().center_y().child(track);
+        let wrap_root = |mut out: El| {
+            if let Some(lw) = self.line_width {
+                out = out.w(lw);
+            }
             if let Some(key) = self.key {
                 out = out.key(key);
             }
-            return out;
+            let r = self.parts.apply_part(ProgressPart::Root, out, theme);
+            self.parts.apply_root(r, theme)
+        };
+
+        if !self.show_info || is_inner {
+            return wrap_root(row().role("progressbar").w_full().center_y().child(track));
         }
 
         let ic_sz = if self.small { 12.0 } else { 14.0 };
@@ -327,8 +395,9 @@ impl Progress {
                     .color(theme.color_text),
             }
         };
+        let info = self.parts.apply_part(ProgressPart::Info, info, theme);
 
-        let mut out = match self.percent_align {
+        let out = match self.percent_align {
             ProgressPercentAlign::Start => row().role("progressbar").w_full().center_y().gap(8.0).child(info).child(track),
             ProgressPercentAlign::Center => col()
                 .role("progressbar")
@@ -339,10 +408,7 @@ impl Progress {
                 .child(info),
             ProgressPercentAlign::End => row().role("progressbar").w_full().center_y().gap(8.0).child(track).child(info),
         };
-        if let Some(key) = self.key {
-            out = out.key(key);
-        }
-        out
+        wrap_root(out)
     }
 
     fn build_circular(

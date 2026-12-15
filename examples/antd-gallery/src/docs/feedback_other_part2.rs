@@ -185,14 +185,17 @@ pub(super) fn doc_modal(
         .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_width_open = false))
         .build(cx);
 
+    let mut mod_demos = vec![
+        CodeBoxSpec::new("modal-basic", "基本对话框与危险确认", "标准 520px 模态对话框与 416px Modal::confirm 危险删除确认框。", "Modal::new(\"basic\", s.open, \"Basic Modal\", body)\n    .focus_return(\"mod-doc-open\")\n    .on_cancel(...).on_ok(...)\n    .build(&theme, &mut layer);", d1),
+        CodeBoxSpec::new("modal-methods", "确认对话框与语义静态方法", "416px 紧凑布局，内置 22px 语义状态图标（Confirm / Info / Success / Warning / Error）。", "Modal::method(ModalConfirmKind::Success, \"m\", open, \"Success\", body).build(&theme, &mut layer);", d2),
+        CodeBoxSpec::new("modal-async", "异步关闭与 Skeleton 加载态", "confirm_loading 触发确认按钮旋转态；v5.18 loading(true) 自动在内容区展示骨架屏。", "Modal::new(\"m\", open, \"Title\", body).confirm_loading(loading).build(&theme, &mut layer);", d3),
+        CodeBoxSpec::new("modal-pos-width", "自定义位置、页脚与宽度", "支持 top(20.0) 距顶偏移、centered(true) 垂直居中、custom footer 与 width(860.0) 宽幅窗口。", "Modal::new(\"m\", open, \"Centered\", body).centered(true).width(860.0).build(&theme, &mut layer);", d4),
+    ];
+    mod_demos.extend(super::part5::modal_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("modal-basic", "基本对话框与危险确认", "标准 520px 模态对话框与 416px Modal::confirm 危险删除确认框。", "Modal::new(\"basic\", s.open, \"Basic Modal\", body)\n    .focus_return(\"mod-doc-open\")\n    .on_cancel(...).on_ok(...)\n    .build(&theme, &mut layer);", d1),
-            CodeBoxSpec::new("modal-methods", "确认对话框与语义静态方法", "416px 紧凑布局，内置 22px 语义状态图标（Confirm / Info / Success / Warning / Error）。", "Modal::method(ModalConfirmKind::Success, \"m\", open, \"Success\", body).build(&theme, &mut layer);", d2),
-            CodeBoxSpec::new("modal-async", "异步关闭与 Skeleton 加载态", "confirm_loading 触发确认按钮旋转态；v5.18 loading(true) 自动在内容区展示骨架屏。", "Modal::new(\"m\", open, \"Title\", body).confirm_loading(loading).build(&theme, &mut layer);", d3),
-            CodeBoxSpec::new("modal-pos-width", "自定义位置、页脚与宽度", "支持 top(20.0) 距顶偏移、centered(true) 垂直居中、custom footer 与 width(860.0) 宽幅窗口。", "Modal::new(\"m\", open, \"Centered\", body).centered(true).width(860.0).build(&theme, &mut layer);", d4),
-        ],
+        mod_demos,
         vec![
             ApiRow::new("width / centered / top", "像素宽度 / 垂直居中 / 距顶部偏移", "f32 / bool / f32", "520.0 / false / 100.0"),
             ApiRow::new("Modal::confirm / method", "416px 紧凑确认与语义弹窗预设", "ModalConfirmKind", "-"),
@@ -273,13 +276,16 @@ pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, cx: &UiCt
         )
         .child(Button::new("Destroy All").key("ntf-clear-btn").danger(true).on_press(|st: &mut GalleryState| st.feedback.notification.destroy_all()).build(cx));
 
+    let mut ntf_demos = vec![
+        CodeBoxSpec::new("ntf-basic", "带有图标的通知提醒框", "宽度 384px、内边距 20px 24px、24px 状态图标，支持文字拖选与 4.5s 自动关闭。", "st.feedback.notification.open_timed(NoticeKind::Success, \"发布成功\", \"集群灰度节点已全部就绪。\", tx);", d1),
+        CodeBoxSpec::new("ntf-placement", "六方位弹出位置 (Placement)", "支持 top / topLeft / topRight / bottom / bottomLeft / bottomRight 六个独立停靠方位与对应方向滑入过渡。", "st.feedback.notification.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, \"Title\", \"Desc\", 4.5, tx);", d2),
+        CodeBoxSpec::new("ntf-progress", "进度条、常驻通知与原地更新", "支持 showProgress 自动关闭倒计时条、duration = 0 常驻通知、open_or_update 按 key 原地更新。", "st.feedback.notification.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, \"Title\", \"Desc\", 4.5, tx);", d3).ribbon("5.18.0"),
+    ];
+    ntf_demos.extend(super::part5::notification_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("ntf-basic", "带有图标的通知提醒框", "宽度 384px、内边距 20px 24px、24px 状态图标，支持文字拖选与 4.5s 自动关闭。", "st.feedback.notification.open_timed(NoticeKind::Success, \"发布成功\", \"集群灰度节点已全部就绪。\", tx);", d1),
-            CodeBoxSpec::new("ntf-placement", "六方位弹出位置 (Placement)", "支持 top / topLeft / topRight / bottom / bottomLeft / bottomRight 六个独立停靠方位与对应方向滑入过渡。", "st.feedback.notification.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, \"Title\", \"Desc\", 4.5, tx);", d2),
-            CodeBoxSpec::new("ntf-progress", "进度条、常驻通知与原地更新", "支持 showProgress 自动关闭倒计时条、duration = 0 常驻通知、open_or_update 按 key 原地更新。", "st.feedback.notification.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, \"Title\", \"Desc\", 4.5, tx);", d3).ribbon("5.18.0"),
-        ],
+        ntf_demos,
         vec![
             ApiRow::new("open_timed / open_placed", "弹出定时通知（可指定 6 方位与延时）", "(NoticeKind, NotificationPlacement, title, desc, f64, &mut Tx)", "TopRight / 4.5s"),
             ApiRow::new("open_with_progress", "弹出带底部倒计时进度条的通知卡片", "(NoticeKind, NotificationPlacement, title, desc, f64, &mut Tx)", "-"),
@@ -453,14 +459,17 @@ pub(super) fn doc_popconfirm(
                 .child(row().gap(6.0).center_y().child(Switch::new("popc-sw-dir", cond_direct).label("Direct Execute (跳过确认)").on_change(|st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| d.popc_cond_direct = !d.popc_cond_direct)).build(cx)).child(text("Direct Execute").font(theme.font_sm()).color(theme.color_text_secondary))),
         );
 
+    let mut popc_demos = vec![
+        CodeBoxSpec::new("popc-basic", "基本气泡确认框", "触发器使用 .w_fit() 紧贴按钮，配合 .anchored_fit 零偏移锚定、8×8 菱形箭头、Escape 与 focus_return 归还焦点。", "Popconfirm::new(\"popc\", s.open, \"Delete the task?\", trigger)\n    .description(\"Are you sure to delete this task?\")\n    .on_confirm(...).on_cancel(...)\n    .build(&theme, &mut layer)", d1),
+        CodeBoxSpec::new("popc-placements", "十二方位与箭头自动对齐", "覆盖 Top/Bottom/Left/Right 及 8 个斜角方位，箭头严格对齐触发器边缘。", "Popconfirm::new(\"p\", open, \"Title\", btn).placement(Placement::TopLeft).build(&theme, &mut layer)", d2),
+        CodeBoxSpec::new("popc-icon", "自定义图标、okDanger 与非受控模式", "支持 icon(El) 替换警告图标、ok_danger(true) 红色主按钮，以及 Popconfirm::uncontrolled 零状态开箱即用。", "Popconfirm::uncontrolled(\"p\", \"Title\", btn)\n    .icon(AntIcon::new(&icons::QUESTION_CIRCLE).color(theme.error.base).build(&theme))\n    .ok_danger(true).build(&theme, &mut layer)", d3),
+        CodeBoxSpec::new("popc-cond", "条件触发、禁用与异步加载", "disabled(true) 阻止弹出；ok_loading(true) 展示确认按钮加载态。", "Popconfirm::new(\"p\", open, \"Title\", btn).disabled(dis).ok_loading(loading).build(&theme, &mut layer)", d4),
+    ];
+    popc_demos.extend(super::part6::popconfirm_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("popc-basic", "基本气泡确认框", "触发器使用 .w_fit() 紧贴按钮，配合 .anchored_fit 零偏移锚定、8×8 菱形箭头、Escape 与 focus_return 归还焦点。", "Popconfirm::new(\"popc\", s.open, \"Delete the task?\", trigger)\n    .description(\"Are you sure to delete this task?\")\n    .on_confirm(...).on_cancel(...)\n    .build(&theme, &mut layer)", d1),
-            CodeBoxSpec::new("popc-placements", "十二方位与箭头自动对齐", "覆盖 Top/Bottom/Left/Right 及 8 个斜角方位，箭头严格对齐触发器边缘。", "Popconfirm::new(\"p\", open, \"Title\", btn).placement(Placement::TopLeft).build(&theme, &mut layer)", d2),
-            CodeBoxSpec::new("popc-icon", "自定义图标、okDanger 与非受控模式", "支持 icon(El) 替换警告图标、ok_danger(true) 红色主按钮，以及 Popconfirm::uncontrolled 零状态开箱即用。", "Popconfirm::uncontrolled(\"p\", \"Title\", btn)\n    .icon(AntIcon::new(&icons::QUESTION_CIRCLE).color(theme.error.base).build(&theme))\n    .ok_danger(true).build(&theme, &mut layer)", d3),
-            CodeBoxSpec::new("popc-cond", "条件触发、禁用与异步加载", "disabled(true) 阻止弹出；ok_loading(true) 展示确认按钮加载态。", "Popconfirm::new(\"p\", open, \"Title\", btn).disabled(dis).ok_loading(loading).build(&theme, &mut layer)", d4),
-        ],
+        popc_demos,
         vec![
             ApiRow::new("placement", "12 个气泡锚定方位（自动拟合视口）", "Placement", "Top"),
             ApiRow::new("description / icon", "补充说明文案 / 自定义左侧图标", "Option<String> / Option<El>", "None / Warning"),
