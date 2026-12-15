@@ -10,6 +10,7 @@ pub mod general;
 pub mod host;
 pub mod icons;
 pub mod layout;
+pub mod locale;
 pub mod motion;
 pub mod navigation;
 pub mod other;
@@ -30,6 +31,7 @@ pub use host::{
 };
 pub use icons::AntIcon;
 pub use layout::*;
+pub use locale::{AntLocale, CustomLocale, LocaleExtensions};
 pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
 pub use navigation::*;
 pub use other::*;
@@ -57,6 +59,7 @@ pub mod prelude {
     };
     pub use crate::icons::{self, AntIcon};
     pub use crate::layout::*;
+    pub use crate::locale::{AntLocale, CustomLocale, LocaleExtensions};
     pub use crate::motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
     pub use crate::navigation::*;
     pub use crate::other::*;
