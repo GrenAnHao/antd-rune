@@ -1,0 +1,13 @@
+avatar/dynamic:
+  - name: change_user_and_gap
+    steps:
+      - capture: initial
+      - click: { text: "ChangeUser", rune_key: "av-doc-chg-user" }
+      - capture: next_user
+
+avatar/max-count:
+  - name: hover_overflow_counter
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-avatar", index: 2, rune_key: "av-doc-grp-max" }
+      - capture: hovered

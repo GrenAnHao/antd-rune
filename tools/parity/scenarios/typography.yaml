@@ -1,0 +1,13 @@
+typography/editable:
+  - name: inspect_editable_text
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-typography-edit", index: 0, rune_key: "typo-doc-edit-1" }
+      - capture: hover_edit
+
+typography/ellipsis-controlled:
+  - name: toggle_ellipsis_expanded
+    steps:
+      - capture: collapsed
+      - click: { web_selector: ".ant-switch", index: 0, rune_key: "typo-doc-ctrl-sw" }
+      - capture: expanded

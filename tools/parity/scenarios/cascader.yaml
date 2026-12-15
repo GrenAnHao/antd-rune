@@ -1,0 +1,35 @@
+cascader/basic:
+  - name: open_and_escape
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-cascader", rune_key: "cas-doc-main/trigger" }
+      - capture: { name: open_menu, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed
+
+cascader/change-on-select:
+  - name: open_menu
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-cascader", rune_key: "cas-doc-cos/trigger" }
+      - capture: dropdown_open
+      - click: "Zhejiang"
+      - capture: intermediate_selected
+
+cascader/search:
+  - name: search_and_escape
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-cascader input, .ant-cascader", rune_key: "cas-doc-search/trigger" }, text: "xi" }
+      - capture: filtered_results
+      - key: Escape
+      - capture: closed
+
+cascader/multiple:
+  - name: open_multiple_panel
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-cascader", rune_key: "cas-doc-multi/trigger" }
+      - capture: open
+      - key: Escape
+      - capture: closed

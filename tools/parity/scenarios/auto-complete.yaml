@@ -1,0 +1,26 @@
+auto-complete/basic:
+  - name: type_suggestions_and_escape
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-select input", index: 0, rune_key: "ac-basic-unc" }, text: "ant" }
+      - capture: { name: suggestions_open, at_ms: [0, 80, 180] }
+      - key: Escape
+      - capture: closed
+
+auto-complete/options:
+  - name: type_email_options
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-select input", index: 0, rune_key: "ac-opt-email" }, text: "test" }
+      - capture: options_open
+      - key: Escape
+      - capture: closed
+
+auto-complete/allowClear:
+  - name: type_clearable
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-select input", index: 1, rune_key: "ac-custom-clear" }, text: "rune" }
+      - capture: with_text
+      - key: Escape
+      - capture: settled

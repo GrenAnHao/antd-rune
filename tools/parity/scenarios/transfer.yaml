@@ -1,0 +1,13 @@
+transfer/basic:
+  - name: select_source_item
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-transfer-list-content-item", index: 0, text: "Content 1" }
+      - capture: item_checked
+
+transfer/search:
+  - name: filter_transfer_panel
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-transfer-list-search input", index: 0, rune_key: "tr-doc-search" }, text: "1" }
+      - capture: searched

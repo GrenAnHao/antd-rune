@@ -1,0 +1,13 @@
+skeleton/children:
+  - name: toggle_loading
+    steps:
+      - capture: loaded_or_loading
+      - click: { web_selector: "button, .ant-switch", index: 0, rune_key: "skel-doc-sw" }
+      - capture: toggled
+
+skeleton/list:
+  - name: toggle_list_skeleton
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-switch", index: 0, rune_key: "skel-list-sw" }
+      - capture: toggled

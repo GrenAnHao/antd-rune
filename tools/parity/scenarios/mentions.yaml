@@ -1,0 +1,17 @@
+mentions/basic:
+  - name: trigger_mention_and_escape
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-mentions textarea", rune_key: "men-doc-main" }, text: " @" }
+      - capture: popup_open
+      - key: Escape
+      - capture: popup_closed
+
+mentions/async:
+  - name: focus_async_mentions
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-mentions textarea", rune_key: "men-doc-async" }, text: "@yes" }
+      - capture: async_search
+      - key: Escape
+      - capture: closed

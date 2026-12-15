@@ -1,0 +1,20 @@
+message/info:
+  - name: trigger_toast
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "msg-btn-ok" }
+      - capture: { name: visible, at_ms: [0, 80, 180] }
+
+message/duration:
+  - name: custom_duration_toast
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "msg-btn-10s" }
+      - capture: visible
+
+message/thenable:
+  - name: updatable_message
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "msg-then-btn" }
+      - capture: triggered

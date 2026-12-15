@@ -1067,7 +1067,7 @@
 
 [watermark]
 "basic" = "wm-basic"
-"multi-line" = { missing = true }
-"image" = { missing = true }
+"multi-line" = "wm-multi-line"
+"image" = "wm-image"
 "custom" = "wm-custom"
-"portal" = { missing = true }
+"portal" = "wm-portal"

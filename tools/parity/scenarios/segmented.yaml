@@ -1,0 +1,15 @@
+segmented/basic:
+  - name: slide_thumb_between_options
+    steps:
+      - capture: initial_daily
+      - click: "Weekly"
+      - capture: { name: slide_to_weekly, at_ms: [0, 60, 140, 220] }
+      - click: "Monthly"
+      - capture: settled_monthly
+
+segmented/dynamic:
+  - name: load_more_options
+    steps:
+      - capture: initial
+      - click: { text: "Load more options", rune_key: "seg-doc-dyn-load" }
+      - capture: loaded

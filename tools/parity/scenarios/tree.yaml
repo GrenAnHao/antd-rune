@@ -1,0 +1,20 @@
+tree/basic:
+  - name: select_and_toggle_node
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-tree-node-content-wrapper", text: "parent 1-0" }
+      - capture: selected
+
+tree/basic-controlled:
+  - name: toggle_controlled_checkbox
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-tree-checkbox", index: 0, rune_key: "tree-doc-ctrl/chk-0-0" }
+      - capture: checked
+
+tree/search:
+  - name: filter_tree_nodes
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-input-search input, input", index: 0, rune_key: "tree-doc-search-in" }, text: "0-0" }
+      - capture: filtered

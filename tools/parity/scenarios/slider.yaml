@@ -1,0 +1,28 @@
+slider/basic:
+  - name: drag_and_escape_rollback
+    steps:
+      - capture: initial
+      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single" }, dx: 80, dy: 0, dur_ms: 200 }
+      - capture: dragged
+      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single" }, dx: 90, dy: 0, dur_ms: 200, cancel_escape: true }
+      - capture: cancelled_rollback
+  - name: toggle_disabled
+    steps:
+      - capture: enabled
+      - click: { web_selector: ".ant-switch", rune_key: "sld-doc-dis-sw" }
+      - capture: disabled
+
+slider/reverse:
+  - name: toggle_reverse
+    steps:
+      - capture: initial_reversed
+      - click: { web_selector: ".ant-switch", rune_key: "sld-doc-rev-sw" }
+      - capture: forward
+
+slider/input-number:
+  - name: focus_and_sync
+    steps:
+      - capture: initial
+      - type: { target: { web_selector: ".ant-input-number-input", index: 0, rune_key: "sld-doc-int-num" }, text: "12" }
+      - key: Enter
+      - capture: synced

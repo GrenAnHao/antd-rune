@@ -1,0 +1,26 @@
+date-picker/basic:
+  - name: open_and_escape
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-picker", index: 0, rune_key: "dp-basic-date/trigger" }
+      - capture: { name: open_calendar, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed
+
+date-picker/needConfirm:
+  - name: open_confirm_panel
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-picker", index: 0, rune_key: "dp-nc/trigger" }
+      - capture: open
+      - key: Escape
+      - capture: closed
+
+date-picker/range-picker:
+  - name: open_range_panel
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-picker-range", index: 0, rune_key: "dp-rp-date/trigger" }
+      - capture: open
+      - key: Escape
+      - capture: closed

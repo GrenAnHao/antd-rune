@@ -1,0 +1,19 @@
+image/basic:
+  - name: hover_and_preview_escape
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-image", index: 0, rune_key: "img-doc-basic/thumb" }
+      - capture: hover_mask
+      - click: { web_selector: ".ant-image", index: 0, rune_key: "img-doc-basic/thumb" }
+      - capture: preview_open
+      - key: Escape
+      - capture: closed
+
+image/controlled-preview:
+  - name: open_controlled_preview
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", text: "show image preview", rune_key: "img-doc-ctrl-btn" }
+      - capture: { name: preview_open, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed

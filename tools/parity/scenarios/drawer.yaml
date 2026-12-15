@@ -1,0 +1,28 @@
+drawer/basic-right:
+  - name: open_and_escape
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "drw-basic-btn" }
+      - capture: { name: open_drawer, at_ms: [0, 80, 180, 280] }
+      - key: Escape
+      - capture: closed
+
+drawer/resizable:
+  - name: open_resizable_drawer
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "drw-rs-open" }
+      - capture: open
+      - key: Escape
+      - capture: closed
+
+drawer/multi-level-drawer:
+  - name: open_two_levels
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "drw-ml-open" }
+      - capture: level1
+      - click: { web_selector: ".ant-drawer-body button", index: 0, rune_key: "drw-ml-child-btn" }
+      - capture: level2
+      - key: Escape
+      - capture: after_escape

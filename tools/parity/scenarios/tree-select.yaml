@@ -1,0 +1,18 @@
+tree-select/basic:
+  - name: open_and_escape
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-select", rune_key: "ts-doc-main/trigger" }
+      - capture: { name: open_dropdown, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed
+
+tree-select/placement:
+  - name: switch_placement_and_open
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-radio-button-wrapper", index: 2, rune_key: "ts-doc-plc-rg/BottomLeft" }
+      - click: { web_selector: ".ant-select", rune_key: "ts-doc-plc-main/trigger" }
+      - capture: placed_open
+      - key: Escape
+      - capture: closed

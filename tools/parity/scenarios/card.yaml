@@ -1,0 +1,13 @@
+card/tabs:
+  - name: switch_card_tab
+    steps:
+      - capture: tab1
+      - click: "tab2"
+      - capture: { name: tab2_active, at_ms: [0, 80, 180] }
+
+card/loading:
+  - name: toggle_card_loading
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-switch", index: 0, role: "switch" }
+      - capture: toggled

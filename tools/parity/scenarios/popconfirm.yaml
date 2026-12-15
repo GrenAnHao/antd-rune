@@ -1,0 +1,24 @@
+popconfirm/basic:
+  - name: open_and_escape
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-btn", index: 0, rune_key: "popc-doc-trig" }
+      - capture: { name: open_confirm, at_ms: [0, 80, 180, 260] }
+      - key: Escape
+      - capture: closed
+
+popconfirm/icon:
+  - name: custom_icon_danger
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-btn", index: 0, rune_key: "popc-icon-trig" }
+      - capture: open
+      - key: Escape
+      - capture: closed
+
+popconfirm/dynamic-trigger:
+  - name: toggle_or_open
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-btn", index: 0, rune_key: "popc-cond-trig" }
+      - capture: hovered

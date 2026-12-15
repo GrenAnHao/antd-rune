@@ -1,0 +1,15 @@
+form/basic:
+  - name: submit_validation
+    steps:
+      - capture: initial
+      - click: { web_selector: "button[type='submit']", text: "Submit" }
+      - capture: validated
+
+form/disabled:
+  - name: toggle_form_disabled
+    steps:
+      - capture: initial_disabled
+      - click: { text: "Form disabled", rune_key: "f-doc-dis-chk" }
+      - capture: enabled
+      - click: { text: "Form disabled", rune_key: "f-doc-dis-chk" }
+      - capture: disabled_again

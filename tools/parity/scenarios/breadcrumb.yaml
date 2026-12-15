@@ -1,0 +1,6 @@
+breadcrumb/overlay:
+  - name: hover_overlay_dropdown
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-breadcrumb-overlay-link", index: 0, rune_key: "bc-doc-overlay" }
+      - capture: { name: dropdown_open, at_ms: [0, 80, 180] }

@@ -1,0 +1,15 @@
+progress/dynamic:
+  - name: increment_and_decrement
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-btn", index: 1, rune_key: "prog-dyn-inc" }
+      - capture: { name: incremented, at_ms: [0, 80, 180] }
+      - click: { web_selector: ".ant-btn", index: 0, rune_key: "prog-dyn-dec" }
+      - capture: decremented
+
+progress/circle:
+  - name: render_circle_progress
+    steps:
+      - capture: initial
+      - hover: { web_selector: ".ant-progress", index: 0, text: "75%" }
+      - capture: hovered

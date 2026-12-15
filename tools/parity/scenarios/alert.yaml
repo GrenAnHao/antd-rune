@@ -1,0 +1,20 @@
+alert/smooth-closed:
+  - name: toggle_smooth_close
+    steps:
+      - capture: initial_open
+      - click: { web_selector: ".ant-alert-close-icon, .ant-switch", index: 0, rune_key: "al-smooth-sw" }
+      - capture: { name: closing, at_ms: [0, 80, 180, 280] }
+
+alert/error-boundary:
+  - name: trigger_error_boundary
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", index: 0, rune_key: "al-throw-btn" }
+      - capture: error_caught
+
+alert/action:
+  - name: click_action_button
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-alert button", index: 0, rune_key: "al-doc-undo" }
+      - capture: after_action

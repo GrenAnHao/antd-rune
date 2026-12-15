@@ -1,7 +1,7 @@
 # Official Ant Design v6.7.3 Demo Coverage (`coverage.md`)
 
 - **P0 Batch (16 components)**: Official visible `229`, Mapped `188`, Missing `0`, Skipped `41`, Coverage **`100.0%`** *(excl. skipped)*
-- **All Components (72 official components)**: Official visible `926`, Mapped `768`, Missing `3`, Skipped `155`, Coverage **`99.6%`** *(excl. skipped)*
+- **All Components (72 official components)**: Official visible `926`, Mapped `771`, Missing `0`, Skipped `155`, Coverage **`100.0%`** *(excl. skipped)*
 
 ## P0 Components
 
@@ -99,4 +99,4 @@
 | `tree-select` | - | 13 | 10 | 11 | 0 | 2 | 100.0% |
 | `typography` | - | 12 | 7 | 11 | 0 | 1 | 100.0% |
 | `upload` | - | 22 | 18 | 19 | 0 | 3 | 100.0% |
-| `watermark` | - | 5 | 5 | 2 | 3 | 0 | 40.0% |
+| `watermark` | - | 5 | 5 | 5 | 0 | 0 | 100.0% |
