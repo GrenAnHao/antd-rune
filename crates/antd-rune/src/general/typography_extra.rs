@@ -1,19 +1,16 @@
 //! Ant Design `Typography`: `Paragraph` and `Link` (`General`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use rune::{Cursor, El, LoopSpec, col, el, row, text};
 use rune_headless::Acts;
 
 use super::typography::{TextType, build_copy_button, wrap_inline_decor};
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
+use crate::primitives::IconSource;
 use crate::types::rgba;
 
-thread_local! {
-    /// Uncontrolled expand/collapse state for expandable `Paragraph` ellipsis.
-    static PARAGRAPH_EXPANDED: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-}
+/// Private store key payload for uncontrolled `Paragraph` expanded state in `WidgetStore`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ParagraphExpandedState(bool);
 
 /// Multi-line `Typography.Paragraph` with wrapping, optional ellipsis line clamp, expandable toggle,
 /// suffix, copyable button, and shimmer highlight.
@@ -32,8 +29,14 @@ pub struct Paragraph {
     ellipsis_lines: Option<usize>,
     expandable: bool,
     expanded: Option<bool>,
+    expand_symbol: Option<String>,
+    collapse_symbol: Option<String>,
     suffix: Option<String>,
+    copied: Option<bool>,
     copyable_enabled: bool,
+    copy_text: Option<String>,
+    copy_icons: (IconSource, IconSource),
+    copy_tooltips: (Option<String>, Option<String>),
     copy_handler: Option<rune::TxHandler>,
     on_expand: Option<rune::TxHandler>,
 }
@@ -55,8 +58,17 @@ impl Paragraph {
             ellipsis_lines: None,
             expandable: false,
             expanded: None,
+            expand_symbol: None,
+            collapse_symbol: None,
             suffix: None,
+            copied: None,
             copyable_enabled: false,
+            copy_text: None,
+            copy_icons: (
+                (&crate::icons::COPY).into(),
+                (&crate::icons::CHECK).into(),
+            ),
+            copy_tooltips: (None, None),
             copy_handler: None,
             on_expand: None,
         }
@@ -134,6 +146,29 @@ impl Paragraph {
         self
     }
 
+    /// Customizes the expand action label (overrides `cx.locale().typography.expand`).
+    pub fn expand_symbol(mut self, label: impl Into<String>) -> Self {
+        self.expand_symbol = Some(label.into());
+        self
+    }
+
+    /// Customizes the collapse action label (overrides `cx.locale().typography.collapse`).
+    pub fn collapse_symbol(mut self, label: impl Into<String>) -> Self {
+        self.collapse_symbol = Some(label.into());
+        self
+    }
+
+    /// Customizes both `(expand, collapse)` toggle labels (overrides `cx.locale().typography`).
+    pub fn symbol(
+        mut self,
+        expand: impl Into<String>,
+        collapse: impl Into<String>,
+    ) -> Self {
+        self.expand_symbol = Some(expand.into());
+        self.collapse_symbol = Some(collapse.into());
+        self
+    }
+
     /// Suffix appended after the paragraph text (matching Ant Design `ellipsis.suffix`).
     pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
         self.suffix = Some(suffix.into());
@@ -145,8 +180,40 @@ impl Paragraph {
         self
     }
 
+    pub fn copied(mut self, copied: bool) -> Self {
+        self.copied = Some(copied);
+        self
+    }
+
     pub fn copyable_default(mut self) -> Self {
         self.copyable_enabled = true;
+        self
+    }
+
+    pub fn copy_text(mut self, txt: impl Into<String>) -> Self {
+        self.copyable_enabled = true;
+        self.copy_text = Some(txt.into());
+        self
+    }
+
+    pub fn copy_icons(
+        mut self,
+        default_icon: impl Into<IconSource>,
+        copied_icon: impl Into<IconSource>,
+    ) -> Self {
+        self.copyable_enabled = true;
+        self.copy_icons = (default_icon.into(), copied_icon.into());
+        self
+    }
+
+    /// Customizes `(copy, copied)` tooltip labels for the copy button (overrides `cx.locale()`).
+    pub fn copy_tooltips(
+        mut self,
+        copy: impl Into<String>,
+        copied: impl Into<String>,
+    ) -> Self {
+        self.copyable_enabled = true;
+        self.copy_tooltips = (Some(copy.into()), Some(copied.into()));
         self
     }
 
@@ -156,7 +223,9 @@ impl Paragraph {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let typo_loc = &cx.locale().typography;
         let mut style = if self.code {
             theme.font_code()
         } else if self.strong {
@@ -177,9 +246,15 @@ impl Paragraph {
 
         let p_key = self.key.clone().unwrap_or_else(|| "paragraph".to_owned());
         let is_expanded = if self.expandable {
-            self.expanded.unwrap_or_else(|| {
-                PARAGRAPH_EXPANDED.with(|m| m.borrow().get(&p_key).copied().unwrap_or(false))
-            })
+            if let Some(controlled_val) = self.expanded {
+                cx.store()
+                    .set(cx.scope(), &p_key, ParagraphExpandedState(controlled_val));
+                controlled_val
+            } else {
+                cx.store()
+                    .get::<ParagraphExpandedState>(cx.scope(), &p_key)
+                    .is_some_and(|st| st.0)
+            }
         } else {
             false
         };
@@ -215,7 +290,8 @@ impl Paragraph {
             t = t.looping(LoopSpec::opacity(1.6, 0.0, 0.45, 1.0));
         }
 
-        let needs_actions = self.copyable_enabled || (self.expandable && self.ellipsis_lines.is_some());
+        let needs_actions =
+            self.copyable_enabled || (self.expandable && self.ellipsis_lines.is_some());
         if !needs_actions {
             if let Some(key) = self.key {
                 t = t.key(key);
@@ -225,14 +301,22 @@ impl Paragraph {
 
         let mut actions = row().gap(8.0).center_y();
         if self.expandable && self.ellipsis_lines.is_some() {
+            let store = cx.store().clone();
+            let scope = cx.scope().to_owned();
             let toggle_key = p_key.clone();
             let controlled = self.expanded.is_some();
             let user_expand = self.on_expand;
-            let toggle_lbl = if is_expanded { "收起" } else { "展开" };
+            let toggle_lbl = if is_expanded {
+                self.collapse_symbol
+                    .unwrap_or_else(|| typo_loc.collapse.clone())
+            } else {
+                self.expand_symbol
+                    .unwrap_or_else(|| typo_loc.expand.clone())
+            };
             let toggle_btn = el()
                 .key(format!("{p_key}-expand"))
                 .role("button")
-                .label(toggle_lbl)
+                .label(toggle_lbl.clone())
                 .w_fit()
                 .hover_group_pointer()
                 .cursor(Cursor::Pointer)
@@ -240,11 +324,12 @@ impl Paragraph {
                 .keyboard_focus_only()
                 .on_press(rune::TxHandler::from_erased(move |s, tx| {
                     if !controlled {
-                        PARAGRAPH_EXPANDED.with(|m| {
-                            let mut map = m.borrow_mut();
-                            let cur = map.get(&toggle_key).copied().unwrap_or(false);
-                            map.insert(toggle_key.clone(), !cur);
-                        });
+                        store.update(
+                            &scope,
+                            &toggle_key,
+                            ParagraphExpandedState::default,
+                            |st| st.0 = !st.0,
+                        );
                     }
                     if let Some(h) = &user_expand {
                         h.call(s, tx);
@@ -259,14 +344,23 @@ impl Paragraph {
             actions = actions.child(toggle_btn);
         }
         if self.copyable_enabled {
+            let to_copy = self.copy_text.unwrap_or(self.content);
+            let copy_tip = self
+                .copy_tooltips
+                .0
+                .unwrap_or_else(|| typo_loc.copy.clone());
+            let copied_tip = self
+                .copy_tooltips
+                .1
+                .unwrap_or_else(|| typo_loc.copied.clone());
             actions = actions.child(build_copy_button(
                 &p_key,
-                self.content,
-                None,
-                (&crate::icons::COPY, &crate::icons::CHECK),
-                ("Copy", "Copied"),
+                to_copy,
+                self.copied,
+                self.copy_icons,
+                (&copy_tip, &copied_tip),
                 self.copy_handler,
-                theme,
+                cx,
             ));
         }
 
@@ -365,7 +459,8 @@ impl Link {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let (fg, hover_fg) = if self.disabled {
             (theme.color_text_disabled, theme.color_text_disabled)
         } else if let Some(ty) = self.text_type {

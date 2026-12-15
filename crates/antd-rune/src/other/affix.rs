@@ -2,7 +2,7 @@
 
 use rune::{El, col};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 
 /// Sticky/pinned container wrapper with optional elevated affixed chrome.
 pub struct Affix {
@@ -46,7 +46,8 @@ impl Affix {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut wrap = col().child(self.child);
         if let Some(key) = self.key {
             wrap = wrap.key(key);
@@ -69,5 +70,45 @@ impl Affix {
         }
         let _ = (self.offset_top, self.offset_bottom);
         wrap
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, Env, Runtime, el, text};
+
+    use super::*;
+    use crate::theme::AntTheme;
+
+    #[test]
+    fn affix_builds_with_ui_ctx_and_elevates_when_affixed() {
+        fn view(affixed: &bool, _: &mut Cx<bool>) -> El {
+            let cx = UiCtx::standalone(&AntTheme::light());
+            el().size(200.0, 80.0).child(
+                Affix::new(text("Pinned header"))
+                    .key("affix-box")
+                    .offset_top(12.0)
+                    .affixed(*affixed)
+                    .build(&cx),
+            )
+        }
+
+        let mut rt = Runtime::new(false, view, (200.0, 80.0), Env::new(true, 1.0));
+        rt.frame(0.0);
+        let resting = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("affix-box"))
+            .unwrap();
+        assert_eq!(resting.fill, rune::Color::TRANSPARENT);
+
+        rt.update(|st, _| *st = true);
+        rt.frame(0.016);
+        let pinned = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("affix-box"))
+            .unwrap();
+        assert_eq!(pinned.fill, AntTheme::light().color_bg_elevated);
     }
 }

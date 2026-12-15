@@ -2,7 +2,7 @@
 
 use rune::{Color, El, LoopSpec, col, el};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 
 /// Decorative container rendering an animated luminous gradient beam along its border
 /// (Ant Design v6 `BorderBeam`, 6s default orbital sweep).
@@ -55,7 +55,8 @@ impl BorderBeam {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let r = self.radius.unwrap_or(theme.border_radius_lg);
         let c1 = self.color_from.unwrap_or(theme.primary.base);
         let c2 = self.color_to.unwrap_or(theme.primary.hover);
@@ -100,5 +101,32 @@ impl BorderBeam {
             outer = outer.key(key);
         }
         outer
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rune::{Cx, Env, Runtime, el, text};
+
+    use super::*;
+    use crate::theme::ConfigProvider;
+
+    #[test]
+    fn border_beam_respects_theme_motion_via_ui_ctx() {
+        fn view(motion: &bool, _: &mut Cx<bool>) -> El {
+            let theme = ConfigProvider::new().motion(*motion).resolve();
+            let cx = UiCtx::standalone(&theme);
+            el().w(240.0).h(120.0).child(
+                BorderBeam::new(text("Luminous panel").key("beam-child"))
+                    .key("beam-box")
+                    .border_width(2.0)
+                    .build(&cx),
+            )
+        }
+
+        let mut rt_static = Runtime::new(false, view, (240.0, 120.0), Env::new(true, 1.0));
+        rt_static.frame(0.0);
+        assert!(rt_static.elements().iter().any(|e| e.key.as_deref() == Some("beam-box")));
+        assert!(!rt_static.frame(0.05), "motion=false BorderBeam must rest at 0 FPS");
     }
 }
