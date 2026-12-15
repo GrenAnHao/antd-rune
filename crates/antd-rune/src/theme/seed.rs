@@ -71,6 +71,8 @@ pub struct ThemeConfig {
     pub algorithms: Vec<super::ThemeAlgorithm>,
     pub components: ComponentTokenOverrides,
     pub component_size: ComponentSize,
+    pub density: Option<super::DensityProfile>,
+    pub extensions: super::ThemeExtensionRegistry,
 }
 
 impl Default for ThemeConfig {
@@ -80,6 +82,28 @@ impl Default for ThemeConfig {
             algorithms: vec![super::ThemeAlgorithm::Default],
             components: ComponentTokenOverrides::default(),
             component_size: ComponentSize::Middle,
+            density: None,
+            extensions: super::ThemeExtensionRegistry::default(),
         }
+    }
+}
+
+impl ThemeConfig {
+    /// Registers a [`CustomToken`](super::CustomToken) deriver on this theme configuration.
+    pub fn register_token<T: super::CustomToken + 'static>(mut self) -> Self {
+        self.extensions.register::<T>();
+        self
+    }
+
+    /// Mutable variant of [`ThemeConfig::register_token`].
+    pub fn register_token_mut<T: super::CustomToken + 'static>(&mut self) -> &mut Self {
+        self.extensions.register::<T>();
+        self
+    }
+
+    /// Sets an explicit [`DensityProfile`](super::DensityProfile) on this theme configuration.
+    pub fn with_density(mut self, density: super::DensityProfile) -> Self {
+        self.density = Some(density);
+        self
     }
 }
