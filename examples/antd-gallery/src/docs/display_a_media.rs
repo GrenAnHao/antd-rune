@@ -1,13 +1,12 @@
 //! Data Display Part A docs submodule: `empty`, `image`, `list`, `listy`.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Color, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -39,16 +38,12 @@ impl Default for MediaDemoState {
     }
 }
 
-thread_local! {
-    static MEDIA_DEMO: RefCell<MediaDemoState> = RefCell::new(MediaDemoState::default());
+fn read_m(cx: &UiCtx) -> MediaDemoState {
+    read_doc(cx, "state")
 }
 
-fn read_m() -> MediaDemoState {
-    MEDIA_DEMO.with(|s| s.borrow().clone())
-}
-
-fn mutate_m(f: impl FnOnce(&mut MediaDemoState)) {
-    MEDIA_DEMO.with(|s| f(&mut s.borrow_mut()));
+fn mutate_m(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut MediaDemoState)) {
+    mutate_doc::<MediaDemoState>(g, slug, "state", f);
 }
 
 fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
@@ -59,9 +54,10 @@ fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
         .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
-pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let d_basic = Empty::new().build(theme);
-    let d_simple = Empty::new().simple(true).build(theme);
+pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d_basic = Empty::new().build(cx);
+    let d_simple = Empty::new().simple(true).build(cx);
 
     let custom_art = el()
         .w(68.0)
@@ -70,7 +66,7 @@ pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
         .fill(theme.primary.bg)
         .border(1.0, theme.primary.border)
         .center()
-        .child(AntIcon::new(&icons::INBOX).size(32.0).color(theme.primary.base).build(theme));
+        .child(AntIcon::new(&icons::INBOX).size(32.0).color(theme.primary.base).build(cx));
     let d_custom = Empty::new()
         .image(custom_art)
         .description("Customize Description · 暂无已部署应用")
@@ -78,17 +74,17 @@ pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             Button::new("Create Now")
                 .key("emp-create-btn")
                 .primary()
-                .on_press(|g: &mut GalleryState| g.messages.success("已发起创建应用引导"))
-                .build(theme),
+                .on_press(|g: &mut GalleryState| g.feedback.message.success("已发起创建应用引导"))
+                .build(cx),
         )
-        .build(theme);
+        .build(cx);
 
-    let d_no_desc = Empty::new().no_description().build(theme);
+    let d_no_desc = Empty::new().no_description().build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("emp-basic", "基本空状态矢量插画", "内置官方 Ant Design Light/Dark 自适应 EMPTY_DEFAULT 矢量插画（120×100）。", "Empty::new().build(&theme)", d_basic),
@@ -109,8 +105,9 @@ pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
     )
 }
 
-pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-    let st = read_m();
+pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_m(cx);
 
     let d_preview = row()
         .flex_wrap()
@@ -124,12 +121,12 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
                 .on_open(|g: &mut GalleryState| {
                     g.image_preview = true;
                     g.image_zoom = 1.0;
-                    mutate_m(|d| d.img_rotation = 0.0);
+                    mutate_m(g, "image", |d| d.img_rotation = 0.0);
                 })
                 .on_close(|g: &mut GalleryState, _| g.image_preview = false)
                 .on_zoom(|g: &mut GalleryState, z, _| g.image_zoom = z)
-                .on_rotate(|_: &mut GalleryState, deg, _| mutate_m(|d| d.img_rotation = deg))
-                .build(theme, layer),
+                .on_rotate(|g: &mut GalleryState, deg, _| mutate_m(g, "image", |d| d.img_rotation = deg))
+                .build(cx),
         )
         .child(
             col()
@@ -150,7 +147,7 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
                             g.image_preview = true;
                             g.image_zoom = 1.0;
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -161,8 +158,8 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
                 .checked_children("Failed")
                 .unchecked_children("OK")
                 .label("模拟图片加载失败 (fallback)")
-                .on_change(|_: &mut GalleryState| mutate_m(|d| d.img_failed = !d.img_failed))
-                .build(theme),
+                .on_change(|g: &mut GalleryState| mutate_m(g, "image", |d| d.img_failed = !d.img_failed))
+                .build(cx),
             "模拟加载失败 (fallback)",
             theme,
         ))
@@ -176,14 +173,14 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
                         .size(164.0, 112.0)
                         .fallback(st.img_failed)
                         .fallback_label("Image Load Failed")
-                        .build(theme, layer),
+                        .build(cx),
                 )
                 .child(
                     AntImage::new("img-doc-noprev", "Preview Disabled")
                         .size(164.0, 112.0)
                         .preview(false)
                         .gradient(PresetColor::Cyan.seed(), PresetColor::Blue.seed())
-                        .build(theme, layer),
+                        .build(cx),
                 ),
         );
 
@@ -195,25 +192,25 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
             AntImage::new("img-grp-1", "Sunset Shader")
                 .size(150.0, 102.0)
                 .gradient(PresetColor::Volcano.seed(), PresetColor::Gold.seed())
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AntImage::new("img-grp-2", "Emerald Mesh")
                 .size(150.0, 102.0)
                 .gradient(PresetColor::Green.seed(), PresetColor::Cyan.seed())
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AntImage::new("img-grp-3", "Violet Nebula")
                 .size(150.0, 102.0)
                 .gradient(PresetColor::Purple.seed(), PresetColor::Magenta.seed())
-                .build(theme, layer),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("img-preview", "基本用法与受控灯箱预览", "点击缩略图或按钮在 OverlayLayer::modals 中打开全屏灯箱，支持缩放、左右旋转与 Escape 关闭。", "AntImage::new(\"img\", \"Preview\").size(200.0, 132.0).preview_open(s.open, s.zoom).on_zoom(...).on_rotate(...).build(&theme, &mut layer)", d_preview),
@@ -235,8 +232,9 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme, layer
     )
 }
 
-pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_m();
+pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_m(cx);
     let sz_key = match st.list_size {
         ComponentSize::Small => "small",
         ComponentSize::Middle => "middle",
@@ -260,8 +258,8 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                         ],
                         sz_key,
                     )
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        mutate_m(|d| {
+                    .on_change(|g: &mut GalleryState, v, _| {
+                        mutate_m(g, "list", |d| {
                             d.list_size = match v {
                                 "small" => ComponentSize::Small,
                                 "large" => ComponentSize::Large,
@@ -269,10 +267,10 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 )
-                .child(labeled_switch(Switch::new("list-bdr-sw", st.list_bordered).label("Bordered").on_change(|_: &mut GalleryState| mutate_m(|d| d.list_bordered = !d.list_bordered)).build(theme), "Bordered", theme))
-                .child(labeled_switch(Switch::new("list-ld-sw", st.list_loading).label("Loading").on_change(|_: &mut GalleryState| mutate_m(|d| d.list_loading = !d.list_loading)).build(theme), "Loading", theme)),
+                .child(labeled_switch(Switch::new("list-bdr-sw", st.list_bordered).label("Bordered").on_change(|g: &mut GalleryState| mutate_m(g, "list", |d| d.list_bordered = !d.list_bordered)).build(cx), "Bordered", theme))
+                .child(labeled_switch(Switch::new("list-ld-sw", st.list_loading).label("Loading").on_change(|g: &mut GalleryState| mutate_m(g, "list", |d| d.list_loading = !d.list_loading)).build(cx), "Loading", theme)),
         )
         .child(
             List::new(vec![
@@ -286,25 +284,25 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             .bordered(st.list_bordered)
             .loading(st.list_loading)
             .size(st.list_size)
-            .build(theme),
+            .build(cx),
         );
 
     let d_meta = List::new(vec![
         ListItem::new("Ant Design Title 1")
-            .avatar(Avatar::text("A").bg(theme.primary.base).build(theme))
+            .avatar(Avatar::text("A").bg(theme.primary.base).build(cx))
             .description("Ant Design, a design language for background applications, is refined by Ant UED Team.")
-            .action(Button::new("edit").key("list-m-e1").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.messages.info("编辑 Title 1")).build(theme))
-            .action(Button::new("more").key("list-m-m1").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.messages.info("查看更多 Title 1")).build(theme)),
+            .action(Button::new("edit").key("list-m-e1").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.feedback.message.info("编辑 Title 1")).build(cx))
+            .action(Button::new("more").key("list-m-m1").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.feedback.message.info("查看更多 Title 1")).build(cx)),
         ListItem::new("Ant Design Title 2")
-            .avatar(Avatar::text("R").bg(theme.success.base).build(theme))
+            .avatar(Avatar::text("R").bg(theme.success.base).build(cx))
             .description("Native GPU rendering on anomalyco/rune with zero CSS-in-JS runtime overhead.")
-            .action(Button::new("edit").key("list-m-e2").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.messages.info("编辑 Title 2")).build(theme))
-            .action(Button::new("more").key("list-m-m2").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.messages.info("查看更多 Title 2")).build(theme)),
+            .action(Button::new("edit").key("list-m-e2").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.feedback.message.info("编辑 Title 2")).build(cx))
+            .action(Button::new("more").key("list-m-m2").link_btn().size(ComponentSize::Small).on_press(|g: &mut GalleryState| g.feedback.message.info("查看更多 Title 2")).build(cx)),
     ])
     .key("list-doc-meta")
     .header(text("Header · List.Item.Meta 列表").font(theme.font_strong()).color(theme.color_text))
     .bordered(true)
-    .build(theme);
+    .build(cx);
 
     let v_items: Vec<ListItem> = [
         ("Ant Design Part 1", "A design system for enterprise-level GPU applications.", 0usize),
@@ -315,7 +313,7 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
     .map(|(title, desc, idx)| {
         let likes = st.list_likes[idx];
         ListItem::new(title)
-            .avatar(Avatar::text(format!("P{}", idx + 1)).bg(PresetColor::Geekblue.seed()).build(theme))
+            .avatar(Avatar::text(format!("P{}", idx + 1)).bg(PresetColor::Geekblue.seed()).build(cx))
             .description(desc)
             .action(
                 Button::new(format!("{likes}"))
@@ -323,14 +321,14 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                     .icon(&icons::LIKE)
                     .text_btn()
                     .size(ComponentSize::Small)
-                    .on_press(move |_: &mut GalleryState| mutate_m(|d| d.list_likes[idx] += 1))
-                    .build(theme),
+                    .on_press(move |g: &mut GalleryState| mutate_m(g, "list", |d| d.list_likes[idx] += 1))
+                    .build(cx),
             )
             .action(
                 row()
                     .gap(4.0)
                     .center_y()
-                    .child(AntIcon::new(&icons::STAR).size(13.0).color(theme.color_text_tertiary).build(theme))
+                    .child(AntIcon::new(&icons::STAR).size(13.0).color(theme.color_text_tertiary).build(cx))
                     .child(text("42").font(theme.font_sm()).color(theme.color_text_tertiary)),
             )
             .extra(
@@ -339,7 +337,7 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                     .radius(theme.border_radius)
                     .linear_gradient(0.6, &[(0.0, theme.primary.base), (1.0, PresetColor::Cyan.seed())])
                     .center()
-                    .child(AntIcon::new(&icons::PICTURE).size(20.0).color(Color::WHITE).build(theme)),
+                    .child(AntIcon::new(&icons::PICTURE).size(20.0).color(Color::WHITE).build(cx)),
             )
     })
     .collect();
@@ -349,12 +347,12 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
         .item_layout(ListLayout::Vertical)
         .bordered(true)
         .pagination(1, 2, 3)
-        .build(theme);
+        .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("list-simple", "简单列表、尺寸与加载态", "切换 Small / Default / Large 三档密度、外边框以及 Spin 加载遮罩。", "List::new(items).bordered(true).size(ComponentSize::Small).loading(loading).build(&theme)", d_simple),
@@ -374,8 +372,10 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
     )
 }
 
-pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_m();
+pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_m(cx);
+    let listy_picked = st.listy_picked;
     let picked_lbl = match st.listy_picked {
         Some(idx) => format!("最近点击虚拟行: #{idx:05}"),
         None => "点击任意虚拟行测试实时交互".into(),
@@ -388,8 +388,8 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(labeled_switch(Switch::new("listy-hov-sw", st.listy_hoverable).label("rowHoverable").on_change(|_: &mut GalleryState| mutate_m(|d| d.listy_hoverable = !d.listy_hoverable)).build(theme), "rowHoverable", theme))
-                .child(labeled_switch(Switch::new("listy-bdr-sw", st.listy_bordered).label("Bordered").on_change(|_: &mut GalleryState| mutate_m(|d| d.listy_bordered = !d.listy_bordered)).build(theme), "Bordered", theme))
+                .child(labeled_switch(Switch::new("listy-hov-sw", st.listy_hoverable).label("rowHoverable").on_change(|g: &mut GalleryState| mutate_m(g, "listy", |d| d.listy_hoverable = !d.listy_hoverable)).build(cx), "rowHoverable", theme))
+                .child(labeled_switch(Switch::new("listy-bdr-sw", st.listy_bordered).label("Bordered").on_change(|g: &mut GalleryState| mutate_m(g, "listy", |d| d.listy_bordered = !d.listy_bordered)).build(cx), "Bordered", theme))
                 .child(text(picked_lbl).font(theme.font_sm()).color(theme.color_text_secondary)),
         )
         .child(
@@ -399,9 +399,10 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                 36.0,
                 216.0,
                 |_, idx| format!("vrow-{idx}").into(),
-                |g, idx| {
+                move |g, idx| {
                     let th = g.theme();
-                    let is_picked = read_m().listy_picked == Some(idx);
+                    let row_cx = UiCtx::standalone(&th);
+                    let is_picked = listy_picked == Some(idx);
                     row()
                         .w_full()
                         .h(36.0)
@@ -411,15 +412,15 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                         .fill(if is_picked { th.primary.bg } else { Color::TRANSPARENT })
                         .border_sides([0.0, 0.0, 1.0, 0.0], th.color_border_secondary)
                         .cursor(rune::Cursor::Pointer)
-                        .on_press(move |_: &mut GalleryState| mutate_m(|d| d.listy_picked = Some(idx)))
+                        .on_press(move |g: &mut GalleryState| mutate_m(g, "listy", |d| d.listy_picked = Some(idx)))
                         .child(text(format!("Virtualized GPU Row #{idx:05}")).font(th.font_base()).color(if is_picked { th.primary.base } else { th.color_text }))
-                        .child(Tag::new(if idx % 2 == 0 { "60 FPS" } else { "120 FPS" }).color(TagColor::Success).bordered(false).build(&th))
+                        .child(Tag::new(if idx % 2 == 0 { "60 FPS" } else { "120 FPS" }).color(TagColor::Success).bordered(false).build(&row_cx))
                 },
             )
             .row_hoverable(st.listy_hoverable)
             .bordered(st.listy_bordered)
             .header(text("10,000 Rows · 仅挂载可视视口节点").font(theme.font_strong()).color(theme.color_text))
-            .build(theme),
+            .build(cx),
         );
 
     const CONTACTS: [(&str, bool); 9] = [
@@ -452,6 +453,7 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     .border_sides([0.0, 0.0, 1.0, 0.0], th.color_border_secondary)
                     .child(text(format!("Group {label}")).font(th.font_strong()).color(th.color_text_secondary))
             } else {
+                let row_cx = UiCtx::standalone(&th);
                 let initial = &label[..1];
                 row()
                     .w_full()
@@ -460,19 +462,19 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
                     .gap(10.0)
                     .center_y()
                     .border_sides([0.0, 0.0, 1.0, 0.0], th.color_border_secondary)
-                    .child(Avatar::text(initial).size(AvatarSize::Small).bg(th.primary.base).build(&th))
+                    .child(Avatar::text(initial).size(AvatarSize::Small).bg(th.primary.base).build(&row_cx))
                     .child(text(label).font(th.font_base()).color(th.color_text))
             }
         },
     )
     .row_hoverable(true)
     .bordered(true)
-    .build(theme);
+    .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("listy-10k", "10,000 行 GPU 虚拟滚动与行悬浮开关", "仅实例化可视视口高度内的少量节点，支持 v6.7.0 rowHoverable 行悬浮态切换与行点击反馈。", "Listy::<State>::new(\"listy\", 10_000, 36.0, 216.0, row_key, render_row).row_hoverable(true).build(&theme)", d_virtual).ribbon("6.7.0"),

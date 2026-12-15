@@ -76,9 +76,9 @@ fn certain_groups() -> Vec<AutoCompleteGroup> {
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     let empty_edit = TextEdit::default();
 
     // 1. basic.tsx
@@ -89,7 +89,7 @@ pub fn render(
                 .width(200.0)
                 .placeholder("input here")
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-basic-ctrl", &s.auto_edit, Vec::new())
@@ -97,7 +97,7 @@ pub fn render(
                 .placeholder("control mode")
                 .options_fn(repeat_1_3)
                 .on_edit(|st: &mut GalleryState| &mut st.auto_edit)
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 2. options.tsx
@@ -105,7 +105,7 @@ pub fn render(
         .width(200.0)
         .placeholder("input here")
         .options_fn(email_domains)
-        .build(theme, layer);
+        .build(cx);
 
     // 3. custom.tsx
     let d_custom = AutoComplete::new("ac-custom-ta", &empty_edit, Vec::new())
@@ -113,7 +113,7 @@ pub fn render(
         .textarea(50.0)
         .placeholder("input here")
         .options_fn(repeat_1_3)
-        .build(theme, layer);
+        .build(cx);
 
     // 4. non-case-sensitive.tsx
     let d_non_case = AutoComplete::new(
@@ -128,7 +128,7 @@ pub fn render(
     .width(200.0)
     .placeholder("try to type `b`")
     .case_sensitive(false)
-    .build(theme, layer);
+    .build(cx);
 
     // 5. certain-category.tsx
     let d_certain = AutoComplete::new("ac-certain", &empty_edit, Vec::new())
@@ -144,7 +144,7 @@ pub fn render(
                 .group_title_bold(true)
                 .option_indent_left(16.0),
         )
-        .build(theme, layer);
+        .build(cx);
 
     // 6. uncertain-category.tsx
     let d_uncertain = AutoComplete::new("ac-uncertain", &empty_edit, Vec::new())
@@ -154,7 +154,7 @@ pub fn render(
         .placeholder("input here")
         .popup_match_select_width(PopupMatchWidth::Fixed(252.0))
         .options_fn(uncertain_hits)
-        .build(theme, layer);
+        .build(cx);
 
     // 7. status.tsx
     let d_status = col()
@@ -164,14 +164,14 @@ pub fn render(
                 .width(200.0)
                 .status(ValidateStatus::Error)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-doc-warn", &empty_edit, Vec::new())
                 .width(200.0)
                 .status(ValidateStatus::Warning)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 8. variant.tsx (5.13.0)
@@ -183,7 +183,7 @@ pub fn render(
                 .placeholder("Outlined")
                 .variant(Variant::Outlined)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-doc-v-fill", &empty_edit, Vec::new())
@@ -191,7 +191,7 @@ pub fn render(
                 .placeholder("Filled")
                 .variant(Variant::Filled)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-doc-v-none", &empty_edit, Vec::new())
@@ -199,7 +199,7 @@ pub fn render(
                 .placeholder("Borderless")
                 .variant(Variant::Borderless)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-doc-v-under", &empty_edit, Vec::new())
@@ -207,7 +207,7 @@ pub fn render(
                 .placeholder("Underlined")
                 .variant(Variant::Underlined)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 9. allowClear.tsx
@@ -219,7 +219,7 @@ pub fn render(
                 .placeholder("UnClearable")
                 .allow_clear(false)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-custom-clear", &empty_edit, Vec::new())
@@ -228,7 +228,7 @@ pub fn render(
                 .allow_clear(true)
                 .clear_icon(&icons::CLOSE_SQUARE_FILLED)
                 .options_fn(repeat_1_3)
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 10. style-class.tsx (6.0.0)
@@ -254,7 +254,7 @@ pub fn render(
                         .popup_list_bg(list_bg)
                         .popup_item_color(item_fg),
                 )
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             AutoComplete::new("ac-sc-fn", &empty_edit, sc_opts)
@@ -272,13 +272,13 @@ pub fn render(
                         AutoCompleteStyles::default()
                     }
                 })
-                .build(theme, layer),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("ac-basic", "基本使用", "基本使用，通过 `options` 设置自动完成的数据源。", "AutoComplete::new(\"ac\", &s.auto_edit, vec![]).width(200.0).options_fn(repeat_1_3).on_edit(...).build(&theme, &mut layer)", d_basic),

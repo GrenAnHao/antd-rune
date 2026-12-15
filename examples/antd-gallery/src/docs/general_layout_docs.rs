@@ -15,17 +15,17 @@ use rune::El;
 use crate::catalog::ComponentMeta;
 use crate::state::GalleryState;
 
-pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     match meta.slug {
-        "float-button" => general_docs::doc_float_button(meta, s, theme),
-        "icon" => general_docs::doc_icon(meta, s, theme),
-        "typography" => general_docs::doc_typography(meta, s, theme),
-        "divider" => layout_docs_a::doc_divider(meta, s, theme),
-        "flex" => layout_docs_a::doc_flex(meta, s, theme),
-        "grid" => layout_docs_a::doc_grid(meta, s, theme),
-        "layout" => layout_docs_a::doc_layout(meta, s, theme),
-        "masonry" => layout_docs_b::doc_masonry(meta, s, theme),
-        "space" => layout_docs_b::doc_space(meta, s, theme),
-        _ => splitter_doc::doc_splitter(meta, s, theme),
+        "float-button" => general_docs::doc_float_button(meta, s, cx),
+        "icon" => general_docs::doc_icon(meta, s, cx),
+        "typography" => general_docs::doc_typography(meta, s, cx),
+        "divider" => layout_docs_a::doc_divider(meta, s, cx),
+        "flex" => layout_docs_a::doc_flex(meta, s, cx),
+        "grid" => layout_docs_a::doc_grid(meta, s, cx),
+        "layout" => layout_docs_a::doc_layout(meta, s, cx),
+        "masonry" => layout_docs_b::doc_masonry(meta, s, cx),
+        "space" => layout_docs_b::doc_space(meta, s, cx),
+        _ => splitter_doc::doc_splitter(meta, s, cx),
     }
 }

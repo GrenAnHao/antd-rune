@@ -15,11 +15,13 @@ pub mod overview_page;
 pub mod spec_pages;
 pub mod state;
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
-use rune::{AppSpec, Cx, El, ScrollSpec, col, memo};
+use rune::{AppSpec, Cx, El, ScrollSpec, col};
 
 use catalog::{ALL_COMPONENTS, CATEGORY_GROUPS, SPEC_PAGES};
-use state::{GalleryState, TopNavMode, SCENES, base_state, init_state};
+use state::{GalleryShellLocale, GalleryState, TopNavMode, SCENES, base_state, init_state};
 
 pub const APP_BRAND: &str = "Ant Design Rune";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -29,10 +31,16 @@ pub const APP_VERSION_TAG: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 pub fn collect_all_demos() -> Vec<(String, String, String)> {
     let s = base_state();
     let theme = s.theme().with_viewport(1280.0);
-    let mut layer = OverlayLayer::new();
+    let cx = UiCtx::new(
+        theme,
+        s.locale.clone(),
+        s.store.clone(),
+        Rc::clone(&s.host),
+    );
     code_box::begin_demo_capture();
     for comp in &ALL_COMPONENTS {
-        let _ = docs::render_component_doc(comp.slug, &s, &theme, &mut layer);
+        let doc_cx = cx.with_scope(&format!("doc/{}", comp.slug));
+        let _ = docs::render_component_doc(comp.slug, &s, &doc_cx);
     }
     code_box::take_demo_capture()
 }
@@ -43,18 +51,27 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     let scr = theme.screens();
     let is_mobile = scr.is_mobile();
     configure_cx(cx, &theme);
-    let mut layer = OverlayLayer::new();
+    let ui_ctx = UiCtx::new(
+        theme,
+        s.locale.clone(),
+        s.store.clone(),
+        Rc::clone(&s.host),
+    );
+    let ui = &ui_ctx;
+    let theme = ui.theme();
+    let shell_loc = ui.locale_ext::<GalleryShellLocale>();
 
-    s.messages.render(&theme, &mut layer, |st: &mut GalleryState, id| {
-        st.messages.dismiss(id);
-    });
-    s.notifications.render(&theme, &mut layer, |st: &mut GalleryState, id| {
-        st.notifications.dismiss(id);
-    });
+    s.feedback.render(
+        ui,
+        |st: &mut GalleryState, id| st.feedback.message.dismiss(id),
+        |st: &mut GalleryState, id| st.feedback.notification.dismiss(id),
+        |st: &mut GalleryState, _| st.feedback.close_modal(),
+    );
 
     if s.isolate_demo.is_some() {
-        let stage = docs::render_component_doc(&s.active_doc, s, &theme, &mut layer);
-        let root = AntApp::new(stage, layer).build(&theme);
+        let doc_cx = ui.with_scope(&format!("doc/{}", s.active_doc));
+        let stage = docs::render_component_doc(&s.active_doc, s, &doc_cx);
+        let root = AntApp::new(stage).build(ui);
         #[cfg(feature = "dev-knobs")]
         let root = if s.knobs.side_room() > 0.0 {
             dev_knobs::wrap_side(root, &s.knobs, theme.dark, |st: &mut GalleryState| {
@@ -67,7 +84,7 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     }
 
     // 1. Top 64px Official Ant Design Navbar
-    let top_navbar = navbar::render_navbar(s, &theme, &mut layer);
+    let top_navbar = navbar::render_navbar(s, ui);
 
     let menu_indent: f32 = if scr.xl { 32.0 } else { 20.0 };
     // 2. Left Responsive Sidebar (`>= 768px` inline Sider; `< 768px` off-canvas Mobile Drawer per `.dumi/theme/slots/Sidebar`)
@@ -78,9 +95,10 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
     let memo_key = (
         matches!(s.top_mode, TopNavMode::Components),
         active_key,
+        ui.locale().lang_tag().to_owned(),
         menu_indent.to_bits(),
         theme.dark,
-        theme.compact,
+        theme.density,
         theme.motion,
         theme.primary.base.r.to_bits(),
         theme.primary.base.g.to_bits(),
@@ -88,7 +106,8 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
         theme.border_radius.to_bits(),
         theme.font_size.to_bits(),
     );
-    let sider_menu = memo("gal-sider-menu", memo_key, || {
+    let sider_menu = ui.memo("gal-sider-menu", memo_key, |sub_cx| {
+        let loc = sub_cx.locale_ext::<GalleryShellLocale>();
         let inner = match s.top_mode {
             TopNavMode::Design => {
                 let items: Vec<MenuItem> = SPEC_PAGES
@@ -103,12 +122,12 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                         st.open_spec(k);
                         tx.scroll_to_y("gal-scroll", 0.0);
                     })
-                    .build(&theme)
+                    .build(sub_cx)
             }
             TopNavMode::Components => {
                 let mut items = vec![
-                    MenuItem::new("overview", "组件总览"),
-                    MenuItem::new("changelog", "更新日志").tag(APP_VERSION_TAG),
+                    MenuItem::new("overview", loc.overview_title),
+                    MenuItem::new("changelog", loc.changelog_title).tag(APP_VERSION_TAG),
                 ];
 
                 for cat in CATEGORY_GROUPS {
@@ -135,7 +154,7 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                         st.open_doc(k);
                         tx.scroll_to_y("gal-scroll", 0.0);
                     })
-                    .build(&theme)
+                    .build(sub_cx)
             }
         };
         col().w_full().child(inner)
@@ -149,11 +168,11 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
             Drawer::new(
                 "gal-mobile-nav-drawer",
                 true,
-                "Ant Design Rune 导航",
+                shell_loc.mobile_nav_title,
                 col()
                     .w_full()
                     .gap(4.0)
-                    .child(navbar::render_drawer_controls(s, &theme))
+                    .child(navbar::render_drawer_controls(s, ui))
                     .child(col().w_full().pt(6.0).pb(24.0).child(sider_menu)),
             )
             .placement(DrawerPlacement::Left)
@@ -161,7 +180,7 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
             .body_padding(0.0)
             .focus_return("nav-mobile-menu-btn")
             .on_close(|st: &mut GalleryState, _| st.mobile_nav_open = false)
-            .build(&theme, &mut layer);
+            .build(ui);
         }
     } else {
         let sider_scroll = col()
@@ -178,17 +197,20 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                 .width(sider_w)
                 .sider_theme(SiderTheme::Light)
                 .child(sider_scroll)
-                .build(&theme),
+                .build(ui),
         );
     }
 
     // 3. Main Documentation Content Area
     let page_body = match s.top_mode {
-        TopNavMode::Design => spec_pages::render_spec_page(s, &theme),
+        TopNavMode::Design => spec_pages::render_spec_page(s, ui),
         TopNavMode::Components => match s.active_doc.as_str() {
-            "overview" => overview_page::render_overview(s, &theme),
-            "changelog" => overview_page::render_changelog(&theme),
-            slug => docs::render_component_doc(slug, s, &theme, &mut layer),
+            "overview" => overview_page::render_overview(s, ui),
+            "changelog" => overview_page::render_changelog(ui),
+            slug => {
+                let doc_cx = ui.with_scope(&format!("doc/{slug}"));
+                docs::render_component_doc(slug, s, &doc_cx)
+            }
         },
     };
 
@@ -216,11 +238,12 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
         .scroll(ScrollSpec { stick_bottom: false })
         .child(page_body);
     if is_comp_doc {
-        scroll_body = Anchor::bind_viewport(format!("doc-anchor-{}", s.active_doc), scroll_body);
+        let doc_cx = ui.with_scope(&format!("doc/{}", s.active_doc));
+        scroll_body = Anchor::bind_viewport(&doc_cx, format!("doc-anchor-{}", s.active_doc), scroll_body);
     }
 
     let show_back_top = s.top_mode == TopNavMode::Components && s.active_doc != "overview";
-    let mut content_wrap = Content::new().padding(0.0).child(scroll_body).build(&theme);
+    let mut content_wrap = Content::new().padding(0.0).child(scroll_body).build(ui);
     if show_back_top {
         let bt_off = if is_mobile { 16.0 } else { 24.0 };
         content_wrap = content_wrap.child(
@@ -230,7 +253,7 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
                 .on_press_tx(|_: &mut GalleryState, tx| {
                     tx.scroll_to_glide("gal-scroll", 0.0, 0.0, Anchor::smooth_glide());
                 })
-                .build(&theme),
+                .build(ui),
         );
     }
 
@@ -240,7 +263,7 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
             .transparent()
             .child(sider)
             .child(content_wrap)
-            .build(&theme)
+            .build(ui)
     } else {
         content_wrap
     };
@@ -250,9 +273,9 @@ pub fn view(s: &GalleryState, cx: &mut Cx<GalleryState>) -> El {
         .transparent()
         .child(top_navbar)
         .child(body_layout)
-        .build(&theme);
+        .build(ui);
 
-    let root = AntApp::new(shell, layer).transparent().build(&theme);
+    let root = AntApp::new(shell).transparent().build(ui);
     #[cfg(feature = "dev-knobs")]
     let root = dev_knobs::wrap_side(root, &s.knobs, theme.dark, |st: &mut GalleryState| {
         &mut st.knobs.inner
@@ -266,8 +289,7 @@ pub fn build_app() -> rune::App<GalleryState> {
         scenes: SCENES,
         families: default_font_families(),
         poll: Some(|st, now, tx| {
-            st.messages.tick(now, tx)
-                | st.notifications.tick(now, tx)
+            st.feedback.tick(now, tx)
                 | st.fps.tick(now, st.isolate_demo.is_some(), tx)
         }),
         on_key: Some(|st, ev, tx| st.knobs.on_key(ev, tx)),

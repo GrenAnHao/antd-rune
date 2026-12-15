@@ -7,9 +7,12 @@ use rune::{Cursor, El, TextStyle, col, el, row, text};
 use crate::catalog::{ALL_COMPONENTS, CATEGORY_GROUPS, ComponentMeta};
 use crate::miniatures::render_miniature;
 use crate::official_covers::official_cover;
-use crate::state::GalleryState;
+use crate::state::{GalleryChromeTokens, GalleryShellLocale, GalleryState};
 
-pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
+pub fn render_overview(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let shell_loc = cx.locale_ext::<GalleryShellLocale>();
+    let chrome_tok = cx.theme_ext::<GalleryChromeTokens>();
     let active_query = if !s.overview_search.text.trim().is_empty() {
         s.overview_search.text.trim().to_owned()
     } else {
@@ -23,7 +26,7 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
             .w_full()
             .items_start()
             .gap(6.0)
-            .child(Text::new("antd-rune").code(true).build(theme))
+            .child(Text::new("antd-rune").code(true).build(cx))
             .child(
                 text("为应用提供了丰富的基础 UI 组件，我们还将持续探索企业级应用的最佳 UI 实践。除了官方组件，我们也提供了社区精选组件作为必要的补充，全部 71 个组件均基于 Rune WGPU 原生渲染。")
                     .grow(1.0)
@@ -40,7 +43,7 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
             .flex_wrap()
             .gap(4.0)
             .center_y()
-            .child(Text::new("antd-rune").code(true).build(theme))
+            .child(Text::new("antd-rune").code(true).build(cx))
             .child(
                 text("为应用提供了丰富的基础 UI 组件，我们还将持续探索企业级应用的最佳 UI 实践。除了官方组件，我们也提供了")
                     .font(theme.font_base())
@@ -73,11 +76,25 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
         .selection_group(true)
         .gap(16.0)
         .child(
-            text("组件总览")
-                .font(TextStyle::new(if theme.screens().is_mobile() { 24.0 } else { 30.0 }, 600.0).lh(if theme.screens().is_mobile() { 32.0 } else { 38.0 }))
-                .color(theme.color_text)
-                .selectable(true)
-                .selection_color(sel_tint),
+            row()
+                .w_full()
+                .flex_wrap()
+                .justify_between()
+                .center_y()
+                .gap(8.0)
+                .child(
+                    text(shell_loc.overview_title)
+                        .font(TextStyle::new(if theme.screens().is_mobile() { 24.0 } else { 30.0 }, 600.0).lh(if theme.screens().is_mobile() { 32.0 } else { 38.0 }))
+                        .color(theme.color_text)
+                        .selectable(true)
+                        .selection_color(sel_tint),
+                )
+                .child(
+                    Tag::new(format!("{} · {}", chrome_tok.density_label, cx.locale().lang_tag()))
+                        .key("ov-ctx-badge")
+                        .preset(s.preset)
+                        .build(cx),
+                ),
         )
         .child(intro_el);
 
@@ -92,17 +109,17 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
                 .variant(Variant::Borderless)
                 .font_size(20.0)
                 .padding_x(0.0)
-                .placeholder("搜索组件")
+                .placeholder(shell_loc.overview_search_placeholder)
                 .allow_clear(true)
                 .suffix(
                     AntIcon::new(&icons::SEARCH)
                         .size(18.0)
                         .color(theme.color_text_quaternary)
-                        .build(theme),
+                        .build(cx),
                 )
                 .on_edit(|st: &mut GalleryState| &mut st.overview_search)
                 .on_clear(|st: &mut GalleryState, _| st.overview_search = rune::TextEdit::default())
-                .build(theme),
+                .build(cx),
         );
 
     // 3. Category Sections (`通用 4`, `布局 7`, `导航 7`, `数据录入 18`, `数据展示 21`, `反馈 11`, `其他 3`)
@@ -150,13 +167,13 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
         let grid_rows = Row::new()
             .gutter(g_xy, g_xy)
             .cols(comps.into_iter().map(|comp| {
-                Col::new(6, render_preview_card(comp, theme))
+                Col::new(6, render_preview_card(comp, cx))
                     .xs(24)
                     .sm(12)
                     .lg(8)
                     .xl(6)
             }))
-            .build(theme);
+            .build(cx);
 
         sections_col = sections_col.child(
             col()
@@ -173,7 +190,7 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
             Empty::new()
                 .key("ov-empty")
                 .description(format!("未找到匹配 \"{active_query}\" 的组件"))
-                .build(theme),
+                .build(cx),
         );
     }
 
@@ -190,7 +207,8 @@ pub fn render_overview(s: &GalleryState, theme: &AntTheme) -> El {
 }
 
 #[inline(never)]
-fn render_preview_card(comp: &'static ComponentMeta, theme: &AntTheme) -> El {
+fn render_preview_card(comp: &'static ComponentMeta, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let slug = comp.slug;
     let title = comp.display_title();
 
@@ -212,14 +230,14 @@ fn render_preview_card(comp: &'static ComponentMeta, theme: &AntTheme) -> El {
         );
 
     if let Some(ver) = comp.version_tag {
-        hdr = hdr.child(Tag::new(ver).color(TagColor::Success).bordered(false).build(theme));
+        hdr = hdr.child(Tag::new(ver).color(TagColor::Success).bordered(false).build(cx));
     }
 
     let preview_visual = if let Some(cover_svg) = official_cover(comp.slug, theme.dark) {
         let icon_sz = cover_svg.view_box().map_or(144.0, |[_, _, vw, vh]| vw.max(vh));
         rune::icon(cover_svg, icon_sz)
     } else {
-        render_miniature(comp.slug, theme)
+        render_miniature(comp.slug, cx)
     };
 
     // 1:1 `ComponentOverview/index.tsx`: Card size="small" body padding (12px) + `.componentsOverviewImg` (152px) = 176px
@@ -249,7 +267,9 @@ fn render_preview_card(comp: &'static ComponentMeta, theme: &AntTheme) -> El {
 }
 
 /// Renders the `"更新日志 v6.7.0"` page when selected from the left sidebar.
-pub fn render_changelog(theme: &AntTheme) -> El {
+pub fn render_changelog(cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let shell_loc = cx.locale_ext::<GalleryShellLocale>();
     let sel_tint = theme.primary.base.alpha(0.22);
     let right_pad = if theme.screens().xl { 44.0 } else { 0.0 };
     col()
@@ -265,25 +285,25 @@ pub fn render_changelog(theme: &AntTheme) -> El {
                 .gap(12.0)
                 .center_y()
                 .child(
-                    text("更新日志")
+                    text(shell_loc.changelog_title)
                         .font(TextStyle::new(30.0, 600.0).lh(38.0))
                         .color(theme.color_text)
                         .selectable(true)
                         .selection_color(sel_tint),
                 )
-                .child(Tag::new(crate::APP_VERSION_TAG).color(TagColor::Success).build(theme)),
+                .child(Tag::new(crate::APP_VERSION_TAG).color(TagColor::Success).build(cx)),
         )
         .child(
             Alert::new("Ant Design Rune (antd-rune) 严格遵循语义化版本控制（SemVer 2.0），版本号以当前仓库发布版本为准，组件与设计规范持续对齐 Ant Design v6。")
                 .alert_type(AlertType::Info)
                 .show_icon(true)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Card::new()
                 .key("cl-card-current")
                 .title(format!("v{} (2026-12-14)", crate::APP_VERSION))
-                .extra(Tag::new("Current").preset(PresetColor::Blue).build(theme))
+                .extra(Tag::new("Current").preset(PresetColor::Blue).build(cx))
                 .child(
                     Timeline::new(vec![
                         TimelineItem::new("色彩管线：IEC 61966-2-1 精确 sRGB <-> Linear-sRGB 硬件级色彩对齐，#1677FF 与 #141414 像素零偏差。")
@@ -295,12 +315,12 @@ pub fn render_changelog(theme: &AntTheme) -> El {
                         TimelineItem::new("Masonry 瀑布流与 Listy 虚拟列表：基于 Rune GPU 布局引擎实现零 DOM 开销高性能虚拟渲染。")
                             .label("Layout")
                             .color(TimelineColor::Green),
-                        TimelineItem::new("全量 71 个官方组件独立交互文档页、API 属性表与 Design Token 主题变量表全覆盖。")
-                            .label("Docs")
+                        TimelineItem::new("全量 71 个官方组件独立交互文档页、API 属性表与 Design Token 主题变量表全覆盖，并集成 UiCtx / WidgetStore / AntLocale / IdeDense。")
+                            .label("Foundation")
                             .color(TimelineColor::Blue),
                     ])
-                    .build(theme),
+                    .build(cx),
                 )
-                .build(theme),
+                .build(cx),
         )
 }

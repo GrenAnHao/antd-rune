@@ -5,7 +5,7 @@ use antd_rune::prelude::*;
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::catalog::{ALL_COMPONENTS, SPEC_PAGES};
-use crate::state::{GalleryState, TopNavMode};
+use crate::state::{GalleryShellLocale, GalleryState, TopNavMode};
 
 /// Official multi-color Ant Design brand mark SVG (`KDpgvguMpGfqaHPjicRK.svg`).
 pub fn ant_design_logo() -> El {
@@ -19,7 +19,9 @@ fn ant_design_logo_sized(size: f32) -> El {
         .child(rune::icon(&icons::ANT_LOGO, size))
 }
 
-pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+pub fn render_navbar(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let shell_loc = cx.locale_ext::<GalleryShellLocale>();
     let scr = theme.screens();
     let is_mobile = scr.is_mobile();
     let show_search = scr.lg;
@@ -43,7 +45,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     let mut brand_btn = row()
         .key("nav-brand-home")
         .role("button")
-        .label("Ant Design Rune 首页")
+        .label(shell_loc.brand_home_label)
         .h_full()
         .gap(if compact_mobile { 6.0 } else if scr.xl { 10.0 } else { 8.0 })
         .center_y()
@@ -76,7 +78,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                     .text_btn()
                     .tooltip("导航菜单")
                     .on_press(|st: &mut GalleryState| st.mobile_nav_open = !st.mobile_nav_open)
-                    .build(theme),
+                    .build(cx),
             )
             .child(brand_btn)
     } else {
@@ -108,7 +110,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                 .variant(Variant::Borderless)
                 .size(ComponentSize::Middle)
                 .padding_x(2.0)
-                .placeholder("输入关键字搜索...")
+                .placeholder(shell_loc.search_placeholder)
                 .prefix_icon(&icons::SEARCH)
                 .allow_clear(true)
                 .on_edit(|st: &mut GalleryState| &mut st.search)
@@ -133,7 +135,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                         st.open_spec(slug);
                     }
                 })
-                .build(theme),
+                .build(cx),
         );
 
     // Render quick-jump dropdown results when user types in navbar search outside overview
@@ -154,7 +156,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             .take(8)
             .collect();
 
-        layer.push_popup(rune_headless::scrim_handler(
+        cx.push_popup(rune_headless::scrim_handler(
             "nav-search-scrim",
             rune::TxHandler::new(|st: &mut GalleryState, _| st.search_popup_open = false),
         ));
@@ -212,7 +214,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
                             st.search = rune::TextEdit::default();
                         })
                         .child(text(comp.display_title()).font(theme.font_base()).color(theme.color_text))
-                        .child(Tag::new(comp.category).size_hint(theme)),
+                        .child(Tag::new(comp.category).size_hint(cx)),
                 );
             }
         }
@@ -225,7 +227,7 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             .anchored_fit(search_trigger_key, rune::Side::Bottom, rune::Align::Start, 6.0)
             .child(list);
         popup = theme.apply_shadow(popup, &theme.box_shadow_secondary);
-        layer.push_popup(popup);
+        cx.push_popup(popup);
     }
 
     // ── Right: Top Nav Links (`设计` | `组件`), Version, Swatches, Compact & Dark
@@ -275,8 +277,8 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         .h(64.0)
         .gap(4.0)
         .center_y()
-        .child(nav_tab("nav-link-design", "设计", s.top_mode == TopNavMode::Design, TopNavMode::Design))
-        .child(nav_tab("nav-link-components", "组件", s.top_mode == TopNavMode::Components, TopNavMode::Components));
+        .child(nav_tab("nav-link-design", shell_loc.nav_design, s.top_mode == TopNavMode::Design, TopNavMode::Design))
+        .child(nav_tab("nav-link-components", shell_loc.nav_components, s.top_mode == TopNavMode::Components, TopNavMode::Components));
 
     // Version dropdown (local crate version)
     let version_dd = Dropdown::new(
@@ -287,13 +289,13 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             .icon(&icons::DOWN)
             .icon_end(true)
             .on_press(|st: &mut GalleryState| st.version_open = !st.version_open)
-            .build(theme),
+            .build(cx),
         vec![
             DropdownItem::new(
                 crate::APP_VERSION,
-                concat!("v", env!("CARGO_PKG_VERSION"), " (当前版本)"),
+                format!("v{} {}", crate::APP_VERSION, shell_loc.current_version_suffix),
             ),
-            DropdownItem::new("changelog", "查看更新日志"),
+            DropdownItem::new("changelog", shell_loc.view_changelog),
         ],
     )
     .open(s.version_open)
@@ -304,10 +306,10 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
             st.open_doc("changelog");
         } else {
             st.version = v.to_owned();
-            st.messages.info(format!("{} 当前版本：v{v}", crate::APP_BRAND));
+            st.feedback.message.info(format!("{} v{v}", crate::APP_BRAND));
         }
     })
-    .build(theme, layer);
+    .build(cx);
 
     // Brand PresetColor Swatches
     let presets = [
@@ -332,14 +334,45 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     let compact_ctrl = row()
         .gap(5.0)
         .center_y()
-        .child(AntIcon::new(&icons::COMPRESS).size(14.0).color(if s.compact { theme.primary.base } else { theme.color_text_secondary }).build(theme))
+        .child(AntIcon::new(&icons::COMPRESS).size(14.0).color(if s.compact { theme.primary.base } else { theme.color_text_secondary }).build(cx))
         .child(
             Switch::new("gal-compact-sw", s.compact)
                 .small(true)
                 .label("Compact Mode")
-                .on_change(|st: &mut GalleryState| st.compact = !st.compact)
-                .build(theme),
+                .on_change(|st: &mut GalleryState| {
+                    st.compact = !st.compact;
+                    st.density = if st.compact {
+                        DensityProfile::Compact
+                    } else {
+                        DensityProfile::Standard
+                    };
+                })
+                .build(cx),
         );
+
+    let density_tag = match theme.density {
+        DensityProfile::Standard => "Std",
+        DensityProfile::Compact => "Cmp",
+        DensityProfile::DesktopCompact => "Desk",
+        DensityProfile::IdeDense => "IDE",
+    };
+    let mut density_btn = Button::new(density_tag)
+        .key("gal-density-btn")
+        .size(ComponentSize::Small)
+        .tooltip("切换桌面密度 (Standard / Compact / DesktopCompact / IdeDense)")
+        .on_press(|st: &mut GalleryState| st.cycle_density());
+    if theme.density == DensityProfile::IdeDense {
+        density_btn = density_btn.primary();
+    }
+    let density_ctrl = density_btn.build(cx);
+
+    let is_zh = antd_rune::locale::is_zh_cn_tag(cx.locale().lang_tag());
+    let locale_ctrl = Button::new(if is_zh { "EN" } else { "中文" })
+        .key("gal-locale-btn")
+        .size(ComponentSize::Small)
+        .tooltip("切换语言 / Switch Language (zh-CN / en-US)")
+        .on_press(|st: &mut GalleryState| st.toggle_locale())
+        .build(cx);
 
     let (fps_dot, fps_fg, fps_bg, fps_bd) = match s.fps.color_tier() {
         0 => (
@@ -414,18 +447,18 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
     let dark_ctrl = row()
         .gap(5.0)
         .center_y()
-        .child(AntIcon::new(dark_icon).size(14.0).color(if s.dark { theme.warning.base } else { theme.color_text_secondary }).build(theme))
+        .child(AntIcon::new(dark_icon).size(14.0).color(if s.dark { theme.warning.base } else { theme.color_text_secondary }).build(cx))
         .child(
             Switch::new("gal-dark-sw", s.dark)
                 .small(true)
                 .label("Dark Mode")
                 .on_change(|st: &mut GalleryState| st.dark = !st.dark)
-                .build(theme),
+                .build(cx),
         );
 
     let mut right_controls = row()
         .pr(if compact_mobile { 8.0 } else if is_mobile { 12.0 } else if scr.xl { 24.0 } else { 16.0 })
-        .gap(if compact_mobile { 6.0 } else if is_mobile { 8.0 } else if scr.xl { 14.0 } else { 10.0 })
+        .gap(if compact_mobile { 5.0 } else if is_mobile { 7.0 } else if scr.xl { 12.0 } else { 9.0 })
         .center_y();
     if show_search {
         right_controls = right_controls.child(search_box);
@@ -438,8 +471,9 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
         right_controls = right_controls.child(swatch_row);
     }
     if show_compact {
-        right_controls = right_controls.child(compact_ctrl);
+        right_controls = right_controls.child(compact_ctrl).child(density_ctrl);
     }
+    right_controls = right_controls.child(locale_ctrl);
     right_controls = right_controls.child(fps_ctrl);
     right_controls = right_controls.child(dark_ctrl);
 
@@ -462,7 +496,9 @@ pub fn render_navbar(s: &GalleryState, theme: &AntTheme, layer: &mut OverlayLaye
 }
 
 /// Compact search + theme controls embedded at the top of the mobile navigation `Drawer` (`< 768px`).
-pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
+pub fn render_drawer_controls(s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let shell_loc = cx.locale_ext::<GalleryShellLocale>();
     let presets = [
         (PresetColor::Blue, "Blue"),
         (PresetColor::Purple, "Purple"),
@@ -482,6 +518,14 @@ pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
         )
     }));
 
+    let is_zh = antd_rune::locale::is_zh_cn_tag(cx.locale().lang_tag());
+    let density_tag = match theme.density {
+        DensityProfile::Standard => "Standard",
+        DensityProfile::Compact => "Compact",
+        DensityProfile::DesktopCompact => "Desktop",
+        DensityProfile::IdeDense => "IdeDense",
+    };
+
     col()
         .w_full()
         .px(16.0)
@@ -491,7 +535,7 @@ pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
         .child(
             Input::new("gal-drawer-search", &s.search)
                 .size(ComponentSize::Middle)
-                .placeholder("搜索组件并回车跳转...")
+                .placeholder(shell_loc.drawer_search_placeholder)
                 .prefix_icon(&icons::SEARCH)
                 .allow_clear(true)
                 .on_edit(|st: &mut GalleryState| &mut st.search)
@@ -510,7 +554,7 @@ pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
                         st.open_spec(slug);
                     }
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
@@ -527,20 +571,47 @@ pub fn render_drawer_controls(s: &GalleryState, theme: &AntTheme) -> El {
                             Switch::new("gal-drawer-compact-sw", s.compact)
                                 .small(true)
                                 .label("Compact Mode")
-                                .on_change(|st: &mut GalleryState| st.compact = !st.compact)
-                                .build(theme),
+                                .on_change(|st: &mut GalleryState| {
+                                    st.compact = !st.compact;
+                                    st.density = if st.compact {
+                                        DensityProfile::Compact
+                                    } else {
+                                        DensityProfile::Standard
+                                    };
+                                })
+                                .build(cx),
                         ),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .justify_between()
+                .center_y()
+                .child(
+                    Button::new(format!("密度: {density_tag}"))
+                        .key("gal-drawer-density-btn")
+                        .size(ComponentSize::Small)
+                        .on_press(|st: &mut GalleryState| st.cycle_density())
+                        .build(cx),
+                )
+                .child(
+                    Button::new(if is_zh { "English" } else { "中文" })
+                        .key("gal-drawer-locale-btn")
+                        .size(ComponentSize::Small)
+                        .on_press(|st: &mut GalleryState| st.toggle_locale())
+                        .build(cx),
                 ),
         )
 }
 
 trait TagHelper {
-    fn size_hint(self, theme: &AntTheme) -> El;
+    fn size_hint(self, cx: &UiCtx) -> El;
 }
 
 impl TagHelper for Tag {
-    fn size_hint(self, theme: &AntTheme) -> El {
-        self.bordered(false).build(theme)
+    fn size_hint(self, cx: &UiCtx) -> El {
+        self.bordered(false).build(cx)
     }
 }
 

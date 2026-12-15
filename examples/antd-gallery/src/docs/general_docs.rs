@@ -1,29 +1,65 @@
 //! Dedicated 1:1 Official Ant Design v6 docs for General (`float-button`, `icon`, `typography`).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cursor, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static FB_PROGRESS_PCT: RefCell<f32> = const { RefCell::new(0.68) };
-    static ICON_STYLE_FILTER: RefCell<String> = RefCell::new("All".into());
-    static ICON_KEYWORD: RefCell<String> = RefCell::new(String::new());
-    static ICON_SHOW_ALL: RefCell<bool> = const { RefCell::new(false) };
-    static TYPO_ELLIPSIS_ROWS: RefCell<f32> = const { RefCell::new(2.0) };
-    static TYPO_ELLIPSIS_EXPANDED: RefCell<bool> = const { RefCell::new(false) };
-    static TYPO_EDITING: RefCell<bool> = const { RefCell::new(false) };
-    static TYPO_EDIT_TEXT: RefCell<String> = RefCell::new("这是一段可编辑的 Ant Design 排版文本，点击编辑图标即可原地修改。".into());
+#[derive(Clone)]
+struct FloatBtnLocal {
+    progress: f32,
 }
 
-pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+impl Default for FloatBtnLocal {
+    fn default() -> Self {
+        Self { progress: 0.68 }
+    }
+}
+
+#[derive(Clone)]
+struct IconLocal {
+    style_filter: String,
+    keyword: String,
+    show_all: bool,
+}
+
+impl Default for IconLocal {
+    fn default() -> Self {
+        Self {
+            style_filter: "All".into(),
+            keyword: String::new(),
+            show_all: false,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct TypoLocal {
+    ellipsis_rows: f32,
+    expanded: bool,
+    editing: bool,
+    edit_text: String,
+}
+
+impl Default for TypoLocal {
+    fn default() -> Self {
+        Self {
+            ellipsis_rows: 2.0,
+            expanded: false,
+            editing: false,
+            edit_text: "这是一段可编辑的 Ant Design 排版文本，点击编辑图标即可原地修改。".into(),
+        }
+    }
+}
+
+pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let shape = if s.float_shape_square { FloatButtonShape::Square } else { FloatButtonShape::Circle };
-    let progress = FB_PROGRESS_PCT.with(|c| *c.borrow());
+    let progress = read_doc::<FloatBtnLocal>(cx, "fb").progress;
 
     // 1. Basic & Type & Shape & Disabled
     let d_basic = col()
@@ -34,18 +70,18 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                 .unchecked_children("Circle")
                 .label("切换悬浮按钮形状")
                 .on_change(|st: &mut GalleryState| st.float_shape_square = !st.float_shape_square)
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(18.0)
                 .center_y()
-                .child(FloatButton::new().key("fb-d1").shape(shape).icon(&icons::QUESTION_CIRCLE).tooltip("帮助中心").on_press(|st: &mut GalleryState| st.messages.info("打开帮助中心")).build(theme))
-                .child(FloatButton::new().key("fb-d2").primary().shape(shape).icon(&icons::QUESTION_CIRCLE).tooltip("主色悬浮按钮").on_press(|st: &mut GalleryState| st.messages.info("点击主色 FloatButton")).build(theme))
-                .child(FloatButton::new().key("fb-d3").shape(FloatButtonShape::Square).icon(&icons::FILE_TEXT).content("HELP").tooltip("带描述文字").on_press(|st: &mut GalleryState| st.messages.info("查看文档")).build(theme))
-                .child(FloatButton::new().key("fb-d3b").shape(FloatButtonShape::Square).content("DOC").tooltip("纯文案按钮").on_press(|st: &mut GalleryState| st.messages.info("纯文案 FloatButton")).build(theme))
-                .child(FloatButton::new().key("fb-dis").shape(shape).icon(&icons::CUSTOMER_SERVICE).disabled(true).tooltip("禁用状态").build(theme)),
+                .child(FloatButton::new().key("fb-d1").shape(shape).icon(&icons::QUESTION_CIRCLE).tooltip("帮助中心").on_press(|st: &mut GalleryState| st.feedback.message.info("打开帮助中心")).build(cx))
+                .child(FloatButton::new().key("fb-d2").primary().shape(shape).icon(&icons::QUESTION_CIRCLE).tooltip("主色悬浮按钮").on_press(|st: &mut GalleryState| st.feedback.message.info("点击主色 FloatButton")).build(cx))
+                .child(FloatButton::new().key("fb-d3").shape(FloatButtonShape::Square).icon(&icons::FILE_TEXT).content("HELP").tooltip("带描述文字").on_press(|st: &mut GalleryState| st.feedback.message.info("查看文档")).build(cx))
+                .child(FloatButton::new().key("fb-d3b").shape(FloatButtonShape::Square).content("DOC").tooltip("纯文案按钮").on_press(|st: &mut GalleryState| st.feedback.message.info("纯文案 FloatButton")).build(cx))
+                .child(FloatButton::new().key("fb-dis").shape(shape).icon(&icons::CUSTOMER_SERVICE).disabled(true).tooltip("禁用状态").build(cx)),
         );
 
     // 2. Badge (dot, count, blue color, overflowCount 99+)
@@ -53,10 +89,10 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
         .flex_wrap()
         .gap(22.0)
         .center_y()
-        .child(FloatButton::new().key("fb-bd-dot").icon(&icons::BELL).badge_dot(true).tooltip("小红点提醒").on_press(|st: &mut GalleryState| st.messages.info("未读小红点通知")).build(theme))
-        .child(FloatButton::new().key("fb-bd-blue").icon(&icons::MESSAGE).badge(5).badge_color(theme.primary.base).tooltip("自定义蓝色徽标").on_press(|st: &mut GalleryState| st.messages.info("5 条蓝色消息")).build(theme))
-        .child(FloatButton::new().key("fb-bd-cnt").icon(&icons::QUESTION_CIRCLE).badge(12).tooltip("数字徽标").on_press(|st: &mut GalleryState| st.messages.info("12 条待办")).build(theme))
-        .child(FloatButton::new().key("fb-bd-over").primary().icon(&icons::NOTIFICATION).badge(123).badge_overflow(99).tooltip("封顶 99+").on_press(|st: &mut GalleryState| st.messages.info("123 条消息 (封顶 99+)")).build(theme));
+        .child(FloatButton::new().key("fb-bd-dot").icon(&icons::BELL).badge_dot(true).tooltip("小红点提醒").on_press(|st: &mut GalleryState| st.feedback.message.info("未读小红点通知")).build(cx))
+        .child(FloatButton::new().key("fb-bd-blue").icon(&icons::MESSAGE).badge(5).badge_color(theme.primary.base).tooltip("自定义蓝色徽标").on_press(|st: &mut GalleryState| st.feedback.message.info("5 条蓝色消息")).build(cx))
+        .child(FloatButton::new().key("fb-bd-cnt").icon(&icons::QUESTION_CIRCLE).badge(12).tooltip("数字徽标").on_press(|st: &mut GalleryState| st.feedback.message.info("12 条待办")).build(cx))
+        .child(FloatButton::new().key("fb-bd-over").primary().icon(&icons::NOTIFICATION).badge(123).badge_overflow(99).tooltip("封顶 99+").on_press(|st: &mut GalleryState| st.feedback.message.info("123 条消息 (封顶 99+)")).build(cx));
 
     // 3. Static Group + Controlled Menu Group
     let d_group = row()
@@ -68,14 +104,14 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
         .child(
             col()
                 .gap(8.0)
-                .child(Text::new("静态按钮组 (Square 拼接)").secondary().build(theme))
+                .child(Text::new("静态按钮组 (Square 拼接)").secondary().build(cx))
                 .child(
                     FloatButtonGroup::new("fb-static-grp")
                         .static_group(true)
                         .shape(FloatButtonShape::Square)
-                        .item(FloatButton::new().key("fb-sg-1").shape(FloatButtonShape::Square).flat(true).icon(&icons::FILE_TEXT).tooltip("文档").on_press(|st: &mut GalleryState| st.messages.info("打开文档")).build(theme))
-                        .item(FloatButton::new().key("fb-sg-2").shape(FloatButtonShape::Square).flat(true).icon(&icons::SYNC).tooltip("刷新").on_press(|st: &mut GalleryState| st.messages.info("已刷新")).build(theme))
-                        .build(theme),
+                        .item(FloatButton::new().key("fb-sg-1").shape(FloatButtonShape::Square).flat(true).icon(&icons::FILE_TEXT).tooltip("文档").on_press(|st: &mut GalleryState| st.feedback.message.info("打开文档")).build(cx))
+                        .item(FloatButton::new().key("fb-sg-2").shape(FloatButtonShape::Square).flat(true).icon(&icons::SYNC).tooltip("刷新").on_press(|st: &mut GalleryState| st.feedback.message.info("已刷新")).build(cx))
+                        .build(cx),
                 ),
         )
         .child(
@@ -89,17 +125,17 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                         .unchecked_children("收起")
                         .label("受控展开悬浮菜单组")
                         .on_change(|st: &mut GalleryState| st.float_group_open = !st.float_group_open)
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     FloatButtonGroup::new("fb-doc-grp")
                         .open(s.float_group_open)
                         .shape(shape)
                         .trigger_icon(&icons::CUSTOMER_SERVICE)
-                        .item(FloatButton::new().key("fb-gi-1").icon(&icons::COMMENT).tooltip("在线客服").on_press(|st: &mut GalleryState| st.messages.info("联系客服")).build(theme))
-                        .item(FloatButton::new().key("fb-gi-2").icon(&icons::SETTING).tooltip("偏好设置").on_press(|st: &mut GalleryState| st.messages.info("打开设置")).build(theme))
+                        .item(FloatButton::new().key("fb-gi-1").icon(&icons::COMMENT).tooltip("在线客服").on_press(|st: &mut GalleryState| st.feedback.message.info("联系客服")).build(cx))
+                        .item(FloatButton::new().key("fb-gi-2").icon(&icons::SETTING).tooltip("偏好设置").on_press(|st: &mut GalleryState| st.feedback.message.info("打开设置")).build(cx))
                         .on_toggle(|st: &mut GalleryState| st.float_group_open = !st.float_group_open)
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -113,33 +149,33 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
             FloatButtonGroup::new("fb-place-top")
                 .placement(FloatButtonPlacement::Top)
                 .trigger_icon(&icons::UP)
-                .item(FloatButton::new().key("fb-pt-1").icon(&icons::COMMENT).tooltip("Top 1").build(theme))
-                .item(FloatButton::new().key("fb-pt-2").icon(&icons::STAR).tooltip("Top 2").build(theme))
-                .build(theme),
+                .item(FloatButton::new().key("fb-pt-1").icon(&icons::COMMENT).tooltip("Top 1").build(cx))
+                .item(FloatButton::new().key("fb-pt-2").icon(&icons::STAR).tooltip("Top 2").build(cx))
+                .build(cx),
         )
         .child(
             FloatButtonGroup::new("fb-place-right")
                 .placement(FloatButtonPlacement::Right)
                 .trigger_icon(&icons::RIGHT)
-                .item(FloatButton::new().key("fb-pr-1").icon(&icons::COMMENT).tooltip("Right 1").build(theme))
-                .item(FloatButton::new().key("fb-pr-2").icon(&icons::STAR).tooltip("Right 2").build(theme))
-                .build(theme),
+                .item(FloatButton::new().key("fb-pr-1").icon(&icons::COMMENT).tooltip("Right 1").build(cx))
+                .item(FloatButton::new().key("fb-pr-2").icon(&icons::STAR).tooltip("Right 2").build(cx))
+                .build(cx),
         )
         .child(
             FloatButtonGroup::new("fb-place-bottom")
                 .placement(FloatButtonPlacement::Bottom)
                 .trigger_icon(&icons::DOWN)
-                .item(FloatButton::new().key("fb-pb-1").icon(&icons::COMMENT).tooltip("Bottom 1").build(theme))
-                .item(FloatButton::new().key("fb-pb-2").icon(&icons::STAR).tooltip("Bottom 2").build(theme))
-                .build(theme),
+                .item(FloatButton::new().key("fb-pb-1").icon(&icons::COMMENT).tooltip("Bottom 1").build(cx))
+                .item(FloatButton::new().key("fb-pb-2").icon(&icons::STAR).tooltip("Bottom 2").build(cx))
+                .build(cx),
         )
         .child(
             FloatButtonGroup::new("fb-place-left")
                 .placement(FloatButtonPlacement::Left)
                 .trigger_icon(&icons::LEFT)
-                .item(FloatButton::new().key("fb-pl-1").icon(&icons::COMMENT).tooltip("Left 1").build(theme))
-                .item(FloatButton::new().key("fb-pl-2").icon(&icons::STAR).tooltip("Left 2").build(theme))
-                .build(theme),
+                .item(FloatButton::new().key("fb-pl-1").icon(&icons::COMMENT).tooltip("Left 1").build(cx))
+                .item(FloatButton::new().key("fb-pl-2").icon(&icons::STAR).tooltip("Left 2").build(cx))
+                .build(cx),
         );
 
     // 5. BackTop & Scroll Progress Ring (v6.6.0)
@@ -149,24 +185,24 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
             row()
                 .gap(16.0)
                 .center_y()
-                .child(FloatButton::back_top().key("fb-d4").on_press(|st: &mut GalleryState| st.messages.success("已回到顶部")).build(theme))
-                .child(FloatButton::back_top().key("fb-bt-prog").progress(progress).tooltip(format!("滚动进度 {:.0}%", progress * 100.0)).on_press(|st: &mut GalleryState| { FB_PROGRESS_PCT.with(|c| *c.borrow_mut() = 0.0); st.messages.success("已回到顶部 (0%)"); }).build(theme))
-                .child(Text::new(format!("当前模拟滚动进度：{:.0}%", progress * 100.0)).secondary().build(theme)),
+                .child(FloatButton::back_top().key("fb-d4").on_press(|st: &mut GalleryState| st.feedback.message.success("已回到顶部")).build(cx))
+                .child(FloatButton::back_top().key("fb-bt-prog").progress(progress).tooltip(format!("滚动进度 {:.0}%", progress * 100.0)).on_press(|st: &mut GalleryState| { mutate_doc::<FloatBtnLocal>(st, "float-button", "fb", |f| f.progress = 0.0); st.feedback.message.success("已回到顶部 (0%)"); }).build(cx))
+                .child(Text::new(format!("当前模拟滚动进度：{:.0}%", progress * 100.0)).secondary().build(cx)),
         )
         .child(
             Slider::new("fb-prog-slider", progress * 100.0)
                 .range(0.0, 100.0)
                 .step(5.0)
-                .on_change(|_st: &mut GalleryState, v, _| {
-                    FB_PROGRESS_PCT.with(|c| *c.borrow_mut() = (v / 100.0).clamp(0.0, 1.0));
+                .on_change(|st: &mut GalleryState, v, _| {
+                    mutate_doc::<FloatBtnLocal>(st, "float-button", "fb", |f| f.progress = (v / 100.0).clamp(0.0, 1.0));
                 })
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("fb-basic", "基本、类型、形状与禁用", "支持 Default / Primary 类型、Circle / Square 形状、方形文字描述 content 及 v6.4 disabled 禁用态。", "FloatButton::new().primary().shape(FloatButtonShape::Square).content(\"HELP\").build(&theme)", d_basic),
@@ -194,10 +230,12 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
     )
 }
 
-pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let style_filter = ICON_STYLE_FILTER.with(|c| c.borrow().clone());
-    let kw = ICON_KEYWORD.with(|c| c.borrow().clone());
-    let show_all = ICON_SHOW_ALL.with(|c| *c.borrow());
+pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: IconLocal = read_doc(cx, "icon");
+    let style_filter = local.style_filter;
+    let kw = local.keyword;
+    let show_all = local.show_all;
 
     let source_list: Vec<(&'static str, &'static rune::Icon)> = match style_filter.as_str() {
         "Outlined" => icons::outlined_icons().to_vec(),
@@ -232,27 +270,24 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                         ],
                         style_filter,
                     )
-                    .on_change(|_st: &mut GalleryState, v, _| {
-                        ICON_STYLE_FILTER.with(|c| *c.borrow_mut() = v.to_owned());
+                    .on_change(|st: &mut GalleryState, v, _| {
+                        mutate_doc::<IconLocal>(st, "icon", "icon", |i| i.style_filter = v.to_owned());
                     })
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     row()
                         .gap(8.0)
                         .center_y()
-                        .child(Text::new(format!("匹配 {matched_count} 个图标")).secondary().build(theme))
+                        .child(Text::new(format!("匹配 {matched_count} 个图标")).secondary().build(cx))
                         .child(
                             Button::new(if show_all { "收起列表" } else { "展开全部" })
                                 .key("icon-toggle-all")
                                 .size(ComponentSize::Small)
-                                .on_press(|_st: &mut GalleryState| {
-                                    ICON_SHOW_ALL.with(|c| {
-                                        let mut b = c.borrow_mut();
-                                        *b = !*b;
-                                    });
+                                .on_press(|st: &mut GalleryState| {
+                                    mutate_doc::<IconLocal>(st, "icon", "icon", |i| i.show_all = !i.show_all);
                                 })
-                                .build(theme),
+                                .build(cx),
                         ),
                 ),
         )
@@ -270,10 +305,10 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                         .size(ComponentSize::Small)
                         .variant(if active { ButtonVariant::Filled } else { ButtonVariant::Outlined })
                         .color(if active { ButtonColor::Primary } else { ButtonColor::Default })
-                        .on_press(move |_st: &mut GalleryState| {
-                            ICON_KEYWORD.with(|c| *c.borrow_mut() = tag.to_owned());
+                        .on_press(move |st: &mut GalleryState| {
+                            mutate_doc::<IconLocal>(st, "icon", "icon", |i| i.keyword = tag.to_owned());
                         })
-                        .build(theme)
+                        .build(cx)
                 })),
         );
 
@@ -299,14 +334,14 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 .on_press(move |st: &mut GalleryState, tx: &mut rune::Tx| {
                     tx.copy(format!("icons::{copy_name}"));
                     st.copied_count += 1;
-                    st.messages.success(format!("已复制: icons::{copy_name}"));
+                    st.feedback.message.success(format!("已复制: icons::{copy_name}"));
                 })
                 .child(
                     AntIcon::new(ic)
                         .size(22.0)
                         .color(theme.color_text)
                         .group_color(theme.primary.base)
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     text(name)
@@ -327,12 +362,12 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
         .flex_wrap()
         .gap(20.0)
         .center_y()
-        .child(AntIcon::new(&icons::HOME).size(22.0).build(theme))
-        .child(AntIcon::new(&icons::SETTING_FILLED).size(22.0).build(theme))
-        .child(AntIcon::new(&icons::SMILE).size(22.0).build(theme))
-        .child(AntIcon::new(&icons::SYNC).size(22.0).spin(true).build(theme))
-        .child(AntIcon::new(&icons::SMILE).size(22.0).rotate(180.0).build(theme))
-        .child(AntIcon::new(&icons::LOADING).size(22.0).spin(true).build(theme));
+        .child(AntIcon::new(&icons::HOME).size(22.0).build(cx))
+        .child(AntIcon::new(&icons::SETTING_FILLED).size(22.0).build(cx))
+        .child(AntIcon::new(&icons::SMILE).size(22.0).build(cx))
+        .child(AntIcon::new(&icons::SYNC).size(22.0).spin(true).build(cx))
+        .child(AntIcon::new(&icons::SMILE).size(22.0).rotate(180.0).build(cx))
+        .child(AntIcon::new(&icons::LOADING).size(22.0).spin(true).build(cx));
 
     // Semantic color, sizes, and rotation angles
     let tinted_demo = col()
@@ -342,29 +377,29 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 .flex_wrap()
                 .gap(20.0)
                 .center_y()
-                .child(AntIcon::new(&icons::SMILE_FILLED).size(24.0).color(theme.primary.base).build(theme))
-                .child(AntIcon::new(&icons::HEART_FILLED).size(24.0).color(hex(0xEB2F96)).build(theme))
-                .child(AntIcon::new(&icons::CHECK_CIRCLE_FILLED).size(24.0).color(hex(0x52C41A)).build(theme))
-                .child(AntIcon::new(&icons::EXCLAMATION_CIRCLE_FILLED).size(24.0).color(theme.warning.base).build(theme))
-                .child(AntIcon::new(&icons::STAR_FILLED).size(26.0).color(PresetColor::Gold.seed()).build(theme)),
+                .child(AntIcon::new(&icons::SMILE_FILLED).size(24.0).color(theme.primary.base).build(cx))
+                .child(AntIcon::new(&icons::HEART_FILLED).size(24.0).color(hex(0xEB2F96)).build(cx))
+                .child(AntIcon::new(&icons::CHECK_CIRCLE_FILLED).size(24.0).color(hex(0x52C41A)).build(cx))
+                .child(AntIcon::new(&icons::EXCLAMATION_CIRCLE_FILLED).size(24.0).color(theme.warning.base).build(cx))
+                .child(AntIcon::new(&icons::STAR_FILLED).size(26.0).color(PresetColor::Gold.seed()).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(Text::new("旋转角度:").secondary().build(theme))
-                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(0.0).color(theme.primary.base).build(theme))
-                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(45.0).color(theme.primary.base).build(theme))
-                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(90.0).color(theme.primary.base).build(theme))
-                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(180.0).color(theme.primary.base).build(theme))
-                .child(AntIcon::new(&icons::SETTING).size(20.0).color(theme.color_text_secondary).spin(true).build(theme)),
+                .child(Text::new("旋转角度:").secondary().build(cx))
+                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(0.0).color(theme.primary.base).build(cx))
+                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(45.0).color(theme.primary.base).build(cx))
+                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(90.0).color(theme.primary.base).build(cx))
+                .child(AntIcon::new(&icons::ROCKET).size(20.0).rotate(180.0).color(theme.primary.base).build(cx))
+                .child(AntIcon::new(&icons::SETTING).size(20.0).color(theme.color_text_secondary).spin(true).build(cx)),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("icon-catalog", "官方 @ant-design/icons-svg 矢量图标库 (筛选与一键复制)", "支持按线框 Outlined / 实底 Filled 与关键词实时筛选全部 188 个内置官方 1024×1024 SVG 图标，点击卡片复制到剪贴板。", "AntIcon::new(&icons::SEARCH).size(20.0).color(theme.primary.base).build(&theme)", catalog_demo),
@@ -386,80 +421,81 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
     )
 }
 
-pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let rows_val = TYPO_ELLIPSIS_ROWS.with(|c| *c.borrow());
-    let expanded = TYPO_ELLIPSIS_EXPANDED.with(|c| *c.borrow());
-    let editing = TYPO_EDITING.with(|c| *c.borrow());
-    let edit_text = TYPO_EDIT_TEXT.with(|c| c.borrow().clone());
+pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let local: TypoLocal = read_doc(cx, "typo");
+    let rows_val = local.ellipsis_rows;
+    let expanded = local.expanded;
+    let editing = local.editing;
+    let edit_text = local.edit_text;
 
     // 1. Basic article composition (demo/basic.tsx)
     let article = col()
         .w_full()
         .gap(8.0)
-        .child(Title::new("Introduction", 2).build(theme))
-        .child(Paragraph::new("In the process of internal desktop applications development, many different design specs and implementations would be involved, which might cause designers and developers difficulties and duplication.").build(theme))
+        .child(Title::new("Introduction", 2).build(cx))
+        .child(Paragraph::new("In the process of internal desktop applications development, many different design specs and implementations would be involved, which might cause designers and developers difficulties and duplication.").build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(6.0)
                 .center_y()
-                .child(Text::new("Ant Design,").strong(true).build(theme))
-                .child(Text::new("a design language for background applications, is refined by").build(theme))
-                .child(Text::new("Ant UED Team").code(true).build(theme))
-                .child(Text::new("and rendered natively via").build(theme))
-                .child(Text::new("antd-rune").mark(true).build(theme)),
+                .child(Text::new("Ant Design,").strong(true).build(cx))
+                .child(Text::new("a design language for background applications, is refined by").build(cx))
+                .child(Text::new("Ant UED Team").code(true).build(cx))
+                .child(Text::new("and rendered natively via").build(cx))
+                .child(Text::new("antd-rune").mark(true).build(cx)),
         )
-        .child(Divider::new().size(ComponentSize::Small).build(theme))
-        .child(Title::new("Guidelines and Resources", 3).build(theme))
+        .child(Divider::new().size(ComponentSize::Small).build(cx))
+        .child(Title::new("Guidelines and Resources", 3).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(Link::new("Design Values").on_press(|st: &mut GalleryState| st.open_spec("values")).build(theme))
-                .child(Link::new("Design Tokens").on_press(|st: &mut GalleryState| st.open_spec("colors")).build(theme))
-                .child(Link::new("Components Overview").on_press(|st: &mut GalleryState| st.open_doc("overview")).build(theme)),
+                .child(Link::new("Design Values").on_press(|st: &mut GalleryState| st.open_spec("values")).build(cx))
+                .child(Link::new("Design Tokens").on_press(|st: &mut GalleryState| st.open_spec("colors")).build(cx))
+                .child(Link::new("Components Overview").on_press(|st: &mut GalleryState| st.open_doc("overview")).build(cx)),
         );
 
     // 2. Title H1..H5
     let titles = col()
         .gap(6.0)
-        .child(Title::new("h1. Ant Design", 1).build(theme))
-        .child(Title::new("h2. Ant Design", 2).build(theme))
-        .child(Title::new("h3. Ant Design", 3).build(theme))
-        .child(Title::new("h4. Ant Design", 4).build(theme))
-        .child(Title::new("h5. Ant Design", 5).build(theme));
+        .child(Title::new("h1. Ant Design", 1).build(cx))
+        .child(Title::new("h2. Ant Design", 2).build(cx))
+        .child(Title::new("h3. Ant Design", 3).build(cx))
+        .child(Title::new("h4. Ant Design", 4).build(cx))
+        .child(Title::new("h5. Ant Design", 5).build(cx));
 
     // 3. Text & Link modifiers
     let texts = col()
         .gap(8.0)
-        .child(Text::new("Ant Design (default)").build(theme))
-        .child(Text::new("Ant Design (secondary)").secondary().build(theme))
-        .child(Text::new("Ant Design (success)").text_type(TextType::Success).build(theme))
-        .child(Text::new("Ant Design (warning)").text_type(TextType::Warning).build(theme))
-        .child(Text::new("Ant Design (danger)").text_type(TextType::Danger).build(theme))
-        .child(Text::new("Ant Design (disabled)").disabled(true).build(theme))
+        .child(Text::new("Ant Design (default)").build(cx))
+        .child(Text::new("Ant Design (secondary)").secondary().build(cx))
+        .child(Text::new("Ant Design (success)").text_type(TextType::Success).build(cx))
+        .child(Text::new("Ant Design (warning)").text_type(TextType::Warning).build(cx))
+        .child(Text::new("Ant Design (danger)").text_type(TextType::Danger).build(cx))
+        .child(Text::new("Ant Design (disabled)").disabled(true).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .center_y()
                 .gap(10.0)
-                .child(Text::new("Ant Design (mark)").mark(true).build(theme))
-                .child(Text::new("Ant Design (code)").code(true).build(theme))
-                .child(Text::new("Ctrl + K").keyboard(true).build(theme))
-                .child(Text::new("Underline").underline(true).build(theme))
-                .child(Text::new("Deleted").delete(true).build(theme))
-                .child(Text::new("Strong").strong(true).build(theme))
-                .child(Text::new("Italic").italic(true).build(theme)),
+                .child(Text::new("Ant Design (mark)").mark(true).build(cx))
+                .child(Text::new("Ant Design (code)").code(true).build(cx))
+                .child(Text::new("Ctrl + K").keyboard(true).build(cx))
+                .child(Text::new("Underline").underline(true).build(cx))
+                .child(Text::new("Deleted").delete(true).build(cx))
+                .child(Text::new("Strong").strong(true).build(cx))
+                .child(Text::new("Italic").italic(true).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(Link::new("Ant Design (Link)").underline(true).on_press(|st: &mut GalleryState| st.messages.info("打开 Ant Design 官网")).build(theme))
-                .child(Link::new("Danger Link").danger(true).on_press(|st: &mut GalleryState| st.messages.warning("触发危险链接")).build(theme))
-                .child(Link::new("Disabled Link").disabled(true).build(theme)),
+                .child(Link::new("Ant Design (Link)").underline(true).on_press(|st: &mut GalleryState| st.feedback.message.info("打开 Ant Design 官网")).build(cx))
+                .child(Link::new("Danger Link").danger(true).on_press(|st: &mut GalleryState| st.feedback.message.warning("触发危险链接")).build(cx))
+                .child(Link::new("Disabled Link").disabled(true).build(cx)),
         );
 
     // 4. Copyable & Editable & Shimmer (v6.7.0)
@@ -471,16 +507,16 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                 .key("typo-copy-1")
                 .copyable(|st: &mut GalleryState, _| {
                     st.copied_count += 1;
-                    st.messages.success("文本已拷贝");
+                    st.feedback.message.success("文本已拷贝");
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Text::new("自定义复制内容与图标 (点击复制 cargo check)")
                 .key("typo-copy-2")
                 .copy_text("cargo check --workspace --all-targets")
                 .copy_icons(&icons::SMILE, &icons::SMILE_FILLED)
-                .build(theme),
+                .build(cx),
         )
         .child(if editing {
             row()
@@ -494,13 +530,15 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                             .on_edit(|st: &mut GalleryState| &mut st.text_input)
                             .on_submit(|st: &mut GalleryState, _| {
                                 let next = st.text_input.text.clone();
-                                if !next.is_empty() {
-                                    TYPO_EDIT_TEXT.with(|c| *c.borrow_mut() = next);
-                                }
-                                TYPO_EDITING.with(|c| *c.borrow_mut() = false);
-                                st.messages.success("已保存编辑文本");
+                                mutate_doc::<TypoLocal>(st, "typography", "typo", |t| {
+                                    if !next.is_empty() {
+                                        t.edit_text = next;
+                                    }
+                                    t.editing = false;
+                                });
+                                st.feedback.message.success("已保存编辑文本");
                             })
-                            .build(theme),
+                            .build(cx),
                     ),
                 )
                 .child(
@@ -510,28 +548,30 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                         .size(ComponentSize::Small)
                         .on_press(|st: &mut GalleryState| {
                             let next = st.text_input.text.clone();
-                            if !next.is_empty() {
-                                TYPO_EDIT_TEXT.with(|c| *c.borrow_mut() = next);
-                            }
-                            TYPO_EDITING.with(|c| *c.borrow_mut() = false);
+                            mutate_doc::<TypoLocal>(st, "typography", "typo", |t| {
+                                if !next.is_empty() {
+                                    t.edit_text = next;
+                                }
+                                t.editing = false;
+                            });
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new("取消")
                         .key("typo-edit-cancel")
                         .size(ComponentSize::Small)
-                        .on_press(|_st: &mut GalleryState| {
-                            TYPO_EDITING.with(|c| *c.borrow_mut() = false);
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<TypoLocal>(st, "typography", "typo", |t| t.editing = false);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
         } else {
             row()
                 .w_full()
                 .gap(8.0)
                 .center_y()
-                .child(Text::new(edit_text.clone()).build(theme))
+                .child(Text::new(edit_text.clone()).build(cx))
                 .child(
                     Button::icon_only(&icons::EDIT)
                         .key("typo-edit-start")
@@ -540,9 +580,9 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                         .tooltip("编辑文本")
                         .on_press(move |st: &mut GalleryState| {
                             st.text_input = rune::TextEdit::new(edit_text.clone());
-                            TYPO_EDITING.with(|c| *c.borrow_mut() = true);
+                            mutate_doc::<TypoLocal>(st, "typography", "typo", |t| t.editing = true);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
         })
         .child(
@@ -550,7 +590,7 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                 .key("typo-shimmer")
                 .shimmer(true)
                 .strong(true)
-                .build(theme),
+                .build(cx),
         );
 
     // 5. Ellipsis & Controlled Expand/Collapse + Suffix
@@ -569,25 +609,22 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                         .checked_children("展开")
                         .unchecked_children("省略")
                         .label("受控展开段落")
-                        .on_change(|_st: &mut GalleryState| {
-                            TYPO_ELLIPSIS_EXPANDED.with(|c| {
-                                let mut b = c.borrow_mut();
-                                *b = !*b;
-                            });
+                        .on_change(|st: &mut GalleryState| {
+                            mutate_doc::<TypoLocal>(st, "typography", "typo", |t| t.expanded = !t.expanded);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
-                .child(Text::new(format!("省略行数: {} 行", rows_val as usize)).secondary().build(theme)),
+                .child(Text::new(format!("省略行数: {} 行", rows_val as usize)).secondary().build(cx)),
         )
         .child(
             Slider::new("typo-rows-sl", rows_val)
                 .range(1.0, 4.0)
                 .step(1.0)
                 .marks(vec![(1.0, "1"), (2.0, "2"), (3.0, "3"), (4.0, "4")])
-                .on_change(|_st: &mut GalleryState, v, _| {
-                    TYPO_ELLIPSIS_ROWS.with(|c| *c.borrow_mut() = v);
+                .on_change(|st: &mut GalleryState, v, _| {
+                    mutate_doc::<TypoLocal>(st, "typography", "typo", |t| t.ellipsis_rows = v);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Paragraph::new(long_para)
@@ -596,13 +633,10 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                 .expandable(true)
                 .expanded(expanded)
                 .suffix("— William Shakespeare")
-                .on_expand(|_st: &mut GalleryState| {
-                    TYPO_ELLIPSIS_EXPANDED.with(|c| {
-                        let mut b = c.borrow_mut();
-                        *b = !*b;
-                    });
+                .on_expand(|st: &mut GalleryState| {
+                    mutate_doc::<TypoLocal>(st, "typography", "typo", |t| t.expanded = !t.expanded);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Paragraph::new(long_para)
@@ -610,13 +644,13 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) 
                 .secondary()
                 .ellipsis_lines(1)
                 .expandable(true)
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("typo-basic", "基本排版文章示例", "组合使用 Title、Paragraph、Text（加粗/代码/高亮）与 Link 展示标准文档层级结构。", "Title::new(\"Introduction\", 2).build(&theme)\nParagraph::new(\"...\").build(&theme)", article),

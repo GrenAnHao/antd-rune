@@ -4,10 +4,10 @@ use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, ScrollSpec, col, el, row, text};
 
-use super::{mutate_demo, with_demo};
+use super::{mutate_demo, read_demo};
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
-use crate::state::GalleryState;
+use crate::state::{GalleryChromeTokens, GalleryShellLocale, GalleryState};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 10. Spin
@@ -16,29 +16,30 @@ use crate::state::GalleryState;
 pub(super) fn doc_spin(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let (fullscreen, spin_pct) = with_demo(|d| (d.spin_fullscreen, d.spin_percent));
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (fullscreen, spin_pct) = (d.spin_fullscreen, d.spin_percent);
 
-    let d_basic = Spin::new().key("spin-basic-dot").build(theme);
+    let d_basic = Spin::new().key("spin-basic-dot").build(cx);
 
     let d_sizes = row()
         .flex_wrap()
         .gap(16.0)
         .center_y()
-        .child(Spin::new().key("spin-sz-sm").size(ComponentSize::Small).build(theme))
-        .child(Spin::new().key("spin-sz-md").size(ComponentSize::Middle).build(theme))
-        .child(Spin::new().key("spin-sz-lg").size(ComponentSize::Large).build(theme));
+        .child(Spin::new().key("spin-sz-sm").size(ComponentSize::Small).build(cx))
+        .child(Spin::new().key("spin-sz-md").size(ComponentSize::Middle).build(cx))
+        .child(Spin::new().key("spin-sz-lg").size(ComponentSize::Large).build(cx));
 
     let d_custom = row()
         .flex_wrap()
         .gap(16.0)
         .center_y()
-        .child(Spin::new().key("spin-cus-sm").indicator(AntIcon::new(&icons::LOADING).size(14.0).color(theme.primary.base).spin(theme.motion).build(theme)).build(theme))
-        .child(Spin::new().key("spin-cus-md").indicator(AntIcon::new(&icons::LOADING).size(20.0).color(theme.primary.base).spin(theme.motion).build(theme)).build(theme))
-        .child(Spin::new().key("spin-cus-lg").indicator(AntIcon::new(&icons::LOADING).size(32.0).color(theme.primary.base).spin(theme.motion).build(theme)).build(theme))
-        .child(Spin::new().key("spin-cus-48").indicator(AntIcon::new(&icons::LOADING).size(48.0).color(theme.primary.base).spin(theme.motion).build(theme)).build(theme));
+        .child(Spin::new().key("spin-cus-sm").indicator(AntIcon::new(&icons::LOADING).size(14.0).color(theme.primary.base).spin(theme.motion).build(cx)).build(cx))
+        .child(Spin::new().key("spin-cus-md").indicator(AntIcon::new(&icons::LOADING).size(20.0).color(theme.primary.base).spin(theme.motion).build(cx)).build(cx))
+        .child(Spin::new().key("spin-cus-lg").indicator(AntIcon::new(&icons::LOADING).size(32.0).color(theme.primary.base).spin(theme.motion).build(cx)).build(cx))
+        .child(Spin::new().key("spin-cus-48").indicator(AntIcon::new(&icons::LOADING).size(48.0).color(theme.primary.base).spin(theme.motion).build(cx)).build(cx));
 
     let d2 = col()
         .gap(16.0)
@@ -46,13 +47,13 @@ pub(super) fn doc_spin(
             Spin::new()
                 .key("spin-nested-wrap")
                 .spinning(s.spin_active)
-                .wrap_content(
+                .content(
                     Alert::new("Alert message title")
                         .info()
                         .description("Further details about the context of this alert.")
-                        .build(theme),
-                    theme,
-                ),
+                        .build(cx),
+                )
+                .build(cx),
         )
         .child(
             row()
@@ -67,7 +68,7 @@ pub(super) fn doc_spin(
                     Switch::new("spin-doc-sw", s.spin_active)
                         .label("Loading state")
                         .on_change(|st: &mut GalleryState| st.spin_active = !st.spin_active)
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -78,21 +79,21 @@ pub(super) fn doc_spin(
             row()
                 .flex_wrap()
                 .gap(16.0)
-                .child(Spin::new().key("spin-tip-sm").size(ComponentSize::Small).description("Loading").wrap_content(tip_box(), theme))
-                .child(Spin::new().key("spin-tip-md").size(ComponentSize::Middle).description("Loading").wrap_content(tip_box(), theme))
-                .child(Spin::new().key("spin-tip-lg").size(ComponentSize::Large).description("Loading").wrap_content(tip_box(), theme)),
+                .child(Spin::new().key("spin-tip-sm").size(ComponentSize::Small).description("Loading").content(tip_box()).build(cx))
+                .child(Spin::new().key("spin-tip-md").size(ComponentSize::Middle).description("Loading").content(tip_box()).build(cx))
+                .child(Spin::new().key("spin-tip-lg").size(ComponentSize::Large).description("Loading").content(tip_box()).build(cx)),
         )
         .child(
             Spin::new()
                 .key("spin-tip-alert")
                 .description("Loading...")
-                .wrap_content(
+                .content(
                     Alert::new("Alert message title")
                         .info()
                         .description("Further details about the context of this alert.")
-                        .build(theme),
-                    theme,
-                ),
+                        .build(cx),
+                )
+                .build(cx),
         );
 
     let d3 = col()
@@ -102,13 +103,13 @@ pub(super) fn doc_spin(
                 .flex_wrap()
                 .gap(20.0)
                 .center_y()
-                .child(Spin::new().size(ComponentSize::Small).percent(spin_pct).build(theme))
-                .child(Spin::new().size(ComponentSize::Middle).percent(spin_pct).build(theme))
-                .child(Spin::new().size(ComponentSize::Large).percent(spin_pct).build(theme))
+                .child(Spin::new().size(ComponentSize::Small).percent(spin_pct).build(cx))
+                .child(Spin::new().size(ComponentSize::Middle).percent(spin_pct).build(cx))
+                .child(Spin::new().size(ComponentSize::Large).percent(spin_pct).build(cx))
                 .child(text(format!("{spin_pct:.0}%")).font(theme.font_sm()).color(theme.color_text_secondary)),
         )
-        .child(Slider::new("spin-pct-slider", spin_pct).range(0.0, 100.0).step(5.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.spin_percent = v)).build(theme))
-        .child(row().child(Button::new("Show Fullscreen Spin").key("spin-fs-btn").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| d.spin_fullscreen = true)).build(theme)));
+        .child(Slider::new("spin-pct-slider", spin_pct).range(0.0, 100.0).step(5.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "spin", |d| d.spin_percent = v)).build(cx))
+        .child(row().child(Button::new("Show Fullscreen Spin").key("spin-fs-btn").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "spin", |d| d.spin_fullscreen = true)).build(cx)));
 
     Spin::new()
         .key("spin-doc-fullscreen")
@@ -116,11 +117,11 @@ pub(super) fn doc_spin(
         .size(ComponentSize::Large)
         .tip("Fullscreen Loading... (点击遮罩或按 Escape 关闭)")
         .fullscreen(true)
-        .on_close(|_: &mut GalleryState, _| mutate_demo(|d| d.spin_fullscreen = false))
-        .build_fullscreen(theme, layer);
+        .on_close(|st: &mut GalleryState, _| mutate_demo(st, "spin", |d| d.spin_fullscreen = false))
+        .build(cx);
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("spin-basic", "基本用法", "一个简单的 loading 状态。", "Spin::new().build(&theme)", d_basic),
             CodeBoxSpec::new("spin-sizes", "各种大小", "小的用于文本加载，默认用于卡片容器级加载，大的用于页面级加载（Small 14px / Middle 20px / Large 32px）。", "Spin::new().size(ComponentSize::Small).build(&theme)\nSpin::new().build(&theme)\nSpin::new().size(ComponentSize::Large).build(&theme)", d_sizes),
@@ -149,8 +150,10 @@ pub(super) fn doc_spin(
 // 11. Watermark
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (wm_rot, wm_alpha, wm_fs, wm_gap) = with_demo(|d| (d.wm_rotate, d.wm_opacity, d.wm_font_size, d.wm_gap));
+pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (wm_rot, wm_alpha, wm_fs, wm_gap) = (d.wm_rotate, d.wm_opacity, d.wm_font_size, d.wm_gap);
 
     let d1 = Row::new()
         .gutter(16.0, 16.0)
@@ -167,9 +170,9 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, theme: &AntT
                     .fill(theme.color_bg_container)
                     .border(1.0, theme.color_border_secondary)
                     .child(text("鼠标穿透的 -22° 倾斜平铺水印层，内部按钮与文本交互均不受阻挡。").font(theme.font_base()).color(theme.color_text_secondary).wrap())
-                    .child(row().child(Button::new("水印下可点击按钮").key("wm-doc-btn").size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "水印层完全穿透，点击生效！", tx)).build(theme))),
+                    .child(row().child(Button::new("水印下可点击按钮").key("wm-doc-btn").size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "水印层完全穿透，点击生效！", tx)).build(cx))),
             )
-            .build(theme),
+            .build(cx),
         ))
         .col(Col::new(
             12,
@@ -186,20 +189,20 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, theme: &AntT
                     .child(text("多行水印 (Multi-Line)").font(theme.font_lg_strong()).color(theme.color_text))
                     .child(text("支持传入多行字符串数组，每枚水印印章自动居中堆叠主副文案。").font(theme.font_base()).color(theme.color_text_secondary).wrap()),
             )
-            .build(theme),
+            .build(cx),
         ))
-        .build(theme);
+        .build(cx);
 
     let d2 = col()
         .gap(14.0)
         .child(
             Row::new()
                 .gutter(16.0, 12.0)
-                .col(Col::new(6, col().gap(4.0).child(text(format!("Rotate 角度: {wm_rot:.0}°")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-rot", wm_rot).range(-90.0, 90.0).step(2.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.wm_rotate = v)).build(theme))))
-                .col(Col::new(6, col().gap(4.0).child(text(format!("Opacity 不透明度: {wm_alpha:.2}")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-alpha", wm_alpha * 100.0).range(5.0, 45.0).step(1.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.wm_opacity = v / 100.0)).build(theme))))
-                .col(Col::new(6, col().gap(4.0).child(text(format!("FontSize 字号: {wm_fs:.0}px")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-fs", wm_fs).range(12.0, 24.0).step(1.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.wm_font_size = v)).build(theme))))
-                .col(Col::new(6, col().gap(4.0).child(text(format!("Gap 间距: {wm_gap:.0}px")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-gap", wm_gap).range(64.0, 160.0).step(8.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.wm_gap = v)).build(theme))))
-                .build(theme),
+                .col(Col::new(6, col().gap(4.0).child(text(format!("Rotate 角度: {wm_rot:.0}°")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-rot", wm_rot).range(-90.0, 90.0).step(2.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "watermark", |d| d.wm_rotate = v)).build(cx))))
+                .col(Col::new(6, col().gap(4.0).child(text(format!("Opacity 不透明度: {wm_alpha:.2}")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-alpha", wm_alpha * 100.0).range(5.0, 45.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "watermark", |d| d.wm_opacity = v / 100.0)).build(cx))))
+                .col(Col::new(6, col().gap(4.0).child(text(format!("FontSize 字号: {wm_fs:.0}px")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-fs", wm_fs).range(12.0, 24.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "watermark", |d| d.wm_font_size = v)).build(cx))))
+                .col(Col::new(6, col().gap(4.0).child(text(format!("Gap 间距: {wm_gap:.0}px")).font(theme.font_sm()).color(theme.color_text_secondary)).child(Slider::new("wm-sl-gap", wm_gap).range(64.0, 160.0).step(8.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "watermark", |d| d.wm_gap = v)).build(cx))))
+                .build(cx),
         )
         .child(
             Watermark::multi_line(
@@ -219,11 +222,11 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, theme: &AntT
             .opacity(wm_alpha)
             .font_size(wm_fs)
             .gap(wm_gap)
-            .build(theme),
+            .build(cx),
         );
 
     render_doc_page(
-        meta, s, theme, false,
+        meta, s, cx, false,
         vec![
             CodeBoxSpec::new("wm-basic", "基本水印与多行水印", "默认 -22° 交错排布、裁剪边界且完全指针穿透；支持 multi_line 多行文本印章。", "Watermark::new(\"Ant Design v6.7.3\", box_el).build(&theme)\nWatermark::multi_line([\"Ant Design\", \"Happy Working\"], box_el).build(&theme)", d1),
             CodeBoxSpec::new("wm-custom", "自定义配置 (角度 / 透明度 / 字号 / 间距)", "实时调节 rotate、opacity、font_size 与 gap 预览水印视觉密度。", "Watermark::multi_line([\"Ant Design\", \"Confidential\"], box_el)\n    .rotate(-22.0).opacity(0.15).font_size(16.0).gap(96.0)\n    .build(&theme)", d2),
@@ -246,8 +249,10 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, theme: &AntT
 // 12. Affix
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (top_px, bot_px, target_pinned) = with_demo(|d| (d.affix_top, d.affix_bottom, d.affix_target_pinned));
+pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (top_px, bot_px, target_pinned) = (d.affix_top, d.affix_bottom, d.affix_target_pinned);
 
     let d1 = col()
         .gap(12.0)
@@ -265,7 +270,7 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                     .child(
                         row()
                             .gap(8.0)
-                            .child(Button::new("Affix top +10px").key("aff-top-inc").size(ComponentSize::Small).on_press(|_: &mut GalleryState| mutate_demo(|d| d.affix_top += 10.0)).build(theme))
+                            .child(Button::new("Affix top +10px").key("aff-top-inc").size(ComponentSize::Small).on_press(|st: &mut GalleryState| mutate_demo(st, "affix", |d| d.affix_top += 10.0)).build(cx))
                             .child(
                                 Button::new(if s.affixed { "Unpin 取消固钉" } else { "Affix Top 切换固钉态" })
                                     .key("aff-doc-btn")
@@ -273,15 +278,15 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                                     .size(ComponentSize::Small)
                                     .on_press_tx(|st: &mut GalleryState, tx| {
                                         st.affixed = !st.affixed;
-                                        st.messages.push_timed(NoticeKind::Info, format!("Affix onChange(affixed = {})", st.affixed), tx);
+                                        st.feedback.message.push_timed(NoticeKind::Info, format!("Affix onChange(affixed = {})", st.affixed), tx);
                                     })
-                                    .build(theme),
+                                    .build(cx),
                             ),
                     ),
             )
             .offset_top(top_px)
             .affixed(s.affixed)
-            .build(theme),
+            .build(cx),
         )
         .child(
             Affix::new(
@@ -294,11 +299,11 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                     .justify_between()
                     .center_y()
                     .child(text(format!("底部固钉预览 (offsetBottom = {bot_px:.0}px · 顶部分割线)")).grow(1.0).min_w(0.0).font(theme.font_sm()).color(theme.color_text_secondary).wrap())
-                    .child(Button::new("Affix bottom +10px").key("aff-bot-inc").size(ComponentSize::Small).on_press(|_: &mut GalleryState| mutate_demo(|d| d.affix_bottom += 10.0)).build(theme)),
+                    .child(Button::new("Affix bottom +10px").key("aff-bot-inc").size(ComponentSize::Small).on_press(|st: &mut GalleryState| mutate_demo(st, "affix", |d| d.affix_bottom += 10.0)).build(cx)),
             )
             .offset_bottom(bot_px)
             .affixed(true)
-            .build(theme),
+            .build(cx),
         );
 
     let d2 = col()
@@ -308,7 +313,7 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                 .justify_between()
                 .center_y()
                 .child(text("滚动容器顶部固钉演示 (Target Container)").font(theme.font_sm()).color(theme.color_text_secondary))
-                .child(Switch::new("aff-target-sw", target_pinned).label("固定工具栏").on_change(|_: &mut GalleryState| mutate_demo(|d| d.affix_target_pinned = !d.affix_target_pinned)).build(theme)),
+                .child(Switch::new("aff-target-sw", target_pinned).label("固定工具栏").on_change(|st: &mut GalleryState| mutate_demo(st, "affix", |d| d.affix_target_pinned = !d.affix_target_pinned)).build(cx)),
         )
         .child(
             col()
@@ -327,11 +332,11 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
                             .justify_between()
                             .center_y()
                             .child(text("Sticky Toolbar · 随滚动保持顶部可见").font(theme.font_strong()).color(theme.color_text))
-                            .child(Tag::new(if target_pinned { "AFFIXED" } else { "STATIC" }).preset(if target_pinned { PresetColor::Blue } else { PresetColor::Cyan }).build(theme)),
+                            .child(Tag::new(if target_pinned { "AFFIXED" } else { "STATIC" }).preset(if target_pinned { PresetColor::Blue } else { PresetColor::Cyan }).build(cx)),
                     )
                     .affixed(target_pinned)
                     .offset_top(0.0)
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     col()
@@ -348,7 +353,7 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
         );
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("affix-basic", "基本固钉、偏移阈值与状态回调", "支持 offsetTop / offsetBottom 方向感知分割线，切换固钉态时自动应用 colorBgElevated 与三级投影并触发 onChange 反馈。", "Affix::new(bar).affixed(s.affixed).offset_top(100.0).build(&theme)", d1),
             CodeBoxSpec::new("affix-target", "滚动容器内固钉 (Target)", "在限定高度的滚动容器顶部固定工具栏，保持操作入口始终可见。", "Affix::new(toolbar).affixed(true).offset_top(0.0).build(&theme)", d2),
@@ -373,10 +378,10 @@ pub(super) fn doc_affix(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme
 pub(super) fn doc_app(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let app_modal_open = with_demo(|d| d.app_modal_open);
+    let theme = cx.theme();
+    let app_modal_open = read_demo(cx).app_modal_open;
 
     let d1 = BorderBeam::new(
         col()
@@ -393,14 +398,14 @@ pub(super) fn doc_app(
                 row()
                     .flex_wrap()
                     .gap(8.0)
-                    .child(Button::new("Open message").key("app-doc-toast").primary().on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "Success! 由 AntApp 顶层 OverlayLayer 渲染", tx)).build(theme))
-                    .child(Button::new("Open modal").key("app-doc-modal").on_press(|_: &mut GalleryState| mutate_demo(|d| d.app_modal_open = true)).build(theme))
-                    .child(Button::new("Open notification").key("app-doc-notif").on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_placed(NoticeKind::Info, NotificationPlacement::TopLeft, "Notification topLeft", "Hello, Ant Design!! 浮层在根容器 OverlayLayer 统一合成。", 4.5, tx)).build(theme)),
+                    .child(Button::new("Open message").key("app-doc-toast").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "Success! 由 AntApp 顶层 OverlayLayer 渲染", tx)).build(cx))
+                    .child(Button::new("Open modal").key("app-doc-modal").on_press(|st: &mut GalleryState| mutate_demo(st, "app", |d| d.app_modal_open = true)).build(cx))
+                    .child(Button::new("Open notification").key("app-doc-notif").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_placed(NoticeKind::Info, NotificationPlacement::TopLeft, "Notification topLeft", "Hello, Ant Design!! 浮层在根容器 OverlayLayer 统一合成。", 4.5, tx)).build(cx)),
             ),
     )
     .border_width(2.0)
     .duration(6.0)
-    .build(theme);
+    .build(cx);
 
     let d2 = col()
         .gap(12.0)
@@ -409,18 +414,18 @@ pub(super) fn doc_app(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Message for only one").key("app-cfg-msg").primary().on_press_tx(|st: &mut GalleryState, tx| st.messages.push_or_update("app-single", NoticeKind::Success, "Single-slot App message (maxCount: 1)", 3.0, tx)).build(theme))
-                .child(Button::new("Notification for bottomLeft").key("app-cfg-ntf").on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, "Notification (bottomLeft)", "Hello, Ant Design!! 默认定向至左下角。", 4.5, tx)).build(theme)),
+                .child(Button::new("Message for only one").key("app-cfg-msg").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_or_update("app-single", NoticeKind::Success, "Single-slot App message (maxCount: 1)", 3.0, tx)).build(cx))
+                .child(Button::new("Notification for bottomLeft").key("app-cfg-ntf").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, "Notification (bottomLeft)", "Hello, Ant Design!! 默认定向至左下角。", 4.5, tx)).build(cx)),
         );
 
     Modal::method(ModalConfirmKind::Warning, "app-doc-modal-dlg", app_modal_open, "This is a warning message", text("some messages... some messages... (via AppFeedback::open_modal)").font(theme.font_base()).color(theme.color_text_secondary).wrap())
         .focus_return("app-doc-modal")
-        .on_ok(|_: &mut GalleryState, _| mutate_demo(|d| d.app_modal_open = false))
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.app_modal_open = false))
-        .build(theme, layer);
+        .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "app", |d| d.app_modal_open = false))
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "app", |d| d.app_modal_open = false))
+        .build(cx);
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("app-root", "基本用法：统一上下文反馈 (AntApp & AppFeedback)", "等价于 React 侧 App.useApp()，一次接入即可统一调度全局 message、modal 与 notification 并继承主题令牌。", "let mut fb = AppFeedback::new();\nfb.message_timed(NoticeKind::Success, \"Success!\", tx);\nAntApp::new(shell, layer).build(&theme)", d1),
             CodeBoxSpec::new("app-config", "全局反馈默认配置", "通过 AppFeedback::with_message_max_count(1).with_notification_placement(BottomLeft) 统一配置默认行为。", "AppFeedback::new()\n    .with_message_max_count(1)\n    .with_notification_placement(NotificationPlacement::BottomLeft)", d2),
@@ -443,23 +448,42 @@ pub(super) fn doc_app(
 // 14. ConfigProvider
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let (preset, dark, compact, radius, size, motion) = with_demo(|d| {
-        (d.cfg_preset, d.cfg_dark, d.cfg_compact, d.cfg_radius, d.cfg_size, d.cfg_motion)
-    });
+pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (preset, dark, compact, radius, size, motion, cfg_density, cfg_zh) = (
+        d.cfg_preset,
+        d.cfg_dark,
+        d.cfg_compact,
+        d.cfg_radius,
+        d.cfg_size,
+        d.cfg_motion,
+        d.cfg_density,
+        d.cfg_zh,
+    );
 
-    let mut algos = Vec::new();
-    if dark { algos.push(ThemeAlgorithm::Dark); }
-    if compact { algos.push(ThemeAlgorithm::Compact); }
-    if algos.is_empty() { algos.push(ThemeAlgorithm::Default); }
-    let local_theme = ConfigProvider::new()
+    let effective_density = if compact && cfg_density == DensityProfile::Standard {
+        DensityProfile::Compact
+    } else {
+        cfg_density
+    };
+    let local_locale = if cfg_zh {
+        AntLocale::zh_cn().with_ext(GalleryShellLocale::for_locale("zh-CN"))
+    } else {
+        AntLocale::en_us().with_ext(GalleryShellLocale::for_locale("en-US"))
+    };
+    let local_cx = ConfigProvider::from_ctx(cx)
         .primary(preset.seed())
-        .algorithms(algos)
+        .dark(dark)
+        .compact(compact)
+        .density(effective_density)
         .border_radius(radius)
         .component_size(size)
         .motion(motion)
-        .resolve()
-        .with_viewport(theme.viewport_width);
+        .locale(local_locale)
+        .register_token::<GalleryChromeTokens>()
+        .apply_to_ctx(cx);
+    let local_theme = local_cx.theme();
 
     let swatches = [
         ("Blue", PresetColor::Blue), ("Purple", PresetColor::Purple), ("Cyan", PresetColor::Cyan),
@@ -467,10 +491,45 @@ pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, theme:
         ("Volcano", PresetColor::Volcano),
     ];
     let swatch_row = row().flex_wrap().gap(8.0).center_y().children(swatches.into_iter().map(|(name, pc)| {
-        let mut btn = Button::new(name).key(format!("cfg-sw-{name}")).size(ComponentSize::Small).on_press(move |_: &mut GalleryState| mutate_demo(|d| d.cfg_preset = pc));
+        let mut btn = Button::new(name).key(format!("cfg-sw-{name}")).size(ComponentSize::Small).on_press(move |st: &mut GalleryState| mutate_demo(st, "config-provider", |d| d.cfg_preset = pc));
         if pc == preset { btn = btn.primary(); }
-        btn.build(theme)
+        btn.build(cx)
     }));
+
+    let density_key = match cfg_density {
+        DensityProfile::Standard => "standard",
+        DensityProfile::Compact => "compact",
+        DensityProfile::DesktopCompact => "desktop-compact",
+        DensityProfile::IdeDense => "ide-dense",
+    };
+    let slot_badge = Slot::render(|scx| {
+        let ext = scx.theme_ext::<GalleryChromeTokens>();
+        let t = scx.theme();
+        el().key("cfg-slot-badge")
+            .px(8.0)
+            .py(3.0)
+            .radius(t.border_radius_sm)
+            .fill(ext.density_badge_bg)
+            .border(1.0, t.color_border)
+            .child(
+                text(format!(
+                    "{} · {} · controlH={:.0}px",
+                    ext.density_label,
+                    scx.locale().lang_tag(),
+                    ext.control_height,
+                ))
+                .font(t.font_tabular(t.font_size_sm))
+                .color(ext.density_badge_fg),
+            )
+    })
+    .render_el(&local_cx);
+    let parts_btn = Button::new(if cfg_zh { "PartModifiers 定制按钮" } else { "PartModifiers Button" })
+        .key("cfg-parts-btn")
+        .icon(&icons::SETTING)
+        .parts(PartModifiers::<ButtonPart>::new().map_root(|node, t| {
+            node.border(1.5, t.primary.base)
+        }))
+        .build(&local_cx);
 
     let d1 = col()
         .gap(16.0)
@@ -483,16 +542,48 @@ pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, theme:
                         .flex_wrap()
                         .gap(16.0)
                         .center_y()
-                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-dark", dark).label("Dark 暗黑算法").on_change(|_: &mut GalleryState| mutate_demo(|d| d.cfg_dark = !d.cfg_dark)).build(theme)).child(text("Dark").font(theme.font_sm()).color(theme.color_text_secondary)))
-                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-cmp", compact).label("Compact 紧凑算法").on_change(|_: &mut GalleryState| mutate_demo(|d| d.cfg_compact = !d.cfg_compact)).build(theme)).child(text("Compact").font(theme.font_sm()).color(theme.color_text_secondary)))
-                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-mot", motion).label("Motion 动效").on_change(|_: &mut GalleryState| mutate_demo(|d| d.cfg_motion = !d.cfg_motion)).build(theme)).child(text("Motion").font(theme.font_sm()).color(theme.color_text_secondary))),
+                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-dark", dark).label("Dark 暗黑算法").on_change(|st: &mut GalleryState| mutate_demo(st, "config-provider", |d| d.cfg_dark = !d.cfg_dark)).build(cx)).child(text("Dark").font(theme.font_sm()).color(theme.color_text_secondary)))
+                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-cmp", compact).label("Compact 紧凑算法").on_change(|st: &mut GalleryState| mutate_demo(st, "config-provider", |d| d.cfg_compact = !d.cfg_compact)).build(cx)).child(text("Compact").font(theme.font_sm()).color(theme.color_text_secondary)))
+                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-sw-mot", motion).label("Motion 动效").on_change(|st: &mut GalleryState| mutate_demo(st, "config-provider", |d| d.cfg_motion = !d.cfg_motion)).build(cx)).child(text("Motion").font(theme.font_sm()).color(theme.color_text_secondary)))
+                        .child(row().gap(6.0).center_y().child(Switch::new("cfg-locale-sw", cfg_zh).checked_children("中文").unchecked_children("EN").label("Locale 局部语言").on_change(|st: &mut GalleryState| mutate_demo(st, "config-provider", |d| d.cfg_zh = !d.cfg_zh)).build(cx)).child(text("Locale").font(theme.font_sm()).color(theme.color_text_secondary))),
+                )
+                .child(
+                    row()
+                        .flex_wrap()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("DensityProfile:").font(theme.font_sm()).color(theme.color_text_secondary))
+                        .child(
+                            Segmented::new(
+                                "cfg-density-seg",
+                                vec![
+                                    SegmentedOption::new("standard", "Standard"),
+                                    SegmentedOption::new("compact", "Compact"),
+                                    SegmentedOption::new("desktop-compact", "DesktopCompact"),
+                                    SegmentedOption::new("ide-dense", "IdeDense (24px)"),
+                                ],
+                                density_key,
+                            )
+                            .size(ComponentSize::Small)
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                mutate_demo(st, "config-provider", |d| {
+                                    d.cfg_density = match v {
+                                        "compact" => DensityProfile::Compact,
+                                        "desktop-compact" => DensityProfile::DesktopCompact,
+                                        "ide-dense" => DensityProfile::IdeDense,
+                                        _ => DensityProfile::Standard,
+                                    };
+                                });
+                            })
+                            .build(cx),
+                        ),
                 )
                 .child(
                     row()
                         .gap(12.0)
                         .center_y()
                         .child(text(format!("BorderRadius: {radius:.0}px")).font(theme.font_sm()).color(theme.color_text_secondary))
-                        .child(el().grow(1.0).max_w(260.0).child(Slider::new("cfg-sl-rad", radius).range(0.0, 16.0).step(1.0).on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.cfg_radius = v)).build(theme))),
+                        .child(el().grow(1.0).max_w(260.0).child(Slider::new("cfg-sl-rad", radius).range(0.0, 16.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "config-provider", |d| d.cfg_radius = v)).build(cx))),
                 ),
         )
         .child(
@@ -516,15 +607,17 @@ pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, theme:
                                         .flex_wrap()
                                         .gap(8.0)
                                         .center_y()
-                                        .child(Button::new("Primary 按钮").key("cfg-local-btn").primary().build(&local_theme))
-                                        .child(Button::new("Filled 按钮").variant(ButtonVariant::Filled).color(ButtonColor::Primary).build(&local_theme))
-                                        .child(Button::new("Default 按钮").build(&local_theme))
-                                        .child(Tag::new(format!("Primary {}", antd_rune::to_hex(local_theme.primary.base))).preset(preset).build(&local_theme)),
+                                        .child(Button::new("Primary 按钮").key("cfg-local-btn").primary().build(&local_cx))
+                                        .child(Button::new("Filled 按钮").variant(ButtonVariant::Filled).color(ButtonColor::Primary).build(&local_cx))
+                                        .child(parts_btn)
+                                        .child(Tag::new(format!("Primary {}", antd_rune::to_hex(local_theme.primary.base))).preset(preset).build(&local_cx))
+                                        .child(slot_badge),
                                 )
-                                .child(Alert::new("局部主题已即时生效于所有嵌套组件").info().show_icon(true).build(&local_theme))
-                                .child(Progress::new(72.0).status(ProgressStatus::Active).build(&local_theme)),
+                                .child(Alert::new("局部主题、密度梯度与 AntLocale 已即时生效于所有嵌套组件").info().show_icon(true).build(&local_cx))
+                                .child(Empty::new().key("cfg-local-empty").simple(true).build(&local_cx))
+                                .child(Progress::new(72.0).status(ProgressStatus::Active).build(&local_cx)),
                         )
-                        .build(&local_theme),
+                        .build(&local_cx),
                 ),
         );
 
@@ -533,22 +626,22 @@ pub(super) fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, theme:
         .gap(14.0)
         .child(
             Segmented::new("cfg-size-seg", vec![SegmentedOption::new("Small", "Small (24px)"), SegmentedOption::new("Middle", "Middle (32px)"), SegmentedOption::new("Large", "Large (40px)")], size_key)
-                .on_change(|_: &mut GalleryState, v, _| mutate_demo(|d| d.cfg_size = match v { "Small" => ComponentSize::Small, "Large" => ComponentSize::Large, _ => ComponentSize::Middle }))
-                .build(theme),
+                .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "config-provider", |d| d.cfg_size = match v { "Small" => ComponentSize::Small, "Large" => ComponentSize::Large, _ => ComponentSize::Middle }))
+                .build(cx),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(10.0)
                 .center_y()
-                .child(Button::new("Primary").key("cfg-sz-p").primary().build(&local_theme))
-                .child(Button::new("Default").key("cfg-sz-d").build(&local_theme))
-                .child(Button::new("Dashed").key("cfg-sz-ds").dashed().build(&local_theme))
-                .child(RadioGroup::new("cfg-sz-rg", vec![ChoiceOption::new("a", "Hangzhou"), ChoiceOption::new("b", "Shanghai")], "a").option_type(RadioOptionType::Button).build(&local_theme)),
+                .child(Button::new("Primary").key("cfg-sz-p").primary().build(&local_cx))
+                .child(Button::new("Default").key("cfg-sz-d").build(&local_cx))
+                .child(Button::new("Dashed").key("cfg-sz-ds").dashed().build(&local_cx))
+                .child(RadioGroup::new("cfg-sz-rg", vec![ChoiceOption::new("a", "Hangzhou"), ChoiceOption::new("b", "Shanghai")], "a").option_type(RadioOptionType::Button).build(&local_cx)),
         );
 
     render_doc_page(
-        meta, s, theme, false,
+        meta, s, cx, false,
         vec![
             CodeBoxSpec::new("cfg-nested", "动态主题定制：种子主色、暗黑/紧凑算法与圆角", "实时调整局部 ConfigProvider 的 SeedToken 与 ThemeAlgorithm，观察卡片、按钮、Alert、Progress 与 Tag 无刷新同步变化。", "let local = ConfigProvider::new()\n    .primary(PresetColor::Purple.seed())\n    .dark(dark).compact(compact)\n    .border_radius(8.0).motion(true)\n    .resolve();\nButton::new(\"Local\").primary().build(&local)", d1),
             CodeBoxSpec::new("cfg-size", "全局组件尺寸 (componentSize)", "一键切换 Small (24px) / Middle (32px) / Large (40px)，自动级联至局部子树内的全部控件。", "let local = ConfigProvider::new().component_size(ComponentSize::Small).resolve();", d2),

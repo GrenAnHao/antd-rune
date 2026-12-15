@@ -3,10 +3,12 @@
 use antd_rune::prelude::*;
 use rune::{El, TextStyle, col, el, text};
 
-use super::DP_DEMO;
+use super::DatePickerDemoState;
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<crate::code_box::CodeBoxSpec> {
+pub(super) fn demos_part_b(cx: &UiCtx) -> Vec<crate::code_box::CodeBoxSpec> {
+    let theme = cx.theme();
     let today = CalendarDate::new(2026, 12, 12);
     let view = CalendarDate::new(2026, 12, 1);
 
@@ -15,9 +17,9 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
     let d_disabled = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-dis-1", Some(d15), d15).disabled(true).build(theme, layer))
-        .child(DatePicker::new("dp-dis-2", Some(d15), d15).picker(PickerMode::Month).format("YYYY-MM").disabled(true).build(theme, layer))
-        .child(RangePicker::new("dp-dis-3", Some(d15), Some(d15), d15).disabled(true).build(theme, layer))
+        .child(DatePicker::new("dp-dis-1", Some(d15), d15).disabled(true).build(cx))
+        .child(DatePicker::new("dp-dis-2", Some(d15), d15).picker(PickerMode::Month).format("YYYY-MM").disabled(true).build(cx))
+        .child(RangePicker::new("dp-dis-3", Some(d15), Some(d15), d15).disabled(true).build(cx))
         .child(
             RangePicker::new(
                 "dp-dis-4",
@@ -26,7 +28,7 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                 CalendarDate::new(2019, 9, 1),
             )
             .disabled_pair([false, true])
-            .build(theme, layer),
+            .build(cx),
         )
         .child(
             DatePicker::new(
@@ -36,7 +38,7 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
             )
             .min_date(CalendarDate::new(2019, 6, 1))
             .max_date(CalendarDate::new(2020, 6, 30))
-            .build(theme, layer),
+            .build(cx),
         );
 
     // 11. disabled-date.tsx
@@ -55,18 +57,18 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                     seconds: vec![55, 56],
                 })
                 .show_time_config(ShowTimeConfig::hms().default_open_value(TimeValue::new(0, 0, 0)))
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-dd-2", None, view)
                 .picker(PickerMode::Month)
                 .disabled_date(dis_before_month)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             RangePicker::new("dp-dd-3", None, None, view)
                 .disabled_date(dis_before_eq_today)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             RangePicker::new("dp-dd-4", None, None, view)
@@ -89,14 +91,14 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         .default_range_open_values(TimeValue::new(0, 0, 0), TimeValue::new(11, 59, 59)),
                 )
                 .format("YYYY-MM-DD HH:mm:ss")
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 12. allow-empty.tsx
     let d_allow_empty = RangePicker::new("dp-ae", None, None, view)
         .placeholders("Start Date", "Till Now")
         .allow_empty([false, true])
-        .build(theme, layer);
+        .build(cx);
 
     // 13. select-in-range.tsx
     let d_select_in_range = col()
@@ -117,7 +119,7 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         _ => cur.diff_days(from).abs() >= 7,
                     }
                 })
-                .build(theme, layer),
+                .build(cx),
         )
         .child(text("6 months range").font(TextStyle::new(16.0, 600.0).lh(24.0)).color(theme.color_text))
         .child(
@@ -132,7 +134,7 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                         _ => cur.month_index() < min_d.month_index() || cur.month_index() > max_d.month_index(),
                     }
                 })
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 14. preset-ranges.tsx
@@ -157,33 +159,33 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                     ("Last Week".into(), today.add_days(-7)),
                     ("Last Month".into(), today.add_months(-1)),
                 ])
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             RangePicker::new("dp-pre-range", None, None, view)
                 .preset_items(range_presets)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             RangePicker::new("dp-pre-range-time", None, None, view)
                 .preset_items(time_presets)
                 .show_time(true)
                 .format("YYYY/MM/DD HH:mm:ss")
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 15. extra-footer.tsx
     let d_extra_footer = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-ef-1", None, view).extra_footer_text("extra footer").build(theme, layer))
-        .child(DatePicker::new("dp-ef-2", None, view).extra_footer_text("extra footer").show_time(true).build(theme, layer))
-        .child(RangePicker::new("dp-ef-3", None, None, view).extra_footer_text("extra footer").build(theme, layer))
-        .child(RangePicker::new("dp-ef-4", None, None, view).extra_footer_text("extra footer").show_time(true).build(theme, layer))
-        .child(DatePicker::new("dp-ef-5", None, view).picker(PickerMode::Month).extra_footer_text("extra footer").build(theme, layer));
+        .child(DatePicker::new("dp-ef-1", None, view).extra_footer_text("extra footer").build(cx))
+        .child(DatePicker::new("dp-ef-2", None, view).extra_footer_text("extra footer").show_time(true).build(cx))
+        .child(RangePicker::new("dp-ef-3", None, None, view).extra_footer_text("extra footer").build(cx))
+        .child(RangePicker::new("dp-ef-4", None, None, view).extra_footer_text("extra footer").show_time(true).build(cx))
+        .child(DatePicker::new("dp-ef-5", None, view).picker(PickerMode::Month).extra_footer_text("extra footer").build(cx));
 
     // 16. size.tsx
-    let sz_mode = DP_DEMO.with(|d| d.borrow().size_mode);
+    let sz_mode = read_doc::<DatePickerDemoState>(cx, "state").size_mode;
     let sz_key = match sz_mode {
         ComponentSize::Large => "large",
         ComponentSize::Small => "small",
@@ -203,21 +205,21 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                 sz_key,
             )
             .option_type(RadioOptionType::Button)
-            .on_change(|_: &mut GalleryState, v, _| {
-                DP_DEMO.with(|d| {
-                    d.borrow_mut().size_mode = match v {
+            .on_change(|st: &mut GalleryState, v, _| {
+                mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| {
+                    l.size_mode = match v {
                         "large" => ComponentSize::Large,
                         "small" => ComponentSize::Small,
                         _ => ComponentSize::Middle,
                     };
                 });
             })
-            .build(theme),
+            .build(cx),
         )
-        .child(DatePicker::new("dp-sz-1", None, view).size(sz_mode).build(theme, layer))
-        .child(DatePicker::new("dp-sz-2", None, view).size(sz_mode).picker(PickerMode::Month).build(theme, layer))
-        .child(RangePicker::new("dp-sz-3", None, None, view).size(sz_mode).build(theme, layer))
-        .child(DatePicker::new("dp-sz-4", None, view).size(sz_mode).picker(PickerMode::Week).build(theme, layer));
+        .child(DatePicker::new("dp-sz-1", None, view).size(sz_mode).build(cx))
+        .child(DatePicker::new("dp-sz-2", None, view).size(sz_mode).picker(PickerMode::Month).build(cx))
+        .child(RangePicker::new("dp-sz-3", None, None, view).size(sz_mode).build(cx))
+        .child(DatePicker::new("dp-sz-4", None, view).size(sz_mode).picker(PickerMode::Week).build(cx));
 
     // 17. cell-render.tsx
     let render_day1 = |d: CalendarDate, info: PickerCellInfo, origin: El, t: &AntTheme| -> El {
@@ -253,23 +255,23 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
     let d_cell_render = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-cr-1", None, view).cell_render(render_day1).build(theme, layer))
-        .child(RangePicker::new("dp-cr-2", None, None, view).cell_render(render_day1).build(theme, layer));
+        .child(DatePicker::new("dp-cr-1", None, view).cell_render(render_day1).build(cx))
+        .child(RangePicker::new("dp-cr-2", None, None, view).cell_render(render_day1).build(cx));
 
     // 18. components.tsx
-    let (comp_slider_day, comp_open, comp_val) = DP_DEMO.with(|d| {
-        let st = d.borrow();
-        (st.comp_slider_day, st.comp_open, st.comp_val)
-    });
+    let dp = read_doc::<DatePickerDemoState>(cx, "state");
+    let (comp_slider_day, comp_open, comp_val) = (dp.comp_slider_day, dp.comp_open, dp.comp_val);
     let jan1_2026 = CalendarDate::new(2026, 1, 1);
+    let panel_cx = cx.clone();
     let d_components = DatePicker::new("dp-comp-dp", comp_val, jan1_2026)
         .open(comp_open)
         .show_now(false)
-        .on_toggle(|_: &mut GalleryState| DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.comp_open = !st.comp_open; }))
-        .on_close(|_: &mut GalleryState, _| DP_DEMO.with(|d| d.borrow_mut().comp_open = false))
-        .on_change(|_: &mut GalleryState, v, _| DP_DEMO.with(|d| d.borrow_mut().comp_val = v))
+        .on_toggle(|st: &mut GalleryState| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.comp_open = !l.comp_open))
+        .on_close(|st: &mut GalleryState, _| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.comp_open = false))
+        .on_change(|st: &mut GalleryState, v, _| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.comp_val = v))
         .custom_panel(move |ctx, t| {
             let pick_date = jan1_2026.add_days(comp_slider_day.round() as i32);
+            let p_cx = panel_cx.with_theme(t.clone());
             col()
                 .w(288.0)
                 .padding(16.0)
@@ -279,18 +281,18 @@ pub(super) fn demos_part_b(theme: &AntTheme, layer: &mut OverlayLayer) -> Vec<cr
                     Slider::new("dp-comp-slider", comp_slider_day)
                         .min(0.0)
                         .max(364.0)
-                        .on_change(|_: &mut GalleryState, v, _| DP_DEMO.with(|d| d.borrow_mut().comp_slider_day = v))
-                        .build(t),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.comp_slider_day = v))
+                        .build(&p_cx),
                 )
                 .child(
                     Button::new("That's It!")
                         .key("dp-comp-btn")
                         .primary()
                         .on_press_handler(ctx.select_handler(pick_date))
-                        .build(t),
+                        .build(&p_cx),
                 )
         })
-        .build(theme, layer);
+        .build(cx);
 
     vec![
         crate::code_box::CodeBoxSpec::new("dp-disabled", "禁用", "选择框的不可用状态。你也可以通过数组单独禁用 RangePicker 的其中一项。", "RangePicker::new(\"rp\", a, b, view).disabled_pair([false, true]).build(&theme, &mut layer)", d_disabled),

@@ -1,29 +1,43 @@
 //! Dedicated 1:1 Official Ant Design v6 docs for Navigation Part B (`tabs`).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static TABS_SIZE_DEMO: RefCell<ComponentSize> = const { RefCell::new(ComponentSize::Middle) };
-    static TABS_POS_DEMO: RefCell<TabPosition> = const { RefCell::new(TabPosition::Top) };
-    static TABS_IND_ALIGN: RefCell<TabIndicatorAlign> = const { RefCell::new(TabIndicatorAlign::Center) };
-    static TABS_EXTRA_LEFT: RefCell<bool> = const { RefCell::new(true) };
-    static TABS_EXTRA_RIGHT: RefCell<bool> = const { RefCell::new(true) };
+#[derive(Clone)]
+struct TabsLocal {
+    demo_sz: ComponentSize,
+    demo_pos: TabPosition,
+    ind_align: TabIndicatorAlign,
+    show_left: bool,
+    show_right: bool,
 }
 
-pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let demo_sz = TABS_SIZE_DEMO.with(|c| *c.borrow());
-    let demo_pos = TABS_POS_DEMO.with(|c| *c.borrow());
-    let ind_align = TABS_IND_ALIGN.with(|c| *c.borrow());
-    let show_left = TABS_EXTRA_LEFT.with(|c| *c.borrow());
-    let show_right = TABS_EXTRA_RIGHT.with(|c| *c.borrow());
+impl Default for TabsLocal {
+    fn default() -> Self {
+        Self {
+            demo_sz: ComponentSize::Middle,
+            demo_pos: TabPosition::Top,
+            ind_align: TabIndicatorAlign::Center,
+            show_left: true,
+            show_right: true,
+        }
+    }
+}
+
+pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: TabsLocal = read_doc(cx, "state");
+    let demo_sz = local.demo_sz;
+    let demo_pos = local.demo_pos;
+    let ind_align = local.ind_align;
+    let show_left = local.show_left;
+    let show_right = local.show_right;
 
     let pane_body = |msg: &str| {
         text(msg.to_owned()).font(theme.font_base()).color(theme.color_text_secondary)
@@ -41,10 +55,10 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
     )
     .on_change(|st: &mut GalleryState, k, _| st.active_tab = k.to_owned());
     if show_left {
-        d_line = d_line.extra_left(Button::new("Left Extra").key("tabs-extra-l").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.messages.info("点击左侧 Extra")).build(theme));
+        d_line = d_line.extra_left(Button::new("Left Extra").key("tabs-extra-l").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.feedback.message.info("点击左侧 Extra")).build(cx));
     }
     if show_right {
-        d_line = d_line.extra(Button::new("Right Extra").key("tabs-doc-extra").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.messages.info("点击右侧 Extra")).build(theme));
+        d_line = d_line.extra(Button::new("Right Extra").key("tabs-doc-extra").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.feedback.message.info("点击右侧 Extra")).build(cx));
     }
     let d_line_box = col()
         .w_full()
@@ -53,10 +67,10 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Checkbox::new("tabs-ex-l-cb", show_left).label("Left Extra").on_change(|_st: &mut GalleryState| TABS_EXTRA_LEFT.with(|c| { let mut b = c.borrow_mut(); *b = !*b; })).build(theme))
-                .child(Checkbox::new("tabs-ex-r-cb", show_right).label("Right Extra").on_change(|_st: &mut GalleryState| TABS_EXTRA_RIGHT.with(|c| { let mut b = c.borrow_mut(); *b = !*b; })).build(theme)),
+                .child(Checkbox::new("tabs-ex-l-cb", show_left).label("Left Extra").on_change(|st: &mut GalleryState| mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.show_left = !l.show_left)).build(cx))
+                .child(Checkbox::new("tabs-ex-r-cb", show_right).label("Right Extra").on_change(|st: &mut GalleryState| mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.show_right = !l.show_right)).build(cx)),
         )
-        .child(d_line.build(theme));
+        .child(d_line.build(cx));
 
     // 2. Centered + Custom Indicator (v5.13.0, uncontrolled!)
     let align_key = match ind_align {
@@ -78,15 +92,15 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 align_key,
             )
             .size(ComponentSize::Small)
-            .on_change(|_st: &mut GalleryState, v, _| {
+            .on_change(|st: &mut GalleryState, v, _| {
                 let next = match v {
                     "start" => TabIndicatorAlign::Start,
                     "end" => TabIndicatorAlign::End,
                     _ => TabIndicatorAlign::Center,
                 };
-                TABS_IND_ALIGN.with(|c| *c.borrow_mut() = next);
+                mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.ind_align = next);
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             Tabs::new(
@@ -101,7 +115,7 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             .centered(true)
             .indicator_size(20.0)
             .indicator_align(ind_align)
-            .build(theme),
+            .build(cx),
         );
 
     // 3. Size & Placement interactive switcher (demo/size.tsx + placement.tsx)
@@ -128,30 +142,30 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                     RadioGroup::new("tabs-sz-rg", vec![ChoiceOption::new("Small", "Small"), ChoiceOption::new("Middle", "Middle"), ChoiceOption::new("Large", "Large")], sz_key)
                         .option_type(RadioOptionType::Button)
                         .size(ComponentSize::Small)
-                        .on_change(|_st: &mut GalleryState, v, _| {
+                        .on_change(|st: &mut GalleryState, v, _| {
                             let next = match v {
                                 "Small" => ComponentSize::Small,
                                 "Large" => ComponentSize::Large,
                                 _ => ComponentSize::Middle,
                             };
-                            TABS_SIZE_DEMO.with(|c| *c.borrow_mut() = next);
+                            mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.demo_sz = next);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     RadioGroup::new("tabs-pos-rg", vec![ChoiceOption::new("top", "top"), ChoiceOption::new("bottom", "bottom"), ChoiceOption::new("left", "left"), ChoiceOption::new("right", "right")], pos_key)
                         .option_type(RadioOptionType::Button)
                         .size(ComponentSize::Small)
-                        .on_change(|_st: &mut GalleryState, v, _| {
+                        .on_change(|st: &mut GalleryState, v, _| {
                             let next = match v {
                                 "bottom" => TabPosition::Bottom,
                                 "left" => TabPosition::Left,
                                 "right" => TabPosition::Right,
                                 _ => TabPosition::Top,
                             };
-                            TABS_POS_DEMO.with(|c| *c.borrow_mut() = next);
+                            mutate_doc::<TabsLocal>(st, "tabs", "state", |l| l.demo_pos = next);
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         )
         .child(
@@ -166,7 +180,7 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             )
             .size(demo_sz)
             .position(demo_pos)
-            .build(theme),
+            .build(cx),
         );
 
     // 4. Card Tabs
@@ -181,7 +195,7 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
     )
     .tabs_type(TabsType::Card)
     .on_change(|st: &mut GalleryState, k, _| st.active_tab = k.to_owned())
-    .build(theme);
+    .build(cx);
 
     // 5. EditableCard Tabs
     let active_edit_key = s
@@ -215,12 +229,12 @@ pub fn doc_tabs(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                 }
             }
         })
-        .build(theme);
+        .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("tabs-line", "线条式标签页、图标与左右附加内容", "官方 32px 标签间距与底部 2px #1677FF 墨水指示条，支持前置图标、禁用项与 extra_left / extra 左右附加插槽。", "Tabs::new(\"tabs\", active, panes).extra_left(left).extra(right).build(&theme)", d_line_box),

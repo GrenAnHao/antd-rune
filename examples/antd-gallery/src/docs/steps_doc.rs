@@ -1,34 +1,41 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 Documentation for `Steps`.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static STEPS_CLICK_CUR: RefCell<usize> = const { RefCell::new(0) };
-    static STEPS_PANEL_CUR: RefCell<usize> = const { RefCell::new(0) };
-    static STEPS_MC_COUNT: RefCell<usize> = const { RefCell::new(7) };
-    static STEPS_MC_CUR: RefCell<usize> = const { RefCell::new(3) };
-    static STEPS_NAV_CUR: RefCell<usize> = const { RefCell::new(0) };
+#[derive(Clone)]
+struct StepsLocal {
+    click_cur: usize,
+    panel_cur: usize,
+    mc_count: usize,
+    mc_cur: usize,
+    nav_cur: usize,
+}
+
+impl Default for StepsLocal {
+    fn default() -> Self {
+        Self { click_cur: 0, panel_cur: 0, mc_count: 7, mc_cur: 3, nav_cur: 0 }
+    }
 }
 
 pub fn doc_steps(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let click_cur = STEPS_CLICK_CUR.with(|c| *c.borrow());
-    let panel_cur = STEPS_PANEL_CUR.with(|c| *c.borrow());
-    let mc_count = STEPS_MC_COUNT.with(|c| *c.borrow());
-    let mc_cur = STEPS_MC_CUR.with(|c| *c.borrow());
-    let nav_cur = STEPS_NAV_CUR.with(|c| *c.borrow());
+    let theme = cx.theme();
+    let local: StepsLocal = read_doc(cx, "state");
+    let click_cur = local.click_cur;
+    let panel_cur = local.panel_cur;
+    let mc_count = local.mc_count;
+    let mc_cur = local.mc_cur;
+    let nav_cur = local.nav_cur;
 
     let content = "This is a content.";
     let basic_items = vec![
@@ -41,18 +48,18 @@ pub fn doc_steps(
     let d_simple = col()
         .w_full()
         .gap(24.0)
-        .child(Steps::new("steps-simple-1", 1, basic_items.clone()).build(theme))
+        .child(Steps::new("steps-simple-1", 1, basic_items.clone()).build(cx))
         .child(
             Steps::new("steps-simple-2", 1, basic_items.clone())
                 .variant(StepsVariant::Outlined)
-                .build(theme),
+                .build(cx),
         )
-        .child(Steps::new("steps-simple-3", 1, basic_items.clone()).small(true).build(theme))
+        .child(Steps::new("steps-simple-3", 1, basic_items.clone()).small(true).build(cx))
         .child(
             Steps::new("steps-simple-4", 1, basic_items)
                 .small(true)
                 .variant(StepsVariant::Outlined)
-                .build(theme),
+                .build(cx),
         );
 
     // 2. Error (error.tsx)
@@ -66,7 +73,7 @@ pub fn doc_steps(
         ],
     )
     .status(StepStatus::Error)
-    .build(theme);
+    .build(cx);
 
     // 3. Vertical (vertical.tsx — default & small side by side)
     let vert_items = vec![
@@ -81,7 +88,7 @@ pub fn doc_steps(
             el().grow(1.0).shrink().w(0.0).min_w(0.0).child(
                 Steps::new("steps-vert-1", 1, vert_items.clone())
                     .orientation(StepsDirection::Vertical)
-                    .build(theme),
+                    .build(cx),
             ),
         )
         .child(
@@ -89,7 +96,7 @@ pub fn doc_steps(
                 Steps::new("steps-vert-2", 1, vert_items.clone())
                     .orientation(StepsDirection::Vertical)
                     .small(true)
-                    .build(theme),
+                    .build(cx),
             ),
         );
 
@@ -104,19 +111,19 @@ pub fn doc_steps(
         .gap(0.0)
         .child(
             Steps::new("steps-click-h", click_cur, click_items.clone())
-                .on_change(|_st: &mut GalleryState, idx, _| {
-                    STEPS_CLICK_CUR.with(|c| *c.borrow_mut() = idx);
+                .on_change(|st: &mut GalleryState, idx, _| {
+                    mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.click_cur = idx);
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Divider::new().build(theme))
+        .child(Divider::new().build(cx))
         .child(
             Steps::new("steps-click-v", click_cur, click_items)
                 .orientation(StepsDirection::Vertical)
-                .on_change(|_st: &mut GalleryState, idx, _| {
-                    STEPS_CLICK_CUR.with(|c| *c.borrow_mut() = idx);
+                .on_change(|st: &mut GalleryState, idx, _| {
+                    mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.click_cur = idx);
                 })
-                .build(theme),
+                .build(cx),
         );
 
     // 5. Panel (panel.tsx — filled + small outlined with Step 2 error)
@@ -131,20 +138,20 @@ pub fn doc_steps(
         .child(
             Steps::new("steps-panel-1", panel_cur, panel_items.clone())
                 .steps_style(StepsStyle::Panel)
-                .on_change(|_st: &mut GalleryState, idx, _| {
-                    STEPS_PANEL_CUR.with(|c| *c.borrow_mut() = idx);
+                .on_change(|st: &mut GalleryState, idx, _| {
+                    mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.panel_cur = idx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Steps::new("steps-panel-2", panel_cur, panel_items)
                 .steps_style(StepsStyle::Panel)
                 .small(true)
                 .variant(StepsVariant::Outlined)
-                .on_change(|_st: &mut GalleryState, idx, _| {
-                    STEPS_PANEL_CUR.with(|c| *c.borrow_mut() = idx);
+                .on_change(|st: &mut GalleryState, idx, _| {
+                    mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.panel_cur = idx);
                 })
-                .build(theme),
+                .build(cx),
         );
 
     // 6. Icon (icon.tsx — USER, SOLUTION, LOADING spin, SMILE)
@@ -158,7 +165,7 @@ pub fn doc_steps(
             StepItem::new("Done").icon(&icons::SMILE).status(StepStatus::Wait),
         ],
     )
-    .build(theme);
+    .build(cx);
 
     // 7. Title Placement & Progress (title-placement.tsx)
     let d_title_placement = col()
@@ -168,20 +175,20 @@ pub fn doc_steps(
             Steps::new("steps-tp-1", 1, vert_items.clone())
                 .title_placement(StepsTitlePlacement::Vertical)
                 .ellipsis(true)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Steps::new("steps-tp-2", 1, vert_items.clone())
                 .title_placement(StepsTitlePlacement::Vertical)
                 .percent(60.0)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Steps::new("steps-tp-3", 1, vert_items.clone())
                 .title_placement(StepsTitlePlacement::Vertical)
                 .percent(80.0)
                 .small(true)
-                .build(theme),
+                .build(cx),
         );
 
     // 8. Max Count (max-count.tsx — 3..7 dynamic count, maxCount=5, interactive prev/next)
@@ -189,14 +196,14 @@ pub fn doc_steps(
     let d_max_count = col()
         .w_full()
         .gap(16.0)
-        .child(Title::new("Number of Steps", 5).build(theme))
+        .child(Title::new("Number of Steps", 5).build(cx))
         .child(
             Steps::new("steps-mc", mc_cur, mc_items)
                 .max_count(5)
-                .on_change(|_st: &mut GalleryState, idx, _| {
-                    STEPS_MC_CUR.with(|c| *c.borrow_mut() = idx);
+                .on_change(|st: &mut GalleryState, idx, _| {
+                    mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.mc_cur = idx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
@@ -209,13 +216,10 @@ pub fn doc_steps(
                         .key("steps-mc-prev")
                         .icon(&icons::LEFT)
                         .disabled(mc_cur == 0)
-                        .on_press(|_st: &mut GalleryState| {
-                            STEPS_MC_CUR.with(|c| {
-                                let mut b = c.borrow_mut();
-                                *b = b.saturating_sub(1);
-                            });
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.mc_cur = l.mc_cur.saturating_sub(1));
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     el().w(120.0).child(
@@ -224,12 +228,14 @@ pub fn doc_steps(
                             .max(7.0)
                             .precision(0)
                             .label("Number of Steps")
-                            .on_change(|_st: &mut GalleryState, v, _| {
+                            .on_change(|st: &mut GalleryState, v, _| {
                                 let next_cnt = (v.round() as usize).clamp(3, 7);
-                                STEPS_MC_COUNT.with(|c| *c.borrow_mut() = next_cnt);
-                                STEPS_MC_CUR.with(|c| *c.borrow_mut() = (next_cnt - 1) / 2);
+                                mutate_doc::<StepsLocal>(st, "steps", "state", |l| {
+                                    l.mc_count = next_cnt;
+                                    l.mc_cur = (next_cnt - 1) / 2;
+                                });
                             })
-                            .build(theme),
+                            .build(cx),
                     ),
                 )
                 .child(
@@ -237,13 +243,10 @@ pub fn doc_steps(
                         .key("steps-mc-next")
                         .icon(&icons::RIGHT)
                         .disabled(mc_cur + 1 >= mc_count)
-                        .on_press(move |_st: &mut GalleryState| {
-                            STEPS_MC_CUR.with(|c| {
-                                let mut b = c.borrow_mut();
-                                *b = (*b + 1).min(mc_count - 1);
-                            });
+                        .on_press(move |st: &mut GalleryState| {
+                            mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.mc_cur = (l.mc_cur + 1).min(mc_count - 1));
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -254,15 +257,15 @@ pub fn doc_steps(
         .child(
             Steps::new("steps-dot-1", 1, vert_items.clone())
                 .steps_style(StepsStyle::Dot)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Steps::new("steps-dot-2", 1, vert_items.clone())
                 .steps_style(StepsStyle::Dot)
                 .variant(StepsVariant::Outlined)
-                .build(theme),
+                .build(cx),
         )
-        .child(Divider::new().build(theme))
+        .child(Divider::new().build(cx))
         .child(
             row()
                 .w_full()
@@ -273,7 +276,7 @@ pub fn doc_steps(
                         Steps::new("steps-dot-v1", 1, vert_items.clone())
                             .steps_style(StepsStyle::Dot)
                             .orientation(StepsDirection::Vertical)
-                            .build(theme),
+                            .build(cx),
                     ),
                 )
                 .child(
@@ -282,7 +285,7 @@ pub fn doc_steps(
                             .steps_style(StepsStyle::Dot)
                             .orientation(StepsDirection::Vertical)
                             .variant(StepsVariant::Outlined)
-                            .build(theme),
+                            .build(cx),
                     ),
                 ),
         );
@@ -303,8 +306,8 @@ pub fn doc_steps(
             )
             .steps_style(StepsStyle::Navigation)
             .small(true)
-            .on_change(|_st: &mut GalleryState, idx, _| STEPS_NAV_CUR.with(|c| *c.borrow_mut() = idx))
-            .build(theme),
+            .on_change(|st: &mut GalleryState, idx, _| mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.nav_cur = idx))
+            .build(cx),
         )
         .child(
             Steps::new(
@@ -318,8 +321,8 @@ pub fn doc_steps(
                 ],
             )
             .steps_style(StepsStyle::Navigation)
-            .on_change(|_st: &mut GalleryState, idx, _| STEPS_NAV_CUR.with(|c| *c.borrow_mut() = idx))
-            .build(theme),
+            .on_change(|st: &mut GalleryState, idx, _| mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.nav_cur = idx))
+            .build(cx),
         )
         .child(
             Steps::new(
@@ -334,8 +337,8 @@ pub fn doc_steps(
             )
             .steps_style(StepsStyle::Navigation)
             .small(true)
-            .on_change(|_st: &mut GalleryState, idx, _| STEPS_NAV_CUR.with(|c| *c.borrow_mut() = idx))
-            .build(theme),
+            .on_change(|st: &mut GalleryState, idx, _| mutate_doc::<StepsLocal>(st, "steps", "state", |l| l.nav_cur = idx))
+            .build(cx),
         );
 
     // 11. Inline (inline.tsx — embedded inside a list of 4 items with hover Tooltip)
@@ -370,7 +373,7 @@ pub fn doc_steps(
             .px(16.0)
             .gap(16.0)
             .items_start()
-            .child(Avatar::icon(&icons::USER).bg(av_bg).fg(av_fg).build(theme))
+            .child(Avatar::icon(&icons::USER).bg(av_bg).fg(av_fg).build(cx))
             .child(
                 col()
                     .grow(1.0)
@@ -393,7 +396,7 @@ pub fn doc_steps(
                             .color(theme.color_text_tertiary)
                             .wrap(),
                     )
-                    .child(el().w_full().mt(8.0).child(st_builder.build_with_layer(theme, layer))),
+                    .child(el().w_full().mt(8.0).child(st_builder.build(cx))),
             );
         if r_idx + 1 < 4 {
             row_card = row_card.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split);
@@ -411,7 +414,7 @@ pub fn doc_steps(
         .child(
             Steps::new("steps-iv-1", 1, iv_items.clone())
                 .steps_style(StepsStyle::Inline)
-                .build_with_layer(theme, layer),
+                .build(cx),
         )
         .child(
             Steps::new("steps-iv-2", 4, iv_items.clone())
@@ -422,13 +425,13 @@ pub fn doc_steps(
                         .item_title_color(theme.primary.base)
                         .item_subtitle_color(theme.primary.active),
                 )
-                .build_with_layer(theme, layer),
+                .build(cx),
         )
         .child(
             Steps::new("steps-iv-3", 1, iv_items[2..].to_vec())
                 .steps_style(StepsStyle::Inline)
                 .offset(2)
-                .build_with_layer(theme, layer),
+                .build(cx),
         );
 
     // 13. Style Class (style-class.tsx v6.0.0 — semantic root & item styles object / styles_fn)
@@ -453,7 +456,7 @@ pub fn doc_steps(
                         .item_icon_radius_pct(0.30)
                         .item_content_italic(true),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             Steps::new("steps-sc-fn", 1, sc_items)
@@ -466,28 +469,28 @@ pub fn doc_steps(
                         StepsStyles::new()
                     }
                 })
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
-            CodeBoxSpec::new("steps-simple", "基本用法", "简单的步骤条（包含 Filled / Outlined 变体与 Medium / Small 尺寸）。", "Steps::new(\"steps\", 1, items).variant(StepsVariant::Outlined).build(theme)", d_simple),
-            CodeBoxSpec::new("steps-error", "步骤运行错误", "使用 Steps 的 status 属性来指定当前步骤的状态。", "Steps::new(\"steps\", 1, items).status(StepStatus::Error).build(theme)", d_error),
-            CodeBoxSpec::new("steps-vertical", "竖直方向的步骤条", "简单的竖直方向的步骤条（含默认与 small 尺寸）。", "Steps::new(\"steps\", 1, items).orientation(StepsDirection::Vertical).build(theme)", d_vertical),
-            CodeBoxSpec::new("steps-clickable", "可点击", "设置 on_change 后，Steps 变为可点击状态，水平与垂直步骤条联动切换。", "Steps::new(\"steps\", cur, items).on_change(|st, idx, _| ...).build(theme)", d_clickable),
-            CodeBoxSpec::new("steps-panel", "面板式步骤", "面板式步骤条（支持 Filled 与 Outlined 变体、小号尺寸及单步错误态）。", "Steps::new(\"panel\", cur, items).steps_style(StepsStyle::Panel).build(theme)", d_panel),
+            CodeBoxSpec::new("steps-simple", "基本用法", "简单的步骤条（包含 Filled / Outlined 变体与 Medium / Small 尺寸）。", "Steps::new(\"steps\", 1, items).variant(StepsVariant::Outlined).build(cx)", d_simple),
+            CodeBoxSpec::new("steps-error", "步骤运行错误", "使用 Steps 的 status 属性来指定当前步骤的状态。", "Steps::new(\"steps\", 1, items).status(StepStatus::Error).build(cx)", d_error),
+            CodeBoxSpec::new("steps-vertical", "竖直方向的步骤条", "简单的竖直方向的步骤条（含默认与 small 尺寸）。", "Steps::new(\"steps\", 1, items).orientation(StepsDirection::Vertical).build(cx)", d_vertical),
+            CodeBoxSpec::new("steps-clickable", "可点击", "设置 on_change 后，Steps 变为可点击状态，水平与垂直步骤条联动切换。", "Steps::new(\"steps\", cur, items).on_change(|st, idx, _| ...).build(cx)", d_clickable),
+            CodeBoxSpec::new("steps-panel", "面板式步骤", "面板式步骤条（支持 Filled 与 Outlined 变体、小号尺寸及单步错误态）。", "Steps::new(\"panel\", cur, items).steps_style(StepsStyle::Panel).build(cx)", d_panel),
             CodeBoxSpec::new("steps-icon", "带图标的步骤条", "通过设置 StepItem::icon 属性，可以启用自定义图标。", "StepItem::new(\"Pay\").icon(&icons::LOADING).icon_spin(true)", d_icon),
-            CodeBoxSpec::new("steps-title-placement", "标签放置位置与进度", "标题放于图标下方（Vertical），支持 ellipsis 省略与 percent 进度圆环。", "Steps::new(\"tp\", 1, items).title_placement(StepsTitlePlacement::Vertical).percent(60.0).build(theme)", d_title_placement),
-            CodeBoxSpec::new("steps-max-count", "限量展示", "通过 max_count(5) 限制最多展示的步骤项数，超出部分自动折叠为禁用省略号。", "Steps::new(\"mc\", cur, items).max_count(5).on_change(...).build(theme)", d_max_count),
-            CodeBoxSpec::new("steps-progress-dot", "点状步骤条", "包含步骤点的进度条（水平与垂直、Filled 与 Outlined）。", "Steps::new(\"dot\", 1, items).steps_style(StepsStyle::Dot).build(theme)", d_dot),
-            CodeBoxSpec::new("steps-nav", "导航步骤", "导航类型的步骤条，含带子标题小号、四步标准及含禁用态多组联动。", "Steps::new(\"nav\", cur, items).steps_style(StepsStyle::Navigation).build(theme)", d_nav),
-            CodeBoxSpec::new("steps-inline", "内联步骤", "内联类型的步骤条，适合嵌在列表项底部展示微型步骤（悬停显示步骤说明 Tooltip）。", "Steps::new(\"inline\", cur, items).steps_style(StepsStyle::Inline).build_with_layer(theme, layer)", d_inline),
-            CodeBoxSpec::new("steps-inline-variant", "内联样式组合", "结合标题、子标题、连接线色覆盖以及 offset(2) 偏移展示丰富的内联组合。", "Steps::new(\"iv\", 1, items).steps_style(StepsStyle::Inline).offset(2).build_with_layer(theme, layer)", d_inline_variant),
-            CodeBoxSpec::new("steps-style-class", "自定义语义结构的样式和类", "通过 styles 与 styles_fn 函数，定制 Steps 内部 root、item_icon、item_content 等语义化结构样式。", "Steps::new(\"sc\", 1, items).styles(StepsStyles::new().root_border(2.0, theme.color_border).item_icon_radius_pct(0.30).item_content_italic(true)).build(theme)", d_style_class).ribbon("6.0.0"),
+            CodeBoxSpec::new("steps-title-placement", "标签放置位置与进度", "标题放于图标下方（Vertical），支持 ellipsis 省略与 percent 进度圆环。", "Steps::new(\"tp\", 1, items).title_placement(StepsTitlePlacement::Vertical).percent(60.0).build(cx)", d_title_placement),
+            CodeBoxSpec::new("steps-max-count", "限量展示", "通过 max_count(5) 限制最多展示的步骤项数，超出部分自动折叠为禁用省略号。", "Steps::new(\"mc\", cur, items).max_count(5).on_change(...).build(cx)", d_max_count),
+            CodeBoxSpec::new("steps-progress-dot", "点状步骤条", "包含步骤点的进度条（水平与垂直、Filled 与 Outlined）。", "Steps::new(\"dot\", 1, items).steps_style(StepsStyle::Dot).build(cx)", d_dot),
+            CodeBoxSpec::new("steps-nav", "导航步骤", "导航类型的步骤条，含带子标题小号、四步标准及含禁用态多组联动。", "Steps::new(\"nav\", cur, items).steps_style(StepsStyle::Navigation).build(cx)", d_nav),
+            CodeBoxSpec::new("steps-inline", "内联步骤", "内联类型的步骤条，适合嵌在列表项底部展示微型步骤（悬停显示步骤说明 Tooltip）。", "Steps::new(\"inline\", cur, items).steps_style(StepsStyle::Inline).build(cx)", d_inline),
+            CodeBoxSpec::new("steps-inline-variant", "内联样式组合", "结合标题、子标题、连接线色覆盖以及 offset(2) 偏移展示丰富的内联组合。", "Steps::new(\"iv\", 1, items).steps_style(StepsStyle::Inline).offset(2).build(cx)", d_inline_variant),
+            CodeBoxSpec::new("steps-style-class", "自定义语义结构的样式和类", "通过 styles 与 styles_fn 函数，定制 Steps 内部 root、item_icon、item_content 等语义化结构样式。", "Steps::new(\"sc\", 1, items).styles(StepsStyles::new().root_border(2.0, theme.color_border).item_icon_radius_pct(0.30).item_content_italic(true)).build(cx)", d_style_class).ribbon("6.0.0"),
         ],
         vec![
             ApiRow::new("current / initial", "当前步骤索引（0 基准）/ 起始序号偏移", "usize / usize", "0 / 0"),

@@ -1,27 +1,47 @@
 //! Dedicated 1:1 Official Ant Design v6 docs for Layout Part B (`masonry`, `space`, `splitter`).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static MASONRY_DYNAMIC_ITEMS: RefCell<Vec<(usize, f32)>> = RefCell::new(vec![
-        (1, 72.0), (2, 110.0), (3, 60.0), (4, 96.0), (5, 80.0), (6, 120.0),
-    ]);
-    static MASONRY_NEXT_ID: RefCell<usize> = const { RefCell::new(7) };
-    static MASONRY_COLS: RefCell<usize> = const { RefCell::new(3) };
-    static SPACE_CUSTOM_GAP: RefCell<f32> = const { RefCell::new(16.0) };
+#[derive(Clone)]
+struct MasonryLocal {
+    items: Vec<(usize, f32)>,
+    next_id: usize,
+    cols: usize,
 }
 
-pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let dyn_items = MASONRY_DYNAMIC_ITEMS.with(|c| c.borrow().clone());
-    let dyn_cols = MASONRY_COLS.with(|c| *c.borrow());
+impl Default for MasonryLocal {
+    fn default() -> Self {
+        Self {
+            items: vec![(1, 72.0), (2, 110.0), (3, 60.0), (4, 96.0), (5, 80.0), (6, 120.0)],
+            next_id: 7,
+            cols: 3,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct SpaceLocal {
+    custom_gap: f32,
+}
+
+impl Default for SpaceLocal {
+    fn default() -> Self {
+        Self { custom_gap: 16.0 }
+    }
+}
+
+pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: MasonryLocal = read_doc(cx, "masonry");
+    let dyn_items = local.items;
+    let dyn_cols = local.cols;
 
     // 1. Official balanced shortest-column demo (demo/basic.tsx)
     let official_heights: [(f32, &str); 12] = [
@@ -77,8 +97,8 @@ pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> 
     let d_resp = col()
         .w_full()
         .gap(10.0)
-        .child(Text::new(format!("当前视口 {:.0}px → 自动匹配 {} 列瀑布流 (xs:1 sm:2 md:3 lg:4)", theme.screens().width, active_cols)).secondary().build(theme))
-        .child(m_resp.build(theme));
+        .child(Text::new(format!("当前视口 {:.0}px → 自动匹配 {} 列瀑布流 (xs:1 sm:2 md:3 lg:4)", theme.screens().width, active_cols)).secondary().build(cx))
+        .child(m_resp.build(cx));
 
     // 3. Dynamic Add / Remove / Column Switch (demo/dynamic.tsx)
     let mut m_dyn = Masonry::new(dyn_cols).key("mas-dyn").gutter(10.0);
@@ -106,18 +126,17 @@ pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> 
                                 .text_btn()
                                 .size(ComponentSize::Small)
                                 .tooltip("移除卡片")
-                                .on_press(move |_st: &mut GalleryState| {
-                                    MASONRY_DYNAMIC_ITEMS.with(|c| {
-                                        let mut v = c.borrow_mut();
-                                        if v.len() > 1 {
-                                            v.retain(|(x, _)| *x != rm_id);
+                                .on_press(move |st: &mut GalleryState| {
+                                    mutate_doc::<MasonryLocal>(st, "masonry", "masonry", |m| {
+                                        if m.items.len() > 1 {
+                                            m.items.retain(|(x, _)| *x != rm_id);
                                         }
                                     });
                                 })
-                                .build(theme),
+                                .build(cx),
                         ),
                 )
-                .child(Text::new(format!("{:.0}px", h)).secondary().build(theme)),
+                .child(Text::new(format!("{:.0}px", h)).secondary().build(cx)),
             *h,
         );
     }
@@ -135,17 +154,15 @@ pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> 
                         .primary()
                         .size(ComponentSize::Small)
                         .icon(&icons::PLUS)
-                        .on_press(|_st: &mut GalleryState| {
-                            let next_id = MASONRY_NEXT_ID.with(|c| {
-                                let mut n = c.borrow_mut();
-                                let cur = *n;
-                                *n += 1;
-                                cur
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<MasonryLocal>(st, "masonry", "masonry", |m| {
+                                let next_id = m.next_id;
+                                m.next_id += 1;
+                                let h = [68.0, 96.0, 124.0, 82.0, 108.0][next_id % 5];
+                                m.items.push((next_id, h));
                             });
-                            let h = [68.0, 96.0, 124.0, 82.0, 108.0][next_id % 5];
-                            MASONRY_DYNAMIC_ITEMS.with(|c| c.borrow_mut().push((next_id, h)));
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Segmented::new(
@@ -158,23 +175,23 @@ pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> 
                         dyn_cols.to_string(),
                     )
                     .size(ComponentSize::Small)
-                    .on_change(|_st: &mut GalleryState, v, _| {
+                    .on_change(|st: &mut GalleryState, v, _| {
                         if let Ok(n) = v.parse::<usize>() {
-                            MASONRY_COLS.with(|c| *c.borrow_mut() = n);
+                            mutate_doc::<MasonryLocal>(st, "masonry", "masonry", |m| m.cols = n);
                         }
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         )
-        .child(m_dyn.build(theme));
+        .child(m_dyn.build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
-            CodeBoxSpec::new("masonry-basic", "不等高最短列平衡瀑布流", "通过 item_with_height(el, h) 自动将卡片分配至当前累计高度最短的列，彻底消除传统网格行高留白。", "Masonry::new(4).gutter(12.0).item_with_height(card, 110.0).build(&theme)", m_basic.build(theme)).ribbon("6.0.0"),
+            CodeBoxSpec::new("masonry-basic", "不等高最短列平衡瀑布流", "通过 item_with_height(el, h) 自动将卡片分配至当前累计高度最短的列，彻底消除传统网格行高留白。", "Masonry::new(4).gutter(12.0).item_with_height(card, 110.0).build(&theme)", m_basic.build(cx)).ribbon("6.0.0"),
             CodeBoxSpec::new("masonry-responsive", "响应式列数 (responsive_columns)", "根据当前窗口断点自动调整列数 (xs=1 / sm=2 / md=3 / lg=4)。", "Masonry::new(3).responsive_columns(1, 2, 3, 4, 4).gutter_xy(12.0, 12.0).build(&theme)", d_resp),
             CodeBoxSpec::new("masonry-dynamic", "动态增删与列数切换", "点击新增、删除或切换列数，瀑布流即时重新平衡每列累计高度。", "Masonry::new(cols).gutter(10.0).item_with_height(card, h).build(&theme)", d_dyn),
         ],
@@ -188,8 +205,9 @@ pub fn doc_masonry(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> 
     )
 }
 
-pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let custom_gap = SPACE_CUSTOM_GAP.with(|c| *c.borrow());
+pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let custom_gap = read_doc::<SpaceLocal>(cx, "space").custom_gap;
     let gap = match s.space_size.as_str() {
         "Small" => FlexGap::Small,
         "Large" => FlexGap::Large,
@@ -214,23 +232,23 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             )
             .option_type(RadioOptionType::Button)
             .on_change(|st: &mut GalleryState, v, _| st.space_size = v.to_owned())
-            .build(theme),
+            .build(cx),
         )
         .children((s.space_size == "Custom").then(|| {
             Slider::new("space-gap-sl", custom_gap)
                 .range(0.0, 48.0)
                 .step(2.0)
-                .on_change(|_st: &mut GalleryState, v, _| SPACE_CUSTOM_GAP.with(|c| *c.borrow_mut() = v))
-                .build(theme)
+                .on_change(|st: &mut GalleryState, v, _| mutate_doc::<SpaceLocal>(st, "space", "space", |sp| sp.custom_gap = v))
+                .build(cx)
         }))
         .child(
             Space::new()
                 .size(gap)
-                .child(Button::new("Primary").primary().build(theme))
-                .child(Button::new("Default").build(theme))
-                .child(Button::new("Dashed").dashed().build(theme))
-                .child(Button::new("Link").link_btn().build(theme))
-                .build(theme),
+                .child(Button::new("Primary").primary().build(cx))
+                .child(Button::new("Default").build(cx))
+                .child(Button::new("Dashed").dashed().build(cx))
+                .child(Button::new("Link").link_btn().build(cx))
+                .build(cx),
         );
 
     // 2. Vertical Space + Align boxes (demo/vertical.tsx + align.tsx)
@@ -241,10 +259,10 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             .child(
                 Space::new()
                     .align(al)
-                    .child(Text::new(lbl).build(theme))
-                    .child(Button::new("Primary").primary().size(ComponentSize::Small).build(theme))
-                    .child(el().px(10.0).py(16.0).radius(4.0).fill(theme.color_fill_tertiary).child(Text::new("Block").secondary().build(theme)))
-                    .build(theme),
+                    .child(Text::new(lbl).build(cx))
+                    .child(Button::new("Primary").primary().size(ComponentSize::Small).build(cx))
+                    .child(el().px(10.0).py(16.0).radius(4.0).fill(theme.color_fill_tertiary).child(Text::new("Block").secondary().build(cx)))
+                    .build(cx),
             )
     };
     let d_align = col()
@@ -262,9 +280,9 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             Space::new()
                 .vertical()
                 .size(FlexGap::Small)
-                .child(Alert::new("垂直间距子项 1").alert_type(AlertType::Info).build(theme))
-                .child(Alert::new("垂直间距子项 2").success().build(theme))
-                .build(theme),
+                .child(Alert::new("垂直间距子项 1").alert_type(AlertType::Info).build(cx))
+                .child(Alert::new("垂直间距子项 2").success().build(cx))
+                .build(cx),
         );
 
     // 3. Wrap + Separator (demo/wrap.tsx + separator.tsx)
@@ -275,16 +293,16 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
             Space::new()
                 .size_xy(FlexGap::Small, FlexGap::Px(12.0))
                 .wrap(true)
-                .children((1..=12).map(|i| Button::new(format!("Btn {i}")).size(ComponentSize::Small).build(theme)))
-                .build(theme),
+                .children((1..=12).map(|i| Button::new(format!("Btn {i}")).size(ComponentSize::Small).build(cx)))
+                .build(cx),
         )
         .child(
             Space::new()
                 .split(true)
-                .child(Link::new("Link A").on_press(|st: &mut GalleryState| st.messages.info("点击 Link A")).build(theme))
-                .child(Link::new("Link B").on_press(|st: &mut GalleryState| st.messages.info("点击 Link B")).build(theme))
-                .child(Link::new("Link C").on_press(|st: &mut GalleryState| st.messages.info("点击 Link C")).build(theme))
-                .build(theme),
+                .child(Link::new("Link A").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 Link A")).build(cx))
+                .child(Link::new("Link B").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 Link B")).build(cx))
+                .child(Link::new("Link C").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 Link C")).build(cx))
+                .build(cx),
         );
 
     // 4. SpaceCompact horizontal + vertical + SpaceAddon (5.29.0)
@@ -294,31 +312,31 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El
         .gap(14.0)
         .child(
             SpaceCompact::new()
-                .child(Button::new("拷贝").icon(&icons::COPY).corners([r, 0.0, 0.0, r]).border_sides([1.0, 0.0, 1.0, 1.0]).on_press(|st: &mut GalleryState| st.messages.info("拷贝")).build(theme))
-                .child(Button::new("编辑").icon(&icons::EDIT).corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).on_press(|st: &mut GalleryState| st.messages.info("编辑")).build(theme))
-                .child(Button::new("导出").primary().icon(&icons::DOWNLOAD).corners([0.0, r, r, 0.0]).on_press(|st: &mut GalleryState| st.messages.success("导出完成")).build(theme))
-                .build(theme),
+                .child(Button::new("拷贝").icon(&icons::COPY).corners([r, 0.0, 0.0, r]).border_sides([1.0, 0.0, 1.0, 1.0]).on_press(|st: &mut GalleryState| st.feedback.message.info("拷贝")).build(cx))
+                .child(Button::new("编辑").icon(&icons::EDIT).corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).on_press(|st: &mut GalleryState| st.feedback.message.info("编辑")).build(cx))
+                .child(Button::new("导出").primary().icon(&icons::DOWNLOAD).corners([0.0, r, r, 0.0]).on_press(|st: &mut GalleryState| st.feedback.message.success("导出完成")).build(cx))
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
-                .child(SpaceAddon::new("https://").corners([r, 0.0, 0.0, r]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
-                .child(SpaceAddon::new("ant.design").corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
-                .child(Button::new("访问").primary().corners([0.0, r, r, 0.0]).on_press(|st: &mut GalleryState| st.messages.info("访问 https://ant.design")).build(theme))
-                .build(theme),
+                .child(SpaceAddon::new("https://").corners([r, 0.0, 0.0, r]).border_sides([1.0, 0.0, 1.0, 1.0]).build(cx))
+                .child(SpaceAddon::new("ant.design").corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).build(cx))
+                .child(Button::new("访问").primary().corners([0.0, r, r, 0.0]).on_press(|st: &mut GalleryState| st.feedback.message.info("访问 https://ant.design")).build(cx))
+                .build(cx),
         )
         .child(
             SpaceCompact::new()
                 .vertical(true)
-                .child(Button::new("Button 1").corners([r, r, 0.0, 0.0]).border_sides([1.0, 1.0, 0.0, 1.0]).build(theme))
-                .child(Button::new("Button 2").corners([0.0; 4]).border_sides([1.0, 1.0, 0.0, 1.0]).build(theme))
-                .child(Button::new("Button 3").corners([0.0, 0.0, r, r]).build(theme))
-                .build(theme),
+                .child(Button::new("Button 1").corners([r, r, 0.0, 0.0]).border_sides([1.0, 1.0, 0.0, 1.0]).build(cx))
+                .child(Button::new("Button 2").corners([0.0; 4]).border_sides([1.0, 1.0, 0.0, 1.0]).build(cx))
+                .child(Button::new("Button 3").corners([0.0, 0.0, r, r]).build(cx))
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("space-basic", "间距尺寸 (Small / Middle / Large / Custom)", "实时切换三档标准间距或使用滑块自由调节像素间距。", "Space::new().size(FlexGap::Middle).child(a).child(b).build(&theme)", d_size),

@@ -6,14 +6,13 @@ mod display_a_cards;
 #[path = "display_a_media.rs"]
 mod display_a_media;
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Color, El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
 #[derive(Clone, Debug)]
@@ -37,41 +36,37 @@ impl Default for DisplayADemoState {
     }
 }
 
-thread_local! {
-    static DISPLAY_A_STATE: RefCell<DisplayADemoState> = RefCell::new(DisplayADemoState::default());
+fn read_a(cx: &UiCtx) -> DisplayADemoState {
+    read_doc(cx, "state")
 }
 
-fn read_a() -> DisplayADemoState {
-    DISPLAY_A_STATE.with(|s| s.borrow().clone())
-}
-
-fn mutate_a(f: impl FnOnce(&mut DisplayADemoState)) {
-    DISPLAY_A_STATE.with(|s| f(&mut s.borrow_mut()));
+fn mutate_a(g: &mut GalleryState, slug: &str, f: impl FnOnce(&mut DisplayADemoState)) {
+    mutate_doc::<DisplayADemoState>(g, slug, "state", f);
 }
 
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     match meta.slug {
-        "avatar" => doc_avatar(meta, s, theme),
-        "badge" => doc_badge(meta, s, theme),
-        "calendar" => doc_calendar(meta, s, theme),
-        "card" => display_a_cards::doc_card(meta, s, theme),
-        "carousel" => display_a_cards::doc_carousel(meta, s, theme),
-        "collapse" => display_a_cards::doc_collapse(meta, s, theme),
-        "descriptions" => display_a_cards::doc_descriptions(meta, s, theme),
-        "empty" => display_a_media::doc_empty(meta, s, theme),
-        "image" => display_a_media::doc_image(meta, s, theme, layer),
-        "list" => display_a_media::doc_list(meta, s, theme),
-        _ => display_a_media::doc_listy(meta, s, theme),
+        "avatar" => doc_avatar(meta, s, cx),
+        "badge" => doc_badge(meta, s, cx),
+        "calendar" => doc_calendar(meta, s, cx),
+        "card" => display_a_cards::doc_card(meta, s, cx),
+        "carousel" => display_a_cards::doc_carousel(meta, s, cx),
+        "collapse" => display_a_cards::doc_collapse(meta, s, cx),
+        "descriptions" => display_a_cards::doc_descriptions(meta, s, cx),
+        "empty" => display_a_media::doc_empty(meta, s, cx),
+        "image" => display_a_media::doc_image(meta, s, cx),
+        "list" => display_a_media::doc_list(meta, s, cx),
+        _ => display_a_media::doc_listy(meta, s, cx),
     }
 }
 
-fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_a();
+fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_a(cx);
     const USERS: [(&str, u32); 4] = [
         ("U", 0xF56A00),
         ("Lucy", 0x7265E6),
@@ -87,20 +82,20 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(14.0)
                 .center_y()
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).build(theme))
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Large).build(theme))
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Default).build(theme))
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Small).build(theme)),
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).build(cx))
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Large).build(cx))
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Default).build(cx))
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Small).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(14.0)
                 .center_y()
-                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Custom(64.0)).build(theme))
-                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme))
-                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Default).build(theme))
-                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Small).build(theme)),
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Custom(64.0)).build(cx))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Default).build(cx))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Small).build(cx)),
         );
 
     let d_type = col()
@@ -110,11 +105,11 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(Avatar::icon(&icons::USER).build(theme))
-                .child(Avatar::text("U").build(theme))
-                .child(Avatar::text("USER").build(theme))
-                .child(Avatar::text("U").bg(hex(0xFDE3CF)).fg(hex(0xF56A00)).build(theme))
-                .child(Avatar::icon(&icons::USER).bg(hex(0x87D068)).build(theme)),
+                .child(Avatar::icon(&icons::USER).build(cx))
+                .child(Avatar::text("U").build(cx))
+                .child(Avatar::text("USER").build(cx))
+                .child(Avatar::text("U").bg(hex(0xFDE3CF)).fg(hex(0xF56A00)).build(cx))
+                .child(Avatar::icon(&icons::USER).bg(hex(0x87D068)).build(cx)),
         )
         .child(
             row()
@@ -126,23 +121,23 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .size(AvatarSize::Large)
                         .gap(st.avatar_gap)
                         .bg(hex(u_hex))
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new("ChangeUser")
                         .key("av-chg-user")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| mutate_a(|d| d.avatar_user_idx = (d.avatar_user_idx + 1) % 4))
-                        .build(theme),
+                        .on_press(|g: &mut GalleryState| mutate_a(g, "avatar", |d| d.avatar_user_idx = (d.avatar_user_idx + 1) % 4))
+                        .build(cx),
                 )
                 .child(
                     Button::new(format!("ChangeGap ({}px)", st.avatar_gap as i32))
                         .key("av-chg-gap")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| {
-                            mutate_a(|d| d.avatar_gap = if d.avatar_gap <= 1.0 { 4.0 } else { d.avatar_gap - 1.0 });
+                        .on_press(|g: &mut GalleryState| {
+                            mutate_a(g, "avatar", |d| d.avatar_gap = if d.avatar_gap <= 1.0 { 4.0 } else { d.avatar_gap - 1.0 });
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -150,12 +145,12 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         .flex_wrap()
         .gap(24.0)
         .center_y()
-        .child(Badge::count(1, Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(theme)).build(theme))
-        .child(Badge::dot(Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(theme)).build(theme))
+        .child(Badge::count(1, Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(cx)).build(cx))
+        .child(Badge::dot(Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(cx)).build(cx))
         .child(
-            Badge::count(s.badge_count, Avatar::text("AD").bg(theme.primary.base).build(theme))
+            Badge::count(s.badge_count, Avatar::text("AD").bg(theme.primary.base).build(cx))
                 .show_zero(true)
-                .build(theme),
+                .build(cx),
         );
 
     let mut members = vec![
@@ -175,13 +170,13 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(12.0)
                 .center_y()
-                .child(AvatarGroup::new(members).max_count(3).build(theme))
+                .child(AvatarGroup::new(members).max_count(3).build(cx))
                 .child(
                     Button::new("+ 成员")
                         .key("av-grp-add")
                         .size(ComponentSize::Small)
-                        .on_press(|_: &mut GalleryState| mutate_a(|d| d.avatar_group_extra = (d.avatar_group_extra + 1) % 5))
-                        .build(theme),
+                        .on_press(|g: &mut GalleryState| mutate_a(g, "avatar", |d| d.avatar_group_extra = (d.avatar_group_extra + 1) % 5))
+                        .build(cx),
                 ),
         )
         .child(
@@ -195,13 +190,13 @@ fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             .shape(AvatarShape::Square)
             .max_count(3)
             .max_colors(hex(0xFDE3CF), hex(0xF56A00))
-            .build(theme),
+            .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("av-basic", "基本尺寸与形状 (Circle / Square)", "头像有大、中、小三种尺寸与自定义像素，支持圆形和方形两种形状。", "Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).shape(AvatarShape::Square).build(&theme)", d_basic),
@@ -233,8 +228,9 @@ fn labeled_switch(sw: El, label: &str, theme: &AntTheme) -> El {
         .child(text(label).font(theme.font_sm()).color(theme.color_text_secondary))
 }
 
-fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_a();
+fn doc_badge(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let st = read_a(cx);
 
     let d_basic = col()
         .gap(16.0)
@@ -243,9 +239,9 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(24.0)
                 .center_y()
-                .child(Badge::count(5, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
-                .child(Badge::count(0, Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).show_zero(true).build(theme))
-                .child(Badge::count(10, Avatar::text("OFF").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).offset(6.0, 6.0).build(theme)),
+                .child(Badge::count(5, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).build(cx))
+                .child(Badge::count(0, Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).show_zero(true).build(cx))
+                .child(Badge::count(10, Avatar::text("OFF").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).offset(6.0, 6.0).build(cx)),
         )
         .child(
             row()
@@ -255,14 +251,14 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .child(labeled_switch(
                     Switch::new("bdg-standalone-sw", st.badge_standalone_show)
                         .label("独立使用")
-                        .on_change(|_: &mut GalleryState| mutate_a(|d| d.badge_standalone_show = !d.badge_standalone_show))
-                        .build(theme),
+                        .on_change(|g: &mut GalleryState| mutate_a(g, "badge", |d| d.badge_standalone_show = !d.badge_standalone_show))
+                        .build(cx),
                     "独立显示",
                     theme,
                 ))
-                .child(Badge::standalone(if st.badge_standalone_show { 11 } else { 0 }).show_zero(true).color(hex(0xFAAD14)).build(theme))
-                .child(Badge::standalone(if st.badge_standalone_show { 25 } else { 0 }).build(theme))
-                .child(Badge::standalone(if st.badge_standalone_show { 109 } else { 0 }).overflow_count(999).color(hex(0x52C41A)).build(theme)),
+                .child(Badge::standalone(if st.badge_standalone_show { 11 } else { 0 }).show_zero(true).color(hex(0xFAAD14)).build(cx))
+                .child(Badge::standalone(if st.badge_standalone_show { 25 } else { 0 }).build(cx))
+                .child(Badge::standalone(if st.badge_standalone_show { 109 } else { 0 }).overflow_count(999).color(hex(0x52C41A)).build(cx)),
         );
 
     let d_overflow = col()
@@ -272,18 +268,18 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(24.0)
                 .center_y()
-                .child(Badge::count(99, Avatar::text("99").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
-                .child(Badge::count(100, Avatar::text("99+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme))
-                .child(Badge::count(99, Avatar::text("10+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).overflow_count(10).build(theme))
-                .child(Badge::count(1000, Avatar::text("999+").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).overflow_count(999).build(theme)),
+                .child(Badge::count(99, Avatar::text("99").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).build(cx))
+                .child(Badge::count(100, Avatar::text("99+").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).build(cx))
+                .child(Badge::count(99, Avatar::text("10+").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).overflow_count(10).build(cx))
+                .child(Badge::count(1000, Avatar::text("999+").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).overflow_count(999).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(24.0)
                 .center_y()
-                .child(Badge::count(5, Avatar::text("MD").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).size(BadgeSize::Default).build(theme))
-                .child(Badge::count(5, Avatar::text("SM").shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).size(BadgeSize::Small).build(theme)),
+                .child(Badge::count(5, Avatar::text("MD").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).size(BadgeSize::Default).build(cx))
+                .child(Badge::count(5, Avatar::text("SM").shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).size(BadgeSize::Small).build(cx)),
         );
 
     let d_dynamic = col()
@@ -292,11 +288,11 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .gap(24.0)
                 .center_y()
-                .child(Badge::count(s.badge_count, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).show_zero(true).build(theme))
+                .child(Badge::count(s.badge_count, Avatar::icon(&icons::BELL).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).show_zero(true).build(cx))
                 .child(if s.badge_dot_on {
-                    Badge::dot(Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)).build(theme)
+                    Badge::dot(Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)).build(cx)
                 } else {
-                    Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(theme)
+                    Avatar::icon(&icons::MAIL).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx)
                 }),
         )
         .child(
@@ -306,13 +302,13 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .center_y()
                 .child(
                     ButtonGroup::new()
-                        .child(Button::icon_only(&icons::MINUS).key("bdg-dec").on_press(|st: &mut GalleryState| st.badge_count = st.badge_count.saturating_sub(1)).build(theme))
-                        .child(Button::icon_only(&icons::PLUS).key("bdg-inc").on_press(|st: &mut GalleryState| st.badge_count += 1).build(theme))
-                        .child(Button::new("Reset").key("bdg-rst").on_press(|st: &mut GalleryState| st.badge_count = 5).build(theme))
-                        .build(theme),
+                        .child(Button::icon_only(&icons::MINUS).key("bdg-dec").on_press(|st: &mut GalleryState| st.badge_count = st.badge_count.saturating_sub(1)).build(cx))
+                        .child(Button::icon_only(&icons::PLUS).key("bdg-inc").on_press(|st: &mut GalleryState| st.badge_count += 1).build(cx))
+                        .child(Button::new("Reset").key("bdg-rst").on_press(|st: &mut GalleryState| st.badge_count = 5).build(cx))
+                        .build(cx),
                 )
                 .child(labeled_switch(
-                    Switch::new("bdg-dot-sw", s.badge_dot_on).label("切换红点").on_change(|st: &mut GalleryState| st.badge_dot_on = !st.badge_dot_on).build(theme),
+                    Switch::new("bdg-dot-sw", s.badge_dot_on).label("切换红点").on_change(|st: &mut GalleryState| st.badge_dot_on = !st.badge_dot_on).build(cx),
                     "小红点",
                     theme,
                 )),
@@ -324,23 +320,23 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .flex_wrap()
                 .gap(14.0)
-                .child(Badge::status(BadgeStatus::Success, "Success").build(theme))
-                .child(Badge::status(BadgeStatus::Processing, "Processing").build(theme))
-                .child(Badge::status(BadgeStatus::Default, "Default").build(theme))
-                .child(Badge::status(BadgeStatus::Warning, "Warning").build(theme))
-                .child(Badge::status(BadgeStatus::Error, "Error").build(theme)),
+                .child(Badge::status(BadgeStatus::Success, "Success").build(cx))
+                .child(Badge::status(BadgeStatus::Processing, "Processing").build(cx))
+                .child(Badge::status(BadgeStatus::Default, "Default").build(cx))
+                .child(Badge::status(BadgeStatus::Warning, "Warning").build(cx))
+                .child(Badge::status(BadgeStatus::Error, "Error").build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(12.0)
-                .child(Badge::preset_status(PresetColor::Pink, "pink").build(theme))
-                .child(Badge::preset_status(PresetColor::Red, "red").build(theme))
-                .child(Badge::preset_status(PresetColor::Orange, "orange").build(theme))
-                .child(Badge::preset_status(PresetColor::Cyan, "cyan").build(theme))
-                .child(Badge::preset_status(PresetColor::Green, "green").build(theme))
-                .child(Badge::preset_status(PresetColor::Purple, "purple").build(theme))
-                .child(Badge::preset_status(PresetColor::Geekblue, "geekblue").build(theme)),
+                .child(Badge::preset_status(PresetColor::Pink, "pink").build(cx))
+                .child(Badge::preset_status(PresetColor::Red, "red").build(cx))
+                .child(Badge::preset_status(PresetColor::Orange, "orange").build(cx))
+                .child(Badge::preset_status(PresetColor::Cyan, "cyan").build(cx))
+                .child(Badge::preset_status(PresetColor::Green, "green").build(cx))
+                .child(Badge::preset_status(PresetColor::Purple, "purple").build(cx))
+                .child(Badge::preset_status(PresetColor::Geekblue, "geekblue").build(cx)),
         );
 
     let ribbon_card = |k: &str, txt: &str, preset: Option<PresetColor>, place: RibbonPlacement| {
@@ -351,13 +347,13 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .size(ComponentSize::Small)
                 .title("Pushes open the window")
                 .child(text("and raises the spyglass.").font(theme.font_base()).color(theme.color_text_secondary))
-                .build(theme),
+                .build(cx),
         )
         .placement(place);
         if let Some(p) = preset {
             r = r.preset(p);
         }
-        r.build(theme)
+        r.build(cx)
     };
     let d_ribbon = col()
         .gap(12.0)
@@ -369,7 +365,7 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("bdg-basic", "基本、偏移与独立使用", "包裹子元素时紧贴 w_fit 零漂移，支持 offset 自定义偏移与 Badge::standalone 无包裹独立徽标。", "Badge::standalone(25).build(&theme)\nBadge::count(10, avatar).offset(6.0, 6.0).build(&theme)", d_basic),
@@ -394,8 +390,8 @@ fn doc_badge(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     )
 }
 
-fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let st = read_a();
+fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let st = read_a(cx);
     let mode_txt = if st.cal_mode == CalendarMode::Year { "年视图 (Year)" } else { "月视图 (Month)" };
 
     let d_card = col()
@@ -407,7 +403,7 @@ fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             ))
             .alert_type(AlertType::Info)
             .show_icon(true)
-            .build(theme),
+            .build(cx),
         )
         .child(
             el().w(340.0).max_w(340.0).child(
@@ -416,8 +412,8 @@ fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
                     .mode(st.cal_mode)
                     .on_select(|st: &mut GalleryState, d, _| st.calendar_date = d)
                     .on_month_step(|st: &mut GalleryState, d, _| st.calendar_date = d)
-                    .on_mode_change(|_: &mut GalleryState, m, _| mutate_a(|d| d.cal_mode = m))
-                    .build(theme),
+                    .on_mode_change(|g: &mut GalleryState, m, _| mutate_a(g, "calendar", |d| d.cal_mode = m))
+                    .build(cx),
             ),
         );
 
@@ -446,12 +442,12 @@ fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El 
             }
             Some(list)
         })
-        .build(theme);
+        .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("cal-card", "卡片模式与月/年视图切换", "嵌套于 340px 卡片容器内，顶部支持 Month / Year 模式切换与上/下翻页，点击日期实时同步顶部 Alert。", "Calendar::new(\"cal\", s.date).fullscreen(false).mode(mode).on_select(...).on_mode_change(...).build(&theme)", d_card),

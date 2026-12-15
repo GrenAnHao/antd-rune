@@ -6,6 +6,8 @@ pub mod crud_table;
 pub mod dashboard;
 pub mod wizard;
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{AppSpec, Color, Cursor, Cx, El, ScrollSpec, TextEdit, col, el, row, text};
@@ -35,6 +37,10 @@ pub struct ProState {
     pub sider_collapsed: bool,
     pub dark: bool,
     pub compact: bool,
+    pub density: DensityProfile,
+    pub locale: AntLocale,
+    pub store: WidgetStore,
+    pub host: Rc<dyn DesktopHost>,
     pub user_menu_open: bool,
     pub messages: MessageState,
     pub notifications: NotificationState,
@@ -83,19 +89,15 @@ pub struct ProState {
 
 impl ProState {
     pub fn theme(&self) -> AntTheme {
-        let mut algos = Vec::new();
-        if self.dark {
-            algos.push(ThemeAlgorithm::Dark);
-        }
-        if self.compact {
-            algos.push(ThemeAlgorithm::Compact);
-        }
-        if algos.is_empty() {
-            algos.push(ThemeAlgorithm::Default);
-        }
+        let density = if self.compact && !self.density.is_compact() {
+            DensityProfile::Compact
+        } else {
+            self.density
+        };
         ConfigProvider::new()
             .primary(PresetColor::Blue.seed())
-            .algorithms(algos)
+            .dark(self.dark)
+            .density(density)
             .resolve()
     }
 }
@@ -106,6 +108,10 @@ pub fn init_state() -> ProState {
         sider_collapsed: false,
         dark: false,
         compact: false,
+        density: DensityProfile::Standard,
+        locale: AntLocale::en_us(),
+        store: WidgetStore::new(),
+        host: Rc::new(antd_rune::NoopHost),
         user_menu_open: false,
         messages: MessageState::default(),
         notifications: NotificationState::default(),
@@ -208,11 +214,18 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
     let scr = theme.screens();
     let collapsed = s.sider_collapsed || !scr.lg;
     configure_cx(cx, &theme);
-    let mut layer = OverlayLayer::new();
+    let ui_ctx = UiCtx::new(
+        theme,
+        s.locale.clone(),
+        s.store.clone(),
+        Rc::clone(&s.host),
+    );
+    let ui = &ui_ctx;
+    let theme = ui.theme();
 
-    s.messages.render(&theme, &mut layer, |st: &mut ProState, id| st.messages.dismiss(id));
+    s.messages.render(ui, |st: &mut ProState, id| st.messages.dismiss(id));
     s.notifications
-        .render(&theme, &mut layer, |st: &mut ProState, id| st.notifications.dismiss(id));
+        .render(ui, |st: &mut ProState, id| st.notifications.dismiss(id));
 
     let route_key = match s.route {
         ProRoute::Dashboard => "dashboard",
@@ -272,9 +285,9 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                     _ => ProRoute::Dashboard,
                 };
             })
-            .build(&theme),
+            .build(ui),
         )
-        .build(&theme);
+        .build(ui);
 
     let header = Header::new()
         .key("pro-header")
@@ -288,12 +301,29 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                     Breadcrumb::new()
                         .item(BreadcrumbItem::new("Console").icon(&icons::HOME))
                         .item(BreadcrumbItem::new(route_label))
-                        .build(&theme),
+                        .build(ui),
                 )
                 .child(
                     row()
                         .gap(14.0)
                         .center_y()
+                        .child(
+                            Button::new(if antd_rune::locale::is_zh_cn_tag(s.locale.lang_tag()) {
+                                "中文"
+                            } else {
+                                "EN"
+                            })
+                            .key("pro-locale-btn")
+                            .size(ComponentSize::Small)
+                            .on_press(|st: &mut ProState| {
+                                if antd_rune::locale::is_zh_cn_tag(st.locale.lang_tag()) {
+                                    st.locale = AntLocale::en_us();
+                                } else {
+                                    st.locale = AntLocale::zh_cn();
+                                }
+                            })
+                            .build(ui),
+                        )
                         .child(
                             row()
                                 .gap(6.0)
@@ -304,7 +334,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                                         .small(true)
                                         .label("Dark Mode")
                                         .on_change(|st: &mut ProState| st.dark = !st.dark)
-                                        .build(&theme),
+                                        .build(ui),
                                 ),
                         )
                         .child(
@@ -316,8 +346,15 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                                     Switch::new("pro-compact-sw", s.compact)
                                         .small(true)
                                         .label("Compact Mode")
-                                        .on_change(|st: &mut ProState| st.compact = !st.compact)
-                                        .build(&theme),
+                                        .on_change(|st: &mut ProState| {
+                                            st.compact = !st.compact;
+                                            st.density = if st.compact {
+                                                DensityProfile::Compact
+                                            } else {
+                                                DensityProfile::Standard
+                                            };
+                                        })
+                                        .build(ui),
                                 ),
                         )
                         .child(
@@ -333,9 +370,9 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                                             "All 3 production zones are operating within target latency.",
                                         );
                                     })
-                                    .build(&theme),
+                                    .build(ui),
                             )
-                            .build(&theme),
+                            .build(ui),
                         )
                         .child(
                             Dropdown::new(
@@ -347,7 +384,7 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                                     .center_y()
                                     .cursor(Cursor::Pointer)
                                     .on_press(|st: &mut ProState| st.user_menu_open = !st.user_menu_open)
-                                    .child(Avatar::text("AZ").size(AvatarSize::Small).bg(theme.primary.base).build(&theme))
+                                    .child(Avatar::text("AZ").size(AvatarSize::Small).bg(theme.primary.base).build(ui))
                                     .children(scr.md.then(|| text("Alice Zhang").font(theme.font_base()).color(theme.color_text))),
                                 vec![
                                     DropdownItem::new("profile", "Operator Profile").icon(&icons::USER),
@@ -359,16 +396,16 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
                             .trigger(DropdownTrigger::Click)
                             .on_close(|st: &mut ProState, _| st.user_menu_open = false)
                             .on_select(|st: &mut ProState, k, _| st.messages.info(format!("Account action: {k}")))
-                            .build(&theme, &mut layer),
+                            .build(ui),
                         ),
                 ),
         )
-        .build(&theme);
+        .build(ui);
 
     let route_body = match s.route {
-        ProRoute::Dashboard => dashboard::view(s, &theme),
-        ProRoute::WorkOrders => crud_table::view(s, &theme, &mut layer),
-        ProRoute::ReleaseWizard => wizard::view(s, &theme, &mut layer),
+        ProRoute::Dashboard => dashboard::view(s, ui),
+        ProRoute::WorkOrders => crud_table::view(s, ui),
+        ProRoute::ReleaseWizard => wizard::view(s, ui),
     };
 
     let scroll_area = col()
@@ -388,12 +425,12 @@ pub fn view(s: &ProState, cx: &mut Cx<ProState>) -> El {
         .child(
             Layout::new()
                 .child(header)
-                .child(Content::new().padding(0.0).child(scroll_area).build(&theme))
-                .build(&theme),
+                .child(Content::new().padding(0.0).child(scroll_area).build(ui))
+                .build(ui),
         )
-        .build(&theme);
+        .build(ui);
 
-    AntApp::new(main_shell, layer).build(&theme)
+    AntApp::new(main_shell).build(ui)
 }
 
 pub static SCENES: &[(&str, fn(&mut ProState))] = &[

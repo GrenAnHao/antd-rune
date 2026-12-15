@@ -22,16 +22,15 @@ use crate::state::GalleryState;
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     match meta.slug {
-        "anchor" => nav_docs_a::doc_anchor(meta, s, theme),
-        "breadcrumb" => nav_docs_a::doc_breadcrumb(meta, s, theme, layer),
-        "dropdown" => dropdown_doc::doc_dropdown(meta, s, theme, layer),
-        "menu" => menu_doc::doc_menu(meta, s, theme, layer),
-        "pagination" => pagination_doc::doc_pagination(meta, s, theme, layer),
-        "steps" => steps_doc::doc_steps(meta, s, theme, layer),
-        _ => nav_docs_b::doc_tabs(meta, s, theme),
+        "anchor" => nav_docs_a::doc_anchor(meta, s, cx),
+        "breadcrumb" => nav_docs_a::doc_breadcrumb(meta, s, cx),
+        "dropdown" => dropdown_doc::doc_dropdown(meta, s, cx),
+        "menu" => menu_doc::doc_menu(meta, s, cx),
+        "pagination" => pagination_doc::doc_pagination(meta, s, cx),
+        "steps" => steps_doc::doc_steps(meta, s, cx),
+        _ => nav_docs_b::doc_tabs(meta, s, cx),
     }
 }

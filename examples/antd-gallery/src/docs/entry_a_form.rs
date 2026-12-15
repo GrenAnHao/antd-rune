@@ -1,15 +1,15 @@
 //! Submodule for `Form` and `Mentions` documentation pages.
 
-use std::cell::RefCell;
-
 use antd_rune::data_entry::form::{FormLabelAlign, RequiredMark};
 use antd_rune::prelude::*;
 use rune::{El, TextEdit, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
+#[derive(Clone)]
 struct FormMentionsDemoState {
     req_mark: RequiredMark,
     form_disabled: bool,
@@ -36,15 +36,10 @@ impl Default for FormMentionsDemoState {
     }
 }
 
-thread_local! {
-    static FM_DEMO: RefCell<FormMentionsDemoState> = RefCell::new(FormMentionsDemoState::default());
-}
-
 pub(super) fn doc_form(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     let lay_key = match s.form_layout {
         FormLayout::Horizontal => "Horizontal",
@@ -73,7 +68,7 @@ pub(super) fn doc_form(
                     _ => FormLayout::Horizontal,
                 };
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             Form::new()
@@ -91,13 +86,13 @@ pub(super) fn doc_form(
                                     st.form_error = None;
                                 }
                             })
-                            .build(theme),
+                            .build(cx),
                     )
                     .label("Service Name")
                     .required(true)
                     .layout(lay)
                     .error(s.form_error.as_deref())
-                    .build(theme),
+                    .build(cx),
                 )
                 .item(
                     FormItem::new(
@@ -105,14 +100,14 @@ pub(super) fn doc_form(
                         Input::new("form-doc-desc-in", &s.form_desc)
                             .placeholder("服务描述")
                             .on_edit(|st: &mut GalleryState| &mut st.form_desc)
-                            .build(theme),
+                            .build(cx),
                     )
                     .label("Description")
                     .layout(lay)
                     .extra("选填：展示在控件下方的辅助提示文案")
-                    .build(theme),
+                    .build(cx),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             row()
@@ -126,10 +121,10 @@ pub(super) fn doc_form(
                                 st.form_error = Some("请输入必填的 Service Name！".into());
                             } else {
                                 st.form_error = None;
-                                st.messages.success(format!("表单校验通过: {}", st.form_name.text.trim()));
+                                st.feedback.message.success(format!("表单校验通过: {}", st.form_name.text.trim()));
                             }
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new("清空触发校验")
@@ -139,14 +134,21 @@ pub(super) fn doc_form(
                             st.form_name = TextEdit::default();
                             st.form_error = Some("Service Name 不能为空 (role=\"alert\")".into());
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
-    let (req_mark, form_dis, form_var, form_sz, fb_warn, dis_chk, dis_rad, dis_sw) = FM_DEMO.with(|d| {
-        let st = d.borrow();
-        (st.req_mark, st.form_disabled, st.form_variant, st.form_size, st.fb_is_warning, st.dis_check, st.dis_radio.clone(), st.dis_switch)
-    });
+    let fm: FormMentionsDemoState = read_doc(cx, "state");
+    let (req_mark, form_dis, form_var, form_sz, fb_warn, dis_chk, dis_rad, dis_sw) = (
+        fm.req_mark,
+        fm.form_disabled,
+        fm.form_variant,
+        fm.form_size,
+        fm.fb_is_warning,
+        fm.dis_check,
+        fm.dis_radio,
+        fm.dis_switch,
+    );
     let rm_key = match req_mark {
         RequiredMark::Default => "Default",
         RequiredMark::Optional => "Optional",
@@ -172,9 +174,9 @@ pub(super) fn doc_form(
                     rm_key,
                 )
                 .option_type(RadioOptionType::Button)
-                .on_change(|_: &mut GalleryState, v, _| {
-                    FM_DEMO.with(|d| {
-                        d.borrow_mut().req_mark = match v {
+                .on_change(|st: &mut GalleryState, v, _| {
+                    mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| {
+                        l.req_mark = match v {
                             "Optional" => RequiredMark::Optional,
                             "Hidden" => RequiredMark::Hidden,
                             "Customize" => RequiredMark::Customize,
@@ -182,31 +184,31 @@ pub(super) fn doc_form(
                         };
                     });
                 })
-                .build(theme),
+                .build(cx),
             )
             .label("Required Mark")
             .required_mark(req_mark)
             .layout(FormLayout::Vertical)
-            .build(theme),
+            .build(cx),
         )
         .item(
-            FormItem::new("fi-rm-a", Input::new("form-rm-a-in", &empty_ed).placeholder("input placeholder").build(theme))
+            FormItem::new("fi-rm-a", Input::new("form-rm-a-in", &empty_ed).placeholder("input placeholder").build(cx))
                 .label("Field A")
                 .required(true)
                 .required_mark(req_mark)
                 .tooltip("This is a required field")
                 .layout(FormLayout::Vertical)
-                .build(theme),
+                .build(cx),
         )
         .item(
-            FormItem::new("fi-rm-b", Input::new("form-rm-b-in", &empty_ed).placeholder("input placeholder").build(theme))
+            FormItem::new("fi-rm-b", Input::new("form-rm-b-in", &empty_ed).placeholder("input placeholder").build(cx))
                 .label("Field B")
                 .required_mark(req_mark)
                 .tooltip("Tooltip with info icon")
                 .layout(FormLayout::Vertical)
-                .build(theme),
+                .build(cx),
         )
-        .build(theme);
+        .build(cx);
 
     let ok_ed = TextEdit::new("ant-design-v6");
     let warn_ed = TextEdit::new("http://insecure.local");
@@ -220,42 +222,42 @@ pub(super) fn doc_form(
                 .layout(FormLayout::Horizontal)
                 .max_width(560.0)
                 .item(
-                    FormItem::new("fi-val-ok", Input::new("fi-val-ok-in", &ok_ed).build(theme))
+                    FormItem::new("fi-val-ok", Input::new("fi-val-ok-in", &ok_ed).build(cx))
                         .label("Success").layout(FormLayout::Horizontal).has_feedback(true)
-                        .success(Some("校验通过")).build(theme),
+                        .success(Some("校验通过")).build(cx),
                 )
                 .item(
                     FormItem::new(
                         "fi-val-warn",
                         Input::new("fi-val-warn-in", &warn_ed)
                             .status(if fb_warn { ValidateStatus::Warning } else { ValidateStatus::Error })
-                            .build(theme),
+                            .build(cx),
                     )
                     .label("Warning / Toggle")
                     .layout(FormLayout::Horizontal)
                     .has_feedback(true)
                     .status(if fb_warn { ValidateStatus::Warning } else { ValidateStatus::Error })
                     .help(if fb_warn { "非阻塞警告：建议使用 HTTPS 地址" } else { "阻塞错误：必须使用 HTTPS" })
-                    .build(theme),
+                    .build(cx),
                 )
                 .item(
-                    FormItem::new("fi-val-err", Input::new("fi-val-err-in", &err_ed).status(ValidateStatus::Error).build(theme))
+                    FormItem::new("fi-val-err", Input::new("fi-val-err-in", &err_ed).status(ValidateStatus::Error).build(cx))
                         .label("Fail").layout(FormLayout::Horizontal).has_feedback(true)
-                        .error(Some("Should be combination of numbers & alphabets")).build(theme),
+                        .error(Some("Should be combination of numbers & alphabets")).build(cx),
                 )
                 .item(
-                    FormItem::new("fi-val-ing", Input::new("fi-val-ing-in", &val_ed).build(theme))
+                    FormItem::new("fi-val-ing", Input::new("fi-val-ing-in", &val_ed).build(cx))
                         .label("Validating").layout(FormLayout::Horizontal).has_feedback(true)
-                        .validating(Some("The information is being validated...")).build(theme),
+                        .validating(Some("The information is being validated...")).build(cx),
                 )
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new(if fb_warn { "切换为 Error 校验" } else { "切换为 Warning 非阻塞校验" })
                 .key("form-val-toggle")
                 .size(ComponentSize::Small)
-                .on_press(|_: &mut GalleryState| FM_DEMO.with(|d| { let mut st = d.borrow_mut(); st.fb_is_warning = !st.fb_is_warning; }))
-                .build(theme),
+                .on_press(|st: &mut GalleryState| mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| l.fb_is_warning = !l.fb_is_warning))
+                .build(cx),
         );
 
     let dis_in_ed = TextEdit::new("Disabled form field");
@@ -264,8 +266,8 @@ pub(super) fn doc_form(
         .child(
             Checkbox::new("form-doc-dis-toggle", form_dis)
                 .label("Form disabled")
-                .on_change(|_: &mut GalleryState| FM_DEMO.with(|d| { let mut st = d.borrow_mut(); st.form_disabled = !st.form_disabled; }))
-                .build(theme),
+                .on_change(|st: &mut GalleryState| mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| l.form_disabled = !l.form_disabled))
+                .build(cx),
         )
         .child(
             Form::new()
@@ -277,9 +279,9 @@ pub(super) fn doc_form(
                     FormItem::new(
                         "fi-dis-cb",
                         Checkbox::new("fi-dis-cb-in", dis_chk).label("Checkbox").disabled(form_dis)
-                            .on_change(|_: &mut GalleryState| FM_DEMO.with(|d| { let mut st = d.borrow_mut(); st.dis_check = !st.dis_check; }))
-                            .build(theme),
-                    ).label("Checkbox").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                            .on_change(|st: &mut GalleryState| mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| l.dis_check = !l.dis_check))
+                            .build(cx),
+                    ).label("Checkbox").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
                     FormItem::new(
@@ -289,38 +291,38 @@ pub(super) fn doc_form(
                             vec![ChoiceOption::new("apple", "Apple").disabled(form_dis), ChoiceOption::new("pear", "Pear").disabled(form_dis)],
                             dis_rad,
                         )
-                        .on_change(|_: &mut GalleryState, v, _| FM_DEMO.with(|d| d.borrow_mut().dis_radio = v.to_owned()))
-                        .build(theme),
-                    ).label("Radio").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                        .on_change(|st: &mut GalleryState, v, _| mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| l.dis_radio = v.to_owned()))
+                        .build(cx),
+                    ).label("Radio").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
-                    FormItem::new("fi-dis-inp", Input::new("fi-dis-inp-in", &dis_in_ed).disabled(form_dis).build(theme))
-                        .label("Input").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                    FormItem::new("fi-dis-inp", Input::new("fi-dis-inp-in", &dis_in_ed).disabled(form_dis).build(cx))
+                        .label("Input").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
-                    FormItem::new("fi-dis-num", InputNumber::new("fi-dis-num-in", 12.0).disabled(form_dis).build(theme))
-                        .label("InputNumber").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                    FormItem::new("fi-dis-num", InputNumber::new("fi-dis-num-in", 12.0).disabled(form_dis).build(cx))
+                        .label("InputNumber").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
                     FormItem::new(
                         "fi-dis-dp",
                         DatePicker::new("fi-dis-dp-in", Some(CalendarDate::new(2026, 12, 12)), CalendarDate::new(2026, 12, 1))
-                            .disabled(form_dis).build(theme, layer),
-                    ).label("DatePicker").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                            .disabled(form_dis).build(cx),
+                    ).label("DatePicker").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
                     FormItem::new(
                         "fi-dis-sw",
                         Switch::new("fi-dis-sw-in", dis_sw).disabled(form_dis)
-                            .on_change(|_: &mut GalleryState| FM_DEMO.with(|d| { let mut st = d.borrow_mut(); st.dis_switch = !st.dis_switch; }))
-                            .build(theme),
-                    ).label("Switch").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                            .on_change(|st: &mut GalleryState| mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| l.dis_switch = !l.dis_switch))
+                            .build(cx),
+                    ).label("Switch").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
                 .item(
-                    FormItem::new("fi-dis-btn", Button::new("Button").key("fi-dis-btn-in").disabled(form_dis).build(theme))
-                        .label("Button").layout(FormLayout::Horizontal).disabled(form_dis).build(theme),
+                    FormItem::new("fi-dis-btn", Button::new("Button").key("fi-dis-btn-in").disabled(form_dis).build(cx))
+                        .label("Button").layout(FormLayout::Horizontal).disabled(form_dis).build(cx),
                 )
-                .build(theme),
+                .build(cx),
         );
 
     let var_key = match form_var {
@@ -350,9 +352,9 @@ pub(super) fn doc_form(
                         var_key,
                     )
                     .option_type(RadioOptionType::Button)
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        FM_DEMO.with(|d| {
-                            d.borrow_mut().form_variant = match v {
+                    .on_change(|st: &mut GalleryState, v, _| {
+                        mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| {
+                            l.form_variant = match v {
                                 "Filled" => Variant::Filled,
                                 "Borderless" => Variant::Borderless,
                                 "Underlined" => Variant::Underlined,
@@ -360,7 +362,7 @@ pub(super) fn doc_form(
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 )
                 .child(
                     RadioGroup::new(
@@ -369,16 +371,16 @@ pub(super) fn doc_form(
                         sz_key,
                     )
                     .option_type(RadioOptionType::Button)
-                    .on_change(|_: &mut GalleryState, v, _| {
-                        FM_DEMO.with(|d| {
-                            d.borrow_mut().form_size = match v {
+                    .on_change(|st: &mut GalleryState, v, _| {
+                        mutate_doc::<FormMentionsDemoState>(st, "form", "state", |l| {
+                            l.form_size = match v {
                                 "Small" => ComponentSize::Small,
                                 "Large" => ComponentSize::Large,
                                 _ => ComponentSize::Middle,
                             };
                         });
                     })
-                    .build(theme),
+                    .build(cx),
                 ),
         )
         .child(
@@ -387,27 +389,27 @@ pub(super) fn doc_form(
                 .layout(FormLayout::Horizontal)
                 .max_width(540.0)
                 .item(
-                    FormItem::new("fi-vs-in", Input::new("fi-vs-in-el", &empty_ed).variant(form_var).size(form_sz).placeholder("Input").build(theme))
-                        .label("Input").label_align(FormLabelAlign::End).size(form_sz).layout(FormLayout::Horizontal).build(theme),
+                    FormItem::new("fi-vs-in", Input::new("fi-vs-in-el", &empty_ed).variant(form_var).size(form_sz).placeholder("Input").build(cx))
+                        .label("Input").label_align(FormLabelAlign::End).size(form_sz).layout(FormLayout::Horizontal).build(cx),
                 )
                 .item(
-                    FormItem::new("fi-vs-num", InputNumber::new("fi-vs-num-el", 88.0).variant(form_var).size(form_sz).build(theme))
-                        .label("InputNumber").size(form_sz).layout(FormLayout::Horizontal).build(theme),
+                    FormItem::new("fi-vs-num", InputNumber::new("fi-vs-num-el", 88.0).variant(form_var).size(form_sz).build(cx))
+                        .label("InputNumber").size(form_sz).layout(FormLayout::Horizontal).build(cx),
                 )
                 .item(
                     FormItem::new(
                         "fi-vs-dp",
                         DatePicker::new("fi-vs-dp-el", Some(CalendarDate::new(2026, 12, 12)), CalendarDate::new(2026, 12, 1))
-                            .variant(form_var).size(form_sz).build(theme, layer),
-                    ).label("DatePicker").size(form_sz).layout(FormLayout::Horizontal).build(theme),
+                            .variant(form_var).size(form_sz).build(cx),
+                    ).label("DatePicker").size(form_sz).layout(FormLayout::Horizontal).build(cx),
                 )
-                .build(theme),
+                .build(cx),
         );
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         false,
         vec![
             CodeBoxSpec::new("form-layout", "表单布局与实时校验播报", "支持 Horizontal / Vertical / Inline 三种排列模式（视口 < 576px 时 Horizontal 自动堆叠为 Vertical），校验错误挂载 role=\"alert\" 无障碍播报。", "Form::new().layout(s.form_layout).item(FormItem::new(\"name\", input).label(\"Service Name\").required(true).error(s.err.as_deref()).build(&theme)).build(&theme)", d_layout),
@@ -438,8 +440,7 @@ pub(super) fn doc_form(
 pub(super) fn doc_mentions(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     let users: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "antgroup".into(), "rune-gpu".into()];
     let mixed: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "design-token".into(), "ant-design".into()];
@@ -463,9 +464,9 @@ pub(super) fn doc_mentions(
                     };
                     st.mentions_edit = TextEdit::new(next);
                 })
-                .build(theme, layer),
+                .build(cx),
         )
-        .child(Text::new("提示：输入 `@` 呼出成员列表，支持上下键选择、回车插入与 Esc 关闭").secondary().build(theme));
+        .child(Text::new("提示：输入 `@` 呼出成员列表，支持上下键选择、回车插入与 Esc 关闭").secondary().build(cx));
 
     let d_placement = col()
         .w_full().max_w(340.0).gap(10.0)
@@ -474,7 +475,7 @@ pub(super) fn doc_mentions(
                 .placement_top(true)
                 .allow_clear(true)
                 .placeholder("向上展开建议浮层 (placement = top)")
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_prefix = col()
@@ -484,32 +485,32 @@ pub(super) fn doc_mentions(
                 .prefixes(vec!["@".into(), "#".into()])
                 .allow_clear(true)
                 .placeholder("输入 @ 提及成员，或输入 # 关联话题")
-                .build(theme, layer),
+                .build(cx),
         );
 
     let d_variants = col()
         .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-v-out", &empty_ed, users.clone()).variant(Variant::Outlined).placeholder("Outlined").build(theme, layer))
-        .child(Mentions::new("men-doc-filled", &empty_ed, users.clone()).variant(Variant::Filled).placeholder("Filled").build(theme, layer))
-        .child(Mentions::new("men-doc-v-none", &empty_ed, users.clone()).variant(Variant::Borderless).placeholder("Borderless").build(theme, layer))
-        .child(Mentions::new("men-doc-v-under", &empty_ed, users.clone()).variant(Variant::Underlined).placeholder("Underlined").build(theme, layer));
+        .child(Mentions::new("men-doc-v-out", &empty_ed, users.clone()).variant(Variant::Outlined).placeholder("Outlined").build(cx))
+        .child(Mentions::new("men-doc-filled", &empty_ed, users.clone()).variant(Variant::Filled).placeholder("Filled").build(cx))
+        .child(Mentions::new("men-doc-v-none", &empty_ed, users.clone()).variant(Variant::Borderless).placeholder("Borderless").build(cx))
+        .child(Mentions::new("men-doc-v-under", &empty_ed, users.clone()).variant(Variant::Underlined).placeholder("Underlined").build(cx));
 
     let d_status = col()
         .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-err", &empty_ed, users.clone()).status(ValidateStatus::Error).placeholder("Error status").build(theme, layer))
-        .child(Mentions::new("men-doc-warn", &empty_ed, users.clone()).status(ValidateStatus::Warning).placeholder("Warning status").build(theme, layer));
+        .child(Mentions::new("men-doc-err", &empty_ed, users.clone()).status(ValidateStatus::Error).placeholder("Error status").build(cx))
+        .child(Mentions::new("men-doc-warn", &empty_ed, users.clone()).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
 
     let d_ro_size = col()
         .w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-lg", &empty_ed, users.clone()).size(ComponentSize::Large).placeholder("Large (40px)").build(theme, layer))
-        .child(Mentions::new("men-doc-auto", &empty_ed, users.clone()).auto_size(2, 4).allow_clear(true).placeholder("多行自适应高度 (auto_size 2~4)").build(theme, layer))
-        .child(Mentions::new("men-doc-ro", &ro_ed, users.clone()).read_only(true).build(theme, layer))
-        .child(Mentions::new("men-doc-dis", &ro_ed, users).disabled(true).build(theme, layer));
+        .child(Mentions::new("men-doc-lg", &empty_ed, users.clone()).size(ComponentSize::Large).placeholder("Large (40px)").build(cx))
+        .child(Mentions::new("men-doc-auto", &empty_ed, users.clone()).auto_size(2, 4).allow_clear(true).placeholder("多行自适应高度 (auto_size 2~4)").build(cx))
+        .child(Mentions::new("men-doc-ro", &ro_ed, users.clone()).read_only(true).build(cx))
+        .child(Mentions::new("men-doc-dis", &ro_ed, users).disabled(true).build(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("men-basic", "基本使用", "自动检测光标处 `@` 前缀并实时过滤候选成员，支持键鼠选择、一键清除与 Esc 关闭。", "Mentions::new(\"men\", &s.edit, users).allow_clear(true).on_edit(...).on_pick(...).build(&theme, &mut layer)", d_basic),

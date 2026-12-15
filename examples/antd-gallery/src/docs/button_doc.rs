@@ -1,23 +1,25 @@
 //! Dedicated 1:1 Official Ant Design v6 `Button 按钮` documentation page.
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static BTN_LOCAL_LOADING_ICON: RefCell<bool> = const { RefCell::new(false) };
-    static BTN_LOCAL_MULTI_OPEN: RefCell<bool> = const { RefCell::new(false) };
+#[derive(Clone, Default)]
+struct ButtonLocalState {
+    custom_loading: bool,
+    multi_open: bool,
 }
 
-pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
-    let custom_loading = BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow());
-    let multi_open = BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow());
+pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let local: ButtonLocalState = read_doc(cx, "state");
+    let custom_loading = local.custom_loading;
+    let multi_open = local.multi_open;
 
     // ── Demo 0 (Left #1): 语法糖 (components/button/demo/basic.tsx) ──────────
     let demo_sugar = row()
@@ -30,21 +32,21 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .key("btn-sugar-pri")
                 .primary()
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.messages.push_timed(NoticeKind::Info, "Primary Button clicked", tx);
+                    st.feedback.message.push_timed(NoticeKind::Info, "Primary Button clicked", tx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Default Button")
                 .key("btn-sugar-def")
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.messages.push_timed(NoticeKind::Info, "Default Button clicked", tx);
+                    st.feedback.message.push_timed(NoticeKind::Info, "Default Button clicked", tx);
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Button::new("Dashed Button").key("btn-sugar-dsh").dashed().build(theme))
-        .child(Button::new("Text Button").key("btn-sugar-txt").text_btn().build(theme))
-        .child(Button::new("Link Button").key("btn-sugar-lnk").link_btn().build(theme));
+        .child(Button::new("Dashed Button").key("btn-sugar-dsh").dashed().build(cx))
+        .child(Button::new("Text Button").key("btn-sugar-txt").text_btn().build(cx))
+        .child(Button::new("Link Button").key("btn-sugar-lnk").link_btn().build(cx));
 
     // ── Demo 1 (Right #1): 颜色与变体 (6x6 Matrix, 5.21.0 Ribbon) ─────────────
     let color_rows: [(ButtonColor, &str); 6] = [
@@ -74,7 +76,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .variant(bv)
                         .size(ComponentSize::Small)
                         .block(true)
-                        .build(theme),
+                        .build(cx),
                 )
             }),
         )
@@ -88,22 +90,22 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-1").primary().shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("A").key("btn-ic-2").primary().shape(ButtonShape::Circle).build(theme))
-                .child(Button::new("Search").key("btn-ic-3").primary().icon(&icons::SEARCH).build(theme))
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-4").shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("Search").key("btn-ic-5").icon(&icons::SEARCH).build(theme)),
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-1").primary().shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("A").key("btn-ic-2").primary().shape(ButtonShape::Circle).build(cx))
+                .child(Button::new("Search").key("btn-ic-3").primary().icon(&icons::SEARCH).build(cx))
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-4").shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("Search").key("btn-ic-5").icon(&icons::SEARCH).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-6").shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("Search").key("btn-ic-7").icon(&icons::SEARCH).build(theme))
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-8").dashed().shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("Search").key("btn-ic-9").dashed().icon(&icons::SEARCH).build(theme))
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-10").tooltip("search").build(theme)),
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-6").shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("Search").key("btn-ic-7").icon(&icons::SEARCH).build(cx))
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-8").dashed().shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("Search").key("btn-ic-9").dashed().icon(&icons::SEARCH).build(cx))
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ic-10").tooltip("search").build(cx)),
         );
 
     // ── Demo 3 (Right #2): 按钮图标位置 (5.17.0 Ribbon) ──────────────────────
@@ -121,29 +123,29 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             )
             .option_type(RadioOptionType::Button)
             .on_change(|st: &mut GalleryState, v, _| st.btn_icon_pos = v.to_owned())
-            .build(theme),
+            .build(cx),
         )
-        .child(Divider::new().orientation(DividerOrientation::Left).text("Preview").plain(true).build(theme))
+        .child(Divider::new().orientation(DividerOrientation::Left).text("Preview").plain(true).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-1").primary().shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("A").key("btn-ip-2").primary().shape(ButtonShape::Circle).build(theme))
-                .child(Button::new("Search").key("btn-ip-3").primary().icon(&icons::SEARCH).icon_end(is_end).build(theme))
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-4").shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("Search").key("btn-ip-5").icon(&icons::SEARCH).icon_end(is_end).build(theme)),
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-1").primary().shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("A").key("btn-ip-2").primary().shape(ButtonShape::Circle).build(cx))
+                .child(Button::new("Search").key("btn-ip-3").primary().icon(&icons::SEARCH).icon_end(is_end).build(cx))
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-4").shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("Search").key("btn-ip-5").icon(&icons::SEARCH).icon_end(is_end).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-6").shape(ButtonShape::Circle).tooltip("search").build(theme))
-                .child(Button::new("Search").key("btn-ip-7").icon(&icons::SEARCH).icon_end(is_end).build(theme))
-                .child(Button::new("Search").key("btn-ip-8").dashed().icon(&icons::SEARCH).icon_end(is_end).build(theme))
-                .child(Button::new("Loading").key("btn-ip-load").primary().loading(true).icon_end(is_end).build(theme)),
+                .child(Button::icon_only(&icons::SEARCH).key("btn-ip-6").shape(ButtonShape::Circle).tooltip("search").build(cx))
+                .child(Button::new("Search").key("btn-ip-7").icon(&icons::SEARCH).icon_end(is_end).build(cx))
+                .child(Button::new("Search").key("btn-ip-8").dashed().icon(&icons::SEARCH).icon_end(is_end).build(cx))
+                .child(Button::new("Loading").key("btn-ip-load").primary().loading(true).icon_end(is_end).build(cx)),
         );
 
     // ── Demo 4 (Left #3): 按钮尺寸 (Large | Medium | Small) ───────────────────
@@ -173,26 +175,26 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     _ => ComponentSize::Middle,
                 };
             })
-            .build(theme),
+            .build(cx),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::new("Primary").key("btn-sz-pri").primary().size(sz).build(theme))
-                .child(Button::new("Default").key("btn-sz-def").size(sz).build(theme))
-                .child(Button::new("Dashed").key("btn-sz-dsh").dashed().size(sz).build(theme))
-                .child(Button::new("Link").key("btn-sz-lnk").link_btn().size(sz).build(theme)),
+                .child(Button::new("Primary").key("btn-sz-pri").primary().size(sz).build(cx))
+                .child(Button::new("Default").key("btn-sz-def").size(sz).build(cx))
+                .child(Button::new("Dashed").key("btn-sz-dsh").dashed().size(sz).build(cx))
+                .child(Button::new("Link").key("btn-sz-lnk").link_btn().size(sz).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::icon_only(&icons::DOWNLOAD).key("btn-sz-dl1").primary().size(sz).tooltip("Download").build(theme))
-                .child(Button::icon_only(&icons::DOWNLOAD).key("btn-sz-dl2").primary().shape(ButtonShape::Circle).size(sz).tooltip("Download").build(theme))
-                .child(Button::new("Download").key("btn-sz-dl3").primary().shape(ButtonShape::Round).icon(&icons::DOWNLOAD).size(sz).build(theme)),
+                .child(Button::icon_only(&icons::DOWNLOAD).key("btn-sz-dl1").primary().size(sz).tooltip("Download").build(cx))
+                .child(Button::icon_only(&icons::DOWNLOAD).key("btn-sz-dl2").primary().shape(ButtonShape::Circle).size(sz).tooltip("Download").build(cx))
+                .child(Button::new("Download").key("btn-sz-dl3").primary().shape(ButtonShape::Round).icon(&icons::DOWNLOAD).size(sz).build(cx)),
         );
 
     // ── Demo 5 (Right #3): 不可用状态 (components/button/demo/disabled.tsx) ──
@@ -208,46 +210,46 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .small(true)
                         .label("切换禁用状态")
                         .on_change(|st: &mut GalleryState| st.btn_disabled_demo = !st.btn_disabled_demo)
-                        .build(theme),
+                        .build(cx),
                 )
-                .child(Text::new("切换 Disabled 状态").secondary().build(theme)),
+                .child(Text::new("切换 Disabled 状态").secondary().build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Primary").key("btn-dis-1").primary().build(theme))
-                .child(Button::new("Primary(disabled)").key("btn-dis-2").primary().disabled(dis).build(theme)),
+                .child(Button::new("Primary").key("btn-dis-1").primary().build(cx))
+                .child(Button::new("Primary(disabled)").key("btn-dis-2").primary().disabled(dis).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Default").key("btn-dis-3").build(theme))
-                .child(Button::new("Default(disabled)").key("btn-dis-4").disabled(dis).build(theme)),
+                .child(Button::new("Default").key("btn-dis-3").build(cx))
+                .child(Button::new("Default(disabled)").key("btn-dis-4").disabled(dis).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Dashed").key("btn-dis-5").dashed().build(theme))
-                .child(Button::new("Dashed(disabled)").key("btn-dis-6").dashed().disabled(dis).build(theme)),
+                .child(Button::new("Dashed").key("btn-dis-5").dashed().build(cx))
+                .child(Button::new("Dashed(disabled)").key("btn-dis-6").dashed().disabled(dis).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Text").key("btn-dis-7").text_btn().build(theme))
-                .child(Button::new("Text(disabled)").key("btn-dis-8").text_btn().disabled(dis).build(theme))
-                .child(Button::new("Link").key("btn-dis-9").link_btn().build(theme))
-                .child(Button::new("Link(disabled)").key("btn-dis-10").link_btn().disabled(dis).build(theme)),
+                .child(Button::new("Text").key("btn-dis-7").text_btn().build(cx))
+                .child(Button::new("Text(disabled)").key("btn-dis-8").text_btn().disabled(dis).build(cx))
+                .child(Button::new("Link").key("btn-dis-9").link_btn().build(cx))
+                .child(Button::new("Link(disabled)").key("btn-dis-10").link_btn().disabled(dis).build(cx)),
         )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Danger Default").key("btn-dis-11").danger(true).build(theme))
-                .child(Button::new("Danger(disabled)").key("btn-dis-12").danger(true).disabled(dis).build(theme)),
+                .child(Button::new("Danger Default").key("btn-dis-11").danger(true).build(cx))
+                .child(Button::new("Danger(disabled)").key("btn-dis-12").danger(true).disabled(dis).build(cx)),
         );
 
     // ── Demo 6 (Left #4): 加载中状态 (components/button/demo/loading.tsx) ────
@@ -258,16 +260,16 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(Button::new("Loading").key("btn-ld-static").primary().loading(true).build(theme))
-                .child(Button::new("Loading").key("btn-ld-sm").primary().size(ComponentSize::Small).loading(true).build(theme))
-                .child(Button::icon_only(&icons::POWEROFF).key("btn-ld-ic").primary().loading(true).tooltip("Loading").build(theme))
+                .child(Button::new("Loading").key("btn-ld-static").primary().loading(true).build(cx))
+                .child(Button::new("Loading").key("btn-ld-sm").primary().size(ComponentSize::Small).loading(true).build(cx))
+                .child(Button::icon_only(&icons::POWEROFF).key("btn-ld-ic").primary().loading(true).tooltip("Loading").build(cx))
                 .child(
                     Button::new("Custom Icon")
                         .key("btn-ld-custom")
                         .primary()
                         .loading(true)
                         .loading_icon(&icons::SYNC)
-                        .build(theme),
+                        .build(cx),
                 ),
         )
         .child(
@@ -282,7 +284,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .icon(&icons::POWEROFF)
                         .loading(s.button_loading)
                         .on_press(|st: &mut GalleryState| st.button_loading = !st.button_loading)
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new(if custom_loading { "Syncing..." } else { "Sync Loading" })
@@ -290,10 +292,10 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .icon(&icons::SYNC)
                         .loading(custom_loading)
                         .loading_icon(&icons::SYNC)
-                        .on_press(|_st: &mut GalleryState| {
-                            BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow_mut() = true);
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.custom_loading = true);
                         })
-                        .build(theme),
+                        .build(cx),
                 )
                 .child(
                     Button::new("Reset")
@@ -301,9 +303,9 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                         .size(ComponentSize::Small)
                         .on_press(|st: &mut GalleryState| {
                             st.button_loading = false;
-                            BTN_LOCAL_LOADING_ICON.with(|c| *c.borrow_mut() = false);
+                            mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.custom_loading = false);
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         );
 
@@ -319,27 +321,24 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     Button::new("primary")
                         .key("btn-mul-pri")
                         .primary()
-                        .on_press(|st: &mut GalleryState| st.messages.info("主操作 primary 已执行"))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| st.feedback.message.info("主操作 primary 已执行"))
+                        .build(cx),
                 )
                 .child(
                     Button::new("secondary")
                         .key("btn-mul-sec")
-                        .on_press(|st: &mut GalleryState| st.messages.info("次操作 secondary 已执行"))
-                        .build(theme),
+                        .on_press(|st: &mut GalleryState| st.feedback.message.info("次操作 secondary 已执行"))
+                        .build(cx),
                 )
                 .child(
                     Button::new("Actions")
                         .key("btn-mul-more")
                         .icon(&icons::DOWN)
                         .icon_end(true)
-                        .on_press(|_st: &mut GalleryState| {
-                            BTN_LOCAL_MULTI_OPEN.with(|c| {
-                                let mut b = c.borrow_mut();
-                                *b = !*b;
-                            });
+                        .on_press(|st: &mut GalleryState| {
+                            mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.multi_open = !l.multi_open);
                         })
-                        .build(theme),
+                        .build(cx),
                 ),
         )
         .children(multi_open.then(|| {
@@ -349,17 +348,17 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .radius(theme.border_radius)
                 .fill(theme.color_fill_quaternary)
                 .border(1.0, theme.color_border_secondary)
-                .child(Button::new("1st item").key("btn-mul-it1").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 1st item"); }).build(theme))
-                .child(Button::new("2nd item").key("btn-mul-it2").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 2nd item"); }).build(theme))
-                .child(Button::new("3rd item").key("btn-mul-it3").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { BTN_LOCAL_MULTI_OPEN.with(|c| *c.borrow_mut() = false); st.messages.info("触发 3rd item"); }).build(theme))
+                .child(Button::new("1st item").key("btn-mul-it1").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.multi_open = false); st.feedback.message.info("触发 1st item"); }).build(cx))
+                .child(Button::new("2nd item").key("btn-mul-it2").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.multi_open = false); st.feedback.message.info("触发 2nd item"); }).build(cx))
+                .child(Button::new("3rd item").key("btn-mul-it3").size(ComponentSize::Small).text_btn().on_press(|st: &mut GalleryState| { mutate_doc::<ButtonLocalState>(st, "button", "state", |l| l.multi_open = false); st.feedback.message.info("触发 3rd item"); }).build(cx))
         }))
         .child(
             ButtonGroup::new()
                 .key("btn-grp-demo")
-                .child(Button::new("Left").key("btn-grp-left").icon(&icons::LEFT).corners([theme.border_radius, 0.0, 0.0, theme.border_radius]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
-                .child(Button::new("Middle").key("btn-grp-mid").corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).build(theme))
-                .child(Button::new("Right").key("btn-grp-right").icon(&icons::RIGHT).icon_end(true).corners([0.0, theme.border_radius, theme.border_radius, 0.0]).build(theme))
-                .build(theme),
+                .child(Button::new("Left").key("btn-grp-left").icon(&icons::LEFT).corners([theme.border_radius, 0.0, 0.0, theme.border_radius]).border_sides([1.0, 0.0, 1.0, 1.0]).build(cx))
+                .child(Button::new("Middle").key("btn-grp-mid").corners([0.0; 4]).border_sides([1.0, 0.0, 1.0, 1.0]).build(cx))
+                .child(Button::new("Right").key("btn-grp-right").icon(&icons::RIGHT).icon_end(true).corners([0.0, theme.border_radius, theme.border_radius, 0.0]).build(cx))
+                .build(cx),
         );
 
     // ── Demo 8 (Left #5): 危险与幽灵按钮 (danger.tsx + ghost.tsx) ─────────────
@@ -369,11 +368,11 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
             row()
                 .flex_wrap()
                 .gap(8.0)
-                .child(Button::new("Primary").key("btn-dg-1").primary().danger(true).build(theme))
-                .child(Button::new("Default").key("btn-dg-2").danger(true).build(theme))
-                .child(Button::new("Dashed").key("btn-dg-3").dashed().danger(true).build(theme))
-                .child(Button::new("Text").key("btn-dg-4").text_btn().danger(true).build(theme))
-                .child(Button::new("Link").key("btn-dg-5").link_btn().danger(true).build(theme)),
+                .child(Button::new("Primary").key("btn-dg-1").primary().danger(true).build(cx))
+                .child(Button::new("Default").key("btn-dg-2").danger(true).build(cx))
+                .child(Button::new("Dashed").key("btn-dg-3").dashed().danger(true).build(cx))
+                .child(Button::new("Text").key("btn-dg-4").text_btn().danger(true).build(cx))
+                .child(Button::new("Link").key("btn-dg-5").link_btn().danger(true).build(cx)),
         )
         .child(
             el().w_full()
@@ -384,10 +383,10 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                     row()
                         .flex_wrap()
                         .gap(8.0)
-                        .child(Button::new("Primary").key("btn-gh-1").primary().ghost(true).build(theme))
-                        .child(Button::new("Default").key("btn-gh-2").ghost(true).build(theme))
-                        .child(Button::new("Dashed").key("btn-gh-3").dashed().ghost(true).build(theme))
-                        .child(Button::new("Danger").key("btn-gh-4").primary().danger(true).ghost(true).build(theme)),
+                        .child(Button::new("Primary").key("btn-gh-1").primary().ghost(true).build(cx))
+                        .child(Button::new("Default").key("btn-gh-2").ghost(true).build(cx))
+                        .child(Button::new("Dashed").key("btn-gh-3").dashed().ghost(true).build(cx))
+                        .child(Button::new("Danger").key("btn-gh-4").primary().danger(true).ghost(true).build(cx)),
                 ),
         );
 
@@ -395,12 +394,12 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
     let demo_block = col()
         .w_full()
         .gap(8.0)
-        .child(Button::new("Primary").key("btn-blk-pri").primary().block(true).build(theme))
-        .child(Button::new("Default").key("btn-blk-def").block(true).build(theme))
-        .child(Button::new("Dashed").key("btn-blk-dsh").dashed().block(true).build(theme))
-        .child(Button::new("disabled").key("btn-blk-dis").disabled(true).block(true).build(theme))
-        .child(Button::new("text").key("btn-blk-txt").text_btn().block(true).build(theme))
-        .child(Button::new("Link").key("btn-blk-lnk").link_btn().block(true).build(theme));
+        .child(Button::new("Primary").key("btn-blk-pri").primary().block(true).build(cx))
+        .child(Button::new("Default").key("btn-blk-def").block(true).build(cx))
+        .child(Button::new("Dashed").key("btn-blk-dsh").dashed().block(true).build(cx))
+        .child(Button::new("disabled").key("btn-blk-dis").disabled(true).block(true).build(cx))
+        .child(Button::new("text").key("btn-blk-txt").text_btn().block(true).build(cx))
+        .child(Button::new("Link").key("btn-blk-lnk").link_btn().block(true).build(cx));
 
     // ── Demo 10 (Left #6): 渐变按钮 (linear-gradient.tsx) ────────────────────
     let demo_gradient = row()
@@ -415,13 +414,13 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .size(ComponentSize::Large)
                 .icon(&icons::ANT_DESIGN)
                 .gradient(135.0, hex(0x6253E1), hex(0x04BEFE))
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Button")
                 .key("btn-grad-default")
                 .size(ComponentSize::Large)
-                .build(theme),
+                .build(cx),
         );
 
     // ── Demo 11 (Right #6): 移除两个汉字之间的空格 (5.17.0, chinese-space.tsx) ─
@@ -435,14 +434,14 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
                 .key("btn-cjk-nospace")
                 .primary()
                 .auto_insert_space(false)
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("确定")
                 .key("btn-cjk-space")
                 .primary()
                 .auto_insert_space(true)
-                .build(theme),
+                .build(cx),
         );
 
     // ── Demo 12 (Left #7): 自定义按钮波纹 (wave.tsx) ─────────────────────────
@@ -451,15 +450,15 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         .flex_wrap()
         .gap(8.0)
         .center_y()
-        .child(Button::new("Disabled Wave").key("btn-wave-off").primary().wave(false).build(theme))
-        .child(Button::new("Default Wave").key("btn-wave-def").primary().build(theme))
-        .child(Button::new("Danger Wave").key("btn-wave-dng").primary().danger(true).build(theme))
+        .child(Button::new("Disabled Wave").key("btn-wave-off").primary().wave(false).build(cx))
+        .child(Button::new("Default Wave").key("btn-wave-def").primary().build(cx))
+        .child(Button::new("Danger Wave").key("btn-wave-dng").primary().danger(true).build(cx))
         .child(
             Button::new("Gradient Wave")
                 .key("btn-wave-grad")
                 .primary()
                 .gradient(135.0, hex(0x6253E1), hex(0x04BEFE))
-                .build(theme),
+                .build(cx),
         );
 
     let demos = vec![
@@ -585,5 +584,5 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
         TokenRow::new("color_error", "危险按钮语义红", "Color", "#FF4D4F"),
     ];
 
-    render_doc_page(meta, s, theme, true, demos, api, tokens)
+    render_doc_page(meta, s, cx, true, demos, api, tokens)
 }

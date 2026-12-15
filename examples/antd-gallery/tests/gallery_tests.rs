@@ -176,7 +176,7 @@ fn overview_card_navigation_button_demos_search_and_theme_toggles_work() {
     rt.click("cb-copy-button-sugar");
     rt.frame(0.016);
     assert_eq!(rt.state.copied_count, 1);
-    assert!(!rt.state.messages.items.is_empty());
+    assert!(!rt.state.feedback.message.items.is_empty());
 
     rt.click("cb-code-button-sugar");
     rt.frame(0.016);
@@ -213,7 +213,9 @@ fn responsive_breakpoints_reflow_layout_without_overflow_and_drawer_works() {
     assert!(rt.find("doc-toc-button").is_none(), "TOC must hide below 1200px");
     assert!(rt.find("demos-grid-1c-button").is_some(), "Demos must stack 1-col below 1120px");
     let dark_lg = rect_of(&rt, "gal-dark-sw");
+    let loc_lg = rect_of(&rt, "gal-locale-btn");
     assert!(dark_lg[0] + dark_lg[2] <= 1024.5, "Navbar controls must stay inside 1024px: {dark_lg:?}");
+    assert!(loc_lg[0] + loc_lg[2] <= 1024.5, "Locale button must stay inside 1024px: {loc_lg:?}");
 
     // 3. Narrow Window (720px, matching user screenshot): Sider collapses into Drawer, 1-col full-width cards, Gradient Button inside card
     rt.set_viewport((720.0, 3400.0), 1.0);
@@ -222,7 +224,9 @@ fn responsive_breakpoints_reflow_layout_without_overflow_and_drawer_works() {
     assert!(rt.find("nav-mobile-menu-btn").is_some(), "Mobile hamburger menu button must appear");
     assert!(rt.find("demos-grid-1c-button").is_some(), "Button demos must stack 1-col at 720px");
     let dark_720 = rect_of(&rt, "gal-dark-sw");
+    let loc_720 = rect_of(&rt, "gal-locale-btn");
     assert!(dark_720[0] + dark_720[2] <= 720.5, "Navbar dark switch must stay inside 720px: {dark_720:?}");
+    assert!(loc_720[0] + loc_720[2] <= 720.5, "Locale button must stay inside 720px: {loc_720:?}");
     let grad_card = rect_of(&rt, "cb-button-linear-gradient");
     let grad_btn = rect_of(&rt, "btn-grad-primary");
     assert!(
@@ -234,7 +238,9 @@ fn responsive_breakpoints_reflow_layout_without_overflow_and_drawer_works() {
     rt.set_viewport((480.0, 900.0), 1.0);
     rt.frame(0.016);
     let dark_480 = rect_of(&rt, "gal-dark-sw");
+    let loc_480 = rect_of(&rt, "gal-locale-btn");
     assert!(dark_480[0] + dark_480[2] <= 480.5, "Navbar must fit cleanly at 480px: {dark_480:?}");
+    assert!(loc_480[0] + loc_480[2] <= 480.5, "Locale button must fit cleanly at 480px: {loc_480:?}");
     rt.click("nav-mobile-menu-btn");
     rt.frame(0.016);
     assert!(rt.state.mobile_nav_open);
@@ -252,7 +258,6 @@ fn responsive_breakpoints_reflow_layout_without_overflow_and_drawer_works() {
 
 #[test]
 fn gallery_doc_anchor_two_way_and_sticky_toc() {
-    antd_rune::Anchor::clear_cache();
     let mut rt = build_app().headless_runtime((1280.0, 820.0), Env::new(false, 1.0));
     rt.state.open_doc("button");
     rt.frame(0.0);
@@ -327,12 +332,21 @@ fn gallery_doc_anchor_two_way_and_sticky_toc() {
     for _ in 0..30 {
         rt.frame(0.05);
     }
-    assert_eq!(antd_rune::Anchor::active_key("anc-demo-vert").as_deref(), Some("part-1"));
+    let anchor_cx = |rt: &rune::Runtime<antd_gallery::state::GalleryState>| {
+        antd_rune::UiCtx::new(
+            rt.state.theme(),
+            rt.state.locale.clone(),
+            rt.state.store.clone(),
+            std::rc::Rc::clone(&rt.state.host),
+        )
+        .with_scope("doc/anchor")
+    };
+    assert_eq!(antd_rune::Anchor::active_key(&anchor_cx(&rt), "anc-demo-vert").as_deref(), Some("part-1"));
     rt.click("anc-demo-vert/part-2");
     for _ in 0..24 {
         rt.frame(0.05);
     }
-    assert_eq!(antd_rune::Anchor::active_key("anc-demo-vert").as_deref(), Some("part-2"));
+    assert_eq!(antd_rune::Anchor::active_key(&anchor_cx(&rt), "anc-demo-vert").as_deref(), Some("part-2"));
 
     let dvp = rect_of(&rt, "anc-demo-vert-scroll");
     rt.wheel(dvp[0] + dvp[2] * 0.5, dvp[1] + dvp[3] * 0.5, 220.0);
@@ -340,7 +354,7 @@ fn gallery_doc_anchor_two_way_and_sticky_toc() {
         rt.frame(0.05);
     }
     assert_eq!(
-        antd_rune::Anchor::active_key("anc-demo-vert").as_deref(),
+        antd_rune::Anchor::active_key(&anchor_cx(&rt), "anc-demo-vert").as_deref(),
         Some("part-1"),
         "wheel-scrolling embedded Anchor basic demo back up must sync highlight to part-1"
     );
@@ -581,4 +595,135 @@ fn navbar_brand_swatch_transition_keeps_fixed_concentric_layers() {
     assert_concentric(&rt, "gal-drawer-preset", "Green");
     assert!((elem_of(&rt, "gal-drawer-preset-Green-ring").opacity - 1.0).abs() < 1e-4);
     assert!(rt.duplicate_keys().is_empty());
+}
+
+#[test]
+fn gallery_live_locale_toggle_updates_shell_and_builtin_widgets() {
+    let mut rt = build_app().headless_runtime((1360.0, 860.0), Env::new(false, 1.0));
+    rt.state.open_doc("empty");
+    rt.frame(0.016);
+
+    assert_eq!(rt.state.locale.lang_tag(), "zh-CN");
+    let has_text = |rt: &rune::Runtime<antd_gallery::state::GalleryState>, needle: &str| {
+        rt.elements()
+            .into_iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some(needle))
+    };
+    assert!(has_text(&rt, "设计"));
+    assert!(has_text(&rt, "组件"));
+    assert!(has_text(&rt, "暂无数据"));
+
+    rt.click("gal-locale-btn");
+    rt.frame(0.016);
+    assert_eq!(rt.state.locale.lang_tag(), "en-US");
+    assert!(has_text(&rt, "Design"));
+    assert!(has_text(&rt, "Components"));
+    assert!(has_text(&rt, "No data"));
+    antd_rune::testing::assertions::assert_no_sticky_mouse_focus(&rt);
+    antd_rune::testing::assertions::assert_no_duplicate_keys(&rt);
+
+    rt.click("gal-locale-btn");
+    rt.frame(0.016);
+    assert_eq!(rt.state.locale.lang_tag(), "zh-CN");
+    assert!(has_text(&rt, "暂无数据"));
+    antd_rune::testing::assertions::assert_no_duplicate_keys(&rt);
+}
+
+#[test]
+fn gallery_ide_dense_and_extensibility_showcase_render_cleanly() {
+    let mut rt = build_app().headless_runtime((1440.0, 900.0), Env::new(false, 1.0));
+    rt.state.open_spec("introduce");
+    rt.frame(0.016);
+
+    rt.click("spec-density-seg/IdeDense");
+    rt.frame(0.016);
+    assert_eq!(rt.state.density, antd_rune::DensityProfile::IdeDense);
+    assert!((rt.state.theme().control_height - 24.0).abs() < 1e-4);
+    assert!(rt.find("spec-slot-badge").is_some());
+    assert!(rt.find("spec-parts-btn").is_some());
+    antd_rune::testing::assertions::assert_no_sticky_mouse_focus(&rt);
+    antd_rune::testing::assertions::assert_no_duplicate_keys(&rt);
+
+    rt.state.open_doc("config-provider");
+    rt.frame(0.016);
+    rt.click("cfg-density-seg/ide-dense");
+    rt.frame(0.016);
+    rt.click("cfg-locale-sw");
+    rt.frame(0.016);
+    assert!(rt.find("cfg-slot-badge").is_some());
+    assert!(rt.find("cfg-parts-btn").is_some());
+    assert!(rt.elements().into_iter().any(|e| {
+        !e.exiting
+            && e.text
+                .as_deref()
+                .is_some_and(|t| t.contains("IdeDense (24px)") && t.contains("en-US") && t.contains("controlH=24px"))
+    }));
+    antd_rune::testing::assertions::assert_no_sticky_mouse_focus(&rt);
+    antd_rune::testing::assertions::assert_no_duplicate_keys(&rt);
+}
+
+#[test]
+fn gallery_widget_store_gc_sweep_and_harness_matrix() {
+    let mut rt = build_app().headless_runtime((1440.0, 900.0), Env::new(false, 1.0));
+    let pump = |rt: &mut rune::Runtime<antd_gallery::state::GalleryState>, frames: usize| {
+        for _ in 0..frames {
+            rt.invalidate();
+            rt.frame(0.016);
+        }
+    };
+
+    rt.state.open_doc("overview");
+    let settle_frames = usize::try_from(rt.state.store.grace_epochs() + 2)
+        .expect("grace epochs fits usize");
+    pump(&mut rt, settle_frames);
+    let baseline = rt.state.store.active_entry_count();
+
+    rt.state.open_doc("config-provider");
+    pump(&mut rt, 1);
+    rt.click("cfg-density-seg/ide-dense");
+    rt.frame(0.016);
+    rt.state.open_doc("table");
+    pump(&mut rt, 1);
+    let during = rt.state.store.active_entry_count();
+    assert!(
+        during > baseline,
+        "expected transient doc store entries during config-provider/table visit: during={during} baseline={baseline}"
+    );
+
+    rt.state.open_doc("overview");
+    pump(&mut rt, settle_frames);
+    let after = rt.state.store.active_entry_count();
+    assert!(
+        after <= baseline,
+        "expected WidgetStore GC to sweep button/table entries after grace epochs: after={after} baseline={baseline}"
+    );
+
+    // 8-way (Light/Dark x Standard/IdeDense x en-US/zh-CN) smoke via RuneTestHarness matrix runner.
+    let report = antd_rune::testing::run_matrix(
+        (1280.0, 800.0),
+        antd_gallery::state::base_state,
+        |_st, cx| antd_rune::Empty::new().key("matrix-empty").build(cx),
+        |harness, variant| {
+            let expected_empty = if variant.locale == antd_rune::testing::MatrixLocale::ZhCn {
+                "暂无数据"
+            } else {
+                "No data"
+            };
+            assert!(
+                harness.elements().into_iter().any(|e| {
+                    !e.exiting
+                        && e.text
+                            .as_deref()
+                            .is_some_and(|t| t.contains(expected_empty))
+                }),
+                "expected localized Empty `{expected_empty}` for {}",
+                variant.id()
+            );
+            if variant.density == antd_rune::DensityProfile::IdeDense {
+                assert!((harness.theme().control_height - 24.0).abs() < 1e-4);
+            }
+            antd_rune::testing::assertions::assert_no_duplicate_keys(harness.runtime());
+        },
+    );
+    assert_eq!(report.variants.len(), 8);
 }

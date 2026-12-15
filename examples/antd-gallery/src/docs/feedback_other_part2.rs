@@ -4,7 +4,7 @@ use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
 
-use super::{mutate_demo, with_demo};
+use super::{mutate_demo, read_demo};
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::state::GalleryState;
@@ -16,53 +16,51 @@ use crate::state::GalleryState;
 pub(super) fn doc_modal(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let (async_open, async_loading, load_open, load_busy, top20_open, centered_open, footer_open, width_open, method_kind) =
-        with_demo(|d| {
-            (
-                d.mod_async_open,
-                d.mod_async_loading,
-                d.mod_load_open,
-                d.mod_load_busy,
-                d.mod_top20_open,
-                d.mod_centered_open,
-                d.mod_footer_open,
-                d.mod_width_open,
-                d.mod_method_kind,
-            )
-        });
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (async_open, async_loading, load_open, load_busy, top20_open, centered_open, footer_open, width_open, method_kind) = (
+        d.mod_async_open,
+        d.mod_async_loading,
+        d.mod_load_open,
+        d.mod_load_busy,
+        d.mod_top20_open,
+        d.mod_centered_open,
+        d.mod_footer_open,
+        d.mod_width_open,
+        d.mod_method_kind,
+    );
     let sel = theme.primary.base.alpha(0.22);
 
     let d1 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Open Modal").key("mod-doc-open").primary().on_press(|st: &mut GalleryState| st.modal_open = true).build(theme))
-        .child(Button::new("Danger Confirm Modal").key("mod-doc-danger").danger(true).on_press(|st: &mut GalleryState| st.confirm_modal_open = true).build(theme));
+        .child(Button::new("Open Modal").key("mod-doc-open").primary().on_press(|st: &mut GalleryState| st.modal_open = true).build(cx))
+        .child(Button::new("Danger Confirm Modal").key("mod-doc-danger").danger(true).on_press(|st: &mut GalleryState| st.confirm_modal_open = true).build(cx));
 
     let d2 = row()
         .flex_wrap()
         .gap(8.0)
-        .child(Button::new("Confirm").key("mod-meth-confirm").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_method_kind = Some(ModalConfirmKind::Confirm))).build(theme))
-        .child(Button::new("Info").key("mod-meth-info").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_method_kind = Some(ModalConfirmKind::Info))).build(theme))
-        .child(Button::new("Success").key("mod-meth-success").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_method_kind = Some(ModalConfirmKind::Success))).build(theme))
-        .child(Button::new("Warning").key("mod-meth-warning").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_method_kind = Some(ModalConfirmKind::Warning))).build(theme))
-        .child(Button::new("Error").key("mod-meth-error").danger(true).on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_method_kind = Some(ModalConfirmKind::Error))).build(theme));
+        .child(Button::new("Confirm").key("mod-meth-confirm").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_method_kind = Some(ModalConfirmKind::Confirm))).build(cx))
+        .child(Button::new("Info").key("mod-meth-info").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_method_kind = Some(ModalConfirmKind::Info))).build(cx))
+        .child(Button::new("Success").key("mod-meth-success").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_method_kind = Some(ModalConfirmKind::Success))).build(cx))
+        .child(Button::new("Warning").key("mod-meth-warning").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_method_kind = Some(ModalConfirmKind::Warning))).build(cx))
+        .child(Button::new("Error").key("mod-meth-error").danger(true).on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_method_kind = Some(ModalConfirmKind::Error))).build(cx));
 
     let d3 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Async confirmLoading").key("mod-async-btn").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| { d.mod_async_open = true; d.mod_async_loading = false; })).build(theme))
-        .child(Button::new("Loading Skeleton Modal").key("mod-skel-btn").on_press(|_: &mut GalleryState| mutate_demo(|d| { d.mod_load_open = true; d.mod_load_busy = true; })).build(theme));
+        .child(Button::new("Async confirmLoading").key("mod-async-btn").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| { d.mod_async_open = true; d.mod_async_loading = false; })).build(cx))
+        .child(Button::new("Loading Skeleton Modal").key("mod-skel-btn").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| { d.mod_load_open = true; d.mod_load_busy = true; })).build(cx));
 
     let d4 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("20px to Top").key("mod-top20-btn").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_top20_open = true)).build(theme))
-        .child(Button::new("Vertically Centered").key("mod-center-btn").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_centered_open = true)).build(theme))
-        .child(Button::new("Custom Footer").key("mod-footer-btn").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_footer_open = true)).build(theme))
-        .child(Button::new("Width 860px").key("mod-width-btn").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_width_open = true)).build(theme));
+        .child(Button::new("20px to Top").key("mod-top20-btn").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_top20_open = true)).build(cx))
+        .child(Button::new("Vertically Centered").key("mod-center-btn").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_centered_open = true)).build(cx))
+        .child(Button::new("Custom Footer").key("mod-footer-btn").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_footer_open = true)).build(cx))
+        .child(Button::new("Width 860px").key("mod-width-btn").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_width_open = true)).build(cx));
 
     Modal::new(
         "mod-doc-basic",
@@ -75,8 +73,8 @@ pub(super) fn doc_modal(
     )
     .focus_return("mod-doc-open")
     .on_cancel(|st: &mut GalleryState, _| st.modal_open = false)
-    .on_ok(|st: &mut GalleryState, tx| { st.modal_open = false; st.messages.push_timed(NoticeKind::Success, "Modal 确认成功", tx); })
-    .build(theme, layer);
+    .on_ok(|st: &mut GalleryState, tx| { st.modal_open = false; st.feedback.message.push_timed(NoticeKind::Success, "Modal 确认成功", tx); })
+    .build(cx);
 
     Modal::confirm(
         "mod-doc-del",
@@ -89,8 +87,8 @@ pub(super) fn doc_modal(
     .mask_closable(true)
     .focus_return("mod-doc-danger")
     .on_cancel(|st: &mut GalleryState, _| st.confirm_modal_open = false)
-    .on_ok(|st: &mut GalleryState, tx| { st.confirm_modal_open = false; st.messages.push_timed(NoticeKind::Warning, "已执行删除确认", tx); })
-    .build(theme, layer);
+    .on_ok(|st: &mut GalleryState, tx| { st.confirm_modal_open = false; st.feedback.message.push_timed(NoticeKind::Warning, "已执行删除确认", tx); })
+    .build(cx);
 
     if let Some(kind) = method_kind {
         let (title, body) = match kind {
@@ -102,12 +100,12 @@ pub(super) fn doc_modal(
         };
         Modal::method(kind, "mod-doc-method", true, title, text(body).font(theme.font_base()).color(theme.color_text_secondary).wrap())
             .ok_danger(kind == ModalConfirmKind::Error)
-            .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_method_kind = None))
+            .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_method_kind = None))
             .on_ok(move |st: &mut GalleryState, tx| {
-                mutate_demo(|d| d.mod_method_kind = None);
-                st.messages.push_timed(NoticeKind::Success, format!("Modal::{kind:?} 已确认"), tx);
+                mutate_demo(st, "modal", |d| d.mod_method_kind = None);
+                st.feedback.message.push_timed(NoticeKind::Success, format!("Modal::{kind:?} 已确认"), tx);
             })
-            .build(theme, layer);
+            .build(cx);
     }
 
     Modal::new(
@@ -122,17 +120,17 @@ pub(super) fn doc_modal(
                     .key("mod-async-finish")
                     .size(ComponentSize::Small)
                     .on_press_tx(|st: &mut GalleryState, tx| {
-                        mutate_demo(|d| { d.mod_async_loading = false; d.mod_async_open = false; });
-                        st.messages.push_timed(NoticeKind::Success, "异步提交完成", tx);
+                        mutate_demo(st, "modal", |d| { d.mod_async_loading = false; d.mod_async_open = false; });
+                        st.feedback.message.push_timed(NoticeKind::Success, "异步提交完成", tx);
                     })
-                    .build(theme)
+                    .build(cx)
             })),
     )
     .confirm_loading(async_loading)
     .focus_return("mod-async-btn")
-    .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| { d.mod_async_open = false; d.mod_async_loading = false; }))
-    .on_ok(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_async_loading = true))
-    .build(theme, layer);
+    .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| { d.mod_async_open = false; d.mod_async_loading = false; }))
+    .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_async_loading = true))
+    .build(cx);
 
     Modal::new("mod-doc-skel", load_open, "Loading Modal", text("异步内容已加载完成：Some contents...").font(theme.font_base()).color(theme.color_text).wrap())
         .loading(load_busy)
@@ -142,26 +140,26 @@ pub(super) fn doc_modal(
                 .pt(12.0)
                 .gap(8.0)
                 .justify_end()
-                .child(Button::new(if load_busy { "Finish Loading" } else { "Reload" }).key("mod-skel-toggle").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_load_busy = !d.mod_load_busy)).build(theme))
-                .child(Button::new("Close").key("mod-skel-close").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_load_open = false)).build(theme)),
+                .child(Button::new(if load_busy { "Finish Loading" } else { "Reload" }).key("mod-skel-toggle").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_load_busy = !d.mod_load_busy)).build(cx))
+                .child(Button::new("Close").key("mod-skel-close").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_load_open = false)).build(cx)),
         )
         .focus_return("mod-skel-btn")
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_load_open = false))
-        .build(theme, layer);
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_load_open = false))
+        .build(cx);
 
     Modal::new("mod-doc-top20", top20_open, "20px to Top", text("通过 .top(20.0) 将对话框定位在距视口顶部 20px 处。").font(theme.font_base()).color(theme.color_text).wrap())
         .top(20.0)
         .focus_return("mod-top20-btn")
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_top20_open = false))
-        .on_ok(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_top20_open = false))
-        .build(theme, layer);
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_top20_open = false))
+        .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_top20_open = false))
+        .build(cx);
 
     Modal::new("mod-doc-centered", centered_open, "Vertically Centered Modal", text("通过 .centered(true) 垂直居中展示对话框。").font(theme.font_base()).color(theme.color_text).wrap())
         .centered(true)
         .focus_return("mod-center-btn")
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_centered_open = false))
-        .on_ok(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_centered_open = false))
-        .build(theme, layer);
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_centered_open = false))
+        .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_centered_open = false))
+        .build(cx);
 
     Modal::new("mod-doc-footer", footer_open, "Custom Footer Modal", text("自定义页脚可完全替换默认按钮组合，或使用 .no_footer() 隐藏页脚。").font(theme.font_base()).color(theme.color_text).wrap())
         .centered(true)
@@ -171,24 +169,24 @@ pub(super) fn doc_modal(
                 .pt(12.0)
                 .gap(8.0)
                 .justify_end()
-                .child(Button::new("Return").key("mod-ftr-ret").on_press(|_: &mut GalleryState| mutate_demo(|d| d.mod_footer_open = false)).build(theme))
-                .child(Button::new("Submit").key("mod-ftr-sub").primary().on_press_tx(|st: &mut GalleryState, tx| { mutate_demo(|d| d.mod_footer_open = false); st.messages.push_timed(NoticeKind::Success, "Custom footer submitted", tx); }).build(theme))
-                .child(Button::new("Docs Link").key("mod-ftr-lnk").link_btn().on_press_tx(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Info, "https://ant.design/components/modal", tx)).build(theme)),
+                .child(Button::new("Return").key("mod-ftr-ret").on_press(|st: &mut GalleryState| mutate_demo(st, "modal", |d| d.mod_footer_open = false)).build(cx))
+                .child(Button::new("Submit").key("mod-ftr-sub").primary().on_press_tx(|st: &mut GalleryState, tx| { mutate_demo(st, "modal", |d| d.mod_footer_open = false); st.feedback.message.push_timed(NoticeKind::Success, "Custom footer submitted", tx); }).build(cx))
+                .child(Button::new("Docs Link").key("mod-ftr-lnk").link_btn().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Info, "https://ant.design/components/modal", tx)).build(cx)),
         )
         .focus_return("mod-footer-btn")
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_footer_open = false))
-        .build(theme, layer);
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_footer_open = false))
+        .build(cx);
 
     Modal::new("mod-doc-width", width_open, "Modal 860px Width", text("通过 .width(860.0) 自定义宽对话框，窄屏下自动约束在 viewport_width - 32px 以内。").font(theme.font_base()).color(theme.color_text).wrap())
         .width(860.0)
         .centered(true)
         .focus_return("mod-width-btn")
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_width_open = false))
-        .on_ok(|_: &mut GalleryState, _| mutate_demo(|d| d.mod_width_open = false))
-        .build(theme, layer);
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_width_open = false))
+        .on_ok(|st: &mut GalleryState, _| mutate_demo(st, "modal", |d| d.mod_width_open = false))
+        .build(cx);
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("modal-basic", "基本对话框与危险确认", "标准 520px 模态对话框与 416px Modal::confirm 危险删除确认框。", "Modal::new(\"basic\", s.open, \"Basic Modal\", body)\n    .focus_return(\"mod-doc-open\")\n    .on_cancel(...).on_ok(...)\n    .build(&theme, &mut layer);", d1),
             CodeBoxSpec::new("modal-methods", "确认对话框与语义静态方法", "416px 紧凑布局，内置 22px 语义状态图标（Confirm / Info / Success / Warning / Error）。", "Modal::method(ModalConfirmKind::Success, \"m\", open, \"Success\", body).build(&theme, &mut layer);", d2),
@@ -216,23 +214,23 @@ pub(super) fn doc_modal(
 // 5. Notification
 // ─────────────────────────────────────────────────────────────────────────────
 
-pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let d1 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Success").key("ntf-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_timed(NoticeKind::Success, "发布成功", "集群灰度节点已全部切换至 v6.7.3 正式流量。", tx)).build(theme))
-        .child(Button::new("Info").key("ntf-info").on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_timed(NoticeKind::Info, "系统提示", "Design Token 色彩空间已同步为线性 sRGB。", tx)).build(theme))
-        .child(Button::new("Warning").key("ntf-warn").on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_timed(NoticeKind::Warning, "配额预警", "GPU 渲染缓冲池已使用 82%。", tx)).build(theme))
-        .child(Button::new("Error").key("ntf-err").danger(true).on_press_tx(|st: &mut GalleryState, tx| st.notifications.open_timed(NoticeKind::Error, "连接超时", "上游遥测网关响应超过 500ms 阈值。", tx)).build(theme));
+        .child(Button::new("Success").key("ntf-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Success, "发布成功", "集群灰度节点已全部切换至 v6.7.3 正式流量。", tx)).build(cx))
+        .child(Button::new("Info").key("ntf-info").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Info, "系统提示", "Design Token 色彩空间已同步为线性 sRGB。", tx)).build(cx))
+        .child(Button::new("Warning").key("ntf-warn").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Warning, "配额预警", "GPU 渲染缓冲池已使用 82%。", tx)).build(cx))
+        .child(Button::new("Error").key("ntf-err").danger(true).on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Error, "连接超时", "上游遥测网关响应超过 500ms 阈值。", tx)).build(cx));
 
     let place_btn = |key: &'static str, lbl: &'static str, pl: NotificationPlacement| {
         Button::new(lbl)
             .key(key)
             .size(ComponentSize::Small)
             .on_press_tx(move |st: &mut GalleryState, tx| {
-                st.notifications.open_placed(NoticeKind::Info, pl, format!("Notification {lbl}"), "Notification positioned at the selected edge.", 4.5, tx);
+                st.feedback.notification.open_placed(NoticeKind::Info, pl, format!("Notification {lbl}"), "Notification positioned at the selected edge.", 4.5, tx);
             })
-            .build(theme)
+            .build(cx)
     };
     let d2 = col()
         .gap(10.0)
@@ -247,40 +245,40 @@ pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, theme: &A
                 .key("ntf-prog-btn")
                 .primary()
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.notifications.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, "Auto-Close Progress", "底部进度条实时展示剩余 4.5s 自动关闭倒计时。", 4.5, tx);
+                    st.feedback.notification.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, "Auto-Close Progress", "底部进度条实时展示剩余 4.5s 自动关闭倒计时。", 4.5, tx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Never Auto Close (0s)")
                 .key("ntf-persist-btn")
                 .on_press_tx(|st: &mut GalleryState, tx| {
-                    st.notifications.open_placed(NoticeKind::Warning, NotificationPlacement::TopRight, "Persistent Notification", "duration = 0.0 不会自动关闭，请点击右上角关闭按钮。", 0.0, tx);
+                    st.feedback.notification.open_placed(NoticeKind::Warning, NotificationPlacement::TopRight, "Persistent Notification", "duration = 0.0 不会自动关闭，请点击右上角关闭按钮。", 0.0, tx);
                 })
-                .build(theme),
+                .build(cx),
         )
         .child(
             Button::new("Update Keyed Notice")
                 .key("ntf-update-btn")
                 .on_press_tx(|st: &mut GalleryState, tx| {
                     let mut step = 0;
-                    mutate_demo(|d| { d.ntf_update_step = (d.ntf_update_step + 1) % 2; step = d.ntf_update_step; });
+                    mutate_demo(st, "notification", |d| { d.ntf_update_step = (d.ntf_update_step + 1) % 2; step = d.ntf_update_step; });
                     if step == 1 {
-                        st.notifications.open_or_update("sync-task", NoticeKind::Loading, NotificationPlacement::TopRight, "Synchronizing...", "正在同步远端配置快照，再次点击原地更新为完成态。", 0.0, tx);
+                        st.feedback.notification.open_or_update("sync-task", NoticeKind::Loading, NotificationPlacement::TopRight, "Synchronizing...", "正在同步远端配置快照，再次点击原地更新为完成态。", 0.0, tx);
                     } else {
-                        st.notifications.open_or_update("sync-task", NoticeKind::Success, NotificationPlacement::TopRight, "Sync Completed", "同一 key 的通知卡片已原地切换为成功状态！", 4.5, tx);
+                        st.feedback.notification.open_or_update("sync-task", NoticeKind::Success, NotificationPlacement::TopRight, "Sync Completed", "同一 key 的通知卡片已原地切换为成功状态！", 4.5, tx);
                     }
                 })
-                .build(theme),
+                .build(cx),
         )
-        .child(Button::new("Destroy All").key("ntf-clear-btn").danger(true).on_press(|st: &mut GalleryState| st.notifications.destroy_all()).build(theme));
+        .child(Button::new("Destroy All").key("ntf-clear-btn").danger(true).on_press(|st: &mut GalleryState| st.feedback.notification.destroy_all()).build(cx));
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
-            CodeBoxSpec::new("ntf-basic", "带有图标的通知提醒框", "宽度 384px、内边距 20px 24px、24px 状态图标，支持文字拖选与 4.5s 自动关闭。", "st.notifications.open_timed(NoticeKind::Success, \"发布成功\", \"集群灰度节点已全部就绪。\", tx);", d1),
-            CodeBoxSpec::new("ntf-placement", "六方位弹出位置 (Placement)", "支持 top / topLeft / topRight / bottom / bottomLeft / bottomRight 六个独立停靠方位与对应方向滑入过渡。", "st.notifications.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, \"Title\", \"Desc\", 4.5, tx);", d2),
-            CodeBoxSpec::new("ntf-progress", "进度条、常驻通知与原地更新", "支持 showProgress 自动关闭倒计时条、duration = 0 常驻通知、open_or_update 按 key 原地更新。", "st.notifications.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, \"Title\", \"Desc\", 4.5, tx);", d3).ribbon("5.18.0"),
+            CodeBoxSpec::new("ntf-basic", "带有图标的通知提醒框", "宽度 384px、内边距 20px 24px、24px 状态图标，支持文字拖选与 4.5s 自动关闭。", "st.feedback.notification.open_timed(NoticeKind::Success, \"发布成功\", \"集群灰度节点已全部就绪。\", tx);", d1),
+            CodeBoxSpec::new("ntf-placement", "六方位弹出位置 (Placement)", "支持 top / topLeft / topRight / bottom / bottomLeft / bottomRight 六个独立停靠方位与对应方向滑入过渡。", "st.feedback.notification.open_placed(NoticeKind::Info, NotificationPlacement::BottomLeft, \"Title\", \"Desc\", 4.5, tx);", d2),
+            CodeBoxSpec::new("ntf-progress", "进度条、常驻通知与原地更新", "支持 showProgress 自动关闭倒计时条、duration = 0 常驻通知、open_or_update 按 key 原地更新。", "st.feedback.notification.open_with_progress(NoticeKind::Success, NotificationPlacement::TopRight, \"Title\", \"Desc\", 4.5, tx);", d3).ribbon("5.18.0"),
         ],
         vec![
             ApiRow::new("open_timed / open_placed", "弹出定时通知（可指定 6 方位与延时）", "(NoticeKind, NotificationPlacement, title, desc, f64, &mut Tx)", "TopRight / 4.5s"),
@@ -304,12 +302,19 @@ pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, theme: &A
 pub(super) fn doc_popconfirm(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
-    let (active_pl, icon_open, disabled, cond_open, cond_direct, async_open, async_loading) = with_demo(|d| {
-        (d.popc_place, d.popc_icon_open, d.popc_disabled, d.popc_cond_open, d.popc_cond_direct, d.popc_async_open, d.popc_async_loading)
-    });
+    let theme = cx.theme();
+    let d = read_demo(cx);
+    let (active_pl, icon_open, disabled, cond_open, cond_direct, async_open, async_loading) = (
+        d.popc_place,
+        d.popc_icon_open,
+        d.popc_disabled,
+        d.popc_cond_open,
+        d.popc_cond_direct,
+        d.popc_async_open,
+        d.popc_async_loading,
+    );
 
     let d1 = Popconfirm::new(
         "popc-doc-main",
@@ -319,14 +324,14 @@ pub(super) fn doc_popconfirm(
             .key("popc-doc-trig")
             .danger(true)
             .on_press(|st: &mut GalleryState| st.popconfirm_open = !st.popconfirm_open)
-            .build(theme),
+            .build(cx),
     )
     .description("Are you sure to delete this task?")
-    .on_confirm(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.messages.push_timed(NoticeKind::Success, "Click on Yes · 删除已确认", tx); })
-    .on_cancel(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.messages.push_timed(NoticeKind::Info, "Click on No · 已取消", tx); })
-    .build(theme, layer);
+    .on_confirm(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Success, "Click on Yes · 删除已确认", tx); })
+    .on_cancel(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Info, "Click on No · 已取消", tx); })
+    .build(cx);
 
-    let mut make_pl = |code: &'static str, pl: Placement| {
+    let make_pl = |code: &'static str, pl: Placement| {
         Popconfirm::new(
             format!("popc-pl-{code}"),
             active_pl == Some(pl),
@@ -334,17 +339,17 @@ pub(super) fn doc_popconfirm(
             Button::new(code)
                 .key(format!("popc-pl-btn-{code}"))
                 .size(ComponentSize::Small)
-                .on_press(move |_: &mut GalleryState| mutate_demo(|d| d.popc_place = if d.popc_place == Some(pl) { None } else { Some(pl) }))
-                .build(theme),
+                .on_press(move |st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| d.popc_place = if d.popc_place == Some(pl) { None } else { Some(pl) }))
+                .build(cx),
         )
         .description(format!("Placement: {code}"))
         .placement(pl)
         .on_confirm(move |st: &mut GalleryState, tx| {
-            mutate_demo(|d| d.popc_place = None);
-            st.messages.push_timed(NoticeKind::Success, format!("Confirmed ({code})"), tx);
+            mutate_demo(st, "popconfirm", |d| d.popc_place = None);
+            st.feedback.message.push_timed(NoticeKind::Success, format!("Confirmed ({code})"), tx);
         })
-        .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.popc_place = None))
-        .build(theme, layer)
+        .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "popconfirm", |d| d.popc_place = None))
+        .build(cx)
     };
 
     let d2 = col()
@@ -370,22 +375,22 @@ pub(super) fn doc_popconfirm(
                 "popc-doc-icon",
                 icon_open,
                 "Delete the task?",
-                Button::new("Custom Icon + Danger OK").key("popc-icon-trig").danger(true).on_press(|_: &mut GalleryState| mutate_demo(|d| d.popc_icon_open = !d.popc_icon_open)).build(theme),
+                Button::new("Custom Icon + Danger OK").key("popc-icon-trig").danger(true).on_press(|st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| d.popc_icon_open = !d.popc_icon_open)).build(cx),
             )
             .description("Are you sure to delete this task?")
-            .icon(AntIcon::new(&icons::QUESTION_CIRCLE).size(14.0).color(theme.error.base).build(theme))
+            .icon(AntIcon::new(&icons::QUESTION_CIRCLE).size(14.0).color(theme.error.base).build(cx))
             .ok_text("Confirm Delete")
             .cancel_text("Keep")
             .ok_danger(true)
-            .on_confirm(|st: &mut GalleryState, tx| { mutate_demo(|d| d.popc_icon_open = false); st.messages.push_timed(NoticeKind::Warning, "已通过自定义 Icon 确认框删除", tx); })
-            .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.popc_icon_open = false))
-            .build(theme, layer),
+            .on_confirm(|st: &mut GalleryState, tx| { mutate_demo(st, "popconfirm", |d| d.popc_icon_open = false); st.feedback.message.push_timed(NoticeKind::Warning, "已通过自定义 Icon 确认框删除", tx); })
+            .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "popconfirm", |d| d.popc_icon_open = false))
+            .build(cx),
         )
         .child(
-            Popconfirm::uncontrolled("popc-doc-uncontrolled", "Uncontrolled Popconfirm", Button::new("Uncontrolled (Zero State)").key("popc-unctrl-trig").build(theme))
+            Popconfirm::uncontrolled("popc-doc-uncontrolled", "Uncontrolled Popconfirm", Button::new("Uncontrolled (Zero State)").key("popc-unctrl-trig").build(cx))
                 .description("无需手动维护 open 状态，点击按钮自动开关。")
-                .on_confirm(|st: &mut GalleryState, tx| st.messages.push_timed(NoticeKind::Success, "非受控 Popconfirm 确认成功", tx))
-                .build(theme, layer),
+                .on_confirm(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "非受控 Popconfirm 确认成功", tx))
+                .build(cx),
         );
 
     let d4 = col()
@@ -405,38 +410,38 @@ pub(super) fn doc_popconfirm(
                             .disabled(disabled)
                             .on_press_tx(move |st: &mut GalleryState, tx| {
                                 if cond_direct {
-                                    st.messages.push_timed(NoticeKind::Success, "条件满足，跳过弹窗直接执行！", tx);
+                                    st.feedback.message.push_timed(NoticeKind::Success, "条件满足，跳过弹窗直接执行！", tx);
                                 } else {
-                                    mutate_demo(|d| d.popc_cond_open = true);
+                                    mutate_demo(st, "popconfirm", |d| d.popc_cond_open = true);
                                 }
                             })
-                            .build(theme),
+                            .build(cx),
                     )
                     .description("关闭 Direct Execute 后需二次确认。")
                     .disabled(disabled)
-                    .on_confirm(|st: &mut GalleryState, tx| { mutate_demo(|d| d.popc_cond_open = false); st.messages.push_timed(NoticeKind::Success, "Next step.", tx); })
-                    .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| d.popc_cond_open = false))
-                    .build(theme, layer),
+                    .on_confirm(|st: &mut GalleryState, tx| { mutate_demo(st, "popconfirm", |d| d.popc_cond_open = false); st.feedback.message.push_timed(NoticeKind::Success, "Next step.", tx); })
+                    .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "popconfirm", |d| d.popc_cond_open = false))
+                    .build(cx),
                 )
                 .child(
                     Popconfirm::new(
                         "popc-doc-async",
                         async_open,
                         "Async Close",
-                        Button::new("Async Loading OK").key("popc-async-trig").primary().on_press(|_: &mut GalleryState| mutate_demo(|d| { d.popc_async_open = true; d.popc_async_loading = false; })).build(theme),
+                        Button::new("Async Loading OK").key("popc-async-trig").primary().on_press(|st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| { d.popc_async_open = true; d.popc_async_loading = false; })).build(cx),
                     )
                     .description(if async_loading { "Submitting... 再次点击 Yes 完成关闭。" } else { "点击 Yes 触发按钮 Loading 状态。" })
                     .ok_loading(async_loading)
                     .on_confirm(move |st: &mut GalleryState, tx| {
                         if async_loading {
-                            mutate_demo(|d| { d.popc_async_open = false; d.popc_async_loading = false; });
-                            st.messages.push_timed(NoticeKind::Success, "异步确认完成", tx);
+                            mutate_demo(st, "popconfirm", |d| { d.popc_async_open = false; d.popc_async_loading = false; });
+                            st.feedback.message.push_timed(NoticeKind::Success, "异步确认完成", tx);
                         } else {
-                            mutate_demo(|d| d.popc_async_loading = true);
+                            mutate_demo(st, "popconfirm", |d| d.popc_async_loading = true);
                         }
                     })
-                    .on_cancel(|_: &mut GalleryState, _| mutate_demo(|d| { d.popc_async_open = false; d.popc_async_loading = false; }))
-                    .build(theme, layer),
+                    .on_cancel(|st: &mut GalleryState, _| mutate_demo(st, "popconfirm", |d| { d.popc_async_open = false; d.popc_async_loading = false; }))
+                    .build(cx),
                 ),
         )
         .child(
@@ -444,12 +449,12 @@ pub(super) fn doc_popconfirm(
                 .flex_wrap()
                 .gap(16.0)
                 .center_y()
-                .child(row().gap(6.0).center_y().child(Switch::new("popc-sw-dis", disabled).label("disabled 阻止弹出").on_change(|_: &mut GalleryState| mutate_demo(|d| d.popc_disabled = !d.popc_disabled)).build(theme)).child(text("disabled 阻止弹出").font(theme.font_sm()).color(theme.color_text_secondary)))
-                .child(row().gap(6.0).center_y().child(Switch::new("popc-sw-dir", cond_direct).label("Direct Execute (跳过确认)").on_change(|_: &mut GalleryState| mutate_demo(|d| d.popc_cond_direct = !d.popc_cond_direct)).build(theme)).child(text("Direct Execute").font(theme.font_sm()).color(theme.color_text_secondary))),
+                .child(row().gap(6.0).center_y().child(Switch::new("popc-sw-dis", disabled).label("disabled 阻止弹出").on_change(|st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| d.popc_disabled = !d.popc_disabled)).build(cx)).child(text("disabled 阻止弹出").font(theme.font_sm()).color(theme.color_text_secondary)))
+                .child(row().gap(6.0).center_y().child(Switch::new("popc-sw-dir", cond_direct).label("Direct Execute (跳过确认)").on_change(|st: &mut GalleryState| mutate_demo(st, "popconfirm", |d| d.popc_cond_direct = !d.popc_cond_direct)).build(cx)).child(text("Direct Execute").font(theme.font_sm()).color(theme.color_text_secondary))),
         );
 
     render_doc_page(
-        meta, s, theme, true,
+        meta, s, cx, true,
         vec![
             CodeBoxSpec::new("popc-basic", "基本气泡确认框", "触发器使用 .w_fit() 紧贴按钮，配合 .anchored_fit 零偏移锚定、8×8 菱形箭头、Escape 与 focus_return 归还焦点。", "Popconfirm::new(\"popc\", s.open, \"Delete the task?\", trigger)\n    .description(\"Are you sure to delete this task?\")\n    .on_confirm(...).on_cancel(...)\n    .build(&theme, &mut layer)", d1),
             CodeBoxSpec::new("popc-placements", "十二方位与箭头自动对齐", "覆盖 Top/Bottom/Left/Right 及 8 个斜角方位，箭头严格对齐触发器边缘。", "Popconfirm::new(\"p\", open, \"Title\", btn).placement(Placement::TopLeft).build(&theme, &mut layer)", d2),

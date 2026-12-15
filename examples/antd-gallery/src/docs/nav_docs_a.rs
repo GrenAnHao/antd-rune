@@ -1,17 +1,24 @@
 //! Dedicated 1:1 Official Ant Design v6 docs for Navigation Part A (`anchor`, `breadcrumb`).
 
-use std::cell::RefCell;
-
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Color, El, ScrollSpec, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-thread_local! {
-    static ANC_CHANGE_LOG: RefCell<(String, usize)> = RefCell::new(("chg-1".into(), 0));
+#[derive(Clone)]
+struct AnchorChangeLog {
+    active: String,
+    count: usize,
+}
+
+impl Default for AnchorChangeLog {
+    fn default() -> Self {
+        Self { active: "chg-1".into(), count: 0 }
+    }
 }
 
 fn anchor_section(
@@ -21,9 +28,11 @@ fn anchor_section(
     subtitle: &str,
     height: f32,
     tint: Color,
-    theme: &AntTheme,
+    cx: &UiCtx,
 ) -> El {
+    let theme = cx.theme();
     Anchor::bind_target(
+        cx,
         anchor_id,
         target_key,
         col()
@@ -40,7 +49,8 @@ fn anchor_section(
     )
 }
 
-pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> El {
+pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let tint_a = if theme.dark { hex(0xFF4D4F).alpha(0.14) } else { hex(0xFF4D4F).alpha(0.06) };
     let tint_b = if theme.dark { hex(0x52C41A).alpha(0.14) } else { hex(0x52C41A).alpha(0.06) };
     let tint_c = if theme.dark { hex(0x1677FF).alpha(0.14) } else { hex(0x1677FF).alpha(0.06) };
@@ -48,6 +58,7 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
 
     // 1. Basic Vertical Anchor with embedded two-way scrollable container (demo/basic.tsx)
     let vert_scroll = Anchor::bind_viewport(
+        cx,
         "anc-demo-vert",
         col()
             .key("anc-demo-vert-scroll")
@@ -57,9 +68,9 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
             .radius(theme.border_radius)
             .border(1.0, theme.color_border_secondary)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(anchor_section("anc-demo-vert", "anc-v-p1", "Part 1", "在左侧滚动或点击右侧锚点，状态自动双向同步。", 184.0, tint_a, theme))
-            .child(anchor_section("anc-demo-vert", "anc-v-p2", "Part 2", "滚动到 Part 2 时，右侧 2px 主色指示条自动跟随切换。", 184.0, tint_b, theme))
-            .child(anchor_section("anc-demo-vert", "anc-v-p3", "Part 3", "点击 Part 3 定位到底部区间，并保持选中不回弹。", 184.0, tint_c, theme)),
+            .child(anchor_section("anc-demo-vert", "anc-v-p1", "Part 1", "在左侧滚动或点击右侧锚点，状态自动双向同步。", 184.0, tint_a, cx))
+            .child(anchor_section("anc-demo-vert", "anc-v-p2", "Part 2", "滚动到 Part 2 时，右侧 2px 主色指示条自动跟随切换。", 184.0, tint_b, cx))
+            .child(anchor_section("anc-demo-vert", "anc-v-p3", "Part 3", "点击 Part 3 定位到底部区间，并保持选中不回弹。", 184.0, tint_c, cx)),
     );
     let vert = row()
         .w_full()
@@ -80,12 +91,13 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
                 )
                 .affix(false)
                 .show_ink_in_fixed(true)
-                .build(theme),
+                .build(cx),
             ),
         );
 
     // 2. Horizontal Anchor with embedded two-way scrollable container (demo/horizontal.tsx)
     let horiz_scroll = Anchor::bind_viewport(
+        cx,
         "anc-demo-horiz",
         col()
             .key("anc-demo-horiz-scroll")
@@ -94,9 +106,9 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
             .radius(theme.border_radius)
             .border(1.0, theme.color_border_secondary)
             .scroll(ScrollSpec { stick_bottom: false })
-            .child(anchor_section("anc-demo-horiz", "anc-h-p1", "Part 1", "横向顶部锚点导航：支持滚轮滚动自动高亮对应项。", 152.0, tint_b, theme))
-            .child(anchor_section("anc-demo-horiz", "anc-h-p2", "Part 2", "点击任意横向标签即可精准滚动到对应内容区域顶部。", 152.0, tint_c, theme))
-            .child(anchor_section("anc-demo-horiz", "anc-h-p3", "Part 3", "支持嵌套滚动隔离：滚动本容器不影响整页 TOC 状态。", 152.0, tint_d, theme)),
+            .child(anchor_section("anc-demo-horiz", "anc-h-p1", "Part 1", "横向顶部锚点导航：支持滚轮滚动自动高亮对应项。", 152.0, tint_b, cx))
+            .child(anchor_section("anc-demo-horiz", "anc-h-p2", "Part 2", "点击任意横向标签即可精准滚动到对应内容区域顶部。", 152.0, tint_c, cx))
+            .child(anchor_section("anc-demo-horiz", "anc-h-p3", "Part 3", "支持嵌套滚动隔离：滚动本容器不影响整页 TOC 状态。", 152.0, tint_d, cx)),
     );
     let horiz = col()
         .w_full()
@@ -115,21 +127,22 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
             .direction(AnchorDirection::Horizontal)
             .affix(false)
             .show_ink_in_fixed(true)
-            .build(theme),
+            .build(cx),
         )
         .child(horiz_scroll);
 
     // 3. onChange + nested children two-way demo (demo/onChange.tsx)
-    let (chg_active, chg_count) = ANC_CHANGE_LOG.with(|c| c.borrow().clone());
-    let record_chg = |_: &mut GalleryState, k: &str, _: &mut rune::Tx| {
-        ANC_CHANGE_LOG.with(|c| {
-            let mut st = c.borrow_mut();
-            st.0 = k.to_owned();
-            st.1 += 1;
+    let log: AnchorChangeLog = read_doc(cx, "onchange");
+    let (chg_active, chg_count) = (log.active, log.count);
+    let record_chg = |st: &mut GalleryState, k: &str, _: &mut rune::Tx| {
+        mutate_doc::<AnchorChangeLog>(st, "anchor", "onchange", |l| {
+            l.active = k.to_owned();
+            l.count += 1;
         });
     };
     let mk_chg_sec = |tk: &str, title: &str, desc: &str, tint: Color| {
         Anchor::bind_target_tx(
+            cx,
             "anc-demo-onchange",
             tk,
             col()
@@ -147,6 +160,7 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
         )
     };
     let chg_scroll = Anchor::bind_viewport(
+        cx,
         "anc-demo-onchange",
         col()
             .key("anc-demo-onchange-scroll")
@@ -167,8 +181,8 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
         .gap(10.0)
         .child(
             row().flex_wrap().gap(8.0).center_y()
-                .child(Tag::new(format!("当前激活: #{chg_active}")).preset(PresetColor::Blue).build(theme))
-                .child(Tag::new(format!("onChange 次数: {chg_count}")).build(theme)),
+                .child(Tag::new(format!("当前激活: #{chg_active}")).preset(PresetColor::Blue).build(cx))
+                .child(Tag::new(format!("onChange 次数: {chg_count}")).build(cx)),
         )
         .child(
             row()
@@ -193,7 +207,7 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
                         .affix(false)
                         .show_ink_in_fixed(true)
                         .on_change(record_chg)
-                        .build(theme),
+                        .build(cx),
                     ),
                 ),
         );
@@ -214,14 +228,14 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
     .target_offset(16.0)
     .on_click(|st: &mut GalleryState, k, _| {
         st.active_anchor = k.to_owned();
-        st.messages.info(format!("Anchor onClick: #{k}"));
+        st.feedback.message.info(format!("Anchor onClick: #{k}"));
     })
-    .build(theme);
+    .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("anchor-vert", "基本垂直锚点", "对照官方 basic.tsx：点击右侧锚点滚动左侧内容，手动滚轮滚动左侧内容也会实时同步激活锚点。", "let vp = Anchor::bind_viewport(\"toc\", scroll_el);\nlet sec = Anchor::bind_target(\"toc\", \"part-1\", sec_el);\nAnchor::new(\"toc\", \"part-1\", links).build(&theme)", vert),
@@ -253,35 +267,34 @@ pub fn doc_anchor(meta: &ComponentMeta, s: &GalleryState, theme: &AntTheme) -> E
 pub fn doc_breadcrumb(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     // 1. Basic (demo/basic.tsx)
     let d_basic = Breadcrumb::new()
         .key("bc-doc-basic")
-        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.messages.info("导航至 Home")))
-        .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.messages.info("导航至 Application Center")))
-        .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.messages.info("导航至 Application List")))
+        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Home")))
+        .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Application Center")))
+        .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Application List")))
         .item(BreadcrumbItem::new("An Application"))
-        .build(theme);
+        .build(cx);
 
     // 2. With Icon (demo/withIcon.tsx)
     let d_icon = Breadcrumb::new()
         .key("bc-doc-icon")
-        .item(BreadcrumbItem::new("").icon(&icons::HOME).on_press(|st: &mut GalleryState| st.messages.info("返回首页")))
-        .item(BreadcrumbItem::new("Application List").icon(&icons::USER).on_press(|st: &mut GalleryState| st.messages.info("打开 Application List")))
+        .item(BreadcrumbItem::new("").icon(&icons::HOME).on_press(|st: &mut GalleryState| st.feedback.message.info("返回首页")))
+        .item(BreadcrumbItem::new("Application List").icon(&icons::USER).on_press(|st: &mut GalleryState| st.feedback.message.info("打开 Application List")))
         .item(BreadcrumbItem::new("Application"))
-        .build(theme);
+        .build(cx);
 
     // 3. Custom global separator (demo/separator.tsx)
     let d_sep = Breadcrumb::new()
         .key("bc-doc-sep")
         .separator(">")
-        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.messages.info("Home")))
-        .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.messages.info("Application Center")))
-        .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.messages.info("Application List")))
+        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.feedback.message.info("Home")))
+        .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.feedback.message.info("Application Center")))
+        .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.feedback.message.info("Application List")))
         .item(BreadcrumbItem::new("An Application"))
-        .build(theme);
+        .build(cx);
 
     // 4. With Dropdown overlay menu (demo/overlay.tsx)
     let d_overlay = Breadcrumb::new()
@@ -295,26 +308,26 @@ pub fn doc_breadcrumb(
                     DropdownItem::new("navigation", "Navigation 导航"),
                 ])
                 .on_menu_select(|st: &mut GalleryState, k, _| {
-                    st.messages.info(format!("面包屑下拉选择: {k}"));
+                    st.feedback.message.info(format!("面包屑下拉选择: {k}"));
                 }),
         )
         .item(BreadcrumbItem::new("General"))
         .item(BreadcrumbItem::new("Button"))
-        .build_with_overlay(theme, layer);
+        .build(cx);
 
     // 5. Independent per-item separator (demo/separator-component.tsx)
     let d_sep_ind = Breadcrumb::new()
         .key("bc-doc-sep-ind")
         .item(BreadcrumbItem::new("Location").separator(":"))
-        .item(BreadcrumbItem::new("Application Center").separator("/").on_press(|st: &mut GalleryState| st.messages.info("Application Center")))
-        .item(BreadcrumbItem::new("Application List").separator("/").on_press(|st: &mut GalleryState| st.messages.info("Application List")))
+        .item(BreadcrumbItem::new("Application Center").separator("/").on_press(|st: &mut GalleryState| st.feedback.message.info("Application Center")))
+        .item(BreadcrumbItem::new("Application List").separator("/").on_press(|st: &mut GalleryState| st.feedback.message.info("Application List")))
         .item(BreadcrumbItem::new("An Application"))
-        .build(theme);
+        .build(cx);
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         vec![
             CodeBoxSpec::new("bc-basic", "基本用法与悬停胶囊态", "可点击的上级节点悬停时呈现圆角背景胶囊并加深文字至一级色，末级自动标识当前页。", "Breadcrumb::new().item(BreadcrumbItem::new(\"Home\").on_press(...)).item(BreadcrumbItem::new(\"An Application\")).build(&theme)", d_basic),

@@ -5,15 +5,15 @@ mod date_picker_doc_extra;
 #[path = "date_picker_doc_more.rs"]
 mod date_picker_doc_more;
 
-use std::cell::RefCell;
-
 use antd_rune::prelude::*;
 use rune::{El, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
+use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
+#[derive(Clone)]
 pub(super) struct DatePickerDemoState {
     pub switch_mode: String,
     pub switch_open: bool,
@@ -59,22 +59,15 @@ impl Default for DatePickerDemoState {
     }
 }
 
-thread_local! {
-    pub(super) static DP_DEMO: RefCell<DatePickerDemoState> = RefCell::new(DatePickerDemoState::default());
-}
-
 pub fn render(
     meta: &ComponentMeta,
     s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
+    cx: &UiCtx,
 ) -> El {
     let today = CalendarDate::new(2026, 12, 12);
     let view = s.date_view;
-    let (sw_mode, sw_open) = DP_DEMO.with(|d| {
-        let st = d.borrow();
-        (st.switch_mode.clone(), st.switch_open)
-    });
+    let dp: DatePickerDemoState = read_doc(cx, "state");
+    let (sw_mode, sw_open) = (dp.switch_mode, dp.switch_open);
 
     // 1. basic.tsx
     let d_basic = col()
@@ -87,27 +80,27 @@ pub fn render(
                 .on_close(|st: &mut GalleryState, _| st.date_open = false)
                 .on_change(|st: &mut GalleryState, d, _| st.date_val = d)
                 .on_view_change(|st: &mut GalleryState, m, _| st.date_view = m)
-                .build(theme, layer),
+                .build(cx),
         )
-        .child(DatePicker::new("dp-basic-week", None, view).picker(PickerMode::Week).build(theme, layer))
-        .child(DatePicker::new("dp-basic-month", None, view).picker(PickerMode::Month).build(theme, layer))
-        .child(DatePicker::new("dp-basic-quarter", None, view).picker(PickerMode::Quarter).build(theme, layer))
-        .child(DatePicker::new("dp-basic-year", None, view).picker(PickerMode::Year).build(theme, layer));
+        .child(DatePicker::new("dp-basic-week", None, view).picker(PickerMode::Week).build(cx))
+        .child(DatePicker::new("dp-basic-month", None, view).picker(PickerMode::Month).build(cx))
+        .child(DatePicker::new("dp-basic-quarter", None, view).picker(PickerMode::Quarter).build(cx))
+        .child(DatePicker::new("dp-basic-year", None, view).picker(PickerMode::Year).build(cx));
 
     // 2. range-picker.tsx
     let d_range_picker = col()
         .w_full()
         .gap(12.0)
-        .child(RangePicker::new("dp-rp-date", None, None, view).build(theme, layer))
-        .child(RangePicker::new("dp-rp-time", None, None, view).show_time(true).build(theme, layer))
-        .child(RangePicker::new("dp-rp-week", None, None, view).picker(PickerMode::Week).build(theme, layer))
-        .child(RangePicker::new("dp-rp-month", None, None, view).picker(PickerMode::Month).build(theme, layer))
-        .child(RangePicker::new("dp-rp-quarter", None, None, view).picker(PickerMode::Quarter).build(theme, layer))
+        .child(RangePicker::new("dp-rp-date", None, None, view).build(cx))
+        .child(RangePicker::new("dp-rp-time", None, None, view).show_time(true).build(cx))
+        .child(RangePicker::new("dp-rp-week", None, None, view).picker(PickerMode::Week).build(cx))
+        .child(RangePicker::new("dp-rp-month", None, None, view).picker(PickerMode::Month).build(cx))
+        .child(RangePicker::new("dp-rp-quarter", None, None, view).picker(PickerMode::Quarter).build(cx))
         .child(
             RangePicker::new("dp-rp-year", None, None, view)
                 .picker(PickerMode::Year)
                 .ids("startInput", "endInput")
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 3. multiple.tsx
@@ -126,14 +119,14 @@ pub fn render(
                 .values(mul_defaults.clone())
                 .max_tag_count_responsive(true)
                 .size(ComponentSize::Small)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-mul-md", None, mul_view)
                 .multiple(true)
                 .values(mul_defaults.clone())
                 .max_tag_count_responsive(true)
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-mul-lg", None, mul_view)
@@ -141,13 +134,13 @@ pub fn render(
                 .values(mul_defaults)
                 .max_tag_count_responsive(true)
                 .size(ComponentSize::Large)
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 4. needConfirm.tsx
     let d_need_confirm = DatePicker::new("dp-nc", None, view)
         .need_confirm(true)
-        .build(theme, layer);
+        .build(cx);
 
     // 5. switchable.tsx
     let sw_opts = vec![
@@ -159,12 +152,12 @@ pub fn render(
         SelectOption::new("year", "Year"),
     ];
     let sw_picker = match sw_mode.as_str() {
-        "time" => TimePicker::new("dp-sw-time", None).build(theme, layer),
-        "week" => DatePicker::new("dp-sw-week", None, view).picker(PickerMode::Week).build(theme, layer),
-        "month" => DatePicker::new("dp-sw-month", None, view).picker(PickerMode::Month).build(theme, layer),
-        "quarter" => DatePicker::new("dp-sw-quarter", None, view).picker(PickerMode::Quarter).build(theme, layer),
-        "year" => DatePicker::new("dp-sw-year", None, view).picker(PickerMode::Year).build(theme, layer),
-        _ => DatePicker::new("dp-sw-date", None, view).build(theme, layer),
+        "time" => TimePicker::new("dp-sw-time", None).build(cx),
+        "week" => DatePicker::new("dp-sw-week", None, view).picker(PickerMode::Week).build(cx),
+        "month" => DatePicker::new("dp-sw-month", None, view).picker(PickerMode::Month).build(cx),
+        "quarter" => DatePicker::new("dp-sw-quarter", None, view).picker(PickerMode::Quarter).build(cx),
+        "year" => DatePicker::new("dp-sw-year", None, view).picker(PickerMode::Year).build(cx),
+        _ => DatePicker::new("dp-sw-date", None, view).build(cx),
     };
     let d_switchable = row()
         .w_full()
@@ -175,10 +168,10 @@ pub fn render(
             Select::new("dp-sw-select", sw_opts)
                 .value(Some(&sw_mode))
                 .open(sw_open)
-                .on_toggle(|_: &mut GalleryState| DP_DEMO.with(|d| { let mut st = d.borrow_mut(); st.switch_open = !st.switch_open; }))
-                .on_close(|_: &mut GalleryState, _| DP_DEMO.with(|d| d.borrow_mut().switch_open = false))
-                .on_choose(|_: &mut GalleryState, v, _| DP_DEMO.with(|d| d.borrow_mut().switch_mode = v.to_owned()))
-                .build(theme, layer),
+                .on_toggle(|st: &mut GalleryState| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.switch_open = !l.switch_open))
+                .on_close(|st: &mut GalleryState, _| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.switch_open = false))
+                .on_choose(|st: &mut GalleryState, v, _| mutate_doc::<DatePickerDemoState>(st, "date-picker", "state", |l| l.switch_mode = v.to_owned()))
+                .build(cx),
         )
         .child(sw_picker);
 
@@ -190,18 +183,18 @@ pub fn render(
         .child(
             DatePicker::new("dp-fmt-1", Some(d2015), d2015)
                 .format("YYYY/MM/DD")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-fmt-2", Some(d2015), d2015)
                 .format_list(vec!["DD/MM/YYYY".into(), "DD/MM/YY".into(), "DD-MM-YYYY".into(), "DD-MM-YY".into()])
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-fmt-3", Some(d2015), d2015)
                 .picker(PickerMode::Month)
                 .format("YYYY/MM")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-fmt-4", Some(today), view)
@@ -211,40 +204,40 @@ pub fn render(
                     let e = d.end_of_week().format_pattern("MM/DD", None, false);
                     format!("{s} ~ {e}")
                 })
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             RangePicker::new("dp-fmt-5", Some(d2015), Some(d2015), d2015)
                 .format("YYYY/MM/DD")
-                .build(theme, layer),
+                .build(cx),
         )
         .child(
             DatePicker::new("dp-fmt-6", Some(d2015), d2015)
                 .format_fn(|d, _| format!("custom format: {}", d.format_pattern("YYYY/MM/DD", None, false)))
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 7. time.tsx
     let d_time = col()
         .w_full()
         .gap(12.0)
-        .child(DatePicker::new("dp-time-single", None, view).show_time(true).build(theme, layer))
+        .child(DatePicker::new("dp-time-single", None, view).show_time(true).build(cx))
         .child(
             RangePicker::new("dp-time-range", None, None, view)
                 .show_time_config(ShowTimeConfig::hm())
                 .format("YYYY-MM-DD HH:mm")
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 8. mask.tsx
     let d_mask = col()
         .w_full()
         .gap(8.0)
-        .child(DatePicker::new("dp-mask-date", None, view).format_mask("YYYY-MM-DD").build(theme, layer))
+        .child(DatePicker::new("dp-mask-date", None, view).format_mask("YYYY-MM-DD").build(cx))
         .child(
             DatePicker::new("dp-mask-dt", None, view)
                 .format_mask("YYYY-MM-DD HH:mm:ss")
-                .build(theme, layer),
+                .build(cx),
         );
 
     // 9. date-range.tsx
@@ -255,7 +248,7 @@ pub fn render(
     )
     .min_date(CalendarDate::new(2019, 8, 1))
     .max_date(CalendarDate::new(2020, 10, 31))
-    .build(theme, layer);
+    .build(cx);
 
     let mut demos = vec![
         CodeBoxSpec::new("dp-basic", "基本", "最简单的用法，在浮层中可以选择或者输入日期（支持 Date / Week / Month / Quarter / Year）。", "DatePicker::new(\"dp\", val, view).picker(PickerMode::Week).build(&theme, &mut layer)", d_basic),
@@ -268,13 +261,13 @@ pub fn render(
         CodeBoxSpec::new("dp-mask", "格式对齐", "通过 format_mask 配置掩码输入格式，支持键盘输入日期与日历面板双向联动。", "DatePicker::new(\"dp\", None, view).format_mask(\"YYYY-MM-DD\").build(&theme, &mut layer)", d_mask).ribbon("5.14.0"),
         CodeBoxSpec::new("dp-date-range", "日期限定范围", "使用 min_date 和 max_date 限定可选择的起止边界日期。", "DatePicker::new(\"dp\", Some(d), v).min_date(lo).max_date(hi).build(&theme, &mut layer)", d_date_range).ribbon("5.14.0"),
     ];
-    demos.extend(date_picker_doc_more::demos_part_b(theme, layer));
-    demos.extend(date_picker_doc_extra::demos_part_c(theme, layer));
+    demos.extend(date_picker_doc_more::demos_part_b(cx));
+    demos.extend(date_picker_doc_extra::demos_part_c(cx));
 
     render_doc_page(
         meta,
         s,
-        theme,
+        cx,
         true,
         demos,
         vec![

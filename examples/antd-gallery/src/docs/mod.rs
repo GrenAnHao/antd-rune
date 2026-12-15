@@ -18,44 +18,54 @@ use rune::El;
 use crate::catalog::{ALL_COMPONENTS, find_component};
 use crate::state::GalleryState;
 
-/// Renders the dedicated official Ant Design v6 documentation page for `slug` (any of the 71 components).
-pub fn render_component_doc(
+/// Reads (or initializes with `Default`) scoped per-doc demo state inside `cx.store()`.
+pub(super) fn read_doc<T: Clone + Default + 'static>(cx: &UiCtx, key: &str) -> T {
+    cx.store().get_or_insert_with(cx.scope(), key, T::default)
+}
+
+/// Mutates scoped per-doc demo state inside `GalleryState::store` under `"doc/{slug}"`.
+pub(super) fn mutate_doc<T: Clone + Default + 'static>(
+    st: &GalleryState,
     slug: &str,
-    s: &GalleryState,
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
-) -> El {
+    key: &str,
+    f: impl FnOnce(&mut T),
+) {
+    st.store.update(&format!("doc/{slug}"), key, T::default, f);
+}
+
+/// Renders the dedicated official Ant Design v6 documentation page for `slug` (any of the 71 components).
+pub fn render_component_doc(slug: &str, s: &GalleryState, cx: &UiCtx) -> El {
     let meta = find_component(slug).unwrap_or(&ALL_COMPONENTS[0]);
 
     match meta.slug {
         // General (4)
-        "button" => button_doc::render(meta, s, theme),
+        "button" => button_doc::render(meta, s, cx),
         "float-button" | "icon" | "typography" => {
-            general_layout_docs::render(meta, s, theme)
+            general_layout_docs::render(meta, s, cx)
         }
         // Layout (7)
         "divider" | "flex" | "grid" | "layout" | "masonry" | "space" | "splitter" => {
-            general_layout_docs::render(meta, s, theme)
+            general_layout_docs::render(meta, s, cx)
         }
         // Navigation (7)
         "anchor" | "breadcrumb" | "dropdown" | "menu" | "pagination" | "steps" | "tabs" => {
-            nav_docs::render(meta, s, theme, layer)
+            nav_docs::render(meta, s, cx)
         }
-        "auto-complete" => auto_complete_doc::render(meta, s, theme, layer),
-        "date-picker" => date_picker_doc::render(meta, s, theme, layer),
-        "input" => input_doc::render(meta, s, theme, layer),
+        "auto-complete" => auto_complete_doc::render(meta, s, cx),
+        "date-picker" => date_picker_doc::render(meta, s, cx),
+        "input" => input_doc::render(meta, s, cx),
         "cascader" | "checkbox" | "color-picker" | "form"
-        | "input-number" | "mentions" => entry_a_docs::render(meta, s, theme, layer),
+        | "input-number" | "mentions" => entry_a_docs::render(meta, s, cx),
         // Data Entry Part B (9)
         "radio" | "rate" | "select" | "slider" | "switch" | "time-picker" | "transfer"
-        | "tree-select" | "upload" => entry_b_docs::render(meta, s, theme, layer),
+        | "tree-select" | "upload" => entry_b_docs::render(meta, s, cx),
         // Data Display Part A (11)
         "avatar" | "badge" | "calendar" | "card" | "carousel" | "collapse" | "descriptions"
-        | "empty" | "image" | "list" | "listy" => display_a_docs::render(meta, s, theme, layer),
+        | "empty" | "image" | "list" | "listy" => display_a_docs::render(meta, s, cx),
         // Data Display Part B (10)
         "popover" | "qrcode" | "segmented" | "statistic" | "table" | "tag" | "timeline"
-        | "tooltip" | "tour" | "tree" => display_b_docs::render(meta, s, theme, layer),
+        | "tooltip" | "tour" | "tree" => display_b_docs::render(meta, s, cx),
         // Feedback (11) + Other (3)
-        _ => feedback_other_docs::render(meta, s, theme, layer),
+        _ => feedback_other_docs::render(meta, s, cx),
     }
 }
