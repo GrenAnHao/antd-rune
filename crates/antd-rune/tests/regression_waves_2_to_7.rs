@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, el, row, text};
 
@@ -36,12 +38,18 @@ fn wave2_steps_proportional_layout_and_nav_zero_sticky_focus() {
         i_menu: String,
         page: usize,
         dd_open: bool,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -60,7 +68,7 @@ fn wave2_steps_proportional_layout_and_nav_zero_sticky_focus() {
                     ],
                 )
                 .on_change(|st: &mut State, idx, _| st.step = idx)
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Tabs::new(
@@ -72,42 +80,42 @@ fn wave2_steps_proportional_layout_and_nav_zero_sticky_focus() {
                     ],
                 )
                 .on_change(|st: &mut State, k, _| st.tab = k.to_owned())
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Menu::new("w2-hmenu", vec![MenuItem::new("home", "Home"), MenuItem::new("docs", "Docs")])
                     .mode(MenuMode::Horizontal)
                     .selected(s.h_menu.clone())
                     .on_select(|st: &mut State, k, _| st.h_menu = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Menu::new("w2-imenu", vec![MenuItem::new("m1", "Alpha"), MenuItem::new("m2", "Beta")])
                     .selected(s.i_menu.clone())
                     .on_select(|st: &mut State, k, _| st.i_menu = k.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("w2-pager", s.page, 50)
                     .on_change(|st: &mut State, p, _| st.page = p)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Dropdown::new(
                     "w2-dd",
-                    Button::new("Menu").key("w2-dd-btn").on_press(|st: &mut State| st.dd_open = !st.dd_open).build(&theme),
+                    Button::new("Menu").key("w2-dd-btn").on_press(|st: &mut State| st.dd_open = !st.dd_open).build(&ui_cx),
                     vec![DropdownItem::new("a", "Action A"), DropdownItem::new("b", "Action B")],
                 )
                 .open(s.dd_open)
                 .on_close(|st: &mut State, _| st.dd_open = false)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { step: 0, tab: "t1".into(), h_menu: "home".into(), i_menu: "m1".into(), page: 1, dd_open: false },
+        State { step: 0, tab: "t1".into(), h_menu: "home".into(), i_menu: "m1".into(), page: 1, dd_open: false, store: WidgetStore::new() },
         view,
         (880.0, 680.0),
         Env::new(true, 1.0),
@@ -154,12 +162,18 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
         time: Option<TimeValue>,
         time_open: bool,
         num: f64,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -173,7 +187,7 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
                     .on_toggle(|st: &mut State| st.color_open = !st.color_open)
                     .on_close(|st: &mut State, _| st.color_open = false)
                     .on_change(|st: &mut State, c, _| st.color = c)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 el().w(240.0).child(
@@ -183,7 +197,7 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
                         .on_close(|st: &mut State, _| st.date_open = false)
                         .on_change(|st: &mut State, d, _| st.date = d)
                         .on_view_change(|st: &mut State, v, _| st.date_view = v)
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -193,7 +207,7 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
                         .on_toggle(|st: &mut State| st.time_open = !st.time_open)
                         .on_close(|st: &mut State, _| st.time_open = false)
                         .on_change(|st: &mut State, t, _| st.time = Some(t))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -202,11 +216,11 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
                         .step(2.0)
                         .variant(Variant::Underlined)
                         .on_change(|st: &mut State, v, _| st.num = v)
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
@@ -219,6 +233,7 @@ fn wave3_entry_a_triggers_escape_and_input_number() {
             time: Some(TimeValue::new(9, 30, 0)),
             time_open: false,
             num: 10.0,
+            store: WidgetStore::new(),
         },
         view,
         (860.0, 600.0),
@@ -265,12 +280,18 @@ fn wave4_slider_1to1_drag_arbitrary_widths_and_choice_controls() {
         sw: bool,
         chk: bool,
         radio: String,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -283,7 +304,7 @@ fn wave4_slider_1to1_drag_arbitrary_widths_and_choice_controls() {
                         .range(0.0, 100.0)
                         .step(1.0)
                         .on_change(|st: &mut State, v, _| st.val_a = v)
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -292,7 +313,7 @@ fn wave4_slider_1to1_drag_arbitrary_widths_and_choice_controls() {
                     .step(1.0)
                     .width(312.0)
                     .on_change(|st: &mut State, v, _| st.val_b = v)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 el().w(260.0).child(
@@ -302,27 +323,27 @@ fn wave4_slider_1to1_drag_arbitrary_widths_and_choice_controls() {
                         .on_toggle(|st: &mut State| st.sel_open = !st.sel_open)
                         .on_close(|st: &mut State, _| st.sel_open = false)
                         .on_choose(|st: &mut State, v, _| st.sel_val = Some(v.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 ),
             )
             .child(
                 row()
                     .gap(16.0)
                     .center_y()
-                    .child(Switch::new("w4-sw", s.sw).on_change(|st: &mut State| st.sw = !st.sw).build(&theme))
-                    .child(Checkbox::new("w4-chk", s.chk).label("Agree").on_change(|st: &mut State| st.chk = !st.chk).build(&theme))
+                    .child(Switch::new("w4-sw", s.sw).on_change(|st: &mut State| st.sw = !st.sw).build(&ui_cx))
+                    .child(Checkbox::new("w4-chk", s.chk).label("Agree").on_change(|st: &mut State| st.chk = !st.chk).build(&ui_cx))
                     .child(
                         RadioGroup::new("w4-rad", vec![ChoiceOption::new("a", "A"), ChoiceOption::new("b", "B")], s.radio.clone())
                             .on_change(|st: &mut State, v, _| st.radio = v.to_owned())
-                            .build(&theme),
+                            .build(&ui_cx),
                     ),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { val_a: 20.0, val_b: 50.0, sel_open: false, sel_val: Some("opt1".into()), sw: false, chk: false, radio: "a".into() },
+        State { val_a: 20.0, val_b: 50.0, sel_open: false, sel_val: Some("opt1".into()), sw: false, chk: false, radio: "a".into(), store: WidgetStore::new() },
         view,
         (720.0, 520.0),
         Env::new(true, 1.0),
@@ -392,22 +413,33 @@ fn wave4_slider_1to1_drag_arbitrary_widths_and_choice_controls() {
 /// Wave 5: `Badge` `.w_fit()` hugging inside stretching container + `Calendar` equal 7-column layout.
 #[test]
 fn wave5_badge_w_fit_hugging_and_calendar_equal_7_columns() {
-    fn view(_: &(), cx: &mut Cx<()>) -> El {
+    struct W5State {
+        store: WidgetStore,
+    }
+    fn view(s: &W5State, cx: &mut Cx<W5State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
-        col()
+        let out = col()
             .w_full()
             .h_full()
             .padding(20.0)
             .gap(16.0)
-            .child(Badge::count(25, el().w(42.0).h(42.0).radius(6.0).fill(theme.color_fill_secondary)).key("w5-badge-cnt").build(&theme))
-            .child(Badge::dot(el().w(36.0).h(36.0).radius(6.0).fill(theme.color_fill_secondary)).key("w5-badge-dot").build(&theme))
-            .child(Calendar::new("w5-cal-full", CalendarDate::new(2026, 12, 12)).fullscreen(true).build(&theme))
-            .child(el().w(350.0).child(Calendar::new("w5-cal-card", CalendarDate::new(2026, 12, 12)).fullscreen(false).build(&theme)))
+            .child(Badge::count(25, el().w(42.0).h(42.0).radius(6.0).fill(theme.color_fill_secondary)).key("w5-badge-cnt").build(&ui_cx))
+            .child(Badge::dot(el().w(36.0).h(36.0).radius(6.0).fill(theme.color_fill_secondary)).key("w5-badge-dot").build(&ui_cx))
+            .child(Calendar::new("w5-cal-full", CalendarDate::new(2026, 12, 12)).fullscreen(true).build(&ui_cx))
+            .child(el().w(350.0).child(Calendar::new("w5-cal-card", CalendarDate::new(2026, 12, 12)).fullscreen(false).build(&ui_cx)));
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new((), view, (880.0, 960.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(W5State { store: WidgetStore::new() }, view, (880.0, 960.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     let bc = rect_of(&rt, "w5-badge-cnt");
@@ -432,12 +464,18 @@ fn wave6_popover_tooltip_zero_drift_non_overflow_and_display_focus() {
         pop_open: bool,
         seg: String,
         tree_sel: Option<String>,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -448,7 +486,7 @@ fn wave6_popover_tooltip_zero_drift_non_overflow_and_display_focus() {
             .child(
                 Popover::new(
                     "w6-pop",
-                    Button::new("Hover/Click Me").key("w6-pop-btn").on_press(|st: &mut State| st.pop_open = !st.pop_open).build(&theme),
+                    Button::new("Hover/Click Me").key("w6-pop-btn").on_press(|st: &mut State| st.pop_open = !st.pop_open).build(&ui_cx),
                     col()
                         .w_full()
                         .gap(6.0)
@@ -464,18 +502,18 @@ fn wave6_popover_tooltip_zero_drift_non_overflow_and_display_focus() {
                 .title("Multi-Line Popover Title")
                 .open(s.pop_open)
                 .on_close(|st: &mut State, _| st.pop_open = false)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
             )
             .child(
-                Tooltip::new("w6-tip", "Anchored tooltip text", Button::new("Tip Target").key("w6-tip-btn").build(&theme))
+                Tooltip::new("w6-tip", "Anchored tooltip text", Button::new("Tip Target").key("w6-tip-btn").build(&ui_cx))
                     .open(true)
                     .placement(Placement::Bottom)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Segmented::new("w6-seg", vec![SegmentedOption::new("day", "Daily"), SegmentedOption::new("wk", "Weekly")], s.seg.clone())
                     .on_change(|st: &mut State, v, _| st.seg = v.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child({
                 let mut t = Tree::new("w6-tree", vec![TreeNode::new("n1", "Root Node")])
@@ -483,14 +521,14 @@ fn wave6_popover_tooltip_zero_drift_non_overflow_and_display_focus() {
                 if let Some(sel) = &s.tree_sel {
                     t = t.selected(sel.clone());
                 }
-                t.build(&theme)
+                t.build(&ui_cx)
             });
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { pop_open: true, seg: "day".into(), tree_sel: None },
+        State { pop_open: true, seg: "day".into(), tree_sel: None, store: WidgetStore::new() },
         view,
         (960.0, 640.0),
         Env::new(true, 1.0),
@@ -525,62 +563,70 @@ fn wave7_modal_drawer_popconfirm_escape_and_focus_return() {
         drawer_open: bool,
         drawer_side: DrawerPlacement,
         popconfirm_open: bool,
+        store: WidgetStore,
     }
 
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
             .h_full()
             .padding(32.0)
             .gap(16.0)
-            .child(Button::new("Open Modal").key("w7-modal-trig").primary().on_press(|st: &mut State| st.modal_open = true).build(&theme))
-            .child(Button::new("Open Drawer").key("w7-drawer-trig").on_press(|st: &mut State| st.drawer_open = true).build(&theme))
+            .child(Button::new("Open Modal").key("w7-modal-trig").primary().on_press(|st: &mut State| st.modal_open = true).build(&ui_cx))
+            .child(Button::new("Open Drawer").key("w7-drawer-trig").on_press(|st: &mut State| st.drawer_open = true).build(&ui_cx))
             .child(
                 Popconfirm::new(
                     "w7-pc",
                     s.popconfirm_open,
                     "Confirm action?",
-                    Button::new("Trigger PC").key("w7-pc-trig").on_press(|st: &mut State| st.popconfirm_open = true).build(&theme),
+                    Button::new("Trigger PC").key("w7-pc-trig").on_press(|st: &mut State| st.popconfirm_open = true).build(&ui_cx),
                 )
                 .on_cancel(|st: &mut State, _| st.popconfirm_open = false)
                 .on_confirm(|st: &mut State, _| st.popconfirm_open = false)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
+            )
+            .child(
+                Modal::new("w7-modal", s.modal_open, "Wave 7 Modal", text("Modal body content"))
+                    .focus_return("w7-modal-trig")
+                    .on_cancel(|st: &mut State, _| st.modal_open = false)
+                    .on_ok(|st: &mut State, _| st.modal_open = false)
+                    .build(&ui_cx),
+            )
+            .child(
+                Drawer::new(
+                    "w7-drawer",
+                    s.drawer_open,
+                    "Wave 7 Drawer",
+                    Watermark::new(
+                        "CONFIDENTIAL",
+                        col()
+                            .key("w7-wm-body")
+                            .gap(8.0)
+                            .child(text("Drawer body content")),
+                    )
+                    .key("w7-wm")
+                    .build(&ui_cx),
+                )
+                .placement(s.drawer_side)
+                .focus_return("w7-drawer-trig")
+                .on_close(|st: &mut State, _| st.drawer_open = false)
+                .build(&ui_cx),
             );
 
-        Modal::new("w7-modal", s.modal_open, "Wave 7 Modal", text("Modal body content"))
-            .focus_return("w7-modal-trig")
-            .on_cancel(|st: &mut State, _| st.modal_open = false)
-            .on_ok(|st: &mut State, _| st.modal_open = false)
-            .build(&theme, &mut layer);
-
-        Drawer::new(
-            "w7-drawer",
-            s.drawer_open,
-            "Wave 7 Drawer",
-            Watermark::new(
-                "CONFIDENTIAL",
-                col()
-                    .key("w7-wm-body")
-                    .gap(8.0)
-                    .child(text("Drawer body content")),
-            )
-            .key("w7-wm")
-            .build(&theme),
-        )
-            .placement(s.drawer_side)
-            .focus_return("w7-drawer-trig")
-            .on_close(|st: &mut State, _| st.drawer_open = false)
-            .build(&theme, &mut layer);
-
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(
-        State { modal_open: false, drawer_open: false, drawer_side: DrawerPlacement::Right, popconfirm_open: false },
+        State { modal_open: false, drawer_open: false, drawer_side: DrawerPlacement::Right, popconfirm_open: false, store: WidgetStore::new() },
         view,
         (960.0, 640.0),
         Env::new(true, 1.0),

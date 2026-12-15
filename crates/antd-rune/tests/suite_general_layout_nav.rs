@@ -2,6 +2,8 @@
 
 //! Gate 2 (Part 1/3) — Headless Interaction Suite for General, Layout, and Navigation Components.
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{App, AppSpec, Cx, El, Env, col, el, row, text};
@@ -31,6 +33,7 @@ struct GenNavState {
     active_tab: String,
     tabs: Vec<String>,
     tab_seq: usize,
+    store: WidgetStore,
 }
 
 fn init_state() -> GenNavState {
@@ -59,12 +62,19 @@ fn init_state() -> GenNavState {
         active_tab: "t1".into(),
         tabs: vec!["t1".into(), "t2".into()],
         tab_seq: 2,
+        store: WidgetStore::new(),
     }
 }
 
-fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
+fn view_app(s: &GenNavState, cx: &mut Cx<GenNavState>) -> El {
     let theme = AntTheme::light();
-    let mut layer = OverlayLayer::new();
+    configure_cx(cx, &theme);
+    let ui_cx = UiCtx::new(
+        theme.clone(),
+        AntLocale::en_us(),
+        s.store.clone(),
+        Rc::new(antd_rune::HeadlessHost::new()),
+    );
 
     // 1. General: Button 2D matrix (Color x Variant), loading, disabled, shapes, ButtonGroup
     let colors = [
@@ -93,7 +103,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                     .variant(var_kind)
                     .size(ComponentSize::Small)
                     .on_press(|st: &mut GenNavState| st.matrix_hits += 1)
-                    .build(&theme),
+                    .build(&ui_cx),
             );
         }
     }
@@ -106,7 +116,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                 .primary()
                 .icon(&icons::SEARCH)
                 .on_press(|st: &mut GenNavState| st.btn_presses += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Button::new("Loading")
@@ -114,23 +124,23 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                 .primary()
                 .loading(true)
                 .on_press(|st: &mut GenNavState| st.loading_presses += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Button::new("Disabled")
                 .key("btn-disabled")
                 .disabled(true)
                 .on_press(|st: &mut GenNavState| st.disabled_presses += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Button::icon_only(&icons::ANT_LOGO)
                 .key("btn-circle")
                 .shape(ButtonShape::Circle)
                 .ghost(true)
-                .build(&theme),
+                .build(&ui_cx),
         )
-        .build(&theme);
+        .build(&ui_cx);
 
     // FloatButton, FloatButtonGroup, Icons, Typography
     let fb_row = row()
@@ -140,7 +150,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                 .key("fb-top")
                 .badge(3)
                 .on_press(|st: &mut GenNavState| st.float_hits += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             FloatButtonGroup::new("fb-grp")
@@ -152,9 +162,9 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                         .key("fb-item-1")
                         .icon(&icons::CODE)
                         .on_press(|st: &mut GenNavState| st.float_hits += 10)
-                        .build(&theme),
+                        .build(&ui_cx),
                 )
-                .build(&theme),
+                .build(&ui_cx),
         );
 
     let icon_strip = row().gap(4.0).children(
@@ -162,37 +172,37 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
             .iter()
             .take(16)
             .enumerate()
-            .map(|(i, (_, ic))| AntIcon::new(ic).size(14.0).build(&theme).key(format!("ic-{i}"))),
+            .map(|(i, (_, ic))| AntIcon::new(ic).size(14.0).build(&ui_cx).key(format!("ic-{i}"))),
     );
 
     let typo = col()
         .gap(4.0)
-        .child(Title::new("Ant Design v6", 1).key("ty-h1").build(&theme))
-        .child(Title::new("Section", 3).underline(true).build(&theme))
+        .child(Title::new("Ant Design v6", 1).key("ty-h1").build(&ui_cx))
+        .child(Title::new("Section", 3).underline(true).build(&ui_cx))
         .child(
             row()
                 .gap(8.0)
-                .child(Text::new("cargo test").key("ty-copy").code(true).copyable(|st: &mut GenNavState, _| st.copied_count += 1).build(&theme))
-                .child(Text::new("Ctrl+K").keyboard(true).build(&theme))
-                .child(Text::new("Highlight").mark(true).strong(true).build(&theme))
-                .child(Link::new("Docs").key("ty-link").on_press(|st: &mut GenNavState| st.link_hits += 1).build(&theme))
-                .child(Link::new("Dead").key("ty-link-dis").disabled(true).on_press(|st: &mut GenNavState| st.link_hits += 100).build(&theme)),
+                .child(Text::new("cargo test").key("ty-copy").code(true).copyable(|st: &mut GenNavState, _| st.copied_count += 1).build(&ui_cx))
+                .child(Text::new("Ctrl+K").keyboard(true).build(&ui_cx))
+                .child(Text::new("Highlight").mark(true).strong(true).build(&ui_cx))
+                .child(Link::new("Docs").key("ty-link").on_press(|st: &mut GenNavState| st.link_hits += 1).build(&ui_cx))
+                .child(Link::new("Dead").key("ty-link-dis").disabled(true).on_press(|st: &mut GenNavState| st.link_hits += 100).build(&ui_cx)),
         )
-        .child(Paragraph::new("Enterprise-class UI design language.").ellipsis_lines(2).build(&theme));
+        .child(Paragraph::new("Enterprise-class UI design language.").ellipsis_lines(2).build(&ui_cx));
 
     // 2. Layout: Divider, Flex, Grid (Row/Col), Space, SpaceCompact, Masonry, Splitter, Layout/Sider
     let layout_widgets = col()
         .w_full()
         .gap(6.0)
-        .child(Divider::new().key("div-h").text("Layout").dashed(true).build(&theme))
+        .child(Divider::new().key("div-h").text("Layout").dashed(true).build(&ui_cx))
         .child(
             Flex::new()
                 .key("flex-box")
                 .gap(FlexGap::Small)
                 .wrap(true)
-                .child(Space::new().split(true).child(text("A")).child(Divider::vertical().build(&theme)).child(text("B")).build(&theme))
-                .child(SpaceCompact::new().key("sp-compact").child(Button::new("L").build(&theme)).child(Button::new("R").build(&theme)).build(&theme))
-                .build(&theme),
+                .child(Space::new().split(true).child(text("A")).child(Divider::vertical().build(&ui_cx)).child(text("B")).build(&ui_cx))
+                .child(SpaceCompact::new().key("sp-compact").child(Button::new("L").build(&ui_cx)).child(Button::new("R").build(&ui_cx)).build(&ui_cx))
+                .build(&ui_cx),
         )
         .child(
             Row::new()
@@ -200,20 +210,21 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                 .gutter(8.0, 8.0)
                 .col(Col::new(12, el().h(16.0).fill(theme.primary.bg)).key("col-a"))
                 .col(Col::new(8, el().h(16.0).fill(theme.info.bg)).offset(4).key("col-b"))
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Masonry::new(3)
                 .key("masonry-3")
                 .items((0..4).map(|i| el().h(18.0 + i as f32 * 4.0).fill(theme.color_fill_tertiary)))
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             el().w(400.0).h(48.0).child(
                 Splitter::new("split-main", text("Left"), text("Right"))
                     .bounds(0.2, 0.8)
+                    .ratio(s.split_ratio)
                     .bind(|st: &mut GenNavState| &mut st.split_ratio)
-                    .build(s.split_ratio, &theme),
+                    .build(&ui_cx),
             ),
         );
 
@@ -228,17 +239,17 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
     )
     .direction(AnchorDirection::Horizontal)
     .on_click(|st: &mut GenNavState, k, _| st.anchor_active = k.to_owned())
-    .build(&theme);
+    .build(&ui_cx);
 
     let crumb = Breadcrumb::new()
         .key("nav-crumb")
         .item(BreadcrumbItem::new("Home").icon(&icons::HOME).on_press(|st: &mut GenNavState| st.crumb_hits += 1))
         .item(BreadcrumbItem::new("Components"))
-        .build(&theme);
+        .build(&ui_cx);
 
     let dd = Dropdown::new(
         "nav-dd",
-        Button::new("Menu").key("nav-dd-btn").on_press(|st: &mut GenNavState| st.dd_open = !st.dd_open).build(&theme),
+        Button::new("Menu").key("nav-dd-btn").on_press(|st: &mut GenNavState| st.dd_open = !st.dd_open).build(&ui_cx),
         vec![
             DropdownItem::new("profile", "Profile").icon(&icons::USER),
             DropdownItem::new("logout", "Logout").danger(true).divider_before(),
@@ -247,7 +258,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
     .open(s.dd_open)
     .on_close(|st: &mut GenNavState, _| st.dd_open = false)
     .on_select(|st: &mut GenNavState, k, _| st.dd_selected = Some(k.to_owned()))
-    .build(&theme, &mut layer);
+    .build(&ui_cx);
 
     let ddb = DropdownButton::new(
         "nav-ddb",
@@ -260,13 +271,13 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
     .on_toggle(|st: &mut GenNavState| st.ddb_open = !st.ddb_open)
     .on_close(|st: &mut GenNavState, _| st.ddb_open = false)
     .on_select(|st: &mut GenNavState, k, _| st.ddb_selected = Some(k.to_owned()))
-    .build(&theme, &mut layer);
+    .build(&ui_cx);
 
     let pager = Pagination::new("nav-pager", s.page, 120)
         .page_size(10)
         .show_total("Total 120 items")
         .on_change(|st: &mut GenNavState, p, _| st.page = p)
-        .build(&theme);
+        .build(&ui_cx);
 
     let steps = Steps::new(
         "nav-steps",
@@ -275,7 +286,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
     )
     .steps_style(StepsStyle::Navigation)
     .on_change(|st: &mut GenNavState, idx, _| st.step = idx)
-    .build(&theme);
+    .build(&ui_cx);
 
     let tab_panes: Vec<TabPane> = s
         .tabs
@@ -297,7 +308,7 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                 st.active_tab = st.tabs.first().cloned().unwrap_or_default();
             }
         })
-        .build(&theme);
+        .build(&ui_cx);
 
     let sider = Sider::new("app-sider")
         .sider_theme(SiderTheme::Light)
@@ -328,9 +339,9 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
                     st.menu_open.push(k.to_owned());
                 }
             })
-            .build(&theme),
+            .build(&ui_cx),
         )
-        .build(&theme);
+        .build(&ui_cx);
 
     let scroll_col = col()
         .key("app-scroll")
@@ -356,16 +367,16 @@ fn view_app(s: &GenNavState, _cx: &mut Cx<GenNavState>) -> El {
         .key("app-content")
         .padding(0.0)
         .child(scroll_col)
-        .build(&theme);
+        .build(&ui_cx);
 
     let shell = Layout::new()
         .key("app-layout")
-        .child(Header::new().key("app-hdr").height(48.0).child(text("Header")).build(&theme))
-        .child(Layout::new().has_sider(true).child(sider).child(main_body).build(&theme))
-        .child(Footer::new().key("app-ftr").child(text("Footer")).build(&theme))
-        .build(&theme);
+        .child(Header::new().key("app-hdr").height(48.0).child(text("Header")).build(&ui_cx))
+        .child(Layout::new().has_sider(true).child(sider).child(main_body).build(&ui_cx))
+        .child(Footer::new().key("app-ftr").child(text("Footer")).build(&ui_cx))
+        .build(&ui_cx);
 
-    AntApp::new(shell, layer).build(&theme)
+    AntApp::new(shell).build(&ui_cx)
 }
 
 #[test]

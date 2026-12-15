@@ -236,6 +236,8 @@ fn gate1_official_antd_v6_light_dark_compact_and_override_tokens() {
 fn view_pixel_calibration(_: &(), _: &mut Cx<()>) -> El {
     let light = AntTheme::light();
     let dark = AntTheme::dark();
+    let light_cx = UiCtx::standalone(&light);
+    let dark_cx = UiCtx::standalone(&dark);
 
     let primary_btn = el().w(100.0).h(100.0).fill(light.color_bg_container).center().child(
         Button::new("")
@@ -243,20 +245,20 @@ fn view_pixel_calibration(_: &(), _: &mut Cx<()>) -> El {
             .primary()
             .block(true)
             .size(ComponentSize::Large)
-            .build(&light)
+            .build(&light_cx)
             .w(80.0)
             .h(80.0),
     );
-    let light_layout = Layout::new().key("sw-light-layout").build(&light).w(100.0).h(100.0);
+    let light_layout = Layout::new().key("sw-light-layout").build(&light_cx).w(100.0).h(100.0);
     let light_card = el().w(100.0).h(100.0).fill(light.color_bg_container);
     let light_sel = el().w(100.0).h(100.0).fill(light.primary.bg);
 
     let dark_container = el().w(100.0).h(100.0).fill(dark.color_bg_container);
-    let dark_layout = Layout::new().key("sw-dark-layout").build(&dark).w(100.0).h(100.0);
+    let dark_layout = Layout::new().key("sw-dark-layout").build(&dark_cx).w(100.0).h(100.0);
     let dark_sider = Sider::new("sw-dark-sider")
         .width(100.0)
         .sider_theme(SiderTheme::Dark)
-        .build(&dark)
+        .build(&dark_cx)
         .h(100.0);
     let dark_elevated = el().w(100.0).h(100.0).fill(dark.color_bg_elevated);
 

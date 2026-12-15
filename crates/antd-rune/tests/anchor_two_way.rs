@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{AppSpec, Cx, El, Env, Runtime, ScrollSpec, col, el, row, text};
 
@@ -22,25 +24,32 @@ fn settle_frames<S: 'static>(rt: &mut Runtime<S>, n: usize) {
 
 #[test]
 fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
-    Anchor::clear_cache();
-
     #[derive(Default)]
-    struct UnctrlState;
+    struct UnctrlState {
+        store: WidgetStore,
+    }
 
-    fn view(_: &UnctrlState, cx: &mut Cx<UnctrlState>) -> El {
+    fn view(s: &UnctrlState, cx: &mut Cx<UnctrlState>) -> El {
         let theme = AntTheme::light();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let scroller = Anchor::bind_viewport(
+            &ui_cx,
             "u-anc-2way",
             col()
                 .key("u-scroll")
                 .w(320.0)
                 .h(240.0)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(Anchor::bind_target("u-anc-2way", "u-p1", el().key("u-p1").w_full().h(220.0).child(text("P1"))))
-                .child(Anchor::bind_target("u-anc-2way", "u-p2", el().key("u-p2").w_full().h(220.0).child(text("P2"))))
-                .child(Anchor::bind_target("u-anc-2way", "u-p3", el().key("u-p3").w_full().h(160.0).child(text("P3")))),
+                .child(Anchor::bind_target(&ui_cx, "u-anc-2way", "u-p1", el().key("u-p1").w_full().h(220.0).child(text("P1"))))
+                .child(Anchor::bind_target(&ui_cx, "u-anc-2way", "u-p2", el().key("u-p2").w_full().h(220.0).child(text("P2"))))
+                .child(Anchor::bind_target(&ui_cx, "u-anc-2way", "u-p3", el().key("u-p3").w_full().h(160.0).child(text("P3")))),
         );
 
         let anchor = el().w(140.0).child(
@@ -56,17 +65,24 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
             .affix(false)
             .show_ink_in_fixed(true)
             .target_offset(12.0)
-            .build(&theme),
+            .build(&ui_cx),
         );
 
+        let _ = ui_cx.finish_frame();
         row().w_full().h_full().px(20.0).py(20.0).gap(16.0).child(scroller).child(anchor)
     }
 
     let mut rt = rune::App::new(AppSpec::new("anc-u", (540.0, 320.0), UnctrlState::default, view))
         .headless_runtime((540.0, 320.0), Env::new(false, 1.0));
+    let check_cx = UiCtx::new(
+        AntTheme::light(),
+        AntLocale::en_us(),
+        rt.state.store.clone(),
+        Rc::new(HeadlessHost::new()),
+    );
     rt.frame(0.0);
     settle_frames(&mut rt, 4);
-    assert_eq!(Anchor::active_key("u-anc-2way").as_deref(), Some("p1"));
+    assert_eq!(Anchor::active_key(&check_cx, "u-anc-2way").as_deref(), Some("p1"));
 
     // 1. Click Part 2 -> smoothly glides (NOT instant cut!) AND slides ink bar, zero sticky focus
     let vp = rect_of(&rt, "u-scroll");
@@ -77,7 +93,7 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
     rt.click("u-anc-2way/p2");
     rt.frame(0.016);
     rt.frame(0.05);
-    assert_eq!(Anchor::active_key("u-anc-2way").as_deref(), Some("p2"));
+    assert_eq!(Anchor::active_key(&check_cx, "u-anc-2way").as_deref(), Some("p2"));
     assert!(!rt.has_focus(), "Anchor link click must not leave sticky focus");
 
     // Mid-flight assertion: scroll must be smoothly transitioning (neither unmoved nor snapped!)
@@ -106,7 +122,7 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
     // 2. Click short bottom section Part 3 -> smooth glide clamps at max, click-lock holds p3
     rt.click("u-anc-2way/p3");
     settle_frames(&mut rt, 24);
-    assert_eq!(Anchor::active_key("u-anc-2way").as_deref(), Some("p3"));
+    assert_eq!(Anchor::active_key(&check_cx, "u-anc-2way").as_deref(), Some("p3"));
 
     // 3. Wheel scroll UP inside viewport -> releases click-lock and syncs back to p2, then p1
     let cx_vp = vp[0] + vp[2] * 0.5;
@@ -114,7 +130,7 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
     rt.wheel(cx_vp, cy_vp, 120.0);
     settle_frames(&mut rt, 10);
     assert_eq!(
-        Anchor::active_key("u-anc-2way").as_deref(),
+        Anchor::active_key(&check_cx, "u-anc-2way").as_deref(),
         Some("p2"),
         "scrolling up from bottom must sync active anchor to p2"
     );
@@ -122,7 +138,7 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
     rt.wheel(cx_vp, cy_vp, 320.0);
     settle_frames(&mut rt, 10);
     assert_eq!(
-        Anchor::active_key("u-anc-2way").as_deref(),
+        Anchor::active_key(&check_cx, "u-anc-2way").as_deref(),
         Some("p1"),
         "scrolling back to top must sync active anchor to p1"
     );
@@ -131,7 +147,7 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
     rt.wheel(cx_vp, cy_vp, -480.0);
     settle_frames(&mut rt, 10);
     assert_eq!(
-        Anchor::active_key("u-anc-2way").as_deref(),
+        Anchor::active_key(&check_cx, "u-anc-2way").as_deref(),
         Some("p3"),
         "scrolling to bottom must highlight final anchor p3"
     );
@@ -139,15 +155,15 @@ fn anchor_uncontrolled_click_scrolls_and_wheel_syncs_active() {
 
 #[test]
 fn anchor_controlled_on_change_and_programmatic_scroll_sync() {
-    Anchor::clear_cache();
-
     struct CtrlState {
+        store: WidgetStore,
         active: String,
         changes: Vec<String>,
     }
 
     fn init() -> CtrlState {
         CtrlState {
+            store: WidgetStore::new(),
             active: "s1".into(),
             changes: Vec::new(),
         }
@@ -156,6 +172,12 @@ fn anchor_controlled_on_change_and_programmatic_scroll_sync() {
     fn view(s: &CtrlState, cx: &mut Cx<CtrlState>) -> El {
         let theme = AntTheme::light();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let on_spy = |st: &mut CtrlState, k: &str, _: &mut rune::Tx| {
             st.active = k.to_owned();
@@ -163,21 +185,22 @@ fn anchor_controlled_on_change_and_programmatic_scroll_sync() {
         };
 
         let scroller = Anchor::bind_viewport(
+            &ui_cx,
             "ctrl-anc",
             col()
                 .key("ctrl-scroll")
                 .w(320.0)
                 .h(220.0)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(Anchor::bind_target_tx("ctrl-anc", "cs-1", el().key("cs-1").w_full().h(200.0).child(text("S1")), on_spy))
-                .child(Anchor::bind_target_tx("ctrl-anc", "cs-2", el().key("cs-2").w_full().h(200.0).child(text("S2")), on_spy))
-                .child(Anchor::bind_target_tx("ctrl-anc", "cs-3", el().key("cs-3").w_full().h(180.0).child(text("S3")), on_spy)),
+                .child(Anchor::bind_target_tx(&ui_cx, "ctrl-anc", "cs-1", el().key("cs-1").w_full().h(200.0).child(text("S1")), on_spy))
+                .child(Anchor::bind_target_tx(&ui_cx, "ctrl-anc", "cs-2", el().key("cs-2").w_full().h(200.0).child(text("S2")), on_spy))
+                .child(Anchor::bind_target_tx(&ui_cx, "ctrl-anc", "cs-3", el().key("cs-3").w_full().h(180.0).child(text("S3")), on_spy)),
         );
 
         let top_btn = Button::new("Top")
             .key("btn-back-top")
             .on_press_tx(|_: &mut CtrlState, tx| tx.scroll_to_y("ctrl-scroll", 0.0))
-            .build(&theme);
+            .build(&ui_cx);
 
         let anchor = col()
             .w(140.0)
@@ -196,10 +219,11 @@ fn anchor_controlled_on_change_and_programmatic_scroll_sync() {
                 .show_ink_in_fixed(true)
                 .on_click(|st: &mut CtrlState, k, _| st.active = k.to_owned())
                 .on_change(|st: &mut CtrlState, k, _| st.changes.push(k.to_owned()))
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(top_btn);
 
+        let _ = ui_cx.finish_frame();
         row().w_full().h_full().px(16.0).py(16.0).gap(16.0).child(scroller).child(anchor)
     }
 
@@ -247,25 +271,32 @@ fn anchor_controlled_on_change_and_programmatic_scroll_sync() {
 
 #[test]
 fn anchor_nested_scroll_is_immune_to_outer_scroll() {
-    Anchor::clear_cache();
-
     #[derive(Default)]
-    struct NestState;
+    struct NestState {
+        store: WidgetStore,
+    }
 
-    fn view(_: &NestState, cx: &mut Cx<NestState>) -> El {
+    fn view(s: &NestState, cx: &mut Cx<NestState>) -> El {
         let theme = AntTheme::light();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
 
         let inner_scroll = Anchor::bind_viewport(
+            &ui_cx,
             "inner-anc",
             col()
                 .key("inner-scroll")
                 .w(260.0)
                 .h(180.0)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(Anchor::bind_target("inner-anc", "in-1", el().key("in-1").w_full().h(160.0).child(text("I1"))))
-                .child(Anchor::bind_target("inner-anc", "in-2", el().key("in-2").w_full().h(160.0).child(text("I2"))))
-                .child(Anchor::bind_target("inner-anc", "in-3", el().key("in-3").w_full().h(160.0).child(text("I3")))),
+                .child(Anchor::bind_target(&ui_cx, "inner-anc", "in-1", el().key("in-1").w_full().h(160.0).child(text("I1"))))
+                .child(Anchor::bind_target(&ui_cx, "inner-anc", "in-2", el().key("in-2").w_full().h(160.0).child(text("I2"))))
+                .child(Anchor::bind_target(&ui_cx, "inner-anc", "in-3", el().key("in-3").w_full().h(160.0).child(text("I3")))),
         );
 
         let inner_card = row()
@@ -285,10 +316,11 @@ fn anchor_nested_scroll_is_immune_to_outer_scroll() {
                     )
                     .affix(false)
                     .show_ink_in_fixed(true)
-                    .build(&theme),
+                    .build(&ui_cx),
                 ),
             );
 
+        let _ = ui_cx.finish_frame();
         col()
             .key("outer-scroll")
             .w(500.0)
@@ -301,16 +333,22 @@ fn anchor_nested_scroll_is_immune_to_outer_scroll() {
 
     let mut rt = rune::App::new(AppSpec::new("anc-nest", (520.0, 320.0), NestState::default, view))
         .headless_runtime((520.0, 320.0), Env::new(false, 1.0));
+    let check_cx = UiCtx::new(
+        AntTheme::light(),
+        AntLocale::en_us(),
+        rt.state.store.clone(),
+        Rc::new(HeadlessHost::new()),
+    );
     rt.frame(0.0);
     settle_frames(&mut rt, 4);
-    assert_eq!(Anchor::active_key("inner-anc").as_deref(), Some("i1"));
+    assert_eq!(Anchor::active_key(&check_cx, "inner-anc").as_deref(), Some("i1"));
 
     let outer_top_y0 = rect_of(&rt, "outer-top")[1];
 
     // Clicking inner-anc/i2 smoothly glides ONLY inner-scroll, leaving outer-scroll untouched
     rt.click("inner-anc/i2");
     settle_frames(&mut rt, 24);
-    assert_eq!(Anchor::active_key("inner-anc").as_deref(), Some("i2"));
+    assert_eq!(Anchor::active_key(&check_cx, "inner-anc").as_deref(), Some("i2"));
     let outer_top_y1 = rect_of(&rt, "outer-top")[1];
     assert!(
         (outer_top_y1 - outer_top_y0).abs() <= 1.0,
@@ -323,7 +361,7 @@ fn anchor_nested_scroll_is_immune_to_outer_scroll() {
     let outer_top_y2 = rect_of(&rt, "outer-top")[1];
     assert!(outer_top_y2 < outer_top_y0 - 20.0, "outer container should have scrolled");
     assert_eq!(
-        Anchor::active_key("inner-anc").as_deref(),
+        Anchor::active_key(&check_cx, "inner-anc").as_deref(),
         Some("i2"),
         "outer scroll must not corrupt inner anchor active state"
     );
@@ -332,7 +370,7 @@ fn anchor_nested_scroll_is_immune_to_outer_scroll() {
     rt.wheel(450.0, 260.0, -400.0);
     settle_frames(&mut rt, 10);
     assert_eq!(
-        Anchor::active_key("inner-anc").as_deref(),
+        Anchor::active_key(&check_cx, "inner-anc").as_deref(),
         Some("i2"),
         "offscreen-culled inner scroll container must keep its active state"
     );

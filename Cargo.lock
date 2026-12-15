@@ -127,6 +127,7 @@ dependencies = [
 name = "antd-rune"
 version = "0.1.0"
 dependencies = [
+ "antd-rune",
  "rune",
  "rune-headless",
  "serde",

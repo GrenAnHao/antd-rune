@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use antd_rune::{
     compute_node_check_state, encode_qr_matrix, hex, relative_luminance,
@@ -66,6 +68,7 @@ struct ShowcaseTestState {
     selected: Option<String>,
     modal_open: bool,
     name_err: Option<String>,
+    store: WidgetStore,
 }
 
 fn init_test_state() -> ShowcaseTestState {
@@ -76,18 +79,25 @@ fn init_test_state() -> ShowcaseTestState {
         selected: None,
         modal_open: false,
         name_err: Some("Required field".into()),
+        store: WidgetStore::new(),
     }
 }
 
-fn view_test_app(s: &ShowcaseTestState, _cx: &mut Cx<ShowcaseTestState>) -> El {
+fn view_test_app(s: &ShowcaseTestState, cx: &mut Cx<ShowcaseTestState>) -> El {
     let theme = AntTheme::light();
-    let mut layer = OverlayLayer::new();
+    configure_cx(cx, &theme);
+    let ui_cx = UiCtx::new(
+        theme,
+        AntLocale::en_us(),
+        s.store.clone(),
+        Rc::new(antd_rune::HeadlessHost::new()),
+    );
 
     let btn = Button::new("Increment")
         .key("inc-btn")
         .primary()
         .on_press(|st: &mut ShowcaseTestState| st.clicks += 1)
-        .build(&theme);
+        .build(&ui_cx);
 
     let tabs = Tabs::new(
         "main-tabs",
@@ -98,7 +108,7 @@ fn view_test_app(s: &ShowcaseTestState, _cx: &mut Cx<ShowcaseTestState>) -> El {
         ],
     )
     .on_change(|st: &mut ShowcaseTestState, k, _| st.active_tab = k.to_owned())
-    .build(&theme);
+    .build(&ui_cx);
 
     let sel = Select::new(
         "region-sel",
@@ -112,24 +122,24 @@ fn view_test_app(s: &ShowcaseTestState, _cx: &mut Cx<ShowcaseTestState>) -> El {
     .on_toggle(|st: &mut ShowcaseTestState| st.select_open = !st.select_open)
     .on_close(|st: &mut ShowcaseTestState, _| st.select_open = false)
     .on_choose(|st: &mut ShowcaseTestState, v, _| st.selected = Some(v.to_owned()))
-    .build(&theme, &mut layer);
+    .build(&ui_cx);
 
     let form_item = FormItem::new("username", text("Field"))
         .label("Username")
         .required(true)
         .error(s.name_err.as_deref())
-        .build(&theme);
+        .build(&ui_cx);
 
     let open_modal_btn = Button::new("Open Modal")
         .key("open-modal-btn")
         .on_press(|st: &mut ShowcaseTestState| st.modal_open = true)
-        .build(&theme);
+        .build(&ui_cx);
 
-    Modal::new("test-modal", s.modal_open, "Confirm Action", text("Proceed?"))
+    let modal = Modal::new("test-modal", s.modal_open, "Confirm Action", text("Proceed?"))
         .focus_return("open-modal-btn")
         .on_cancel(|st: &mut ShowcaseTestState, _| st.modal_open = false)
         .on_ok(|st: &mut ShowcaseTestState, _| st.modal_open = false)
-        .build(&theme, &mut layer);
+        .build(&ui_cx);
 
     let page = col()
         .w_full()
@@ -139,9 +149,10 @@ fn view_test_app(s: &ShowcaseTestState, _cx: &mut Cx<ShowcaseTestState>) -> El {
         .child(tabs)
         .child(sel)
         .child(form_item)
-        .child(open_modal_btn);
+        .child(open_modal_btn)
+        .child(modal);
 
-    AntApp::new(page, layer).build(&theme)
+    AntApp::new(page).build(&ui_cx)
 }
 
 #[test]

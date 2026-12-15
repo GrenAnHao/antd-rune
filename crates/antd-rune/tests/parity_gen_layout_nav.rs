@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, el, row, text};
@@ -33,15 +35,22 @@ fn parity_general_button_float_icon_typography() {
         blocked_clicks: usize,
         fb_clicks: usize,
         link_clicks: usize,
+        store: WidgetStore,
     }
 
-    fn view(_s: &GenState, cx: &mut Cx<GenState>) -> El {
+    fn view(s: &GenState, cx: &mut Cx<GenState>) -> El {
         let theme = AntTheme::light();
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let long_text = "Ant Design v6 enterprise typography paragraph that wraps cleanly across multiple lines when constrained inside a narrow width box so expanding reveals additional height.";
 
-        col()
+        let out = col()
             .w_full()
             .h_full()
             .padding(16.0)
@@ -55,14 +64,14 @@ fn parity_general_button_float_icon_typography() {
                             .primary()
                             .auto_insert_space(true)
                             .on_press(|st: &mut GenState| st.ok_clicks += 1)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         Button::new("确定")
                             .key("btn-cjk-tight")
                             .primary()
                             .auto_insert_space(false)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         Button::new("Sync")
@@ -71,7 +80,7 @@ fn parity_general_button_float_icon_typography() {
                             .loading(true)
                             .loading_icon(&icons::SYNC)
                             .on_press(|st: &mut GenState| st.blocked_clicks += 1)
-                            .build(&theme),
+                            .build(&ui_cx),
                     ),
             )
             .child(
@@ -84,28 +93,28 @@ fn parity_general_button_float_icon_typography() {
                             .badge(123)
                             .badge_overflow(99)
                             .on_press(|st: &mut GenState| st.fb_clicks += 1)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         FloatButton::new()
                             .key("fb-dot")
                             .badge_dot(true)
                             .badge_color(theme.primary.base)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         FloatButton::new()
                             .key("fb-dis")
                             .disabled(true)
                             .on_press(|st: &mut GenState| st.blocked_clicks += 1)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         FloatButton::back_top()
                             .key("fb-prog")
                             .progress(0.72)
                             .on_press(|st: &mut GenState| st.fb_clicks += 10)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         FloatButtonGroup::new("fb-uncontrolled-right")
@@ -116,45 +125,47 @@ fn parity_general_button_float_icon_typography() {
                                     .key("fb-ur-item")
                                     .icon(&icons::COMMENT)
                                     .on_press(|st: &mut GenState| st.fb_clicks += 100)
-                                    .build(&theme),
+                                    .build(&ui_cx),
                             )
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         FloatButtonGroup::new("fb-static")
                             .static_group(true)
                             .shape(FloatButtonShape::Square)
-                            .item(FloatButton::new().key("fb-st-1").content("DOC").build(&theme))
-                            .build(&theme),
+                            .item(FloatButton::new().key("fb-st-1").content("DOC").build(&ui_cx))
+                            .build(&ui_cx),
                     ),
             )
             .child(
                 row()
                     .gap(8.0)
-                    .child(AntIcon::new(&icons::SMILE).size(20.0).rotate(180.0).build(&theme).key("ic-rot"))
-                    .child(AntIcon::new(&icons::SYNC).size(20.0).spin(true).build(&theme).key("ic-spin")),
+                    .child(AntIcon::new(&icons::SMILE).size(20.0).rotate(180.0).build(&ui_cx).key("ic-rot"))
+                    .child(AntIcon::new(&icons::SYNC).size(20.0).spin(true).build(&ui_cx).key("ic-spin")),
             )
             .child(
                 col()
                     .w(260.0)
                     .gap(8.0)
-                    .child(Title::new("Heading", 2).mark(true).key("ty-title").build(&theme))
-                    .child(Text::new("Shimmering").shimmer(true).copyable_default().key("ty-shimmer").build(&theme))
+                    .child(Title::new("Heading", 2).mark(true).key("ty-title").build(&ui_cx))
+                    .child(Text::new("Shimmering").shimmer(true).copyable_default().key("ty-shimmer").build(&ui_cx))
                     .child(
                         Paragraph::new(long_text)
                             .key("ty-para-exp")
                             .ellipsis_lines(1)
                             .expandable(true)
                             .suffix("— Ant UED")
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
                     .child(
                         row()
                             .gap(10.0)
-                            .child(Link::new("Danger").key("ty-lnk-dng").danger(true).on_press(|st: &mut GenState| st.link_clicks += 1).build(&theme))
-                            .child(Link::new("Disabled").key("ty-lnk-dis").disabled(true).on_press(|st: &mut GenState| st.blocked_clicks += 1).build(&theme)),
+                            .child(Link::new("Danger").key("ty-lnk-dng").danger(true).on_press(|st: &mut GenState| st.link_clicks += 1).build(&ui_cx))
+                            .child(Link::new("Disabled").key("ty-lnk-dis").disabled(true).on_press(|st: &mut GenState| st.blocked_clicks += 1).build(&ui_cx)),
                     ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
     let mut rt = Runtime::new(GenState::default(), view, (960.0, 720.0), Env::new(true, 1.0));
@@ -209,13 +220,21 @@ fn parity_general_button_float_icon_typography() {
 #[test]
 fn parity_layout_divider_flex_grid_layout_masonry_space_splitter() {
     #[derive(Default)]
-    struct LayState;
+    struct LayState {
+        store: WidgetStore,
+    }
 
-    fn view(_s: &LayState, cx: &mut Cx<LayState>) -> El {
+    fn view(s: &LayState, cx: &mut Cx<LayState>) -> El {
         let theme = AntTheme::light().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
+        let ui_cx = UiCtx::new(
+            theme.clone(),
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
-        col()
+        let out = col()
             .w_full()
             .h_full()
             .padding(16.0)
@@ -223,8 +242,8 @@ fn parity_layout_divider_flex_grid_layout_masonry_space_splitter() {
             .child(
                 col()
                     .w_full()
-                    .child(Divider::new().key("div-dot").variant(DividerVariant::Dotted).size(ComponentSize::Small).text("Dot").build(&theme))
-                    .child(Divider::new().key("div-m0").orientation(DividerOrientation::Left).orientation_margin(0.0).size(ComponentSize::Large).text("FlushLeft").build(&theme)),
+                    .child(Divider::new().key("div-dot").variant(DividerVariant::Dotted).size(ComponentSize::Small).text("Dot").build(&ui_cx))
+                    .child(Divider::new().key("div-m0").orientation(DividerOrientation::Left).orientation_margin(0.0).size(ComponentSize::Large).text("FlushLeft").build(&ui_cx)),
             )
             .child(
                 Flex::new()
@@ -233,21 +252,21 @@ fn parity_layout_divider_flex_grid_layout_masonry_space_splitter() {
                     .justify(FlexJustify::SpaceBetween)
                     .child(el().key("flx-l").w(40.0).h(20.0).fill(theme.primary.base))
                     .child(el().key("flx-r").w(40.0).h(20.0).fill(theme.primary.hover))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Row::new()
                     .key("grid-sort")
                     .col(Col::new(18, el().h(20.0).fill(theme.primary.base)).push(6).key("col-push"))
                     .col(Col::new(6, el().h(20.0).fill(theme.primary.hover)).pull(18).key("col-pull"))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Row::new()
                     .key("grid-ord")
                     .col(Col::new(12, el().h(20.0)).order(2).key("ord-second"))
                     .col(Col::new(12, el().h(20.0)).order(1).key("ord-first"))
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 Masonry::new(3)
@@ -257,23 +276,23 @@ fn parity_layout_divider_flex_grid_layout_masonry_space_splitter() {
                     .item_with_height(el().key("m-1").w_full().h(40.0).fill(theme.success.bg), 40.0)
                     .item_with_height(el().key("m-2").w_full().h(40.0).fill(theme.warning.bg), 40.0)
                     .item_with_height(el().key("m-3").w_full().h(50.0).fill(theme.info.bg), 50.0)
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .child(
                 SpaceCompact::new()
                     .key("sp-cmp")
-                    .child(SpaceAddon::new("https://").key("sp-addon").build(&theme))
-                    .child(Button::new("Go").key("sp-btn").primary().build(&theme))
-                    .build(&theme),
+                    .child(SpaceAddon::new("https://").key("sp-addon").build(&ui_cx))
+                    .child(Button::new("Go").key("sp-btn").primary().build(&ui_cx))
+                    .build(&ui_cx),
             )
             .child(
                 el().w(420.0).h(64.0).child(
                     Layout::new()
                         .has_sider(true)
-                        .child(Sider::new("u-sider").collapsible(true).build(&theme))
-                        .child(Sider::new("h-sider").width(80.0).collapsible(true).hide_trigger(true).build(&theme))
-                        .child(Content::new().padding(4.0).child(text("Body")).build(&theme))
-                        .build(&theme),
+                        .child(Sider::new("u-sider").collapsible(true).build(&ui_cx))
+                        .child(Sider::new("h-sider").width(80.0).collapsible(true).hide_trigger(true).build(&ui_cx))
+                        .child(Content::new().padding(4.0).child(text("Body")).build(&ui_cx))
+                        .build(&ui_cx),
                 ),
             )
             .child(
@@ -283,20 +302,24 @@ fn parity_layout_divider_flex_grid_layout_masonry_space_splitter() {
                         el().w(400.0).h(64.0).child(
                             Splitter::new("u-split", el().w_full().h_full(), el().w_full().h_full())
                                 .collapsible(true)
-                                .build(0.5, &theme),
+                                .ratio(0.5)
+                                .build(&ui_cx),
                         ),
                     )
                     .child(
                         el().w(260.0).h(64.0).child(
                             Splitter::new("lock-split", el().w_full().h_full(), el().w_full().h_full())
                                 .resizable(false)
-                                .build(0.5, &theme),
+                                .ratio(0.5)
+                                .build(&ui_cx),
                         ),
                     ),
-            )
+            );
+        let _ = ui_cx.finish_frame();
+        out
     }
 
-    let mut rt = Runtime::new(LayState, view, (1280.0, 960.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(LayState::default(), view, (1280.0, 960.0), Env::new(true, 1.0));
     rt.frame(0.0);
     assert!(rt.duplicate_keys().is_empty(), "dups: {:?}", rt.duplicate_keys());
 
@@ -396,12 +419,18 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
         ddb_action_hits: usize,
         ddb_choice: Option<String>,
         pg_last_size: usize,
+        store: WidgetStore,
     }
 
-    fn view(_s: &NavState, cx: &mut Cx<NavState>) -> El {
+    fn view(s: &NavState, cx: &mut Cx<NavState>) -> El {
         let theme = AntTheme::light();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(antd_rune::HeadlessHost::new()),
+        );
 
         let body = col()
             .w_full()
@@ -419,7 +448,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                 )
                 .affix(false)
                 .show_ink_in_fixed(true)
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Breadcrumb::new()
@@ -434,7 +463,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                             .on_menu_select(|st: &mut NavState, k, _| st.bc_menu_choice = Some(k.to_owned())),
                     )
                     .item(BreadcrumbItem::new("Button"))
-                    .build_with_overlay(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 row()
@@ -442,7 +471,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                     .child(
                         Dropdown::new(
                             "u-dd",
-                            Button::new("Uncontrolled DD").key("u-dd-btn").build(&theme),
+                            Button::new("Uncontrolled DD").key("u-dd-btn").build(&ui_cx),
                             vec![
                                 DropdownItem::new("prof", "Profile").extra("⌘P").selected(true),
                                 DropdownItem::new("set", "Settings").extra("⌘S"),
@@ -452,18 +481,18 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                         .trigger(DropdownTrigger::Click)
                         .popup_footer(el().key("u-dd-foot").child(text("Footer")))
                         .on_select(|st: &mut NavState, k, _| st.dd_choice = Some(k.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         Dropdown::new(
                             "stay-dd",
-                            Button::new("Stay Open").key("stay-dd-btn").build(&theme),
+                            Button::new("Stay Open").key("stay-dd-btn").build(&ui_cx),
                             vec![DropdownItem::new("k1", "Keep open")],
                         )
                         .auto_close(false)
                         .trigger(DropdownTrigger::Click)
                         .on_select(|st: &mut NavState, _, _| st.dd_stay_hits += 1)
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     )
                     .child(
                         DropdownButton::new(
@@ -475,7 +504,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                         .icon(&icons::USER)
                         .on_press(|st: &mut NavState| st.ddb_action_hits += 1)
                         .on_select(|st: &mut NavState, k, _| st.ddb_choice = Some(k.to_owned()))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                     ),
             )
             .child(
@@ -488,7 +517,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                 )
                 .accordion(true)
                 .open_keys(&["sub-a".into()])
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 col()
@@ -501,9 +530,9 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                             .page_size_options(vec![10, 20, 50])
                             .prev_next_text("Prev", "Next")
                             .on_page_size_change(|st: &mut NavState, _, ps, _| st.pg_last_size = ps)
-                            .build(&theme),
+                            .build(&ui_cx),
                     )
-                    .child(Pagination::new("hide-pg", 1, 5).page_size(10).hide_on_single_page(true).build(&theme)),
+                    .child(Pagination::new("hide-pg", 1, 5).page_size(10).hide_on_single_page(true).build(&ui_cx)),
             )
             .child(
                 Steps::new(
@@ -518,7 +547,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                 .steps_style(StepsStyle::Panel)
                 .percent(60.0)
                 .clickable(true)
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Tabs::new(
@@ -534,7 +563,7 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                 .indicator_align(TabIndicatorAlign::End)
                 .extra_left(el().key("tabs-ex-l").child(text("L")))
                 .extra(el().key("tabs-ex-r").child(text("R")))
-                .build(&theme),
+                .build(&ui_cx),
             )
             .child(
                 Tabs::new(
@@ -544,10 +573,10 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
                 )
                 .tabs_type(TabsType::EditableCard)
                 .hide_add(true)
-                .build(&theme),
+                .build(&ui_cx),
             );
 
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(NavState::default(), view, (1100.0, 960.0), Env::new(true, 1.0));
@@ -619,7 +648,11 @@ fn parity_navigation_anchor_breadcrumb_dropdown_menu_pagination_steps_tabs() {
     assert!(!has_key(&rt, "hide-pg/page-1"), "hide_on_single_page must omit page buttons");
     assert!(rect_of(&rt, "u-pg/prev")[0] > 400.0, "PaginationAlign::End must push buttons to right");
     click_key(&mut rt, "u-pg/size-changer");
-    assert_eq!(rt.state.pg_last_size, 20, "clicking size-changer must advance pageSize from 10 to 20");
+    rt.frame(0.4);
+    assert!(has_key(&rt, "u-pg/size-changer/popup"), "clicking size-changer must open popup");
+    click_key(&mut rt, "u-pg/size-changer/opt-1");
+    rt.frame(0.4);
+    assert_eq!(rt.state.pg_last_size, 20, "selecting size-changer option must advance pageSize from 10 to 20");
 
     // Uncontrolled Steps clickable + Tabs uncontrolled switch + hide_add
     click_key(&mut rt, "u-steps/step-2");

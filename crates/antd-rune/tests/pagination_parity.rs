@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Cx, El, Env, Key, KeyEvent, Runtime, col, el};
 
@@ -85,6 +87,7 @@ fn pagination_window_matches_rc_pagination_and_responsive_lg() {
 
     #[derive(Default)]
     struct State {
+        store: WidgetStore,
         page: usize,
         less_page: usize,
     }
@@ -92,7 +95,12 @@ fn pagination_window_matches_rc_pagination_and_responsive_lg() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = AntTheme::light().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let body = col()
             .w_full()
             .padding(24.0)
@@ -100,23 +108,27 @@ fn pagination_window_matches_rc_pagination_and_responsive_lg() {
             .child(
                 Pagination::new("pg", s.page, 500)
                     .on_change(|st: &mut State, p, _| st.page = p)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-zero", 1, 0)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-less", s.less_page, 200)
                     .show_less_items(true)
                     .on_change(|st: &mut State, p, _| st.less_page = p)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    clear_pagination_cache();
-    let mut rt = Runtime::new(State { page: 6, less_page: 6 }, view, (1280.0, 480.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(
+        State { store: WidgetStore::new(), page: 6, less_page: 6 },
+        view,
+        (1280.0, 480.0),
+        Env::new(false, 1.0),
+    );
     rt.frame(0.0);
 
     // total == 0 renders disabled page 1 with disabled prev and next
@@ -152,6 +164,7 @@ fn pagination_window_matches_rc_pagination_and_responsive_lg() {
 #[test]
 fn pagination_size_changer_dropdown_opens_selects_and_closes_on_escape() {
     struct State {
+        store: WidgetStore,
         page: usize,
         size: usize,
         last_size_cb: usize,
@@ -160,17 +173,22 @@ fn pagination_size_changer_dropdown_opens_selects_and_closes_on_escape() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = AntTheme::light().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let body = col()
             .w_full()
             .padding(24.0)
             .gap(16.0)
-            .child(Pagination::new("pg-auto-hi", 1, 60).build_with_layer(&theme, &mut layer))
-            .child(Pagination::new("pg-auto-eq", 1, 50).build_with_layer(&theme, &mut layer))
+            .child(Pagination::new("pg-auto-hi", 1, 60).build(&ui_cx))
+            .child(Pagination::new("pg-auto-eq", 1, 50).build(&ui_cx))
             .child(
                 Pagination::new("pg-auto-custom", 1, 30)
                     .total_boundary_show_size_changer(20)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg", s.page, 500)
@@ -183,14 +201,13 @@ fn pagination_size_changer_dropdown_opens_selects_and_closes_on_escape() {
                         st.size = ps;
                         st.last_size_cb = ps;
                     })
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    clear_pagination_cache();
     let mut rt = Runtime::new(
-        State { page: 3, size: 10, last_size_cb: 0 },
+        State { store: WidgetStore::new(), page: 3, size: 10, last_size_cb: 0 },
         view,
         (1080.0, 640.0),
         Env::new(false, 1.0),
@@ -250,6 +267,7 @@ fn pagination_size_changer_dropdown_opens_selects_and_closes_on_escape() {
 #[test]
 fn pagination_quick_jumper_and_simple_real_text_inputs_and_readonly() {
     struct State {
+        store: WidgetStore,
         page: usize,
         simple_page: usize,
     }
@@ -257,7 +275,12 @@ fn pagination_quick_jumper_and_simple_real_text_inputs_and_readonly() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let theme = AntTheme::light().with_viewport(cx.window_size().0);
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(
+            theme,
+            AntLocale::en_us(),
+            s.store.clone(),
+            Rc::new(HeadlessHost::new()),
+        );
         let body = col()
             .w_full()
             .padding(24.0)
@@ -266,37 +289,36 @@ fn pagination_quick_jumper_and_simple_real_text_inputs_and_readonly() {
                 Pagination::new("pg-jump", s.page, 500)
                     .show_quick_jumper(true)
                     .on_change(|st: &mut State, p, _| st.page = p)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-jump-1p", 1, 10)
                     .page_size(10)
                     .show_quick_jumper(true)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-simple", s.simple_page, 50)
                     .simple(true)
                     .on_change(|st: &mut State, p, _| st.simple_page = p)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-simple-ro", 2, 50)
                     .simple_read_only(true)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 Pagination::new("pg-dis", 2, 50)
                     .disabled(true)
-                    .build_with_layer(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(el().key("blur-target").w(80.0).h(24.0));
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    clear_pagination_cache();
     let mut rt = Runtime::new(
-        State { page: 2, simple_page: 2 },
+        State { store: WidgetStore::new(), page: 2, simple_page: 2 },
         view,
         (1080.0, 640.0),
         Env::new(false, 1.0),

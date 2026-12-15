@@ -2,8 +2,8 @@
 
 #![forbid(unsafe_code)]
 
-use antd_rune::data_entry::auto_complete::clear_autocomplete_cache;
-use antd_rune::data_entry::input::clear_input_cache;
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{Color, Cx, El, Env, Key, KeyEvent, Mods, Runtime, TextEdit, col, el, row};
 
@@ -54,15 +54,15 @@ fn type_str<S: 'static>(rt: &mut Runtime<S>, s: &str) {
 
 #[test]
 fn ac_no_scrim_single_click_clear_sibling_switch_and_outside_dismiss() {
-    clear_autocomplete_cache();
-
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let empty = TextEdit::default();
         let opts = vec!["ant-design".to_owned(), "antd-rune".to_owned()];
         let body = col()
@@ -77,20 +77,20 @@ fn ac_no_scrim_single_click_clear_sibling_switch_and_outside_dismiss() {
                         AutoComplete::new("ac-1", &empty, opts.clone())
                             .width(200.0)
                             .allow_clear(true)
-                            .build(&theme, &mut layer),
+                            .build(&ui_cx),
                     )
                     .child(
                         AutoComplete::new("ac-2", &empty, opts)
                             .width(200.0)
                             .allow_clear(true)
-                            .build(&theme, &mut layer),
+                            .build(&ui_cx),
                     ),
             )
             .child(el().key("blank-area").w(200.0).h(40.0).hit());
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S, view, (640.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (640.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Clicking ac-1 opens popup; no full-screen scrim steals Clear click.
@@ -132,10 +132,9 @@ fn ac_no_scrim_single_click_clear_sibling_switch_and_outside_dismiss() {
 
 #[test]
 fn ac_dynamic_options_controlled_and_uncontrolled() {
-    clear_autocomplete_cache();
-
     #[derive(Default)]
     struct S {
+        store: WidgetStore,
         ctrl_edit: TextEdit,
         changes: usize,
         searches: Vec<String>,
@@ -157,7 +156,7 @@ fn ac_dynamic_options_controlled_and_uncontrolled() {
     fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col()
             .w(400.0)
@@ -167,7 +166,7 @@ fn ac_dynamic_options_controlled_and_uncontrolled() {
                 AutoComplete::new("dyn-unc", &seed, Vec::new())
                     .width(200.0)
                     .options_fn(mock_opts)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("dyn-ctrl", &s.ctrl_edit, Vec::new())
@@ -178,9 +177,9 @@ fn ac_dynamic_options_controlled_and_uncontrolled() {
                     .on_change(|st: &mut S, _| st.changes += 1)
                     .on_search(|st: &mut S, v, _| st.searches.push(v.to_owned()))
                     .on_open_change(|st: &mut S, open, _| st.open_events.push(open))
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let mut rt = Runtime::new(S::default(), view, (640.0, 480.0), Env::new(true, 1.0));
@@ -219,15 +218,15 @@ fn ac_dynamic_options_controlled_and_uncontrolled() {
 
 #[test]
 fn ac_uncontrolled_full_keyboard_editing_and_navigation() {
-    clear_autocomplete_cache();
-
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col()
             .w(400.0)
@@ -244,18 +243,18 @@ fn ac_uncontrolled_full_keyboard_editing_and_navigation() {
                     ])
                     .filter_option(false)
                     .backfill(true)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("kbd-first", &seed, vec!["Alpha".into(), "Beta".into()])
                     .width(200.0)
                     .default_active_first_option(true)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S, view, (640.0, 480.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (640.0, 480.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // Cursor editing in uncontrolled AutoComplete: Left, middle insert, Delete, Home, End, Backspace, Ctrl+A.
@@ -318,15 +317,15 @@ fn ac_uncontrolled_full_keyboard_editing_and_navigation() {
 
 #[test]
 fn ac_custom_textarea_search_match_width_styles_and_focus_chrome() {
-    clear_autocomplete_cache();
-
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let filled_seed = TextEdit::new("abc");
         let body = col()
@@ -337,7 +336,7 @@ fn ac_custom_textarea_search_match_width_styles_and_focus_chrome() {
                 AutoComplete::new("ta", &seed, vec!["one".into(), "two".into()])
                     .width(200.0)
                     .textarea(50.0)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("certain", &seed, Vec::new())
@@ -349,7 +348,7 @@ fn ac_custom_textarea_search_match_width_styles_and_focus_chrome() {
                         AutoCompleteGroup::new("Libraries", vec![AutoCompleteOption::new("AntDesign").right_text("10000")])
                             .extra_link("more"),
                     ])
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("uncertain", &seed, vec!["a0".into(), "a1".into()])
@@ -362,25 +361,25 @@ fn ac_custom_textarea_search_match_width_styles_and_focus_chrome() {
                             .popup_border(1.0, hex(0x1890FF))
                             .popup_list_bg(rgba(240, 240, 240, 0.85)),
                     )
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("v-filled", &seed, Vec::new())
                     .width(200.0)
                     .variant(Variant::Filled)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("clr-sq", &filled_seed, Vec::new())
                     .width(200.0)
                     .allow_clear(true)
                     .clear_icon(&icons::CLOSE_SQUARE_FILLED)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S, view, (760.0, 620.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (760.0, 620.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. TextArea Enter when no item active inserts newline instead of swallowing Enter.
@@ -425,10 +424,10 @@ fn ac_custom_textarea_search_match_width_styles_and_focus_chrome() {
 
 #[test]
 fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
-    clear_autocomplete_cache();
-
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
     fn repeat_1_3(q: &str) -> Vec<AutoCompleteOption> {
         if q.is_empty() {
@@ -441,10 +440,10 @@ fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
         ]
     }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col()
             .w(680.0)
@@ -454,7 +453,7 @@ fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
                 AutoComplete::new("basic", &seed, Vec::new())
                     .width(200.0)
                     .options_fn(repeat_1_3)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new(
@@ -468,7 +467,7 @@ fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
                 )
                 .width(200.0)
                 .case_sensitive(false)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("certain", &seed, Vec::new())
@@ -490,13 +489,13 @@ fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
                         )
                         .extra_link("more"),
                     ])
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             );
-        AntApp::new(body, layer).build(&theme)
+        AntApp::new(body).build(&ui_cx)
     }
 
     let theme = ConfigProvider::new().resolve();
-    let mut rt = Runtime::new(S, view, (760.0, 620.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (760.0, 620.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. Real human ~100ms click on certain-category option fills input cleanly.
@@ -535,11 +534,10 @@ fn ac_real_human_hold_click_fills_certain_nocase_and_no_blue_exact_highlight() {
 
 #[test]
 fn ac_uncertain_long_text_truncates_without_overlapping_results_and_textarea_scrolls_resizes() {
-    clear_autocomplete_cache();
-    clear_input_cache();
-
     #[derive(Default)]
-    struct S;
+    struct S {
+        store: WidgetStore,
+    }
 
     fn uncertain_opts(q: &str) -> Vec<AutoCompleteOption> {
         if q.is_empty() {
@@ -552,10 +550,10 @@ fn ac_uncertain_long_text_truncates_without_overlapping_results_and_textarea_scr
         ]
     }
 
-    fn view(_: &S, cx: &mut Cx<S>) -> El {
+    fn view(s: &S, cx: &mut Cx<S>) -> El {
         let theme = ConfigProvider::new().resolve();
         configure_cx(cx, &theme);
-        let mut layer = OverlayLayer::new();
+        let ui_cx = UiCtx::new(theme, AntLocale::en_us(), s.store.clone(), Rc::new(antd_rune::HeadlessHost::new()));
         let seed = TextEdit::default();
         let body = col()
             .w(680.0)
@@ -568,20 +566,20 @@ fn ac_uncertain_long_text_truncates_without_overlapping_results_and_textarea_scr
                     .search_input_enter_button(None)
                     .popup_match_select_width(PopupMatchWidth::Fixed(252.0))
                     .options_fn(uncertain_opts)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
             .child(
                 AutoComplete::new("ta", &seed, Vec::new())
                     .width(200.0)
                     .textarea(50.0)
-                    .build(&theme, &mut layer),
+                    .build(&ui_cx),
             )
-            .child(Input::new("inp", &seed).build(&theme))
-            .child(TextArea::new("ta-comp", &seed).height(56.0).resizable(true).build(&theme));
-        AntApp::new(body, layer).build(&theme)
+            .child(Input::new("inp", &seed).build(&ui_cx))
+            .child(TextArea::new("ta-comp", &seed).height(56.0).resizable(true).build(&ui_cx));
+        AntApp::new(body).build(&ui_cx)
     }
 
-    let mut rt = Runtime::new(S, view, (760.0, 620.0), Env::new(true, 1.0));
+    let mut rt = Runtime::new(S::default(), view, (760.0, 620.0), Env::new(true, 1.0));
     rt.frame(0.0);
 
     // 1. Long uncertain-category query truncates inside 252px popup without colliding with "118 results".

@@ -2,6 +2,8 @@
 
 //! Gate 2 (Part 2/3) — Headless Interaction Suite for All 18 Data Entry Components.
 
+use std::rc::Rc;
+
 use antd_rune::prelude::*;
 use rune::{App, AppSpec, Color, Cx, El, Env, Key, KeyEvent, TextEdit, col, row};
 use serde_json::Value;
@@ -25,7 +27,7 @@ struct EntryState {
     rp_end: Option<CalendarDate>, tp_open: bool, tp_val: Option<TimeValue>,
     cp_open: bool, cp_color: Color, mentions: TextEdit, mentioned: Option<String>,
     transfer: TransferState, files: Vec<UploadFile>, uploads_triggered: usize,
-    form_err: Option<String>,
+    form_err: Option<String>, store: WidgetStore,
 }
 
 fn init_entry() -> EntryState {
@@ -73,12 +75,18 @@ fn init_entry() -> EntryState {
         transfer: TransferState::default(),
         files: vec![UploadFile { uid: "f1".into(), name: "spec.pdf".into(), status: UploadStatus::Done }],
         uploads_triggered: 0, form_err: Some("Email is required".into()),
+        store: WidgetStore::new(),
     }
 }
 
 fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
     let theme = AntTheme::light();
-    let mut layer = OverlayLayer::new();
+    let ui_cx = UiCtx::new(
+        theme,
+        AntLocale::en_us(),
+        s.store.clone(),
+        Rc::new(antd_rune::HeadlessHost::new()),
+    );
 
     let inputs = col()
         .w_full()
@@ -92,21 +100,21 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                 .addon_after(".dev")
                 .on_edit(|st: &mut EntryState| &mut st.inp)
                 .on_clear(|st: &mut EntryState, _| st.inp = TextEdit::default())
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             SearchInput::new("e-search", &s.search)
                 .enter_button("Search")
                 .on_edit(|st: &mut EntryState| &mut st.search)
                 .on_search(|st: &mut EntryState, _| st.searches += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             PasswordInput::new("e-pwd", &s.pwd, s.pwd_vis)
                 .placeholder("Password")
                 .on_edit(|st: &mut EntryState| &mut st.pwd)
                 .on_toggle_visible(|st: &mut EntryState| st.pwd_vis = !st.pwd_vis)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             TextArea::new("e-area", &s.area)
@@ -114,16 +122,16 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                 .auto_size(2, 4)
                 .show_count(true)
                 .on_edit(|st: &mut EntryState| &mut st.area)
-                .build(&theme),
+                .build(&ui_cx),
         )
-        .child(OtpInput::new("e-otp", &s.otp).length(6).on_edit(|st: &mut EntryState| &mut st.otp).build(&theme))
+        .child(OtpInput::new("e-otp", &s.otp).length(6).on_edit(|st: &mut EntryState| &mut st.otp).build(&ui_cx))
         .child(
             InputNumber::new("e-num", s.num)
                 .min(-20.0)
                 .max(50.0)
                 .step(5.0)
                 .on_change(|st: &mut EntryState, v, _| st.num = v)
-                .build(&theme),
+                .build(&ui_cx),
         );
 
     let choices = col()
@@ -133,7 +141,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Checkbox::new("e-chk", s.chk).label("Accept").on_change(|st: &mut EntryState| st.chk = !st.chk).build(&theme))
+                .child(Checkbox::new("e-chk", s.chk).label("Accept").on_change(|st: &mut EntryState| st.chk = !st.chk).build(&ui_cx))
                 .child(
                     CheckboxGroup::new(
                         "e-chk-grp",
@@ -143,7 +151,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                     .on_toggle(|st: &mut EntryState, v, _| {
                         if let Some(p) = st.chk_grp.iter().position(|x| x == v) { st.chk_grp.remove(p); } else { st.chk_grp.push(v.to_owned()); }
                     })
-                    .build(&theme),
+                    .build(&ui_cx),
                 )
                 .child(
                     RadioGroup::new(
@@ -154,23 +162,23 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                     .option_type(RadioOptionType::Button)
                     .button_style(RadioButtonStyle::Solid)
                     .on_change(|st: &mut EntryState, v, _| st.radio_btn = v.to_owned())
-                    .build(&theme),
+                    .build(&ui_cx),
                 ),
         )
         .child(
             row()
                 .gap(12.0)
                 .center_y()
-                .child(Switch::new("e-sw", s.sw).checked_children("ON").unchecked_children("OFF").on_change(|st: &mut EntryState| st.sw = !st.sw).build(&theme))
-                .child(Switch::new("e-sw-load", true).loading(true).on_change(|st: &mut EntryState| st.sw_loading_hits += 1).build(&theme))
-                .child(Rate::new("e-rate", s.rate).allow_half(true).on_change(|st: &mut EntryState, v, _| st.rate = v).build(&theme))
+                .child(Switch::new("e-sw", s.sw).checked_children("ON").unchecked_children("OFF").on_change(|st: &mut EntryState| st.sw = !st.sw).build(&ui_cx))
+                .child(Switch::new("e-sw-load", true).loading(true).on_change(|st: &mut EntryState| st.sw_loading_hits += 1).build(&ui_cx))
+                .child(Rate::new("e-rate", s.rate).allow_half(true).on_change(|st: &mut EntryState, v, _| st.rate = v).build(&ui_cx))
                 .child(
                     Slider::new("e-slider", s.slider)
                         .width(200.0)
                         .step(10.0)
                         .marks(vec![(0.0, "0%"), (50.0, "50%"), (100.0, "100%")])
                         .on_change(|st: &mut EntryState, v, _| st.slider = v)
-                        .build(&theme),
+                        .build(&ui_cx),
                 ),
         );
 
@@ -194,7 +202,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             .on_close(|st: &mut EntryState, _| st.sel_single_open = false)
             .on_clear(|st: &mut EntryState, _| st.sel_single = None)
             .on_choose(|st: &mut EntryState, v, _| st.sel_single = Some(v.to_owned()))
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         )
         .child(
             Select::new(
@@ -209,7 +217,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             .on_choose(|st: &mut EntryState, v, _| {
                 if let Some(p) = st.sel_multi.iter().position(|x| x == v) { st.sel_multi.remove(p); } else { st.sel_multi.push(v.to_owned()); }
             })
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         )
         .child(
             AutoComplete::new("e-ac", &s.ac_edit, vec!["ant@design.io".into(), "rune@gpu.dev".into()])
@@ -221,7 +229,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                     st.ac_picked = Some(v.to_owned());
                     st.ac_edit = TextEdit::new(v);
                 })
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         )
         .child(
             Cascader::new(
@@ -236,7 +244,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             .on_toggle(|st: &mut EntryState| st.cas_open = !st.cas_open)
             .on_close(|st: &mut EntryState, _| st.cas_open = false)
             .on_change(|st: &mut EntryState, p, _| st.cas_path = p)
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         )
         .child(
             TreeSelect::new(
@@ -250,7 +258,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             .on_close(|st: &mut EntryState, _| st.ts_open = false)
             .on_expand(|st: &mut EntryState, k, _| st.ts_exp.push(k.to_owned()))
             .on_select(|st: &mut EntryState, k, _| st.ts_val = Some(k.to_owned()))
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         );
 
     let temporal_and_rich = col()
@@ -266,7 +274,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                         .on_close(|st: &mut EntryState, _| st.dp_open = false)
                         .on_change(|st: &mut EntryState, d, _| st.dp_val = d)
                         .on_view_change(|st: &mut EntryState, v, _| st.dp_view = v)
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 )
                 .child(
                     RangePicker::new("e-rp", s.rp_start, s.rp_end, CalendarDate::new(2026, 12, 1))
@@ -280,7 +288,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                                 st.rp_end = Some(d);
                             }
                         })
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 )
                 .child(
                     TimePicker::new("e-tp", s.tp_val)
@@ -288,7 +296,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                         .on_toggle(|st: &mut EntryState| st.tp_open = !st.tp_open)
                         .on_close(|st: &mut EntryState, _| st.tp_open = false)
                         .on_change(|st: &mut EntryState, t, _| st.tp_val = Some(t))
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 )
                 .child(
                     ColorPicker::new("e-cp", s.cp_color)
@@ -297,7 +305,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                         .on_toggle(|st: &mut EntryState| st.cp_open = !st.cp_open)
                         .on_close(|st: &mut EntryState, _| st.cp_open = false)
                         .on_change(|st: &mut EntryState, c, _| st.cp_color = c)
-                        .build(&theme, &mut layer),
+                        .build(&ui_cx),
                 ),
         )
         .child(
@@ -307,7 +315,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                     st.mentioned = Some(u.to_owned());
                     st.mentions = TextEdit::new(format!("@{u} "));
                 })
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         )
         .child(
             Transfer::new(
@@ -320,13 +328,13 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
             )
             .on_toggle_item(|st: &mut EntryState, r, k, _| if r { st.transfer.toggle_right(k) } else { st.transfer.toggle_left(k) })
             .on_move(|st: &mut EntryState, to_r, _| if to_r { st.transfer.move_to_right() } else { st.transfer.move_to_left() })
-            .build(&s.transfer, &theme),
+            .build(&s.transfer, &ui_cx),
         )
         .child(
             Upload::new("e-up", s.files.clone())
                 .on_trigger(|st: &mut EntryState, _| st.uploads_triggered += 1)
                 .on_remove(|st: &mut EntryState, uid, _| st.files.retain(|f| f.uid != uid))
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Form::new()
@@ -337,9 +345,9 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
                         .label("Email")
                         .required(true)
                         .error(s.form_err.as_deref())
-                        .build(&theme),
+                        .build(&ui_cx),
                 )
-                .build(&theme),
+                .build(&ui_cx),
         );
 
     let page = col()
@@ -351,7 +359,7 @@ fn view_entry(s: &EntryState, _cx: &mut Cx<EntryState>) -> El {
         .child(dropdown_pickers)
         .child(temporal_and_rich);
 
-    AntApp::new(page, layer).build(&theme)
+    AntApp::new(page).build(&ui_cx)
 }
 
 #[test]

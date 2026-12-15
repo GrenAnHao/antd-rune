@@ -2,6 +2,8 @@
 
 //! Gate 2 (Part 3/3) — Headless Interaction Suite for All 21 Data Display, 11 Feedback, and 3 Other Components.
 
+use std::rc::Rc;
+
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use antd_rune::{compute_node_check_state, toggle_tree_node_checked};
@@ -45,6 +47,7 @@ struct DisplayFeedbackState {
     skeleton_loading: bool,
     messages: MessageState,
     notifications: NotificationState,
+    store: WidgetStore,
 }
 
 fn tree_data() -> Vec<TreeNode> {
@@ -86,15 +89,21 @@ fn init_df() -> DisplayFeedbackState {
         skeleton_loading: true,
         messages,
         notifications,
+        store: WidgetStore::new(),
     }
 }
 
 fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
     let theme = ConfigProvider::new().primary(hex(0x1677FF)).resolve();
-    let mut layer = OverlayLayer::new();
+    let ui_cx = UiCtx::new(
+        theme.clone(),
+        AntLocale::en_us(),
+        s.store.clone(),
+        Rc::new(antd_rune::HeadlessHost::new()),
+    );
 
-    s.messages.render(&theme, &mut layer, |st: &mut DisplayFeedbackState, id| st.messages.dismiss(id));
-    s.notifications.render(&theme, &mut layer, |st: &mut DisplayFeedbackState, id| {
+    s.messages.render(&ui_cx, |st: &mut DisplayFeedbackState, id| st.messages.dismiss(id));
+    s.notifications.render(&ui_cx, |st: &mut DisplayFeedbackState, id| {
         st.notifications.dismiss(id);
     });
 
@@ -106,22 +115,22 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
             AvatarGroup::new(vec![Avatar::text("RX"), Avatar::icon(&icons::USER), Avatar::text("AG")])
                 .key("d-av-grp")
                 .max_count(2)
-                .build(&theme),
+                .build(&ui_cx),
         )
-        .child(Badge::count(108, Avatar::text("N").build(&theme)).key("d-badge-cnt").build(&theme))
-        .child(Badge::dot(el().w(16.0).h(16.0)).key("d-badge-dot").build(&theme))
-        .child(Badge::status(BadgeStatus::Processing, "Live").key("d-badge-st").build(&theme))
+        .child(Badge::count(108, Avatar::text("N").build(&ui_cx)).key("d-badge-cnt").build(&ui_cx))
+        .child(Badge::dot(el().w(16.0).h(16.0)).key("d-badge-dot").build(&ui_cx))
+        .child(Badge::status(BadgeStatus::Processing, "Live").key("d-badge-st").build(&ui_cx))
         .children(s.tag_open.then(|| {
             Tag::new("Closable")
                 .key("d-tag")
                 .preset(PresetColor::Blue)
                 .on_close(|st: &mut DisplayFeedbackState, _| st.tag_open = false)
-                .build(&theme)
+                .build(&ui_cx)
         }))
         .child(
             CheckableTag::new("d-chk-tag", "Starred", s.chk_tag)
                 .on_change(|st: &mut DisplayFeedbackState| st.chk_tag = !st.chk_tag)
-                .build(&theme),
+                .build(&ui_cx),
         )
         .child(
             Segmented::new(
@@ -130,22 +139,22 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 s.seg_val.clone(),
             )
             .on_change(|st: &mut DisplayFeedbackState, v, _| st.seg_val = v.to_owned())
-            .build(&theme),
+            .build(&ui_cx),
         );
 
     let stats_qr = row()
         .gap(16.0)
         .center_y()
-        .child(Statistic::new("QPS", "42,810").key("d-stat").prefix(&icons::THUNDERBOLT).suffix("/s").build(&theme))
-        .child(Countdown::new("SLA Window", 3665).build(&theme))
+        .child(Statistic::new("QPS", "42,810").key("d-stat").prefix(&icons::THUNDERBOLT).suffix("/s").build(&ui_cx))
+        .child(Countdown::new("SLA Window", 3665).build(&ui_cx))
         .child(
             QrCode::new("d-qr-exp", "https://ant.design")
                 .size(100.0)
                 .status(QrStatus::Expired)
                 .on_refresh(|st: &mut DisplayFeedbackState| st.qr_refreshes += 1)
-                .build(&theme),
+                .build(&ui_cx),
         )
-        .child(QrCode::new("d-qr-ok", "https://ant.design").size(80.0).status(QrStatus::Scanned).build(&theme));
+        .child(QrCode::new("d-qr-ok", "https://ant.design").size(80.0).status(QrStatus::Scanned).build(&ui_cx));
 
     // Card, BadgeRibbon, Collapse, Descriptions, Empty, List, Listy, Timeline, Calendar, Carousel
     let card_section = BadgeRibbon::new(
@@ -154,7 +163,7 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
             .key("d-card")
             .title("Service Card")
             .hoverable(true)
-            .child(CardMeta::new("antd-rune").description("GPU UI").avatar(Avatar::text("A").build(&theme)).build(&theme))
+            .child(CardMeta::new("antd-rune").description("GPU UI").avatar(Avatar::text("A").build(&ui_cx)).build(&ui_cx))
             .child(
                 Descriptions::new(vec![
                     DescriptionItem::text("Region", "ap-east-1", &theme),
@@ -162,11 +171,11 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 ])
                 .bordered(true)
                 .column(2)
-                .build(&theme),
+                .build(&ui_cx),
             )
-            .build(&theme),
+            .build(&ui_cx),
     )
-    .build(&theme);
+    .build(&ui_cx);
 
     let collapse_and_lists = row()
         .w_full()
@@ -188,14 +197,14 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                     st.collapse_keys.push(k.to_owned());
                 }
             })
-            .build(&theme)
+            .build(&ui_cx)
             .grow(1.0),
         )
         .child(
             List::new(vec![ListItem::new("Deploy #1").description("Green")])
                 .key("d-list")
                 .bordered(true)
-                .build(&theme)
+                .build(&ui_cx)
                 .grow(1.0),
         )
         .child(
@@ -207,7 +216,7 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 |_st: &DisplayFeedbackState, i| std::borrow::Cow::Owned(format!("vr-{i}")),
                 |_st: &DisplayFeedbackState, i| text(format!("Virtual row {i}")),
             )
-            .build(&theme)
+            .build(&ui_cx)
             .grow(1.0),
         );
 
@@ -220,14 +229,14 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 .fullscreen(false)
                 .on_select(|st: &mut DisplayFeedbackState, d, _| st.cal_date = d)
                 .on_month_step(|st: &mut DisplayFeedbackState, d, _| st.cal_date = d)
-                .build(&theme)
+                .build(&ui_cx)
                 .w(280.0),
         )
         .child(
             Carousel::new("d-car", s.carousel_idx, vec![text("Slide 1"), text("Slide 2"), text("Slide 3")])
                 .height(90.0)
                 .on_change(|st: &mut DisplayFeedbackState, idx, _| st.carousel_idx = idx)
-                .build(&theme)
+                .build(&ui_cx)
                 .w(240.0),
         )
         .child(
@@ -236,10 +245,10 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 TimelineItem::new("Verified").color(TimelineColor::Blue),
             ])
             .pending("Deploying...")
-            .build(&theme)
+            .build(&ui_cx)
             .grow(1.0),
         )
-        .child(Empty::new().key("d-empty").simple(true).build(&theme).w(120.0));
+        .child(Empty::new().key("d-empty").simple(true).build(&ui_cx).w(120.0));
 
     // Table (sort cycle Ascend -> Descend -> None, sel-all, row sel, pager) + Tree (tri-state cascade)
     let table = Table::new(
@@ -277,7 +286,7 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
         }
     })
     .on_page_change(|st: &mut DisplayFeedbackState, p, _| st.tbl_page = p)
-    .build(&theme);
+    .build(&ui_cx);
 
     let tree = Tree::new("d-tree", tree_data())
         .checkable(true)
@@ -295,7 +304,7 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
         .on_check(|st: &mut DisplayFeedbackState, k, _| {
             toggle_tree_node_checked(&tree_data(), k, &mut st.tree_chk);
         })
-        .build(&theme);
+        .build(&ui_cx);
 
     // AntImage, Tooltip, Popover, Tour + Feedback (Alert, Modal, Drawer, Popconfirm, Progress, ResultView, Skeleton, Spin, Watermark) + Other (Affix, BorderBeam)
     let popups_row = row()
@@ -308,26 +317,26 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 .on_open(|st: &mut DisplayFeedbackState| st.img_open = true)
                 .on_close(|st: &mut DisplayFeedbackState, _| st.img_open = false)
                 .on_zoom(|st: &mut DisplayFeedbackState, z, _| st.img_zoom = z)
-                .build(&theme, &mut layer),
+                .build(&ui_cx),
         )
-        .child(Tooltip::new("d-tip", "GPU rendered", Button::new("Hover").build(&theme)).open(true).build(&theme, &mut layer))
+        .child(Tooltip::new("d-tip", "GPU rendered", Button::new("Hover").build(&ui_cx)).open(true).build(&ui_cx))
         .child(
             Popover::new(
                 "d-pop",
-                Button::new("Popover").key("d-pop-btn").on_press(|st: &mut DisplayFeedbackState| st.popover_open = !st.popover_open).build(&theme),
+                Button::new("Popover").key("d-pop-btn").on_press(|st: &mut DisplayFeedbackState| st.popover_open = !st.popover_open).build(&ui_cx),
                 text("Popover details"),
             )
             .title("Details")
             .open(s.popover_open)
             .on_close(|st: &mut DisplayFeedbackState, _| st.popover_open = false)
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         )
         .child(
             Popconfirm::new(
                 "f-pc",
                 s.popconfirm_open,
                 "Delete cluster?",
-                Button::new("Delete").key("f-pc-btn").danger(true).on_press(|st: &mut DisplayFeedbackState| st.popconfirm_open = true).build(&theme),
+                Button::new("Delete").key("f-pc-btn").danger(true).on_press(|st: &mut DisplayFeedbackState| st.popconfirm_open = true).build(&ui_cx),
             )
             .description("Irreversible action")
             .on_cancel(|st: &mut DisplayFeedbackState, _| st.popconfirm_open = false)
@@ -335,10 +344,10 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 st.popconfirmed += 1;
                 st.popconfirm_open = false;
             })
-            .build(&theme, &mut layer),
+            .build(&ui_cx),
         )
-        .child(Button::new("Open Modal").key("f-modal-btn").primary().on_press(|st: &mut DisplayFeedbackState| st.modal_open = true).build(&theme))
-        .child(Button::new("Open Drawer").key("f-drawer-btn").on_press(|st: &mut DisplayFeedbackState| st.drawer_open = true).build(&theme))
+        .child(Button::new("Open Modal").key("f-modal-btn").primary().on_press(|st: &mut DisplayFeedbackState| st.modal_open = true).build(&ui_cx))
+        .child(Button::new("Open Drawer").key("f-drawer-btn").on_press(|st: &mut DisplayFeedbackState| st.drawer_open = true).build(&ui_cx))
         .child(
             Button::new("Start Tour")
                 .key("d-tour-btn")
@@ -346,31 +355,8 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                     st.tour_open = true;
                     st.tour_step = 0;
                 })
-                .build(&theme),
+                .build(&ui_cx),
         );
-
-    Modal::new("f-modal", s.modal_open, "Confirm Release", text("Ship v6.7.0?"))
-        .focus_return("f-modal-btn")
-        .on_cancel(|st: &mut DisplayFeedbackState, _| st.modal_open = false)
-        .on_ok(|st: &mut DisplayFeedbackState, _| st.modal_open = false)
-        .build(&theme, &mut layer);
-
-    Drawer::new("f-drawer", s.drawer_open, "Inspector", text("Drawer payload"))
-        .on_close(|st: &mut DisplayFeedbackState, _| st.drawer_open = false)
-        .build(&theme, &mut layer);
-
-    Tour::new(
-        "d-tour",
-        s.tour_open,
-        s.tour_step,
-        vec![
-            TourStep::new("Step 1", "Metrics").target("d-stat"),
-            TourStep::new("Step 2", "Table").target("d-tbl"),
-        ],
-    )
-    .on_step(|st: &mut DisplayFeedbackState, idx, _| st.tour_step = idx)
-    .on_close(|st: &mut DisplayFeedbackState, _| st.tour_open = false)
-    .build(&theme, &mut layer);
 
     let feedback_widgets = col()
         .w_full()
@@ -381,28 +367,51 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
                 .success()
                 .show_icon(true)
                 .on_close(|st: &mut DisplayFeedbackState, _| st.alert_open = false)
-                .build(&theme)
+                .build(&ui_cx)
         }))
         .child(
             row()
                 .gap(16.0)
                 .center_y()
-                .child(Progress::new(100.0).key("f-prog-ok").build(&theme).w(160.0))
-                .child(Progress::new(45.0).progress_type(ProgressType::Circle).size(64.0).status(ProgressStatus::Exception).build(&theme))
-                .child(Progress::new(75.0).progress_type(ProgressType::Dashboard).size(64.0).build(&theme))
-                .child(Spin::new().key("f-spin").tip("Loading").build(&theme)),
+                .child(Progress::new(100.0).key("f-prog-ok").build(&ui_cx).w(160.0))
+                .child(Progress::new(45.0).progress_type(ProgressType::Circle).size(64.0).status(ProgressStatus::Exception).build(&ui_cx))
+                .child(Progress::new(75.0).progress_type(ProgressType::Dashboard).size(64.0).build(&ui_cx))
+                .child(Spin::new().key("f-spin").tip("Loading").build(&ui_cx)),
         )
-        .child(Skeleton::new().key("f-skel").loading(s.skeleton_loading).avatar(true).rows(2).child(text("Loaded body")).build(&theme))
+        .child(Skeleton::new().key("f-skel").loading(s.skeleton_loading).avatar(true).rows(2).child(text("Loaded body")).build(&ui_cx))
         .child(
             Watermark::new(
                 "Ant Design",
-                BorderBeam::new(Affix::new(ResultView::new(ResultStatus::Forbidden403, "403").build(&theme)).affixed(true).build(&theme))
+                BorderBeam::new(Affix::new(ResultView::new(ResultStatus::Forbidden403, "403").build(&ui_cx)).affixed(true).build(&ui_cx))
                     .key("o-beam")
-                    .build(&theme),
+                    .build(&ui_cx),
             )
             .key("f-wm")
-            .build(&theme),
+            .build(&ui_cx),
         );
+
+    let _ = Modal::new("f-modal", s.modal_open, "Confirm Release", text("Ship v6.7.0?"))
+        .focus_return("f-modal-btn")
+        .on_cancel(|st: &mut DisplayFeedbackState, _| st.modal_open = false)
+        .on_ok(|st: &mut DisplayFeedbackState, _| st.modal_open = false)
+        .build(&ui_cx);
+
+    let _ = Drawer::new("f-drawer", s.drawer_open, "Inspector", text("Drawer payload"))
+        .on_close(|st: &mut DisplayFeedbackState, _| st.drawer_open = false)
+        .build(&ui_cx);
+
+    let _ = Tour::new(
+        "d-tour",
+        s.tour_open,
+        s.tour_step,
+        vec![
+            TourStep::new("Step 1", "Metrics").target("d-stat"),
+            TourStep::new("Step 2", "Table").target("d-tbl"),
+        ],
+    )
+    .on_step(|st: &mut DisplayFeedbackState, idx, _| st.tour_step = idx)
+    .on_close(|st: &mut DisplayFeedbackState, _| st.tour_open = false)
+    .build(&ui_cx);
 
     let page = col()
         .w(1100.0)
@@ -418,7 +427,7 @@ fn view_df(s: &DisplayFeedbackState, _cx: &mut Cx<DisplayFeedbackState>) -> El {
         .child(popups_row)
         .child(feedback_widgets);
 
-    AntApp::new(page, layer).build(&theme)
+    AntApp::new(page).build(&ui_cx)
 }
 
 #[test]
@@ -542,10 +551,12 @@ fn gate2_all_data_display_feedback_and_other_components_headless_interactions() 
     assert!(rt.state.notifications.items.is_empty());
 
     rt.click("f-modal-btn");
-    rt.frame(0.016);
+    rt.frame(0.35);
     assert!(rt.state.modal_open);
-    rt.key(KeyEvent::from(Key::Escape));
+    rt.key(KeyEvent::from(Key::Tab));
     rt.frame(0.016);
+    rt.key(KeyEvent::from(Key::Escape));
+    rt.frame(0.35);
     assert!(!rt.state.modal_open);
     // Verify focus_return restored focus to "f-modal-btn": pressing Enter triggers "f-modal-btn" again!
     rt.key(KeyEvent::from(Key::Enter));
