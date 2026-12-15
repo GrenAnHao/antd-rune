@@ -1,21 +1,96 @@
 //! Ant Design `ColorPicker` (`Data Entry`) with 2D HSV saturation/value canvas,
-//! draggable rainbow hue & alpha sliders, editable HEX/RGB/HSB input & controlled `format`,
-//! clear button, custom trigger text, and grouped custom or recommended preset swatches.
+//! draggable rainbow hue & alpha sliders, multi-stop linear gradient editor (`Single`/`Gradient`/`Both`),
+//! editable HEX/RGB/HSB input & controlled `format`, `on_change_complete`, `panel_render`,
+//! `click`/`hover`/custom triggers, `pure_panel`, grouped/gradient presets, and `ColorPickerPart`.
 
-use std::f32::consts::FRAC_PI_4;
+#[path = "color_picker_gradient.rs"]
+mod color_picker_gradient;
+#[path = "color_picker_panel.rs"]
+mod color_picker_panel;
+
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Side, TextEdit, Tx, col, el, row, text};
 use rune_headless::EditActs;
 
+pub use color_picker_gradient::format_gradient_css;
+use color_picker_gradient::gradient_linear_stops;
 use crate::context::UiCtx;
+use crate::primitives::{PartModifiers, PopupTriggerController, PopupTriggerMode};
 use crate::store::WidgetStore;
 use crate::theme::AntTheme;
 use crate::theme::palette::{hsv_to_rgb, rgb_to_hsv};
-use crate::types::{ComponentSize, hex, linear_to_srgb, to_hex};
+use crate::types::{ComponentSize, Placement, hex, linear_to_srgb, to_hex};
 
-#[path = "color_picker_panel.rs"]
-mod color_picker_panel;
+/// Stabilized semantic sub-parts for `ColorPicker`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ColorPickerPart {
+    Root,
+    Trigger,
+    Swatch,
+    Popup,
+    Palette,
+    Sliders,
+    Input,
+    Presets,
+}
+
+/// Active color picker mode (`Single`, `Gradient`, or dual switcher `Both`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ColorPickerMode {
+    #[default]
+    Single,
+    Gradient,
+    Both,
+}
+
+/// Trigger interaction mode for opening the `ColorPicker` popup.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ColorPickerTrigger {
+    #[default]
+    Click,
+    Hover,
+}
+
+/// One stop `(color, percent 0.0..=100.0)` inside a linear gradient `ColorPicker`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GradientStop {
+    pub color: Color,
+    pub percent: f32,
+}
+
+impl GradientStop {
+    pub const fn new(color: Color, percent: f32) -> Self {
+        Self { color, percent }
+    }
+}
+
+/// Preset entry supporting either solid swatch colors or multi-stop gradient swatches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ColorPresetItem {
+    Solid(Color),
+    Gradient(Vec<GradientStop>),
+}
+
+/// Labeled preset group supporting solid and/or gradient swatches (`presets-line-gradient`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ColorPresetGroup {
+    pub label: String,
+    pub items: Vec<ColorPresetItem>,
+}
+
+impl ColorPresetGroup {
+    pub fn new(label: impl Into<String>, items: Vec<ColorPresetItem>) -> Self {
+        Self { label: label.into(), items }
+    }
+}
+
+/// Pre-built sub-panels exposed to [`ColorPicker::panel_render`] (`components: { Picker, Presets }`).
+pub struct ColorPanelComponents {
+    pub picker: El,
+    pub presets: El,
+}
 
 /// Active text display format inside the `ColorPicker` input row (`HEX` / `RGB` / `HSB`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -44,10 +119,14 @@ impl ColorFormat {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PickerUiState {
     pub(crate) open: bool,
     pub(crate) uncontrolled_color: Option<Color>,
+    pub(crate) uncontrolled_gradient: Option<Vec<GradientStop>>,
+    pub(crate) active_mode: Option<ColorPickerMode>,
+    pub(crate) active_stop: usize,
+    pub(crate) drag_snapshot: Option<(Vec<GradientStop>, usize, Color)>,
     pub(crate) hue: f32,
     pub(crate) sat: f32,
     pub(crate) val: f32,
@@ -59,6 +138,10 @@ impl Default for PickerUiState {
         Self {
             open: false,
             uncontrolled_color: None,
+            uncontrolled_gradient: None,
+            active_mode: None,
+            active_stop: 0,
+            drag_snapshot: None,
             hue: 215.0,
             sat: 0.91,
             val: 1.0,
@@ -108,13 +191,7 @@ fn colors_close(a: Color, b: Color) -> bool {
     (a.r - b.r).abs() < 0.012 && (a.g - b.g).abs() < 0.012 && (a.b - b.b).abs() < 0.012
 }
 
-/// Resolves stable `(h, s, v)` for `color` without losing hue on pure black/white/gray/transparent.
-pub(crate) fn resolve_hsv(
-    store: &WidgetStore,
-    scope: &str,
-    key: &str,
-    color: Color,
-) -> (f32, f32, f32) {
+pub(crate) fn resolve_hsv(store: &WidgetStore, scope: &str, key: &str, color: Color) -> (f32, f32, f32) {
     let (h, s, v) = rgb_to_hsv(color);
     let st = store.update::<PickerUiState>(scope, key, PickerUiState::default, |st| {
         if color.a <= 0.001 || colors_close(hsv_to_rgb(st.hue, st.sat, st.val), color) {
@@ -173,15 +250,39 @@ pub(crate) fn swatch_box(size: f32, radius: f32, tile: f32, color: Color, theme:
     box_el
 }
 
-pub(crate) type ColorEmit = Rc<dyn Fn(rune::StateAccess<'_>, Color, &mut Tx)>;
-pub(crate) type FormatEmit = Rc<dyn Fn(rune::StateAccess<'_>, ColorFormat, &mut Tx)>;
+pub(crate) fn gradient_swatch_box(
+    size: f32,
+    radius: f32,
+    tile: f32,
+    stops: &[GradientStop],
+    theme: &AntTheme,
+) -> El {
+    let inner = (size - 2.0).max(4.0);
+    let lin = gradient_linear_stops(stops);
+    el().w(size).h(size).radius(radius).clip_rounded(radius)
+        .border(1.0, theme.color_border_secondary).border_layout()
+        .child(checkerboard(inner, inner, radius, tile, theme.dark))
+        .child(el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius).linear_gradient(FRAC_PI_2, &lin).inert())
+}
 
-/// Interactive Ant Design `ColorPicker` with 2D SV canvas, Hue & Alpha sliders, editable HEX /
-/// format switcher, clear support, and custom or recommended presets.
+pub(crate) type ColorEmit = Rc<dyn Fn(rune::StateAccess<'_>, Color, &mut Tx)>;
+pub(crate) type GradientEmit = Rc<dyn Fn(rune::StateAccess<'_>, Vec<GradientStop>, &mut Tx)>;
+pub(crate) type FormatEmit = Rc<dyn Fn(rune::StateAccess<'_>, ColorFormat, &mut Tx)>;
+pub(crate) type PanelRenderFn = Rc<dyn Fn(El, ColorPanelComponents, &UiCtx) -> El>;
+pub(crate) type TriggerRenderFn = Rc<dyn Fn(Color, String, &UiCtx) -> El>;
+
+/// Interactive Ant Design `ColorPicker` with 2D SV canvas, Hue & Alpha sliders, multi-stop linear
+/// gradient editor, HEX/RGB/HSB format switcher, `panel_render`, `click`/`hover`/custom trigger,
+/// `pure_panel`, `on_change_complete`, and `ColorPickerPart`.
 pub struct ColorPicker<'a> {
     pub(crate) key: String,
     value: Color,
+    gradient: Option<Vec<GradientStop>>,
+    mode: ColorPickerMode,
     open: Option<bool>,
+    trigger_mode: ColorPickerTrigger,
+    custom_trigger: Option<El>,
+    trigger_render: Option<TriggerRenderFn>,
     show_text: bool,
     custom_text: Option<String>,
     format: Option<ColorFormat>,
@@ -192,15 +293,23 @@ pub struct ColorPicker<'a> {
     size: Option<ComponentSize>,
     disabled: bool,
     pub(crate) placement: Side,
-    pub(crate) presets: Option<Vec<(String, Vec<Color>)>>,
+    pub(crate) popup_width: Option<f32>,
+    pure_panel: bool,
+    pub(crate) presets: Option<Vec<ColorPresetGroup>>,
+    pub(crate) panel_render: Option<PanelRenderFn>,
     pub(crate) hex_edit: Option<&'a TextEdit>,
     pub(crate) hex_acts: EditActs,
     pub(crate) hex_reader: Option<Rc<dyn Fn(rune::StateAccess<'_>) -> String>>,
     on_toggle: Option<rune::TxHandler>,
     on_close: Option<rune::TxHandler>,
     on_change: Option<ColorEmit>,
+    on_change_complete: Option<ColorEmit>,
+    on_gradient_change: Option<GradientEmit>,
+    on_gradient_change_complete: Option<GradientEmit>,
+    pub(crate) on_mode_change: Option<Rc<dyn Fn(rune::StateAccess<'_>, ColorPickerMode, &mut Tx)>>,
     pub(crate) on_format_change: Option<FormatEmit>,
     pub(crate) on_clear: Option<rune::TxHandler>,
+    pub(crate) parts: PartModifiers<ColorPickerPart>,
 }
 
 impl<'a> ColorPicker<'a> {
@@ -208,7 +317,12 @@ impl<'a> ColorPicker<'a> {
         Self {
             key: key.into(),
             value,
+            gradient: None,
+            mode: ColorPickerMode::Single,
             open: None,
+            trigger_mode: ColorPickerTrigger::Click,
+            custom_trigger: None,
+            trigger_render: None,
             show_text: false,
             custom_text: None,
             format: None,
@@ -219,21 +333,42 @@ impl<'a> ColorPicker<'a> {
             size: None,
             disabled: false,
             placement: Side::Bottom,
+            popup_width: None,
+            pure_panel: false,
             presets: None,
+            panel_render: None,
             hex_edit: None,
             hex_acts: EditActs::new(),
             hex_reader: None,
             on_toggle: None,
             on_close: None,
             on_change: None,
+            on_change_complete: None,
+            on_gradient_change: None,
+            on_gradient_change_complete: None,
+            on_mode_change: None,
             on_format_change: None,
             on_clear: None,
+            parts: PartModifiers::new(),
         }
     }
 
+    /// Creates a gradient-mode `ColorPicker` with initial multi-stop stops (`line-gradient`).
+    pub fn new_gradient(key: impl Into<String>, stops: Vec<GradientStop>) -> Self {
+        let first = stops.first().map_or(hex(0x1677FF), |s| s.color);
+        Self::new(key, first).gradient(stops).mode(ColorPickerMode::Gradient)
+    }
+
     pub fn open(mut self, open: bool) -> Self { self.open = Some(open); self }
+    pub fn mode(mut self, mode: ColorPickerMode) -> Self { self.mode = mode; self }
+    pub fn gradient(mut self, stops: Vec<GradientStop>) -> Self { self.gradient = Some(stops); self }
+    pub fn trigger(mut self, trigger: ColorPickerTrigger) -> Self { self.trigger_mode = trigger; self }
+    pub fn trigger_el(mut self, el_node: El) -> Self { self.custom_trigger = Some(el_node); self }
+    pub fn trigger_render(mut self, f: impl Fn(Color, String, &UiCtx) -> El + 'static) -> Self {
+        self.trigger_render = Some(Rc::new(f));
+        self
+    }
     pub fn show_text(mut self, show: bool) -> Self { self.show_text = show; self }
-    /// Displays custom trigger text alongside the swatch (Ant Design `showText` render fn parity).
     pub fn custom_text(mut self, txt: impl Into<String>) -> Self {
         self.show_text = true;
         self.custom_text = Some(txt.into());
@@ -247,13 +382,23 @@ impl<'a> ColorPicker<'a> {
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = Some(size); self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
     pub fn placement(mut self, side: Side) -> Self { self.placement = side; self }
-    /// Custom grouped preset palettes `(group_label, colors)` (official `presets` prop).
+    pub fn popup_width(mut self, width: f32) -> Self { self.popup_width = Some(width); self }
+    pub fn pure_panel(mut self, pure: bool) -> Self { self.pure_panel = pure; self }
     pub fn presets(mut self, groups: Vec<(String, Vec<Color>)>) -> Self {
-        self.presets = Some(groups);
+        self.presets = Some(
+            groups
+                .into_iter()
+                .map(|(l, cols)| ColorPresetGroup::new(l, cols.into_iter().map(ColorPresetItem::Solid).collect()))
+                .collect(),
+        );
+        self
+    }
+    pub fn preset_groups(mut self, groups: Vec<ColorPresetGroup>) -> Self { self.presets = Some(groups); self }
+    pub fn panel_render(mut self, f: impl Fn(El, ColorPanelComponents, &UiCtx) -> El + 'static) -> Self {
+        self.panel_render = Some(Rc::new(f));
         self
     }
 
-    /// Binds a `TextEdit` buffer for direct live HEX typing inside the popup panel.
     pub fn hex_input<S: 'static>(
         mut self,
         edit: &'a TextEdit,
@@ -268,32 +413,48 @@ impl<'a> ColorPicker<'a> {
     }
 
     pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
-        self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s)));
-        self
+        self.on_toggle = Some(rune::TxHandler::new(move |s: &mut S, _| f(s))); self
     }
-
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_close = Some(rune::TxHandler::new(f));
-        self
+        self.on_close = Some(rune::TxHandler::new(f)); self
     }
-
     pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, Color, &mut Tx) + 'static) -> Self {
-        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, c, tx| {
-            f(s.downcast::<S>(), c, tx);
-        }));
+        self.on_change = Some(Rc::new(move |s: rune::StateAccess<'_>, c, tx| f(s.downcast::<S>(), c, tx))); self
+    }
+    pub fn on_change_complete<S: 'static>(mut self, f: impl Fn(&mut S, Color, &mut Tx) + 'static) -> Self {
+        self.on_change_complete = Some(Rc::new(move |s: rune::StateAccess<'_>, c, tx| f(s.downcast::<S>(), c, tx))); self
+    }
+    pub fn on_gradient_change<S: 'static>(mut self, f: impl Fn(&mut S, Vec<GradientStop>, &mut Tx) + 'static) -> Self {
+        self.on_gradient_change = Some(Rc::new(move |s: rune::StateAccess<'_>, g, tx| f(s.downcast::<S>(), g, tx))); self
+    }
+    pub fn on_gradient_change_complete<S: 'static>(
+        mut self,
+        f: impl Fn(&mut S, Vec<GradientStop>, &mut Tx) + 'static,
+    ) -> Self {
+        self.on_gradient_change_complete =
+            Some(Rc::new(move |s: rune::StateAccess<'_>, g, tx| f(s.downcast::<S>(), g, tx)));
         self
     }
-
+    pub fn on_mode_change<S: 'static>(mut self, f: impl Fn(&mut S, ColorPickerMode, &mut Tx) + 'static) -> Self {
+        self.on_mode_change = Some(Rc::new(move |s: rune::StateAccess<'_>, m, tx| f(s.downcast::<S>(), m, tx))); self
+    }
     pub fn on_format_change<S: 'static>(mut self, f: impl Fn(&mut S, ColorFormat, &mut Tx) + 'static) -> Self {
-        self.on_format_change = Some(Rc::new(move |s: rune::StateAccess<'_>, fmt, tx| {
-            f(s.downcast::<S>(), fmt, tx);
-        }));
-        self
+        self.on_format_change = Some(Rc::new(move |s: rune::StateAccess<'_>, fmt, tx| f(s.downcast::<S>(), fmt, tx))); self
+    }
+    pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.on_clear = Some(rune::TxHandler::new(f)); self
+    }
+    pub fn parts(mut self, parts: PartModifiers<ColorPickerPart>) -> Self { self.parts.extend_from(parts); self }
+    pub fn map_part(mut self, part: ColorPickerPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f); self
+    }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f); self
     }
 
-    pub fn on_clear<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
-        self.on_clear = Some(rune::TxHandler::new(f));
-        self
+    /// Builds just the inline `ColorPicker` panel (`PureRenderColorPicker` / `pure-panel.tsx` parity).
+    pub fn build_panel(self, cx: &UiCtx) -> El {
+        self.pure_panel(true).build(cx)
     }
 
     pub fn build(mut self, cx: &UiCtx) -> El {
@@ -309,120 +470,277 @@ impl<'a> ColorPicker<'a> {
         };
         let pad = (theme.padding_xxs - 1.0).max(2.0);
         let trigger_key = format!("{}/trigger", self.key);
+        let ui_entry = store.get::<PickerUiState>(scope, &self.key);
+        let has_ui_entry = ui_entry.is_some();
+        let ui_snap = ui_entry.unwrap_or_default();
 
-        let controlled_open = self.open.is_some() || self.on_toggle.is_some();
-        let ui_snap = store.get::<PickerUiState>(scope, &self.key).unwrap_or_default();
-        let is_open = self.open.unwrap_or(ui_snap.open) && !self.disabled;
-        let cur_color = if self.on_change.is_some() {
+        let default_stops = vec![
+            GradientStop::new(self.value, 0.0),
+            GradientStop::new(hex(0x87D068), 100.0),
+        ];
+        let controlled_grad = self.on_gradient_change.is_some();
+        let cur_stops = if controlled_grad {
+            self.gradient.clone().unwrap_or(default_stops)
+        } else {
+            ui_snap.uncontrolled_gradient.clone().or_else(|| self.gradient.clone()).unwrap_or(default_stops)
+        };
+        let eff_mode = match self.mode {
+            ColorPickerMode::Single => ColorPickerMode::Single,
+            ColorPickerMode::Gradient => ColorPickerMode::Gradient,
+            ColorPickerMode::Both => ui_snap.active_mode.unwrap_or_else(|| {
+                if self.gradient.is_some() { ColorPickerMode::Gradient } else { ColorPickerMode::Single }
+            }),
+        };
+        let is_gradient = eff_mode == ColorPickerMode::Gradient;
+        let active_stop = ui_snap.active_stop.min(cur_stops.len().saturating_sub(1));
+
+        let controlled_color = self.on_change.is_some();
+        let cur_color = if is_gradient {
+            cur_stops.get(active_stop).map_or(self.value, |s| s.color)
+        } else if controlled_color {
             self.value
         } else {
             ui_snap.uncontrolled_color.unwrap_or(self.value)
         };
-        let cur_alpha = if self.disabled_alpha && cur_color.a > 0.001 {
-            1.0
-        } else {
-            cur_color.a.clamp(0.0, 1.0)
-        };
+        let cur_alpha = if self.disabled_alpha && cur_color.a > 0.001 { 1.0 } else { cur_color.a.clamp(0.0, 1.0) };
         let fmt = self.format.unwrap_or_else(|| ui_snap.format.unwrap_or(self.default_format));
         let hex_str = to_hex(cur_color);
-        let display_str = format_color_text(cur_color, fmt, !self.disabled_alpha);
+        let single_display = format_color_text(cur_color, fmt, !self.disabled_alpha);
+        let display_str = if is_gradient { format_gradient_css(&cur_stops) } else { single_display.clone() };
         let trigger_text = self.custom_text.clone().unwrap_or_else(|| display_str.clone());
 
-        let key_emit = self.key.clone();
-        let st_emit = store.clone();
-        let sc_emit = scope.to_owned();
-        let user_change = self.on_change.clone();
+        let (key_emit, st_emit, sc_emit) = (self.key.clone(), store.clone(), scope.to_owned());
+        let (u_chg, u_done) = (self.on_change.clone(), self.on_change_complete.clone());
         let emit_color: ColorEmit = Rc::new(move |s, c, tx| {
-            if let Some(cb) = &user_change {
+            if let Some(cb) = &u_chg {
                 cb(s, c, tx);
             } else {
-                let _ = st_emit.update::<PickerUiState>(
-                    &sc_emit,
-                    &key_emit,
-                    PickerUiState::default,
-                    |st| st.uncontrolled_color = Some(c),
-                );
+                let _ = st_emit.update::<PickerUiState>(&sc_emit, &key_emit, PickerUiState::default, |st| {
+                    st.uncontrolled_color = Some(c);
+                });
+            }
+        });
+        let (key_d, st_d, sc_d) = (self.key.clone(), store.clone(), scope.to_owned());
+        let emit_color_done: ColorEmit = Rc::new(move |s, c, tx| {
+            if let Some(cb) = &u_done {
+                cb(s, c, tx);
+            } else {
+                let _ = st_d.update::<PickerUiState>(&sc_d, &key_d, PickerUiState::default, |st| {
+                    st.uncontrolled_color = Some(c);
+                });
             }
         });
 
-        let key_cl = self.key.clone();
-        let st_cl = store.clone();
-        let sc_cl = scope.to_owned();
-        let user_close = self.on_close.clone();
-        let close_handler = rune::TxHandler::from_erased(move |s, tx| {
-            let _ = st_cl.update::<PickerUiState>(&sc_cl, &key_cl, PickerUiState::default, |st| {
-                st.open = false;
-            });
-            if let Some(cl) = &user_close {
-                cl.call(s, tx);
+        let (key_g, st_g, sc_g) = (self.key.clone(), store.clone(), scope.to_owned());
+        let (ug_chg, ug_done) = (self.on_gradient_change.clone(), self.on_gradient_change_complete.clone());
+        let emit_grad: GradientEmit = Rc::new(move |s, g, tx| {
+            if let Some(cb) = &ug_chg {
+                cb(s, g, tx);
+            } else {
+                let _ = st_g.update::<PickerUiState>(&sc_g, &key_g, PickerUiState::default, |st| {
+                    st.uncontrolled_gradient = Some(g);
+                });
             }
         });
+        let (key_gd, st_gd, sc_gd) = (self.key.clone(), store.clone(), scope.to_owned());
+        let emit_grad_done: GradientEmit = Rc::new(move |s, g, tx| {
+            if let Some(cb) = &ug_done {
+                cb(s, g, tx);
+            } else {
+                let _ = st_gd.update::<PickerUiState>(&sc_gd, &key_gd, PickerUiState::default, |st| {
+                    st.uncontrolled_gradient = Some(g);
+                });
+            }
+        });
+
+        let parts_after = self.parts.clone();
+        if self.pure_panel {
+            let panel = color_picker_panel::build_panel_content(
+                color_picker_panel::ColorPanelBuildCfg {
+                    picker: self,
+                    cx,
+                    trigger_key,
+                    cur_color,
+                    cur_alpha,
+                    fmt,
+                    hex_str,
+                    display_str: single_display,
+                    eff_mode,
+                    cur_stops,
+                    active_stop,
+                    emit_color,
+                    emit_color_done,
+                    emit_grad,
+                    emit_grad_done,
+                    close_handler: None,
+                    pure_panel: true,
+                    anchored: false,
+                    enter_tween: None,
+                },
+            );
+            return parts_after.apply_root(panel, theme);
+        }
+
+        let hover_ctrl = (self.trigger_mode == ColorPickerTrigger::Hover).then(|| {
+            PopupTriggerController::new(format!("{}/hover-ctrl", self.key))
+                .mode(PopupTriggerMode::Hover)
+                .mouse_enter_delay(0.08)
+                .mouse_leave_delay(0.12)
+                .disabled(self.disabled)
+        });
+        let controlled_open = self.open.is_some() || self.on_toggle.is_some();
+        let is_open = if let Some(ref ctrl) = hover_ctrl {
+            self.open.unwrap_or_else(|| ctrl.is_open(cx, self.open)) && !self.disabled
+        } else {
+            self.open.unwrap_or(ui_snap.open) && !self.disabled
+        };
+        let side_for_bridge = self.placement;
+
+        let (key_cl, st_cl, sc_cl, user_close) = (self.key.clone(), store.clone(), scope.to_owned(), self.on_close.clone());
+        let close_handler = rune::TxHandler::from_erased(move |s, tx| {
+            let _ = st_cl.update::<PickerUiState>(&sc_cl, &key_cl, PickerUiState::default, |st| st.open = false);
+            if let Some(cl) = &user_close { cl.call(s, tx); }
+        });
+        let close_handler = if let Some(ref ctrl) = hover_ctrl {
+            ctrl.close_handler(cx, controlled_open, Some(close_handler))
+        } else {
+            close_handler
+        };
 
         let swatch_tile = (swatch_sz * 0.25).clamp(4.0, 8.0);
-        let swatch = swatch_box(swatch_sz, swatch_r, swatch_tile, cur_color, theme);
+        let raw_swatch = if is_gradient {
+            gradient_swatch_box(swatch_sz, swatch_r, swatch_tile, &cur_stops, theme)
+        } else {
+            swatch_box(swatch_sz, swatch_r, swatch_tile, cur_color, theme)
+        };
+        let swatch = self.parts.apply_part(ColorPickerPart::Swatch, raw_swatch, theme);
 
-        let mut trigger = row()
-            .key(trigger_key.clone()).role("button").label(format!("Color {display_str}"))
-            .w_fit().min_w(h).h(h).padding(pad).gap(theme.margin_xs).center_y()
-            .radius(trigger_r)
-            .fill(if self.disabled { theme.color_bg_container_disabled } else { theme.color_bg_elevated })
-            .border(1.0, if is_open { theme.primary.base } else { theme.color_border })
-            .border_layout()
-            .focusable(!self.disabled).keyboard_focus_only()
-            .child(swatch);
-
-        if self.show_text {
-            trigger = trigger.child(
-                text(trigger_text)
-                    .font(if self.custom_text.is_some() { theme.font_base() } else { theme.font_code() })
-                    .color(if self.disabled { theme.color_text_disabled } else { theme.color_text })
-                    .pr((theme.margin_xs - pad).max(4.0)),
-            );
-        }
-        if !self.disabled {
-            trigger = trigger.hover_border(theme.primary.hover).cursor(Cursor::Pointer);
-            if is_open {
-                trigger = trigger.box_shadow(theme.focus_ring(theme.primary.base));
+        let has_custom_trig = self.trigger_render.is_some() || self.custom_trigger.is_some();
+        let mut trigger = if let Some(f) = self.trigger_render.take() {
+            el().key(trigger_key.clone()).w_fit().child(f(cur_color, display_str.clone(), cx))
+        } else if let Some(custom_el) = self.custom_trigger.take() {
+            el().key(trigger_key.clone()).w_fit().child(custom_el)
+        } else {
+            let mut t = row()
+                .key(trigger_key.clone()).role("button").label(format!("Color {display_str}"))
+                .w_fit().min_w(h).h(h).padding(pad).gap(theme.margin_xs).center_y()
+                .radius(trigger_r)
+                .fill(if self.disabled { theme.color_bg_container_disabled } else { theme.color_bg_elevated })
+                .border(1.0, if is_open { theme.primary.base } else { theme.color_border })
+                .border_layout()
+                .focusable(!self.disabled).keyboard_focus_only()
+                .child(swatch);
+            if self.show_text {
+                t = t.child(
+                    text(trigger_text)
+                        .font(if self.custom_text.is_some() { theme.font_base() } else { theme.font_code() })
+                        .color(if self.disabled { theme.color_text_disabled } else { theme.color_text })
+                        .pr((theme.margin_xs - pad).max(4.0)),
+                );
             }
-            if let Some(t) = self.on_toggle.take() {
+            if !self.disabled {
+                t = t.hover_border(theme.primary.hover).cursor(Cursor::Pointer);
+                if is_open { t = t.box_shadow(theme.focus_ring(theme.primary.base)); }
+            } else {
+                t = t.disabled(true).cursor(Cursor::NotAllowed);
+            }
+            t
+        };
+
+        if !self.disabled {
+            if let Some(ref ctrl) = hover_ctrl {
+                trigger = ctrl.attach_trigger(cx, trigger, is_open, controlled_open);
+            } else if has_custom_trig {
+                // Custom triggers (e.g. `Button`) often register their own `on_press`; observe pointer
+                // clicks inside trigger bounds passively while closed (closing when open uses scrim_handler).
+                let user_tog = self.on_toggle.take();
+                let (k_tog, st_tog, sc_tog) = (self.key.clone(), store.clone(), scope.to_owned());
+                trigger = trigger.on_any_press_handler(rune::AnyPressHandler::from_erased(move |mut s, btn, ev, tx| {
+                    if btn != rune::PointerButton::Primary || is_open {
+                        tx.live_only();
+                        return;
+                    }
+                    let inside = ev.x >= 0.0 && ev.y >= 0.0 && ev.x <= ev.w && ev.y <= ev.h;
+                    if !inside {
+                        tx.live_only();
+                        return;
+                    }
+                    if let Some(t) = &user_tog {
+                        t.call(s.reborrow(), tx);
+                    } else if !controlled_open {
+                        let _ = st_tog.update::<PickerUiState>(&sc_tog, &k_tog, PickerUiState::default, |e| e.open = true);
+                    }
+                }));
+            } else if let Some(t) = self.on_toggle.take() {
                 trigger = trigger.on_press(t);
             } else if !controlled_open {
-                let k_tog = self.key.clone();
-                let st_tog = store.clone();
-                let sc_tog = scope.to_owned();
+                let (k_tog, st_tog, sc_tog) = (self.key.clone(), store.clone(), scope.to_owned());
                 trigger = trigger.on_press(rune::TxHandler::from_erased(move |_, _| {
-                    let _ = st_tog.update::<PickerUiState>(
-                        &sc_tog,
-                        &k_tog,
-                        PickerUiState::default,
-                        |e| e.open = !e.open,
-                    );
+                    let _ = st_tog.update::<PickerUiState>(&sc_tog, &k_tog, PickerUiState::default, |e| e.open = !e.open);
                 }));
             }
-        } else {
-            trigger = trigger.disabled(true).cursor(Cursor::NotAllowed);
         }
+        let enter_tween = if is_open || has_ui_entry {
+            crate::motion::sync_picker_open_motion(cx, &self.key, is_open)
+        } else {
+            None
+        };
+
+        let built_trigger = parts_after.apply_part(ColorPickerPart::Trigger, trigger, theme);
+        let root_trigger = parts_after.apply_root(built_trigger, theme);
 
         if is_open {
-            cx.push_popup(rune_headless::scrim_handler(
-                format!("{}/scrim", self.key),
-                close_handler.clone(),
-            ));
-            let popup = color_picker_panel::build_popup(
-                self,
-                cx,
-                trigger_key,
-                cur_color,
-                cur_alpha,
-                fmt,
-                hex_str,
-                display_str,
-                emit_color,
-                close_handler,
+            if hover_ctrl.is_none() {
+                cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), close_handler.clone()));
+            }
+            let key_for_bridge = self.key.clone();
+            let mut popup = color_picker_panel::build_panel_content(
+                color_picker_panel::ColorPanelBuildCfg {
+                    picker: self,
+                    cx,
+                    trigger_key: trigger_key.clone(),
+                    cur_color,
+                    cur_alpha,
+                    fmt,
+                    hex_str,
+                    display_str: single_display,
+                    eff_mode,
+                    cur_stops,
+                    active_stop,
+                    emit_color,
+                    emit_color_done,
+                    emit_grad,
+                    emit_grad_done,
+                    close_handler: Some(close_handler.clone()),
+                    pure_panel: false,
+                    anchored: hover_ctrl.is_none(),
+                    enter_tween,
+                },
             );
+            if let Some(ref ctrl) = hover_ctrl {
+                let placement = match side_for_bridge {
+                    Side::Top => Placement::TopLeft,
+                    Side::Right => Placement::RightTop,
+                    Side::Left => Placement::LeftTop,
+                    Side::Bottom => Placement::BottomLeft,
+                };
+                let (side, align) = placement.to_side_align();
+                popup = ctrl
+                    .wrap_popup_hover_bridge(
+                        cx,
+                        format!("{key_for_bridge}/hover-shell"),
+                        trigger_key.clone(),
+                        side,
+                        align,
+                        4.0,
+                        controlled_open,
+                        popup,
+                    )
+                    .focus_return(trigger_key)
+                    .on_escape_handler(close_handler);
+            }
             cx.push_popup(popup);
         }
-
-        trigger
+        root_trigger
     }
 }

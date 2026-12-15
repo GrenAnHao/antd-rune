@@ -4,6 +4,8 @@
 //! `disabled_date`/`disabled_time`, `cell_render`, `custom_panel`, `presets`, `extra_footer`,
 //! 4-variant focus/open trigger chrome, 4-corner placement, lazy `cx.locale()`, and semantic `styles`.
 
+#[path = "picker_calendar.rs"]
+mod picker_calendar_mod;
 #[path = "picker_chrome.rs"]
 mod picker_chrome_mod;
 #[path = "picker_date.rs"]
@@ -30,24 +32,23 @@ use rune::{El, TextEdit, Tx, TxHandler, el, row, text};
 use crate::context::UiCtx;
 use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
 pub use crate::data_entry::time_picker::{TimePicker, TimeValue};
-use crate::primitives::IconSource;
+use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
+use picker_chrome_mod::{get_date_ui, update_date_ui};
 pub(crate) use picker_chrome_mod::{
-    finish_picker_popup, picker_clear_btn, style_picker_trigger,
-};
-use picker_chrome_mod::{
-    PickerAffix, build_picker_affix, build_suffix_with_clear, get_date_ui, picker_prefix_color,
-    picker_suffix_color, style_picker_trigger_styled, update_date_ui,
+    PickerAffix, attach_picker_open_keys, build_picker_affix, build_suffix_with_clear,
+    finish_picker_popup_placed, picker_clear_btn, picker_prefix_color, picker_suffix_color,
+    style_picker_trigger_styled,
 };
 use picker_date_mod::{
     CellRenderFn, CustomPanelFn, DateChangeCb, DateFormatFn, DateTimeChangeCb, DateViewCb,
     DisabledDateFn, DisabledTimeFn, ExtraFooterFn, MultiDateChangeCb, PickerStylesFn,
 };
 pub use picker_date_mod::{
-    CalendarDate, CustomPanelContext, DatePreset, DisabledDateInfo, DisabledTime, PickerCellInfo,
-    PickerMode, PickerPanelMode, PickerPopupStyles, PickerStyleInfo, PickerStyles, RangePart,
-    RangePreset, ShowTimeConfig,
+    CalendarDate, CustomPanelContext, DatePickerPart, DatePreset, DisabledDateInfo, DisabledTime,
+    PickerCellInfo, PickerMode, PickerPanelMode, PickerPopupStyles, PickerStyleInfo, PickerStyles,
+    RangePart, RangePreset, ShowTimeConfig,
 };
 pub use picker_panel_extra_mod::{DatePanel, push_external_panel};
 pub use picker_range_mod::RangePicker;
@@ -107,6 +108,7 @@ pub struct DatePicker {
     on_change_multi: Option<MultiDateChangeCb>,
     on_ok: Option<TxHandler>,
     on_view_change: Option<DateViewCb>,
+    parts: PartModifiers<DatePickerPart>,
 }
 
 impl DatePicker {
@@ -161,6 +163,7 @@ impl DatePicker {
             on_change_multi: None,
             on_ok: None,
             on_view_change: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -307,6 +310,18 @@ impl DatePicker {
     }
     pub fn on_view_change<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_view_change = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx)));
+        self
+    }
+    pub fn parts(mut self, parts: PartModifiers<DatePickerPart>) -> Self {
+        self.parts.extend_from(parts);
+        self
+    }
+    pub fn map_part(mut self, part: DatePickerPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f);
+        self
+    }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f);
         self
     }
 
@@ -491,14 +506,18 @@ impl DatePicker {
         let label_font = if resolved_styles.input_italic { font.italic() } else { font };
         let pre_el = self
             .prefix
-            .map(|p| build_picker_affix(cx, p, font, pre_c, None));
-        let suf_el = build_picker_affix(
-            cx,
-            self.suffix
-                .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
-            font,
-            suf_c,
-            resolved_styles.suffix_opacity,
+            .map(|p| self.parts.apply_part(DatePickerPart::Prefix, build_picker_affix(cx, p, font, pre_c, None), theme));
+        let suf_el = self.parts.apply_part(
+            DatePickerPart::Suffix,
+            build_picker_affix(
+                cx,
+                self.suffix
+                    .unwrap_or_else(|| PickerAffix::Icon(IconSource::from(&crate::icons::CALENDAR))),
+                font,
+                suf_c,
+                resolved_styles.suffix_opacity,
+            ),
+            theme,
         );
 
         let target_w = self.width.or(resolved_styles.root_width);
@@ -593,7 +612,8 @@ impl DatePicker {
                 TxHandler::from_erased(move |s, tx| ec(s, None, None, tx))
             };
             picker_clear_btn(cx, format!("{}/clear", self.key), "Clear date", clear_h)
-        });
+        })
+        .map(|btn| self.parts.apply_part(DatePickerPart::ClearButton, btn, theme));
         trigger = trigger.child(build_suffix_with_clear(suf_el, clear_btn, is_open));
         trigger = style_picker_trigger_styled(
             cx,
@@ -602,9 +622,18 @@ impl DatePicker {
             self.status,
             self.disabled,
             is_open,
-            toggle_handler,
+            toggle_handler.clone(),
             &resolved_styles,
         );
+        if !self.disabled {
+            trigger = attach_picker_open_keys(
+                trigger,
+                is_open,
+                !self.mask_mode,
+                toggle_handler,
+                Some(close_handler.clone()),
+            );
+        }
 
         if is_open {
             push_date_popup(
@@ -643,11 +672,12 @@ impl DatePicker {
                     emit_view,
                     user_ok: self.on_ok.take(),
                     close_handler,
+                    parts: &self.parts,
                 },
                 cx,
             );
         }
-        trigger
+        self.parts.apply_root(self.parts.apply_part(DatePickerPart::Trigger, trigger, theme), theme)
     }
 }
 

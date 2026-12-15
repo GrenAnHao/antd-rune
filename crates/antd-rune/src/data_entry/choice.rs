@@ -5,7 +5,7 @@ mod choice_radio;
 #[path = "choice_switch.rs"]
 mod choice_switch;
 
-pub use choice_radio::{Radio, RadioButtonStyle, RadioGroup, RadioOptionType};
+pub use choice_radio::{Radio, RadioButtonStyle, RadioGroup, RadioOptionType, RadioPart};
 pub use choice_switch::Switch;
 
 use std::rc::Rc;
@@ -213,6 +213,18 @@ impl ChoiceOption {
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
+    }
+}
+
+impl From<&str> for ChoiceOption {
+    fn from(s: &str) -> Self {
+        Self::new(s, s)
+    }
+}
+
+impl From<String> for ChoiceOption {
+    fn from(s: String) -> Self {
+        Self::new(s.clone(), s)
     }
 }
 

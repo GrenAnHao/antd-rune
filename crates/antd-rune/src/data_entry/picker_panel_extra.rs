@@ -7,15 +7,16 @@ use rune::{Color, Cursor, El, ScrollSpec, Tx, TxHandler, col, el, row, text};
 
 use super::picker_chrome_mod::{finish_picker_popup_placed, get_date_ui, update_date_ui};
 use super::picker_date_mod::{
-    CalendarDate, CellRenderFn, CustomPanelFn, DateChangeCb, DatePreset, DateViewCb,
-    DisabledDateFn, DisabledTime, ExtraFooterFn, PickerCellInfo, PickerMode, PickerPanelMode,
-    PickerPopupStyles, RangePreset,
+    CalendarDate, CellRenderFn, CustomPanelFn, DateChangeCb, DatePickerPart, DatePreset,
+    DateViewCb, DisabledDateFn, DisabledTime, ExtraFooterFn, PickerCellInfo, PickerMode,
+    PickerPanelMode, PickerPopupStyles, RangePreset,
 };
 use super::picker_panel_mod::{
     CalendarPanelOpts, DualSide, PanelExtraOpts, build_calendar_panel,
 };
 use crate::context::UiCtx;
 use crate::data_entry::time_picker::TimeValue;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 
 pub(crate) fn build_time_subpanel(
@@ -234,7 +235,7 @@ pub(crate) fn build_range_presets_rail(
     rail
 }
 
-pub(crate) struct FooterOpts {
+pub(crate) struct FooterOpts<'a> {
     pub(crate) show_today: bool,
     pub(crate) show_now: bool,
     pub(crate) need_confirm: bool,
@@ -245,9 +246,10 @@ pub(crate) struct FooterOpts {
     pub(crate) on_today: Option<TxHandler>,
     pub(crate) on_now: Option<TxHandler>,
     pub(crate) on_ok: Option<TxHandler>,
+    pub(crate) parts: Option<&'a PartModifiers<DatePickerPart>>,
 }
 
-pub(crate) fn append_panel_footer(cx: &UiCtx, mut panel: El, key: &str, opts: FooterOpts) -> El {
+pub(crate) fn append_panel_footer(cx: &UiCtx, mut panel: El, key: &str, opts: FooterOpts<'_>) -> El {
     let theme = cx.theme();
     let dp_loc = &cx.locale().date_picker;
     if let Some(extra) = opts.extra_footer {
@@ -373,6 +375,11 @@ pub(crate) fn append_panel_footer(cx: &UiCtx, mut panel: El, key: &str, opts: Fo
         }
         footer = footer.child(ok_btn);
     }
+    let footer = if let Some(p) = opts.parts {
+        p.apply_part(DatePickerPart::Footer, footer, theme)
+    } else {
+        footer
+    };
     panel.child(footer)
 }
 
@@ -391,6 +398,7 @@ pub struct DatePanel {
     custom_panel: Option<CustomPanelFn>,
     extra_footer: Option<ExtraFooterFn>,
     on_select: Option<Rc<dyn Fn(rune::StateAccess<'_>, CalendarDate, &mut Tx)>>,
+    parts: PartModifiers<DatePickerPart>,
 }
 
 impl DatePanel {
@@ -410,6 +418,7 @@ impl DatePanel {
             custom_panel: None,
             extra_footer: None,
             on_select: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -425,6 +434,18 @@ impl DatePanel {
     }
     pub fn on_select<S: 'static>(mut self, f: impl Fn(&mut S, CalendarDate, &mut Tx) + 'static) -> Self {
         self.on_select = Some(Rc::new(move |s: rune::StateAccess<'_>, d, tx| f(s.downcast::<S>(), d, tx)));
+        self
+    }
+    pub fn parts(mut self, parts: PartModifiers<DatePickerPart>) -> Self {
+        self.parts.extend_from(parts);
+        self
+    }
+    pub fn map_part(mut self, part: DatePickerPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_part(part, f);
+        self
+    }
+    pub fn map_root(mut self, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts.push_root(f);
         self
     }
 
@@ -490,6 +511,7 @@ impl DatePanel {
                 on_close: None,
                 on_today_close: None,
             },
+            parts: Some(&self.parts),
         });
         let mut container = col()
             .radius(theme.border_radius_lg)
@@ -498,7 +520,8 @@ impl DatePanel {
         if theme.dark {
             container = container.border(1.0, theme.color_border_secondary);
         }
-        theme.apply_shadow(container, &theme.box_shadow_secondary)
+        let container = theme.apply_shadow(container, &theme.box_shadow_secondary);
+        self.parts.apply_root(self.parts.apply_part(DatePickerPart::Popup, container, theme), theme)
     }
 }
 
