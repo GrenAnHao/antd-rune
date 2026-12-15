@@ -9,6 +9,10 @@ use super::density::DensityProfile;
 use super::ext::{CustomToken, ThemeExtensions};
 use super::palette::{ColorRamp, generate_palette};
 use super::seed::{ComponentTokenOverrides, SeedToken, ThemeConfig};
+use crate::context::UiCtx;
+use crate::host::DesktopHost;
+use crate::locale::AntLocale;
+use crate::store::WidgetStore;
 use crate::types::{ComponentSize, PresetColor, hex, relative_luminance};
 
 /// Resolved Ant Design design tokens ready for every component `.build(&theme)`.
@@ -432,10 +436,12 @@ impl AntTheme {
     }
 }
 
-/// Scoped theme builder mimicking React Ant Design's `<ConfigProvider theme={...}>`.
+/// Scoped theme and locale builder mimicking React Ant Design's `<ConfigProvider theme={...} locale={...}>`.
 #[derive(Clone, Debug)]
 pub struct ConfigProvider {
     config: ThemeConfig,
+    locale: Option<AntLocale>,
+    theme_overridden: bool,
 }
 
 impl Default for ConfigProvider {
@@ -445,10 +451,12 @@ impl Default for ConfigProvider {
 }
 
 impl ConfigProvider {
-    /// Starts a fresh `ConfigProvider` from default light tokens.
+    /// Starts a fresh `ConfigProvider` from default light tokens and no locale override.
     pub fn new() -> Self {
         Self {
             config: ThemeConfig::default(),
+            locale: None,
+            theme_overridden: false,
         }
     }
 
@@ -477,44 +485,34 @@ impl ConfigProvider {
                 density,
                 extensions: theme.extensions.registry().clone(),
             },
+            locale: None,
+            theme_overridden: true,
         }
     }
 
-    pub fn primary(mut self, color: Color) -> Self { self.config.seed.color_primary = color; self }
-    pub fn success(mut self, color: Color) -> Self { self.config.seed.color_success = color; self }
-    pub fn warning(mut self, color: Color) -> Self { self.config.seed.color_warning = color; self }
-    pub fn error(mut self, color: Color) -> Self { self.config.seed.color_error = color; self }
-
-    pub fn info(mut self, color: Color) -> Self {
-        self.config.seed.color_info = color;
-        self
+    /// Inherits theme configuration and locale from an existing [`UiCtx`].
+    pub fn from_ctx(cx: &UiCtx) -> Self {
+        let mut out = Self::from_theme(cx.theme());
+        out.locale = Some(cx.locale().clone());
+        out.theme_overridden = false;
+        out
     }
 
-    pub fn link(mut self, color: Color) -> Self {
-        self.config.seed.color_link = Some(color);
-        self
-    }
+    pub fn primary(mut self, color: Color) -> Self { self.config.seed.color_primary = color; self.theme_overridden = true; self }
+    pub fn success(mut self, color: Color) -> Self { self.config.seed.color_success = color; self.theme_overridden = true; self }
+    pub fn warning(mut self, color: Color) -> Self { self.config.seed.color_warning = color; self.theme_overridden = true; self }
+    pub fn error(mut self, color: Color) -> Self { self.config.seed.color_error = color; self.theme_overridden = true; self }
 
-    pub fn bg_base(mut self, color: Color) -> Self {
-        self.config.seed.color_bg_base = Some(color);
-        self
-    }
-
-    pub fn text_base(mut self, color: Color) -> Self {
-        self.config.seed.color_text_base = Some(color);
-        self
-    }
-
-    pub fn motion(mut self, motion: bool) -> Self {
-        self.config.seed.motion = motion;
-        self
-    }
+    pub fn info(mut self, color: Color) -> Self { self.config.seed.color_info = color; self.theme_overridden = true; self }
+    pub fn link(mut self, color: Color) -> Self { self.config.seed.color_link = Some(color); self.theme_overridden = true; self }
+    pub fn bg_base(mut self, color: Color) -> Self { self.config.seed.color_bg_base = Some(color); self.theme_overridden = true; self }
+    pub fn text_base(mut self, color: Color) -> Self { self.config.seed.color_text_base = Some(color); self.theme_overridden = true; self }
+    pub fn motion(mut self, motion: bool) -> Self { self.config.seed.motion = motion; self.theme_overridden = true; self }
 
     pub fn dark(mut self, dark: bool) -> Self {
         self.config.algorithms.retain(|&a| a != ThemeAlgorithm::Dark);
-        if dark {
-            self.config.algorithms.push(ThemeAlgorithm::Dark);
-        }
+        if dark { self.config.algorithms.push(ThemeAlgorithm::Dark); }
+        self.theme_overridden = true;
         self
     }
 
@@ -525,71 +523,78 @@ impl ConfigProvider {
         } else if self.config.density == Some(DensityProfile::Compact) {
             self.config.density = None;
         }
+        self.theme_overridden = true;
         self
     }
 
     /// Selects a multi-tier [`DensityProfile`] (takes precedence over `ThemeAlgorithm::Compact`).
-    pub fn density(mut self, density: DensityProfile) -> Self {
-        self.config.density = Some(density);
-        self
-    }
+    pub fn density(mut self, density: DensityProfile) -> Self { self.config.density = Some(density); self.theme_overridden = true; self }
+
+    /// Sets the locale pack (`AntLocale::en_us()`, `AntLocale::zh_cn()`, or custom pack).
+    pub fn locale(mut self, locale: AntLocale) -> Self { self.locale = Some(locale); self }
 
     /// Registers a [`CustomToken`] deriver to be pre-computed when resolving the theme.
-    pub fn register_token<T: CustomToken + 'static>(mut self) -> Self {
-        self.config.extensions.register::<T>();
-        self
-    }
+    pub fn register_token<T: CustomToken + 'static>(mut self) -> Self { self.config.extensions.register::<T>(); self.theme_overridden = true; self }
 
     /// Mutable variant of [`ConfigProvider::register_token`].
-    pub fn register_token_mut<T: CustomToken + 'static>(&mut self) -> &mut Self {
-        self.config.extensions.register::<T>();
-        self
-    }
+    pub fn register_token_mut<T: CustomToken + 'static>(&mut self) -> &mut Self { self.config.extensions.register::<T>(); self.theme_overridden = true; self }
 
-    pub fn algorithms(mut self, algorithms: impl Into<Vec<ThemeAlgorithm>>) -> Self {
-        self.config.algorithms = algorithms.into();
-        self
-    }
-
-    pub fn border_radius(mut self, radius: f32) -> Self {
-        self.config.seed.border_radius = radius;
-        self
-    }
-
-    pub fn font_size(mut self, font_size: f32) -> Self {
-        self.config.seed.font_size = font_size;
-        self
-    }
-
-    pub fn control_height(mut self, height: f32) -> Self {
-        self.config.seed.control_height = height;
-        self
-    }
-
-    pub fn wireframe(mut self, wireframe: bool) -> Self {
-        self.config.seed.wireframe = wireframe;
-        self
-    }
-
-    pub fn component_size(mut self, size: ComponentSize) -> Self {
-        self.config.component_size = size;
-        self
-    }
-
-    pub fn components(mut self, f: impl FnOnce(&mut ComponentTokenOverrides)) -> Self {
-        f(&mut self.config.components);
-        self
-    }
+    pub fn algorithms(mut self, algorithms: impl Into<Vec<ThemeAlgorithm>>) -> Self { self.config.algorithms = algorithms.into(); self.theme_overridden = true; self }
+    pub fn border_radius(mut self, radius: f32) -> Self { self.config.seed.border_radius = radius; self.theme_overridden = true; self }
+    pub fn font_size(mut self, font_size: f32) -> Self { self.config.seed.font_size = font_size; self.theme_overridden = true; self }
+    pub fn control_height(mut self, height: f32) -> Self { self.config.seed.control_height = height; self.theme_overridden = true; self }
+    pub fn wireframe(mut self, wireframe: bool) -> Self { self.config.seed.wireframe = wireframe; self.theme_overridden = true; self }
+    pub fn component_size(mut self, size: ComponentSize) -> Self { self.config.component_size = size; self.theme_overridden = true; self }
+    pub fn components(mut self, f: impl FnOnce(&mut ComponentTokenOverrides)) -> Self { f(&mut self.config.components); self.theme_overridden = true; self }
 
     /// Resolves the configured `AntTheme`.
     pub fn resolve(&self) -> AntTheme {
         AntTheme::from_config(&self.config)
     }
 
+    /// Returns the configured locale override if one was set on this provider.
+    pub fn configured_locale(&self) -> Option<&AntLocale> {
+        self.locale.as_ref()
+    }
+
+    /// Resolves the configured [`AntLocale`], defaulting to [`AntLocale::en_us`].
+    pub fn resolve_locale(&self) -> AntLocale {
+        self.locale.clone().unwrap_or_default()
+    }
+
+    /// Resolves both theme tokens and locale pack as owned parts.
+    pub fn into_ctx_parts(&self) -> (AntTheme, AntLocale) {
+        (self.resolve(), self.resolve_locale())
+    }
+
+    /// Builds a root [`UiCtx`] from this provider, `store`, and `host`.
+    pub fn resolve_ctx(&self, store: WidgetStore, host: Rc<dyn DesktopHost>) -> UiCtx {
+        UiCtx::new(self.resolve(), self.resolve_locale(), store, host)
+    }
+
+    /// Derives a scoped [`UiCtx`] from `cx`, applying only the theme/locale overrides set here.
+    pub fn apply_to_ctx(&self, cx: &UiCtx) -> UiCtx {
+        let mut out = if self.theme_overridden {
+            cx.with_theme(self.resolve().with_viewport(cx.theme().viewport_width))
+        } else {
+            cx.clone()
+        };
+        if let Some(locale) = &self.locale {
+            out = out.with_locale(locale.clone());
+        }
+        out
+    }
+
     /// Runs `build(&scoped_theme)` with the resolved theme.
     pub fn render<T>(&self, build: impl FnOnce(&AntTheme) -> T) -> T {
         let theme = self.resolve();
         build(&theme)
+    }
+
+    /// Runs `build(&scoped_cx)` with a derived [`UiCtx`] combining this provider and `cx`.
+    pub fn render_ctx<T>(&self, cx: &UiCtx, build: impl FnOnce(&UiCtx) -> T) -> T {
+        let scoped = self.apply_to_ctx(cx);
+        build(&scoped)
     }
 }
 

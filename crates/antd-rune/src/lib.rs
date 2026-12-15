@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod app_root;
+pub mod context;
 pub mod data_display;
 pub mod data_entry;
 pub mod feedback;
@@ -20,7 +21,10 @@ pub mod theme;
 pub mod types;
 pub mod wave;
 
-pub use app_root::{AntApp, configure_cx, default_font_families, default_font_smoothing};
+pub use app_root::{
+    AntApp, AppFeedback, AppModalDialog, configure_cx, default_font_families, default_font_smoothing,
+};
+pub use context::UiCtx;
 pub use data_display::*;
 pub use data_entry::*;
 pub use feedback::*;
@@ -35,7 +39,7 @@ pub use locale::{AntLocale, CustomLocale, LocaleExtensions};
 pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
 pub use navigation::*;
 pub use other::*;
-pub use overlay::OverlayLayer;
+pub use overlay::{OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier};
 pub use store::WidgetStore;
 pub use theme::{
     AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, CustomToken, DensityProfile,
@@ -48,7 +52,10 @@ pub use types::{
 };
 
 pub mod prelude {
-    pub use crate::app_root::{AntApp, configure_cx, default_font_families, default_font_smoothing};
+    pub use crate::app_root::{
+        AntApp, AppFeedback, configure_cx, default_font_families, default_font_smoothing,
+    };
+    pub use crate::context::UiCtx;
     pub use crate::data_display::*;
     pub use crate::data_entry::*;
     pub use crate::feedback::*;
@@ -63,7 +70,9 @@ pub mod prelude {
     pub use crate::motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};
     pub use crate::navigation::*;
     pub use crate::other::*;
-    pub use crate::overlay::OverlayLayer;
+    pub use crate::overlay::{
+        OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier,
+    };
     pub use crate::store::WidgetStore;
     pub use crate::theme::{
         AntTheme, ConfigProvider, CustomToken, DensityProfile, SeedToken, ThemeAlgorithm,
