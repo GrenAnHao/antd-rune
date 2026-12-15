@@ -1,37 +1,16 @@
 //! Internal split-bar layout, hover/collapse state, and 1:1 drag/lazy-preview engine
 //! for Ant Design `Splitter` (`.ref/ant-design/components/splitter/`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
-
 use rune::{Anim, Cursor, Curve, Drag, DragHandler, Easing, El, StateAccess, Tx, col, el, row};
 use rune_headless::Lens;
 
-use super::splitter::{ShowCollapsibleIcon, SplitterLayout, SplitterPanel};
+use super::splitter::{ShowCollapsibleIcon, SplitterLayout};
+use super::splitter_state::{
+    ResizeHandler, SplitterMultiState, SplitterRect, SplitterRenderSpec,
+    apply_collapse, bar_capabilities, controlled_fractions, default_fractions,
+};
+use crate::context::UiCtx;
 use crate::icons::{self, AntIcon};
-use crate::theme::AntTheme;
-
-pub(crate) type ResizeHandler = Rc<dyn Fn(StateAccess<'_>, Vec<f32>, &mut Tx)>;
-pub(crate) type DoubleClickHandler = Rc<dyn Fn(StateAccess<'_>, usize, &mut Tx)>;
-
-#[derive(Clone, Debug)]
-struct SplitterMultiState {
-    sizes: Vec<f32>,
-    collapsed_saved: HashMap<usize, f32>,
-    dragging_bar: Option<usize>,
-    drag_start_sizes: Option<Vec<f32>>,
-    lazy_preview: Option<(usize, f32)>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct BarCapability {
-    resizable: bool,
-    start_collapsible: bool,
-    end_collapsible: bool,
-    show_start_icon: ShowCollapsibleIcon,
-    show_end_icon: ShowCollapsibleIcon,
-}
 
 #[derive(Clone, Copy)]
 struct CollapseCtx<'a> {
@@ -49,238 +28,6 @@ struct CollapseCtx<'a> {
     ratio_lens: &'a Option<Lens<f32>>,
     on_resize: &'a Option<ResizeHandler>,
     use_motion: bool,
-}
-
-thread_local! {
-    /// Last laid-out `[x, y, w, h]` of each mounted `Splitter` container keyed by its `self.key`.
-    static SPLITTER_RECTS: RefCell<HashMap<String, [f32; 4]>> = RefCell::new(HashMap::new());
-    /// Uncontrolled sizes, collapse memory, and active drag state per `Splitter` key.
-    static SPLITTER_STATE: RefCell<HashMap<String, SplitterMultiState>> = RefCell::new(HashMap::new());
-}
-
-pub(crate) fn clear_state(key: &str) {
-    SPLITTER_STATE.with(|m| {
-        m.borrow_mut().remove(key);
-    });
-}
-
-pub(crate) struct SplitterRenderSpec {
-    pub(crate) key: String,
-    pub(crate) legacy_two_pane: bool,
-    pub(crate) layout: SplitterLayout,
-    pub(crate) lazy: bool,
-    pub(crate) collapsible_motion: bool,
-    pub(crate) destroy_on_hidden: bool,
-    pub(crate) bar_size: f32,
-    pub(crate) trigger_size: f32,
-    pub(crate) draggable_size: f32,
-    pub(crate) ratio_lens: Option<Lens<f32>>,
-    pub(crate) on_resize: Option<ResizeHandler>,
-    pub(crate) on_dragger_double_click: Option<DoubleClickHandler>,
-    pub(crate) panels: Vec<SplitterPanel>,
-}
-
-fn default_fractions(panels: &[SplitterPanel]) -> Vec<f32> {
-    if panels.is_empty() {
-        return Vec::new();
-    }
-    let mut fixed_sum = 0.0f32;
-    let mut auto_count = 0usize;
-    for p in panels {
-        if let Some(s) = p.default_size.or(p.size) {
-            fixed_sum += s.clamp(0.0, 1.0);
-        } else {
-            auto_count += 1;
-        }
-    }
-    let auto_share = if auto_count > 0 {
-        ((1.0 - fixed_sum).max(0.0)) / (auto_count as f32)
-    } else {
-        0.0
-    };
-    let mut raw: Vec<f32> = panels
-        .iter()
-        .map(|p| p.default_size.or(p.size).unwrap_or(auto_share).max(0.0))
-        .collect();
-    let total: f32 = raw.iter().sum();
-    if total > 1e-4 {
-        for v in &mut raw {
-            *v /= total;
-        }
-    } else {
-        let eq = 1.0 / (panels.len() as f32);
-        raw.fill(eq);
-    }
-    raw
-}
-
-fn controlled_fractions(panels: &[SplitterPanel]) -> Option<Vec<f32>> {
-    if panels.iter().all(|p| p.size.is_none()) {
-        return None;
-    }
-    let mut fixed_sum = 0.0f32;
-    let mut auto_count = 0usize;
-    for p in panels {
-        if let Some(s) = p.size {
-            fixed_sum += s.clamp(0.0, 1.0);
-        } else {
-            auto_count += 1;
-        }
-    }
-    let auto_share = if auto_count > 0 {
-        ((1.0 - fixed_sum).max(0.0)) / (auto_count as f32)
-    } else {
-        0.0
-    };
-    let mut raw: Vec<f32> = panels
-        .iter()
-        .map(|p| p.size.unwrap_or(auto_share).clamp(0.0, 1.0))
-        .collect();
-    let total: f32 = raw.iter().sum();
-    if total > 1e-4 && (total - 1.0).abs() > 1e-3 {
-        for v in &mut raw {
-            *v /= total;
-        }
-    }
-    Some(raw)
-}
-
-fn merge_show_icon(
-    prev_on: bool,
-    prev_mode: ShowCollapsibleIcon,
-    next_on: bool,
-    next_mode: ShowCollapsibleIcon,
-) -> ShowCollapsibleIcon {
-    if prev_on && next_on {
-        if prev_mode == ShowCollapsibleIcon::Always || next_mode == ShowCollapsibleIcon::Always {
-            return ShowCollapsibleIcon::Always;
-        }
-        if prev_mode == ShowCollapsibleIcon::Auto || next_mode == ShowCollapsibleIcon::Auto {
-            return ShowCollapsibleIcon::Auto;
-        }
-        return ShowCollapsibleIcon::Never;
-    }
-    if prev_on {
-        prev_mode
-    } else if next_on {
-        next_mode
-    } else {
-        ShowCollapsibleIcon::Never
-    }
-}
-
-fn bar_capabilities(panels: &[SplitterPanel], sizes: &[f32]) -> Vec<BarCapability> {
-    let mut out = Vec::with_capacity(panels.len().saturating_sub(1));
-    for i in 0..panels.len().saturating_sub(1) {
-        let pa = &panels[i];
-        let pb = &panels[i + 1];
-        let sa = sizes[i];
-        let sb = sizes[i + 1];
-        let resizable = pa.resizable
-            && pb.resizable
-            && (sa > 1e-4 || pa.min <= 0.0)
-            && (sb > 1e-4 || pb.min <= 0.0);
-
-        let prev_end_col = pa.collapsible.end && sa > 1e-4;
-        let next_start_exp = pb.collapsible.start && sb <= 1e-4 && sa > 1e-4;
-        let start_collapsible = prev_end_col || next_start_exp;
-
-        let next_start_col = pb.collapsible.start && sb > 1e-4;
-        let prev_end_exp = pa.collapsible.end && sa <= 1e-4 && sb > 1e-4;
-        let end_collapsible = next_start_col || prev_end_exp;
-
-        let show_start_icon = merge_show_icon(
-            prev_end_col,
-            pa.collapsible.show_icon,
-            next_start_exp,
-            pb.collapsible.show_icon,
-        );
-        let show_end_icon = merge_show_icon(
-            next_start_col,
-            pb.collapsible.show_icon,
-            prev_end_exp,
-            pa.collapsible.show_icon,
-        );
-
-        out.push(BarCapability {
-            resizable,
-            start_collapsible,
-            end_collapsible,
-            show_start_icon,
-            show_end_icon,
-        });
-    }
-    out
-}
-
-fn apply_collapse(
-    key: &str,
-    bar_idx: usize,
-    is_start: bool,
-    mins: &[f32],
-    maxs: &[f32],
-    fallback_sizes: &[f32],
-) -> Vec<f32> {
-    SPLITTER_STATE.with(|m| {
-        let mut map = m.borrow_mut();
-        let entry = map.entry(key.to_owned()).or_insert_with(|| SplitterMultiState {
-            sizes: fallback_sizes.to_vec(),
-            collapsed_saved: HashMap::new(),
-            dragging_bar: None,
-            drag_start_sizes: None,
-            lazy_preview: None,
-        });
-        if entry.sizes.len() != fallback_sizes.len() {
-            entry.sizes = fallback_sizes.to_vec();
-        }
-        let mut sizes = fallback_sizes.to_vec();
-        let cur_idx = if is_start { bar_idx } else { bar_idx + 1 };
-        let tgt_idx = if is_start { bar_idx + 1 } else { bar_idx };
-        let cur_sz = sizes[cur_idx];
-        let tgt_sz = sizes[tgt_idx];
-
-        if cur_sz > 1e-4 && tgt_sz > 1e-4 {
-            sizes[cur_idx] = 0.0;
-            sizes[tgt_idx] = tgt_sz + cur_sz;
-            entry.collapsed_saved.insert(bar_idx, cur_sz);
-        } else {
-            let total = cur_sz + tgt_sz;
-            let cur_min = mins[cur_idx];
-            let cur_max = maxs[cur_idx].min(total);
-            let tgt_min = mins[tgt_idx];
-            let tgt_max = maxs[tgt_idx].min(total);
-
-            let lim_start = cur_min.max(total - tgt_max);
-            let lim_end = cur_max.min(total - tgt_min);
-            let half_off = if tgt_min > 1e-4 {
-                tgt_min
-            } else {
-                ((lim_end - lim_start) * 0.5).max(0.0)
-            };
-
-            let cached = entry.collapsed_saved.get(&bar_idx).copied();
-            if let Some(tgt_cached) = cached {
-                let cur_cached = total - tgt_cached;
-                if tgt_cached > 1e-4
-                    && tgt_cached <= tgt_max + 1e-4
-                    && tgt_cached >= tgt_min - 1e-4
-                    && cur_cached <= cur_max + 1e-4
-                    && cur_cached >= cur_min - 1e-4
-                {
-                    sizes[tgt_idx] = tgt_cached;
-                    sizes[cur_idx] = cur_cached;
-                } else {
-                    sizes[cur_idx] = (sizes[cur_idx] - half_off).clamp(0.0, total);
-                    sizes[tgt_idx] = (sizes[tgt_idx] + half_off).clamp(0.0, total);
-                }
-            } else {
-                sizes[cur_idx] = (sizes[cur_idx] - half_off).clamp(0.0, total);
-                sizes[tgt_idx] = (sizes[tgt_idx] + half_off).clamp(0.0, total);
-            }
-        }
-        entry.sizes = sizes.clone();
-        sizes
-    })
 }
 
 fn emit_sizes(
@@ -308,7 +55,8 @@ fn bar_suffix_key(root: &str, base: &str, idx: usize) -> String {
     }
 }
 
-fn build_collapse_button(ctx: CollapseCtx<'_>, theme: &AntTheme) -> El {
+fn build_collapse_button(ctx: CollapseCtx<'_>, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let icon_ref = match (ctx.horizontal, ctx.is_start) {
         (true, true) => &icons::LEFT,
         (true, false) => &icons::RIGHT,
@@ -343,6 +91,8 @@ fn build_collapse_button(ctx: CollapseCtx<'_>, theme: &AntTheme) -> El {
         btn = btn.group_opacity(0.0, 1.0);
     }
 
+    let store_col = cx.store().clone();
+    let scope_col = cx.scope().to_owned();
     let k_col = ctx.key.to_owned();
     let idx = ctx.bar_idx;
     let is_start = ctx.is_start;
@@ -360,10 +110,10 @@ fn build_collapse_button(ctx: CollapseCtx<'_>, theme: &AntTheme) -> El {
             } else {
                 tx.instant();
             }
-            let next = apply_collapse(&k_col, idx, is_start, &mins, &maxs, &live);
+            let next = apply_collapse(&store_col, &scope_col, &k_col, idx, is_start, &mins, &maxs, &live);
             emit_sizes(s, tx, &lens_c, &resize_c, next);
         }))
-        .child(AntIcon::new(icon_ref).size(10.0).color(theme.color_text).build(theme));
+        .child(AntIcon::new(icon_ref).size(10.0).color(theme.color_text).build(cx));
 
     let wrap_key = bar_suffix_key(
         ctx.key,
@@ -397,7 +147,11 @@ fn build_collapse_button(ctx: CollapseCtx<'_>, theme: &AntTheme) -> El {
     }
 }
 
-pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El {
+pub(crate) fn render_splitter(spec: SplitterRenderSpec, cx: &UiCtx) -> El {
+    let theme = cx.theme();
+    let store = cx.store();
+    let scope = cx.scope();
+
     let horizontal = spec.layout == SplitterLayout::Horizontal;
     let n = spec.panels.len();
     let defaults = default_fractions(&spec.panels);
@@ -409,7 +163,9 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
         .map(|(i, p)| p.max.clamp(mins[i], 1.0))
         .collect();
 
-    let snap = SPLITTER_STATE.with(|m| m.borrow().get(&spec.key).cloned());
+    // Keep laid-out rect entry alive in WidgetStore across static frames while mounted.
+    let _ = store.contains::<SplitterRect>(scope, &spec.key);
+    let snap = store.get::<SplitterMultiState>(scope, &spec.key);
     let live_sizes = if let Some(ctrl) = controlled_fractions(&spec.panels) {
         ctrl
     } else if let Some(st) = snap.as_ref().filter(|st| st.sizes.len() == n) {
@@ -545,6 +301,8 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                 .hover_group_pointer()
                 .cursor(if horizontal { Cursor::ResizeColumn } else { Cursor::ResizeRow });
 
+            let store_drag = store.clone();
+            let scope_drag = scope.to_owned();
             let key_drag = spec.key.clone();
             let live_for_drag = live_sizes.clone();
             let mins_d = mins.clone();
@@ -557,22 +315,19 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                 move |s: StateAccess<'_>, d: &mut Drag, tx: &mut Tx| {
                     if d.phase == rune::Phase::Down {
                         let start_sizes = live_for_drag.clone();
-                        SPLITTER_STATE.with(|m| {
-                            let mut map = m.borrow_mut();
-                            let entry = map.entry(key_drag.clone()).or_insert_with(|| SplitterMultiState {
-                                sizes: start_sizes.clone(),
-                                collapsed_saved: HashMap::new(),
-                                dragging_bar: None,
-                                drag_start_sizes: None,
-                                lazy_preview: None,
-                            });
-                            entry.drag_start_sizes = Some(start_sizes.clone());
-                            entry.dragging_bar = Some(i);
-                            entry.lazy_preview = None;
-                        });
-                        let total_len = SPLITTER_RECTS
-                            .with(|map| map.borrow().get(&key_drag).copied())
-                            .map(|r| if horizontal { r[2] } else { r[3] })
+                        store_drag.update(
+                            &scope_drag,
+                            &key_drag,
+                            || SplitterMultiState::with_sizes(start_sizes.clone()),
+                            |entry| {
+                                entry.drag_start_sizes = Some(start_sizes.clone());
+                                entry.dragging_bar = Some(i);
+                                entry.lazy_preview = None;
+                            },
+                        );
+                        let total_len = store_drag
+                            .get::<SplitterRect>(&scope_drag, &key_drag)
+                            .map(|r| if horizontal { r.0[2] } else { r.0[3] })
                             .filter(|&v| v > 1.0)
                             .unwrap_or(600.0);
                         d.set_data_xy([start_sizes[i], total_len]);
@@ -581,8 +336,9 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
 
                     let [start_a, total_len] = d.data_xy();
                     let delta_px = if horizontal { d.dx } else { d.dy };
-                    let start_snap = SPLITTER_STATE
-                        .with(|m| m.borrow().get(&key_drag).and_then(|u| u.drag_start_sizes.clone()))
+                    let start_snap = store_drag
+                        .get::<SplitterMultiState>(&scope_drag, &key_drag)
+                        .and_then(|u| u.drag_start_sizes)
                         .unwrap_or_else(|| live_for_drag.clone());
                     let pair_sum = start_a + start_snap[i + 1];
                     let lo = mins_d[i].max(pair_sum - maxs_d[i + 1]);
@@ -595,23 +351,29 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                         }
                         if is_lazy {
                             let preview_off = (next_a - start_a) * total_len;
-                            SPLITTER_STATE.with(|m| {
-                                if let Some(entry) = m.borrow_mut().get_mut(&key_drag) {
+                            store_drag.update(
+                                &scope_drag,
+                                &key_drag,
+                                || SplitterMultiState::with_sizes(start_snap.clone()),
+                                |entry| {
                                     entry.lazy_preview = Some((i, preview_off));
-                                }
-                            });
+                                },
+                            );
                             tx.instant();
                             return;
                         }
                         let mut next = start_snap;
                         next[i] = next_a;
                         next[i + 1] = (pair_sum - next_a).max(0.0);
-                        SPLITTER_STATE.with(|m| {
-                            if let Some(entry) = m.borrow_mut().get_mut(&key_drag) {
+                        store_drag.update(
+                            &scope_drag,
+                            &key_drag,
+                            || SplitterMultiState::with_sizes(next.clone()),
+                            |entry| {
                                 entry.sizes = next.clone();
                                 entry.collapsed_saved.remove(&i);
-                            }
-                        });
+                            },
+                        );
                         tx.instant();
                         emit_sizes(s, tx, &lens_d, &resize_d, next);
                         return;
@@ -620,23 +382,21 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                     // Phase::Up
                     let cancelled = d.cancelled();
                     let moved = d.dx.abs() > 0.5 || d.dy.abs() > 0.5;
-                    SPLITTER_STATE.with(|m| {
-                        if let Some(entry) = m.borrow_mut().get_mut(&key_drag) {
-                            entry.dragging_bar = None;
-                            entry.lazy_preview = None;
-                        }
-                    });
                     if cancelled {
-                        let restored = SPLITTER_STATE.with(|m| {
-                            let mut map = m.borrow_mut();
-                            if let Some(entry) = map.get_mut(&key_drag) {
+                        let mut restored = None;
+                        store_drag.update(
+                            &scope_drag,
+                            &key_drag,
+                            || SplitterMultiState::with_sizes(start_snap.clone()),
+                            |entry| {
+                                entry.dragging_bar = None;
+                                entry.lazy_preview = None;
                                 if let Some(orig) = entry.drag_start_sizes.take() {
                                     entry.sizes = orig.clone();
-                                    return Some(orig);
+                                    restored = Some(orig);
                                 }
-                            }
-                            None
-                        });
+                            },
+                        );
                         if let Some(orig) = restored {
                             tx.instant();
                             emit_sizes(s, tx, &lens_d, &resize_d, orig);
@@ -645,21 +405,31 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                         let mut next = start_snap;
                         next[i] = next_a;
                         next[i + 1] = (pair_sum - next_a).max(0.0);
-                        SPLITTER_STATE.with(|m| {
-                            if let Some(entry) = m.borrow_mut().get_mut(&key_drag) {
+                        store_drag.update(
+                            &scope_drag,
+                            &key_drag,
+                            || SplitterMultiState::with_sizes(next.clone()),
+                            |entry| {
+                                entry.dragging_bar = None;
+                                entry.lazy_preview = None;
                                 entry.drag_start_sizes = None;
                                 entry.sizes = next.clone();
                                 entry.collapsed_saved.remove(&i);
-                            }
-                        });
+                            },
+                        );
                         tx.instant();
                         emit_sizes(s, tx, &lens_d, &resize_d, next);
                     } else {
-                        SPLITTER_STATE.with(|m| {
-                            if let Some(entry) = m.borrow_mut().get_mut(&key_drag) {
+                        store_drag.update(
+                            &scope_drag,
+                            &key_drag,
+                            || SplitterMultiState::with_sizes(start_snap.clone()),
+                            |entry| {
+                                entry.dragging_bar = None;
+                                entry.lazy_preview = None;
                                 entry.drag_start_sizes = None;
-                            }
-                        });
+                            },
+                        );
                     }
                 },
             ));
@@ -697,7 +467,7 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                     on_resize: &spec.on_resize,
                     use_motion: use_collapse_motion,
                 },
-                theme,
+                cx,
             ));
         }
         if cap.end_collapsible && cap.show_end_icon != ShowCollapsibleIcon::Never {
@@ -718,12 +488,14 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
                     on_resize: &spec.on_resize,
                     use_motion: use_collapse_motion,
                 },
-                theme,
+                cx,
             ));
         }
         children.push(bar_slot);
     }
 
+    let store_layout = store.clone();
+    let scope_layout = scope.to_owned();
     let key_layout = spec.key.clone();
     let outer = if horizontal {
         row().w_full().h_full().min_w(0.0).min_h(0.0)
@@ -733,9 +505,7 @@ pub(crate) fn render_splitter(spec: SplitterRenderSpec, theme: &AntTheme) -> El 
     outer
         .key(spec.key)
         .on_layout_any(move |rect, tx| {
-            SPLITTER_RECTS.with(|map| {
-                map.borrow_mut().insert(key_layout.clone(), rect);
-            });
+            store_layout.set(&scope_layout, &key_layout, SplitterRect(rect));
             tx.live_only();
         })
         .children(children)

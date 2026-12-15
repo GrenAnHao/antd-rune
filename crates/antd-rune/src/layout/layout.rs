@@ -1,18 +1,13 @@
 //! Ant Design `Layout` page structure (`Layout`, `Header`, `Sider`, `Content`, `Footer`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use rune::{Color, Cursor, El, Spring, col, el, row};
 
 use super::grid::Breakpoint;
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
 
-thread_local! {
-    /// Uncontrolled collapse state for `Sider` instances that omit `.collapsed(...)`.
-    static SIDER_COLLAPSED: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SiderCollapsedState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SiderTheme {
@@ -74,7 +69,8 @@ impl Layout {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut container = if self.has_sider {
             row().grow(1.0)
         } else {
@@ -141,7 +137,8 @@ impl Header {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let h = self.height.unwrap_or(theme.components.layout_header_height);
         let bg = self.bg.unwrap_or(theme.components.layout_header_bg);
         let mut hdr = row()
@@ -262,15 +259,16 @@ impl Sider {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
         let bp_collapsed = self.breakpoint.is_some_and(|bp| theme.breakpoint() < bp);
+        let def_col = self.default_collapsed || bp_collapsed;
         let is_collapsed = self.collapsed.unwrap_or_else(|| {
-            SIDER_COLLAPSED.with(|m| {
-                m.borrow()
-                    .get(&self.key)
-                    .copied()
-                    .unwrap_or(self.default_collapsed || bp_collapsed)
-            })
+            store
+                .get::<SiderCollapsedState>(scope, &self.key)
+                .map_or(def_col, |st| st.0)
         });
         let w = if is_collapsed { self.collapsed_width } else { self.width };
         let (bg, trigger_bg, trigger_fg) = match self.sider_theme {
@@ -320,9 +318,10 @@ impl Sider {
             } else {
                 &crate::icons::LEFT
             };
+            let store_toggle = store.clone();
+            let scope_toggle = scope.to_owned();
             let key_for_toggle = self.key.clone();
             let controlled = self.collapsed.is_some();
-            let def_col = self.default_collapsed || bp_collapsed;
             let user_h = self.on_collapse;
             let mut trigger = el()
                 .key(format!("{}/trigger", self.key))
@@ -340,14 +339,15 @@ impl Sider {
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .keyboard_focus_only()
-                .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(theme))
+                .child(AntIcon::new(icon_glyph).size(14.0).color(trigger_fg).build(cx))
                 .on_press(rune::TxHandler::from_erased(move |s, tx| {
                     if !controlled {
-                        SIDER_COLLAPSED.with(|m| {
-                            let mut map = m.borrow_mut();
-                            let cur = map.get(&key_for_toggle).copied().unwrap_or(def_col);
-                            map.insert(key_for_toggle.clone(), !cur);
-                        });
+                        store_toggle.update(
+                            &scope_toggle,
+                            &key_for_toggle,
+                            || SiderCollapsedState(def_col),
+                            |st| st.0 = !st.0,
+                        );
                     }
                     if let Some(h) = &user_h {
                         h.call(s, tx);
@@ -406,7 +406,8 @@ impl Content {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut c = col()
             .grow(1.0)
             .min_h(0.0)
@@ -465,7 +466,8 @@ impl Footer {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut f = col()
             .w_full()
             .px(theme.padding_lg)

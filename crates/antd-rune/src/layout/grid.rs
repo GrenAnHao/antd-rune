@@ -3,7 +3,7 @@
 use rune::{El, GridTrack, col, el};
 
 use super::flex::FlexAlign;
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 
 /// Official Ant Design v5/v6 responsive breakpoints (`screenXS/SM/MD/LG/XL/XXL`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -235,8 +235,8 @@ impl Row {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme) -> El {
-        let bp = theme.breakpoint();
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let bp = cx.theme().breakpoint();
         let tracks = vec![GridTrack::fr(1.0); 24];
         let mut g = el()
             .w_full()

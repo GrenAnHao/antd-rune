@@ -513,7 +513,7 @@ mod tests {
             // Outer context tokens & locale remain untouched after deriving & emitting from inner_cx.
             assert!(!outer_cx.theme().dark);
             assert_eq!(outer_cx.locale().lang_tag(), "en-US");
-            AntApp::from_ctx(el().key("body").size(200.0, 200.0)).build_ctx(outer_cx)
+            AntApp::new(el().key("body").size(200.0, 200.0)).build(outer_cx)
         }
 
         let mut rt = Runtime::new(outer_cx, scoped_view, (400.0, 300.0), Env::new(true, 1.0));
@@ -538,7 +538,7 @@ mod tests {
             cx.push_popup(box_at("tier-popup-1"));
             cx.push_popup(box_at("tier-popup-2"));
             cx.push_modal(box_at("tier-modal-2"));
-            AntApp::from_ctx(el().key("tier-body").size(300.0, 200.0)).build_ctx(cx)
+            AntApp::new(el().key("tier-body").size(300.0, 200.0)).build(cx)
         }
 
         let store = WidgetStore::new();
@@ -634,7 +634,7 @@ mod tests {
             el().key(format!("unmounted-body-{}", s.redraw_nonce)).size(100.0, 30.0)
         };
 
-        AntApp::from_ctx(content).build_ctx(&cx)
+        AntApp::new(content).build(&cx)
     }
 
     #[test]
@@ -728,8 +728,8 @@ mod tests {
         fn fb_texts(fb: AppFeedback, locale: AntLocale) -> Vec<String> {
             fn view(st: &(AppFeedback, AntLocale), _: &mut Cx<(AppFeedback, AntLocale)>) -> El {
                 let cx = UiCtx::standalone_with(&AntTheme::light(), &st.1);
-                st.0.render_ctx(&cx, noop_dismiss, noop_dismiss, noop_close);
-                AntApp::from_ctx(el().size(400.0, 300.0)).build_ctx(&cx)
+                st.0.render(&cx, noop_dismiss, noop_dismiss, noop_close);
+                AntApp::new(el().size(400.0, 300.0)).build(&cx)
             }
             let mut rt = Runtime::new((fb, locale), view, (800.0, 600.0), Env::new(true, 1.0));
             rt.frame(0.0);

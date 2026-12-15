@@ -123,7 +123,7 @@ fn harness_view<S: 'static>(state: &S, cx: &mut Cx<S>) -> El {
     let body = (slot.view)(state, cx, &ui_cx);
 
     if wrap_ant_app {
-        AntApp::from_ctx(body).build_ctx(&ui_cx)
+        AntApp::new(body).build(&ui_cx)
     } else {
         if store.current_epoch() == epoch_before {
             let _ = ui_cx.finish_frame();
@@ -150,7 +150,7 @@ impl<S: 'static> Drop for RuneTestHarness<S> {
 
 impl<S: 'static> RuneTestHarness<S> {
     /// Create a harness with default light `ThemeConfig`, `en-US` `AntLocale`,
-    /// fresh `WidgetStore`, and fresh `HeadlessHost`, wrapping each frame in `AntApp::build_ctx`.
+    /// fresh `WidgetStore`, and fresh `HeadlessHost`, wrapping each frame in `AntApp::new(body).build(&ui_cx)`.
     pub fn new<F>(state: S, view: F, viewport: (f32, f32)) -> Self
     where
         F: Fn(&S, &UiCtx) -> El + 'static,
@@ -456,7 +456,7 @@ impl<S: 'static> RuneTestHarness<S> {
         let _ = self.rt.frame(0.0);
     }
 
-    /// Control whether `harness` automatically wraps the view in `AntApp::from_ctx(body).build_ctx(&ui_cx)`.
+    /// Control whether `harness` automatically wraps the view in `AntApp::new(body).build(&ui_cx)`.
     pub fn set_wrap_ant_app(&mut self, wrap: bool) {
         self.slot.shared.borrow_mut().wrap_ant_app = wrap;
         self.rt.invalidate();

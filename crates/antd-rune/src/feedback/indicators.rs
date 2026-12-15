@@ -1,6 +1,6 @@
 //! Ant Design `Alert`, `Progress`, `ResultView`, `Skeleton`, `Spin`, and `Watermark` (`Feedback`).
 
-pub use super::alert::{Alert, AlertType, AlertVariant, clear_alert_cache};
+pub use super::alert::{Alert, AlertType, AlertVariant};
 pub use super::progress::{
     Progress, ProgressGapPlacement, ProgressLineCap, ProgressPercentAlign, ProgressPercentType,
     ProgressStatus, ProgressType,

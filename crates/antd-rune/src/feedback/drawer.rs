@@ -3,10 +3,9 @@
 
 use rune::{Cursor, Edge, El, ScrollSpec, Transition, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::feedback::skeleton::Skeleton;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DrawerPlacement {
@@ -42,7 +41,7 @@ pub enum DrawerClosePlacement {
     End,
 }
 
-/// Edge-docked `Drawer` panel mounted into `OverlayLayer::modals`.
+/// Edge-docked `Drawer` panel mounted into `UiCtx` modal overlay tier.
 pub struct Drawer {
     key: String,
     open: bool,
@@ -52,6 +51,7 @@ pub struct Drawer {
     body_padding: f32,
     closable: bool,
     close_placement: DrawerClosePlacement,
+    close_aria_label: Option<String>,
     mask: bool,
     mask_closable: bool,
     keyboard: bool,
@@ -74,6 +74,7 @@ impl Drawer {
             body_padding: 24.0,
             closable: true,
             close_placement: DrawerClosePlacement::Start,
+            close_aria_label: None,
             mask: true,
             mask_closable: true,
             keyboard: true,
@@ -92,6 +93,7 @@ impl Drawer {
     pub fn body_padding(mut self, px: f32) -> Self { self.body_padding = px.max(0.0); self }
     pub fn closable(mut self, closable: bool) -> Self { self.closable = closable; self }
     pub fn close_placement(mut self, place: DrawerClosePlacement) -> Self { self.close_placement = place; self }
+    pub fn close_aria_label(mut self, label: impl Into<String>) -> Self { self.close_aria_label = Some(label.into()); self }
     pub fn mask(mut self, mask: bool) -> Self { self.mask = mask; self }
     pub fn mask_closable(mut self, closable: bool) -> Self { self.mask_closable = closable; self }
     pub fn keyboard(mut self, keyboard: bool) -> Self { self.keyboard = keyboard; self }
@@ -108,10 +110,14 @@ impl Drawer {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) {
+    pub fn build(self, cx: &UiCtx) -> El {
         if !self.open {
-            return;
+            return el();
         }
+        let theme = cx.theme();
+        let close_label = self
+            .close_aria_label
+            .unwrap_or_else(|| cx.locale().drawer.close_aria_label.clone());
         let sel_tint = theme.primary.base.alpha(0.22);
         let mask_motion = if theme.motion { Transition::opacity() } else { Transition::none() };
         let slide_edge = match self.placement {
@@ -130,7 +136,7 @@ impl Drawer {
             let mut btn = el()
                 .key(format!("{}/close", self.key))
                 .role("button")
-                .label("Close drawer")
+                .label(close_label)
                 .w(24.0)
                 .h(24.0)
                 .center()
@@ -145,7 +151,7 @@ impl Drawer {
                         .size(14.0)
                         .color(theme.color_text_tertiary)
                         .group_color(theme.color_text)
-                        .build(theme),
+                        .build(cx),
                 );
             if let Some(ch) = self.on_close.clone() {
                 btn = btn.on_press(ch);
@@ -182,7 +188,7 @@ impl Drawer {
         });
 
         let body_content = if self.loading {
-            Skeleton::new().active(true).rows(4).build(theme)
+            Skeleton::new().active(true).rows(4).build(cx)
         } else {
             self.content
         };
@@ -257,9 +263,10 @@ impl Drawer {
                     backdrop = backdrop.child(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
                 }
             }
-            layer.push_modal(backdrop.child(panel));
+            cx.push_modal(backdrop.child(panel));
         } else {
-            layer.push_modal(panel);
+            cx.push_modal(panel);
         }
+        el()
     }
 }

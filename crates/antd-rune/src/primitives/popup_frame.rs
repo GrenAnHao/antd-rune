@@ -382,7 +382,7 @@ mod tests {
                     .child(text("Right Option").key("right-opt"))
                     .push(&right_cx);
             }
-            AntApp::from_ctx(body.child(right_trig)).build_ctx(&root_cx)
+            AntApp::new(body.child(right_trig)).build(&root_cx)
         }
 
         let store = WidgetStore::new();
@@ -455,7 +455,7 @@ mod tests {
                 );
                 ui_cx.push_popup(bridged);
             }
-            AntApp::from_ctx(col().padding(24.0).child(trig)).build_ctx(&ui_cx)
+            AntApp::new(col().padding(24.0).child(trig)).build(&ui_cx)
         }
 
         let mut rt_a = Runtime::new(State { store: WidgetStore::new() }, view, (400.0, 300.0), Env::new(true, 1.0));

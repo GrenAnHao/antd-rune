@@ -4,8 +4,8 @@
 
 use rune::{Color, Cursor, Transition, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -204,16 +204,16 @@ impl MessageState {
         self.items.len() != before
     }
 
-    /// Renders active messages into `OverlayLayer::messages`.
+    /// Renders active messages into `UiCtx` message overlay tier.
     pub fn render<S: 'static>(
         &self,
-        theme: &AntTheme,
-        layer: &mut OverlayLayer,
+        cx: &UiCtx,
         on_dismiss: fn(&mut S, u64),
     ) {
         if self.items.is_empty() {
             return;
         }
+        let theme = cx.theme();
         let mut stack = col()
             .key("antd-message-stack")
             .items_center()
@@ -227,7 +227,7 @@ impl MessageState {
         };
 
         for item in &self.items {
-            let icon_el = build_notice_icon(item.kind, 16.0, theme);
+            let icon_el = build_notice_icon(item.kind, 16.0, cx);
             let id = item.id;
             let mut pill = row()
                 .key(format!("antd-msg-{id}"))
@@ -250,7 +250,7 @@ impl MessageState {
             pill = theme.apply_shadow(pill, &theme.box_shadow);
             stack = stack.child(pill);
         }
-        layer.push_message(stack);
+        cx.push_message(stack);
     }
 }
 
@@ -535,13 +535,13 @@ impl NotificationState {
 
     pub fn render<S: 'static>(
         &self,
-        theme: &AntTheme,
-        layer: &mut OverlayLayer,
+        cx: &UiCtx,
         on_dismiss: fn(&mut S, u64),
     ) {
         if self.items.is_empty() {
             return;
         }
+        let theme = cx.theme();
         let card_w = 384.0_f32.min((theme.viewport_width - 32.0).max(240.0));
         let sel_tint = theme.primary.base.alpha(0.22);
 
@@ -576,7 +576,7 @@ impl NotificationState {
                 let id = item.id;
                 let mut header_row = row().w_full().gap(12.0).items_start();
                 if item.show_icon {
-                    header_row = header_row.child(build_notice_icon(item.kind, 24.0, theme));
+                    header_row = header_row.child(build_notice_icon(item.kind, 24.0, cx));
                 }
                 let mut text_col = col().grow(1.0).min_w(0.0).selection_group(true).gap(8.0).child(
                     text(item.title.clone())
@@ -617,7 +617,7 @@ impl NotificationState {
                                     .size(12.0)
                                     .color(theme.color_text_tertiary)
                                     .group_color(theme.color_text)
-                                    .build(theme),
+                                    .build(cx),
                             ),
                     );
                 }
@@ -657,7 +657,7 @@ impl NotificationState {
                 card = theme.apply_shadow(card, &theme.box_shadow);
                 stack = stack.child(card);
             }
-            layer.push_notification(stack);
+            cx.push_notification(stack);
         }
     }
 }
@@ -671,28 +671,29 @@ fn notice_color(kind: NoticeKind, theme: &AntTheme) -> Color {
     }
 }
 
-fn build_notice_icon(kind: NoticeKind, size: f32, theme: &AntTheme) -> rune::El {
+fn build_notice_icon(kind: NoticeKind, size: f32, cx: &UiCtx) -> rune::El {
+    let theme = cx.theme();
     match kind {
         NoticeKind::Success => AntIcon::new(&crate::icons::CHECK_CIRCLE_FILLED)
             .size(size)
             .color(theme.success.base)
-            .build(theme),
+            .build(cx),
         NoticeKind::Info => AntIcon::new(&crate::icons::INFO_CIRCLE_FILLED)
             .size(size)
             .color(theme.info.base)
-            .build(theme),
+            .build(cx),
         NoticeKind::Warning => AntIcon::new(&crate::icons::EXCLAMATION_CIRCLE_FILLED)
             .size(size)
             .color(theme.warning.base)
-            .build(theme),
+            .build(cx),
         NoticeKind::Error => AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED)
             .size(size)
             .color(theme.error.base)
-            .build(theme),
+            .build(cx),
         NoticeKind::Loading => AntIcon::new(&crate::icons::LOADING)
             .size(size)
             .color(theme.primary.base)
             .spin(theme.motion)
-            .build(theme),
+            .build(cx),
     }
 }

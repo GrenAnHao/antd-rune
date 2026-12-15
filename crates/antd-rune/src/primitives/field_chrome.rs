@@ -638,7 +638,7 @@ mod tests {
                     Some(ValidateStatus::Success),
                 ))
                 .child(el().key("blur-target").size(60.0, 24.0).focusable(true));
-            AntApp::from_ctx(body).build_ctx(&ui_cx)
+            AntApp::new(body).build(&ui_cx)
         }
 
         let store = WidgetStore::new();

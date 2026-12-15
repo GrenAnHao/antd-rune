@@ -423,7 +423,8 @@ mod tests {
                 .steps(Some(6))
                 .gradient_stops(vec![(0.0, hex(0x108EE9)), (1.0, hex(0x87D068))])
                 .build(&theme);
-            AntApp::from_ctx(col().padding(16.0).gap(12.0).child(arc1).child(arc2)).build(&theme)
+            let ui_cx = UiCtx::standalone(&theme);
+            AntApp::new(col().padding(16.0).gap(12.0).child(arc1).child(arc2)).build(&ui_cx)
         }
 
         let mut rt = Runtime::new((), view, (240.0, 240.0), Env::new(true, 1.0));

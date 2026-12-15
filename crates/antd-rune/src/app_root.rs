@@ -1,4 +1,4 @@
-//! `AntApp`: top-level wrapper mounting body + `OverlayLayer` (analogous to Ant Design `<App>`),
+//! `AntApp`: top-level wrapper mounting body + `UiCtx` 4-tier overlays (analogous to Ant Design `<App>`),
 //! plus `AppFeedback` (typed equivalent of `App.useApp()` bundling `message`, `notification`, and `modal`).
 
 use rune::{Cursor, Cx, El, HelpLook, Side, Tx, el, text};
@@ -7,7 +7,6 @@ use crate::context::UiCtx;
 use crate::feedback::{
     MessageState, Modal, ModalConfirmKind, NoticeKind, NotificationPlacement, NotificationState,
 };
-use crate::overlay::OverlayLayer;
 use crate::theme::AntTheme;
 
 /// Official Ant Design platform-matched `(sans, mono)` font family stack.
@@ -175,19 +174,18 @@ impl AppFeedback {
 
     /// Renders active `message`, `notification`, and `modal` overlays into `cx`'s overlay collector,
     /// resolving default modal action labels lazily from `cx.locale()`.
-    pub fn render_ctx<S: 'static>(
+    pub fn render<S: 'static>(
         &self,
         cx: &UiCtx,
         on_dismiss_msg: fn(&mut S, u64),
         on_dismiss_notif: fn(&mut S, u64),
         on_close_modal: fn(&mut S, &mut Tx),
     ) {
-        let mut layer = OverlayLayer::new();
-        let theme = cx.theme();
-        let locale = cx.locale();
-        self.message.render(theme, &mut layer, on_dismiss_msg);
-        self.notification.render(theme, &mut layer, on_dismiss_notif);
+        self.message.render(cx, on_dismiss_msg);
+        self.notification.render(cx, on_dismiss_notif);
         if let Some(ref dlg) = self.active_modal {
+            let theme = cx.theme();
+            let locale = cx.locale();
             let default_ok = if dlg.kind == ModalConfirmKind::Confirm {
                 locale.modal.ok_text.as_str()
             } else {
@@ -198,85 +196,47 @@ impl AppFeedback {
                 .cancel_text
                 .as_deref()
                 .unwrap_or(locale.modal.cancel_text.as_str());
-            self.push_modal_into(theme, &mut layer, dlg, ok_label, cancel_label, on_close_modal);
+            let _ = Modal::method(
+                dlg.kind,
+                "antd-app-modal",
+                true,
+                dlg.title.clone(),
+                text(dlg.content.clone())
+                    .font(theme.font_base())
+                    .color(theme.color_text_secondary)
+                    .wrap(),
+            )
+            .ok_text(ok_label)
+            .cancel_text(cancel_label)
+            .ok_danger(dlg.ok_danger)
+            .on_ok(on_close_modal)
+            .on_cancel(on_close_modal)
+            .build(cx);
         }
-        cx.extend_overlays(layer);
-    }
-
-    /// Renders active `message`, `notification`, and `modal` overlays into `OverlayLayer`.
-    pub fn render<S: 'static>(
-        &self,
-        theme: &AntTheme,
-        layer: &mut OverlayLayer,
-        on_dismiss_msg: fn(&mut S, u64),
-        on_dismiss_notif: fn(&mut S, u64),
-        on_close_modal: fn(&mut S, &mut Tx),
-    ) {
-        self.message.render(theme, layer, on_dismiss_msg);
-        self.notification.render(theme, layer, on_dismiss_notif);
-        if let Some(ref dlg) = self.active_modal {
-            let ok_label = dlg.ok_text.as_deref().unwrap_or("OK");
-            let cancel_label = dlg.cancel_text.as_deref().unwrap_or("Cancel");
-            self.push_modal_into(theme, layer, dlg, ok_label, cancel_label, on_close_modal);
-        }
-    }
-
-    fn push_modal_into<S: 'static>(
-        &self,
-        theme: &AntTheme,
-        layer: &mut OverlayLayer,
-        dlg: &AppModalDialog,
-        ok_label: &str,
-        cancel_label: &str,
-        on_close_modal: fn(&mut S, &mut Tx),
-    ) {
-        Modal::method(
-            dlg.kind,
-            "antd-app-modal",
-            true,
-            dlg.title.clone(),
-            text(dlg.content.clone())
-                .font(theme.font_base())
-                .color(theme.color_text_secondary)
-                .wrap(),
-        )
-        .ok_text(ok_label)
-        .cancel_text(cancel_label)
-        .ok_danger(dlg.ok_danger)
-        .on_ok(on_close_modal)
-        .on_cancel(on_close_modal)
-        .build(theme, layer);
     }
 }
 
 /// Root application wrapper that establishes the `colorBgLayout` canvas and mounts all
-/// `OverlayLayer` tiers (`popups`, `modals`, `notifications`, `messages`) above the main tree.
+/// `UiCtx` overlay tiers (`popups`, `modals`, `notifications`, `messages`) above the main tree.
 ///
 /// Body elements default to Ant Design's instant mount/unmount policy (`.instant_changes()`)
-/// while preserving smooth color/hover transitions, loops, `OverlayLayer` popup/modal transitions,
+/// while preserving smooth color/hover transitions, loops, overlay popup/modal transitions,
 /// and components that opt into motion via `.animated_changes()`.
 pub struct AntApp {
     key: String,
     body: El,
-    overlays: OverlayLayer,
     fill_layout_bg: bool,
 }
 
 impl AntApp {
-    /// Creates an [`AntApp`] from a pre-collected [`OverlayLayer`] (legacy wrapper).
-    pub fn new(body: El, overlays: OverlayLayer) -> Self {
+    /// Creates an [`AntApp`] wrapping `body`, draining collected overlays from [`UiCtx`] in
+    /// [`Self::build`].
+    pub fn new(body: El) -> Self {
         Self {
             key: "antd-app-root".into(),
             body,
-            overlays,
             fill_layout_bg: true,
         }
-    }
-
-    /// Creates an [`AntApp`] wrapping `body`, draining collected overlays from [`UiCtx`] in
-    /// [`Self::build_ctx`].
-    pub fn from_ctx(body: El) -> Self {
-        Self::new(body, OverlayLayer::new())
     }
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
@@ -291,34 +251,20 @@ impl AntApp {
 
     /// Builds the root element from `&UiCtx`, draining its 4-tier overlay collector in
     /// `popups -> modals -> notifications -> messages` order and advancing `cx.finish_frame()`.
-    pub fn build_ctx(self, cx: &UiCtx) -> El {
-        let mut overlays = self.overlays;
-        overlays.extend(cx.drain_overlays());
-        let root = Self::assemble(self.key, self.body, self.fill_layout_bg, cx.theme(), overlays);
-        let _ = cx.finish_frame();
-        root
-    }
-
-    pub fn build(self, theme: &AntTheme) -> El {
-        Self::assemble(self.key, self.body, self.fill_layout_bg, theme, self.overlays)
-    }
-
-    fn assemble(
-        key: String,
-        body: El,
-        fill_layout_bg: bool,
-        theme: &AntTheme,
-        overlays: OverlayLayer,
-    ) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let overlays = cx.drain_overlays();
         let mut root = el()
-            .key(key)
+            .key(self.key)
             .w_full()
             .h_full()
             .min_h(0.0);
-        if fill_layout_bg {
-            root = root.fill(theme.color_bg_layout);
+        if self.fill_layout_bg {
+            root = root.fill(cx.theme().color_bg_layout);
         }
-        root.child(body.w_full().h_full().min_h(0.0).instant_changes())
-            .children(overlays.into_elements())
+        let built = root
+            .child(self.body.w_full().h_full().min_h(0.0).instant_changes())
+            .children(overlays.into_elements());
+        let _ = cx.finish_frame();
+        built
     }
 }

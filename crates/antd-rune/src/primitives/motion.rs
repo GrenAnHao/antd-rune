@@ -478,7 +478,6 @@ mod tests {
     use crate::app_root::{AntApp, configure_cx};
     use crate::host::HeadlessHost;
     use crate::locale::AntLocale;
-    use crate::overlay::OverlayLayer;
     use crate::theme::ConfigProvider;
 
     fn find_el<S: 'static>(rt: &Runtime<S>, key: &str) -> Option<rune::ElementInfo> {
@@ -572,7 +571,8 @@ mod tests {
                 .padding(16.0)
                 .child(disc)
                 .child(el().key("below-sibling").w(240.0).h(24.0));
-            AntApp::from_ctx(body).build(&theme)
+            let ui_cx = UiCtx::standalone(&theme);
+            AntApp::new(body).build(&ui_cx)
         }
 
         // 1. motion = true: smoothly expands from 0 -> 80 inside AntApp's `.instant_changes()`
@@ -651,7 +651,7 @@ mod tests {
         fn view(s: &State, cx: &mut Cx<State>) -> El {
             let theme = ConfigProvider::new().motion(s.motion).resolve();
             configure_cx(cx, &theme);
-            let mut layer = OverlayLayer::new();
+            let ui_cx = UiCtx::standalone(&theme);
             if s.modal_open {
                 let tr = MotionPrimitives::modal_transition(&theme);
                 let scrim = tr.apply_scrim(
@@ -664,7 +664,7 @@ mod tests {
                         .size(200.0, 120.0)
                         .fill(theme.color_bg_elevated),
                 );
-                layer.push_modal(scrim.center().child(dialog));
+                ui_cx.push_modal(scrim.center().child(dialog));
             }
             if s.drawer_open {
                 let tr = MotionPrimitives::drawer_transition(DrawerPlacement::Right, &theme);
@@ -680,9 +680,9 @@ mod tests {
                         .pin(None, Some(0.0), Some(0.0), Some(0.0))
                         .fill(theme.color_bg_elevated),
                 );
-                layer.push_modal(scrim.child(panel));
+                ui_cx.push_modal(scrim.child(panel));
             }
-            AntApp::new(el().key("root").w_full().h_full(), layer).build(&theme)
+            AntApp::new(el().key("root").w_full().h_full()).build(&ui_cx)
         }
 
         // motion = true retains exiting nodes briefly while fading/sliding out.

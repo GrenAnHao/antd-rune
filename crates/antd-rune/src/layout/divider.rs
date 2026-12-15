@@ -2,7 +2,7 @@
 
 use rune::{Color, El, el, row, text};
 
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 use crate::types::ComponentSize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -131,7 +131,8 @@ impl Divider {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let color = self.color.unwrap_or(theme.color_split);
         let apply_stroke = |el_in: El, is_vertical: bool| -> El {
             let sides = if is_vertical {

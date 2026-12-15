@@ -13,13 +13,13 @@ pub mod result;
 pub mod skeleton;
 pub mod spin_watermark;
 
-pub use alert::{Alert, AlertType, AlertVariant, clear_alert_cache};
+pub use alert::{Alert, AlertType, AlertVariant};
 pub use drawer::{Drawer, DrawerClosePlacement, DrawerPlacement, DrawerSize};
 pub use modal::{Modal, ModalConfirmKind, modal_with_typed_dismiss};
 pub use notices::{
     MessageEntry, MessageState, NoticeKind, NotificationEntry, NotificationPlacement, NotificationState,
 };
-pub use popconfirm::{Popconfirm, clear_popconfirm_cache};
+pub use popconfirm::Popconfirm;
 pub use progress::{
     Progress, ProgressGapPlacement, ProgressLineCap, ProgressPercentAlign, ProgressPercentType,
     ProgressStatus, ProgressType,

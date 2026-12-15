@@ -3,6 +3,7 @@
 
 use rune::{Color, Easing, El, LoopSpec, col, el, row};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
@@ -89,7 +90,8 @@ impl Skeleton {
     pub fn round(mut self, round: bool) -> Self { self.round = round; self }
     pub fn child(mut self, content: El) -> Self { self.content = Some(content); self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         if !self.loading {
             return self.content.unwrap_or_else(el);
         }
@@ -165,7 +167,8 @@ impl SkeletonAvatar {
     pub fn size_px(mut self, px: f32) -> Self { self.size = px.max(16.0); self }
     pub fn shape(mut self, shape: SkeletonShape) -> Self { self.shape = shape; self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let r = match self.shape {
             SkeletonShape::Square => theme.border_radius_sm,
             _ => self.size * 0.5,
@@ -208,7 +211,8 @@ impl SkeletonButton {
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = size; self }
     pub fn shape(mut self, shape: SkeletonShape) -> Self { self.shape = shape; self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let h = theme.size_height(self.size);
         let r = match self.shape {
             SkeletonShape::Circle | SkeletonShape::Round => h * 0.5,
@@ -253,7 +257,8 @@ impl SkeletonInput {
     pub fn block(mut self, block: bool) -> Self { self.block = block; self }
     pub fn size(mut self, size: ComponentSize) -> Self { self.size = size; self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let h = theme.size_height(self.size);
         let base = if self.block {
             el().w_full().h(h).radius(theme.border_radius_sm)
@@ -289,12 +294,13 @@ impl SkeletonImage {
     pub fn active(mut self, active: bool) -> Self { self.active = active; self }
     pub fn size(mut self, w: f32, h: f32) -> Self { self.width = w.max(32.0); self.height = h.max(32.0); self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let ic_sz = (self.width.min(self.height) * 0.42).clamp(18.0, 48.0);
         let glyph = AntIcon::new(&crate::icons::PICTURE)
             .size(ic_sz)
             .color(theme.color_text_quaternary)
-            .build(theme);
+            .build(cx);
         let mut out = shimmer_block(
             el().w(self.width).h(self.height).radius(theme.border_radius_sm).center(),
             self.active,
@@ -331,7 +337,8 @@ impl SkeletonNode {
     pub fn size(mut self, w: f32, h: f32) -> Self { self.width = w.max(32.0); self.height = h.max(32.0); self }
     pub fn child(mut self, child: El) -> Self { self.child = Some(child); self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut out = shimmer_block(
             el().w(self.width).h(self.height).radius(theme.border_radius_sm).center(),
             self.active,

@@ -1,22 +1,13 @@
 //! Ant Design `Alert` feedback banner (`Success`, `Info`, `Warning`, `Error`, `Outlined`/`Filled`,
 //! `description`, `banner`, custom `icon`, `action`, `closable` with uncontrolled fallback).
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-
 use rune::{Cursor, El, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
 
-thread_local! {
-    static ALERT_CLOSED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-}
-
-/// Clears uncontrolled `Alert` closed-state cache (useful for isolated tests).
-pub fn clear_alert_cache() {
-    ALERT_CLOSED.with(|s| s.borrow_mut().clear());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct AlertClosedState(bool);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum AlertType {
@@ -101,11 +92,18 @@ impl Alert {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store();
+        let scope = cx.scope();
+
         // Uncontrolled closable fallback when no `on_close` handler was wired.
         if self.closable && self.on_close.is_none() {
             if let Some(ref k) = self.key {
-                if ALERT_CLOSED.with(|s| s.borrow().contains(k)) {
+                if store
+                    .get::<AlertClosedState>(scope, k)
+                    .is_some_and(|st| st.0)
+                {
                     return el().key(format!("{k}-closed")).w(0.0).h(0.0);
                 }
             }
@@ -175,7 +173,7 @@ impl Alert {
                 AntIcon::new(glyph)
                     .size(if has_desc { 24.0 } else { 16.0 })
                     .color(ramp.base)
-                    .build(theme)
+                    .build(cx)
             });
             box_row = box_row.child(ic);
         }
@@ -197,7 +195,7 @@ impl Alert {
                     .size(12.0)
                     .color(theme.color_text_tertiary)
                     .group_color(theme.color_text)
-                    .build(theme)
+                    .build(cx)
             };
             let mut close_btn = el()
                 .key(close_key)
@@ -218,10 +216,10 @@ impl Alert {
             if let Some(ch) = self.on_close {
                 close_btn = close_btn.on_press(ch);
             } else if let Some(k) = self.key {
+                let store_close = store.clone();
+                let scope_close = scope.to_owned();
                 close_btn = close_btn.on_press(rune::TxHandler::any(move |_| {
-                    ALERT_CLOSED.with(|s| {
-                        s.borrow_mut().insert(k.clone());
-                    });
+                    store_close.set(&scope_close, &k, AlertClosedState(true));
                 }));
             }
             box_row = box_row.child(close_btn);

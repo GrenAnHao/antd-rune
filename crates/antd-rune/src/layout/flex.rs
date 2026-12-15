@@ -2,6 +2,7 @@
 
 use rune::{El, col, row};
 
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -116,7 +117,8 @@ impl Flex {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let mut box_el = if self.vertical { col() } else { row() };
         if self.full_width {
             box_el = box_el.w_full().min_w(0.0);

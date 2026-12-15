@@ -3,7 +3,7 @@
 use rune::{El, col, el, row, text};
 
 use super::flex::{FlexAlign, FlexGap};
-use crate::theme::AntTheme;
+use crate::context::UiCtx;
 use crate::types::ComponentSize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -101,7 +101,8 @@ impl Space {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let gx = self.size_x.resolve(theme);
         let gy = self.size_y.map(|g| g.resolve(theme)).unwrap_or(gx);
         let mut container = match self.direction {
@@ -196,7 +197,7 @@ impl SpaceCompact {
         self
     }
 
-    pub fn build(self, _theme: &AntTheme) -> El {
+    pub fn build(self, _cx: &UiCtx) -> El {
         let mut box_el = if self.vertical { col() } else { row().center_y() };
         if self.block {
             box_el = box_el.w_full();
@@ -272,7 +273,8 @@ impl SpaceAddon {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let sz = self.size.unwrap_or(theme.component_size);
         let h = theme.size_height(sz);
         let r = match sz {
