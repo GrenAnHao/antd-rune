@@ -17,6 +17,8 @@ pub mod navigation;
 pub mod other;
 pub mod overlay;
 pub mod store;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 pub mod theme;
 pub mod types;
 pub mod wave;
