@@ -18,8 +18,8 @@ use crate::data_entry::auto_complete_parts::{
     step_enabled_idx,
 };
 pub use crate::data_entry::auto_complete_parts::{
-    AutoCompleteGroup, AutoCompleteOption, AutoCompleteStyleInfo, AutoCompleteStyles,
-    PopupMatchWidth,
+    AutoCompleteGroup, AutoCompleteOption, AutoCompletePart, AutoCompletePopupRender,
+    AutoCompleteStyleInfo, AutoCompleteStyles, PopupMatchWidth,
 };
 use crate::data_entry::input::{
     AffixContent, field_affix_color, textarea_height_or, textarea_resize_grip,
@@ -27,8 +27,8 @@ use crate::data_entry::input::{
 use crate::data_entry::select::{
     apply_field_frame, clear_button_with_icon, select_palette, size_radius,
 };
-use crate::primitives::{IconSource, PopupFrame};
-use crate::types::{ComponentSize, ValidateStatus, Variant};
+use crate::primitives::{IconSource, PartModifiers, PopupFrame};
+use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
 type StylesFn = Rc<dyn Fn(AutoCompleteStyleInfo) -> AutoCompleteStyles>;
 
@@ -61,6 +61,9 @@ pub struct AutoComplete<'a> {
     input_kind: AutoCompleteInputKind,
     styles: Option<AutoCompleteStyles>,
     styles_fn: Option<StylesFn>,
+    placement: Placement,
+    popup_render: Option<AutoCompletePopupRender>,
+    parts: PartModifiers<AutoCompletePart>,
     edit_lens: Option<EditLens>,
     on_change: Option<TxHandler>,
     on_search: Option<StrHandler>,
@@ -103,6 +106,9 @@ impl<'a> AutoComplete<'a> {
             input_kind: AutoCompleteInputKind::SingleLine,
             styles: None,
             styles_fn: None,
+            placement: Placement::BottomLeft,
+            popup_render: None,
+            parts: PartModifiers::new(),
             edit_lens: None,
             on_change: None,
             on_search: None,
@@ -177,6 +183,20 @@ impl<'a> AutoComplete<'a> {
     pub fn styles(mut self, styles: AutoCompleteStyles) -> Self { self.styles = Some(styles); self }
     pub fn styles_fn(mut self, f: impl Fn(AutoCompleteStyleInfo) -> AutoCompleteStyles + 'static) -> Self {
         self.styles_fn = Some(Rc::new(f));
+        self
+    }
+    pub fn placement(mut self, placement: Placement) -> Self { self.placement = placement; self }
+    pub fn popup_render(mut self, f: impl Fn(&UiCtx, El) -> El + 'static) -> Self {
+        self.popup_render = Some(Rc::new(f));
+        self
+    }
+    pub fn parts(mut self, parts: PartModifiers<AutoCompletePart>) -> Self { self.parts.extend_from(parts); self }
+    pub fn map_part(mut self, part: AutoCompletePart, f: impl Fn(El, &crate::theme::AntTheme) -> El + 'static) -> Self {
+        self.parts = self.parts.map_part(part, f);
+        self
+    }
+    pub fn map_root(mut self, f: impl Fn(El, &crate::theme::AntTheme) -> El + 'static) -> Self {
+        self.parts = self.parts.map_root(f);
         self
     }
 
@@ -557,8 +577,10 @@ impl<'a> AutoComplete<'a> {
             }
         };
         if let Some(pre) = self.prefix {
-            box_row = box_row.child(pre.render(cx, 14.0, affix_c));
+            let pre_el = self.parts.apply_part(AutoCompletePart::Prefix, pre.render(cx, 14.0, affix_c), theme);
+            box_row = box_row.child(pre_el);
         }
+        let field = self.parts.apply_part(AutoCompletePart::Input, field, theme);
         let field_wrap = if textarea_eff_h.is_some() {
             col()
                 .key(format!("{}/scroll", self.key))
@@ -608,17 +630,19 @@ impl<'a> AutoComplete<'a> {
                     ch.call(s, tx);
                 }
             });
-            box_row = box_row.child(clear_button_with_icon(
+            let clr = clear_button_with_icon(
                 cx,
                 format!("{}/clear", self.key),
                 "Clear input",
                 self.clear_icon.unwrap_or_else(|| IconSource::from(&crate::icons::CLOSE_CIRCLE_FILLED)),
                 false,
                 Some(clear_h),
-            ));
+            );
+            box_row = box_row.child(self.parts.apply_part(AutoCompletePart::ClearButton, clr, theme));
         }
         if let Some(suf) = self.suffix {
-            box_row = box_row.child(suf.render(cx, 14.0, affix_c));
+            let suf_el = self.parts.apply_part(AutoCompletePart::Suffix, suf.render(cx, 14.0, affix_c), theme);
+            box_row = box_row.child(suf_el);
         }
 
         // In Search mode with primary enterButton on Outlined, keep left/top/bottom 3-side border flush
@@ -642,6 +666,7 @@ impl<'a> AutoComplete<'a> {
         if self.disabled {
             box_row = box_row.cursor(Cursor::NotAllowed);
         }
+        let box_row = self.parts.apply_part(AutoCompletePart::Box, box_row, theme);
 
         let mut root_el = match &self.input_kind {
             AutoCompleteInputKind::Search { enter_button } => {
@@ -656,12 +681,9 @@ impl<'a> AutoComplete<'a> {
                         sh(s, &cur_q, tx);
                     }
                 });
-                row()
-                    .key(anchor_key.clone())
-                    .gap(0.0)
-                    .center_y()
-                    .child(box_row)
-                    .child(build_search_button(
+                let sb = self.parts.apply_part(
+                    AutoCompletePart::SearchButton,
+                    build_search_button(
                         cx,
                         &self.key,
                         h,
@@ -670,7 +692,15 @@ impl<'a> AutoComplete<'a> {
                         enter_button.as_ref(),
                         self.disabled,
                         Some(s_press),
-                    ))
+                    ),
+                    theme,
+                );
+                row()
+                    .key(anchor_key.clone())
+                    .gap(0.0)
+                    .center_y()
+                    .child(box_row)
+                    .child(sb)
             }
             _ => box_row,
         };
@@ -724,17 +754,20 @@ impl<'a> AutoComplete<'a> {
                 &self.key,
                 &anchor_key,
                 self.width,
+                self.placement,
                 self.popup_match_select_width,
                 active_idx,
                 entries,
                 !flat_matches.is_empty(),
                 self.not_found_content,
                 &resolved_styles,
+                self.popup_render,
+                &self.parts,
                 emit_select,
                 close_handler,
             ));
         }
 
-        root_el
+        self.parts.apply_root(root_el, theme)
     }
 }

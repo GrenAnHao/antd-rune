@@ -4,23 +4,42 @@
 use std::rc::Rc;
 
 use rune::{
-    AnyPressHandler, Color, Cursor, El, KeyEvent, ScrollSpec, Span, Spring, SpringPair,
-    TextEdit, Transition, Tx, TxHandler, col, row, text,
+    AnyPressHandler, Color, Cursor, El, KeyEvent, ScrollSpec, Span, TextEdit, Tx, TxHandler, col,
+    row, text,
 };
 use rune_headless::StrHandler;
 
 use crate::context::UiCtx;
 use crate::data_entry::input::apply_uncontrolled_text_key_diff;
-use crate::data_entry::select::{measured_or_width, popup_frame};
+use crate::data_entry::select::{measured_or_width, popup_frame_placed};
 use crate::icons::AntIcon;
-use crate::primitives::IconSource;
-use crate::types::{ComponentSize, Variant};
+use crate::primitives::{IconSource, PartModifiers, Slot};
+use crate::types::{ComponentSize, Placement, Variant};
+
+/// Customizable sub-parts of [`crate::AutoComplete`] exposed via [`PartModifiers`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AutoCompletePart {
+    Root,
+    Box,
+    Input,
+    Prefix,
+    Suffix,
+    ClearButton,
+    SearchButton,
+    Popup,
+    GroupHeader,
+    OptionRow,
+    Empty,
+}
+
+pub type AutoCompletePopupRender = Rc<dyn Fn(&UiCtx, El) -> El>;
 
 /// Rich option entry for [`crate::AutoComplete`].
 #[derive(Clone)]
 pub struct AutoCompleteOption {
     pub value: String,
     pub label: Option<String>,
+    pub custom_label: Option<Slot>,
     pub link_prefix: Option<String>,
     pub link_text: Option<String>,
     pub right_icon: Option<IconSource>,
@@ -33,6 +52,7 @@ impl AutoCompleteOption {
         Self {
             value: value.into(),
             label: None,
+            custom_label: None,
             link_prefix: None,
             link_text: None,
             right_icon: None,
@@ -43,6 +63,11 @@ impl AutoCompleteOption {
 
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    pub fn label_slot(mut self, slot: impl Into<Slot>) -> Self {
+        self.custom_label = Some(slot.into());
         self
     }
 
@@ -370,6 +395,7 @@ pub(crate) fn render_option_row(
     grouped: bool,
     highlighted: bool,
     styles: &AutoCompleteStyles,
+    parts: &PartModifiers<AutoCompletePart>,
     emit_select: StrHandler,
     close_handler: rune::TxHandler,
 ) -> El {
@@ -391,7 +417,12 @@ pub(crate) fn render_option_row(
     };
     let font = theme.font_base();
 
-    let left_node = if let (Some(prefix), Some(link)) = (opt.link_prefix, opt.link_text) {
+    let left_node = if let Some(slot) = opt.custom_label {
+        rune::el()
+            .grow(1.0)
+            .min_w(0.0)
+            .child(slot.render_styled(cx, font, item_fg))
+    } else if let (Some(prefix), Some(link)) = (opt.link_prefix, opt.link_text) {
         let flat_prefix = prefix.replace(['\r', '\n'], " ");
         let flat_link = link.replace(['\r', '\n'], " ");
         let link_c = theme.seed.color_link.unwrap_or(theme.primary.base);
@@ -476,7 +507,7 @@ pub(crate) fn render_option_row(
             close_handler.call(s, tx);
         }));
     }
-    opt_row
+    parts.apply_part(AutoCompletePart::OptionRow, opt_row, theme)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -485,12 +516,15 @@ pub(crate) fn build_popup(
     ac_key: &str,
     anchor_key: &str,
     width: Option<f32>,
+    placement: Placement,
     popup_match_select_width: PopupMatchWidth,
     active_idx: Option<usize>,
     entries: Vec<FilteredEntry>,
     has_matches: bool,
     not_found_content: Option<String>,
     resolved_styles: &AutoCompleteStyles,
+    popup_render: Option<AutoCompletePopupRender>,
+    parts: &PartModifiers<AutoCompletePart>,
     emit_select: StrHandler,
     close_handler: TxHandler,
 ) -> El {
@@ -499,10 +533,12 @@ pub(crate) fn build_popup(
     let cl_any = close_handler.clone();
     let store_any = cx.store().clone();
     let scope_any = cx.scope().to_owned();
-    let mut popup = popup_frame(
+    let mut popup = popup_frame_placed(
         cx,
         format!("{ac_key}/popup"),
         anchor_key.to_owned(),
+        placement,
+        None,
         Some(close_handler.clone()),
     )
     .gap(0.0)
@@ -525,14 +561,6 @@ pub(crate) fn build_popup(
         }
     }));
 
-    let pop_trans = if theme.motion {
-        Transition::offset(0.0, -4.0)
-            .combined(Transition::opacity())
-            .springs(SpringPair::new(Spring::new(0.18, 0.0), Spring::new(0.12, 0.0)))
-    } else {
-        Transition::none()
-    };
-    popup = popup.transition(pop_trans);
     popup = match popup_match_select_width {
         PopupMatchWidth::MatchTrigger => popup.w(measured_or_width(cx, anchor_key, width)),
         PopupMatchWidth::MinTrigger => popup,
@@ -548,11 +576,10 @@ pub(crate) fn build_popup(
     let mut list = col().w_full().max_h(256.0).scroll(ScrollSpec { stick_bottom: false }).gap(0.0);
     if !has_matches {
         if let Some(nf) = not_found_content {
-            list = list.child(
-                row().w_full().h(theme.control_height).px(12.0).center_y().child(
-                    text(nf).font(theme.font_base()).color(theme.color_text_tertiary),
-                ),
+            let empty_el = row().w_full().h(theme.control_height).px(12.0).center_y().child(
+                text(nf).font(theme.font_base()).color(theme.color_text_tertiary),
             );
+            list = list.child(parts.apply_part(AutoCompletePart::Empty, empty_el, theme));
         }
     } else {
         for entry in entries {
@@ -565,7 +592,7 @@ pub(crate) fn build_popup(
                     if let Some(link) = extra_link {
                         hdr = hdr.child(text(link).font(theme.font_sm()).color(theme.seed.color_link.unwrap_or(theme.primary.base)));
                     }
-                    list = list.child(hdr);
+                    list = list.child(parts.apply_part(AutoCompletePart::GroupHeader, hdr, theme));
                 }
                 FilteredEntry::Option { idx, option, grouped } => {
                     list = list.child(render_option_row(
@@ -576,6 +603,7 @@ pub(crate) fn build_popup(
                         grouped,
                         active_idx == Some(idx),
                         resolved_styles,
+                        parts,
                         emit_select.clone(),
                         close_handler.clone(),
                     ));
@@ -583,5 +611,6 @@ pub(crate) fn build_popup(
             }
         }
     }
-    popup.child(list)
+    let body = if let Some(render_p) = popup_render { render_p(cx, list) } else { list };
+    parts.apply_part(AutoCompletePart::Popup, popup.child(body), theme)
 }
