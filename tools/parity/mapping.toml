@@ -1,5 +1,6 @@
 # Mapping between official Ant Design v6.7.3 visible demos and antd-rune gallery demos.
-# Syntax per component: `"official-demo" = "rune-demo-id"`, `{ skip = "reason" }`, or `{ missing = true }`.
+# Tier-1 syntax per official component: `"official-demo" = "rune-demo-id"`, `{ skip = "no-css-class-model" }`, or `{ missing = true }`.
+# Tier-2 desktop-only additions (never Tier-1 components/demos): `[tier2-desktop.<suite>]` with `"demo" = { rune = "rune-id", verify = "headless+dx12", reason = "..." }`.
 
 [affix]
 "basic" = "affix-basic"
