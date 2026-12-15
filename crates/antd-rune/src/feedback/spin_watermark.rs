@@ -1,5 +1,6 @@
-//! Ant Design `Spin` (4-petal GPU dot spinner, custom `indicator`, `percent` ring, `wrap_content`,
-//! `fullscreen` overlay) and `Watermark` (single/multi-line, custom `rotate`, `opacity`, `font_size`, `gap`).
+//! Ant Design `Spin` (4-petal GPU dot spinner, custom `indicator`, `percent` ring, `content`
+//! container veil, `fullscreen` overlay) and `Watermark` (single/multi-line, custom `rotate`,
+//! `opacity`, `font_size`, `gap`).
 
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -9,7 +10,7 @@ use rune::{
 };
 
 use super::circular_arc::{ArcCap, CircularArcSpec, build_circular_arc};
-use crate::overlay::OverlayLayer;
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
@@ -27,7 +28,7 @@ static SPIN_4_DOT: Icon = Icon {
 };
 
 /// Ant Design 4-petal dot `Spin` indicator (GPU `antRotate` 1.2s + per-dot opacity hierarchy),
-/// custom `indicator`, `percent` ring mode, `wrap_content` container veil, and `fullscreen` overlay.
+/// custom `indicator`, `percent` ring mode, `.content(...)` container veil, and `.fullscreen(true)` overlay.
 pub struct Spin {
     key: Option<String>,
     spinning: bool,
@@ -36,6 +37,7 @@ pub struct Spin {
     indicator: Option<El>,
     percent: Option<f32>,
     fullscreen: bool,
+    content: Option<El>,
     on_close: Option<rune::TxHandler>,
 }
 
@@ -49,6 +51,7 @@ impl Spin {
             indicator: None,
             percent: None,
             fullscreen: false,
+            content: None,
             on_close: None,
         }
     }
@@ -61,6 +64,8 @@ impl Spin {
     pub fn indicator(mut self, indicator: El) -> Self { self.indicator = Some(indicator); self }
     pub fn percent(mut self, pct: f32) -> Self { self.percent = Some(pct.clamp(0.0, 100.0)); self }
     pub fn fullscreen(mut self, fullscreen: bool) -> Self { self.fullscreen = fullscreen; self }
+    pub fn content(mut self, content: El) -> Self { self.content = Some(content); self }
+    pub fn child(mut self, content: El) -> Self { self.content = Some(content); self }
     pub fn on_close<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_close = Some(rune::TxHandler::new(f));
         self
@@ -144,7 +149,63 @@ impl Spin {
         section
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        if self.fullscreen {
+            if !self.spinning {
+                return el();
+            }
+            let key = self.key.unwrap_or_else(|| "antd-spin-fullscreen".into());
+            let motion = if theme.motion { Transition::opacity() } else { Transition::none() };
+            let ind = Self::build_indicator(
+                self.size,
+                true,
+                self.indicator,
+                self.percent,
+                theme.color_text_light_solid,
+                Color::WHITE.alpha(0.28),
+                theme,
+            );
+            let mut center_col = col().center().gap(12.0).child(ind);
+            if let Some(tip) = self.tip {
+                center_col = center_col.child(
+                    text(tip)
+                        .font(theme.font_base().lh(theme.font_size))
+                        .color(theme.color_text_light_solid),
+                );
+            }
+            let mut backdrop = el()
+                .key(key.clone())
+                .role("status")
+                .label("Loading")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .center()
+                .fill(theme.color_bg_mask)
+                .transition(motion);
+            if theme.motion {
+                let curve: Anim = Curve::tween(0.2, Easing::EASE).into();
+                backdrop = backdrop.transition_motion(curve.clone(), curve);
+            }
+            if let Some(ch) = self.on_close {
+                backdrop = backdrop
+                    .on_escape_handler(ch.clone())
+                    .child(rune_headless::scrim_handler(format!("{key}/scrim"), ch));
+            }
+            cx.push_modal(backdrop.child(center_col));
+            return el();
+        }
+        if let Some(content) = self.content {
+            return Self::build_wrapped(
+                self.key,
+                self.spinning,
+                self.size,
+                self.tip,
+                self.indicator,
+                self.percent,
+                content,
+                theme,
+            );
+        }
         if !self.spinning {
             let mut hidden = el()
                 .w(0.0)
@@ -177,7 +238,17 @@ impl Spin {
         section
     }
 
-    pub fn wrap_content(self, content: El, theme: &AntTheme) -> El {
+    #[allow(clippy::too_many_arguments)]
+    fn build_wrapped(
+        key: Option<String>,
+        spinning: bool,
+        size: ComponentSize,
+        tip: Option<String>,
+        indicator: Option<El>,
+        percent: Option<f32>,
+        content: El,
+        theme: &AntTheme,
+    ) -> El {
         let opacity_anim: Anim = if theme.motion {
             Curve::tween(0.3, Easing::EASE).into()
         } else {
@@ -187,36 +258,36 @@ impl Spin {
         // Keep multi-child content at opacity 1.0 (0 offscreen FBO isolation layers) and achieve
         // equivalent dimming via the container-colored veil backdrop.
         let mut content_wrap = col().child(content);
-        if self.spinning {
+        if spinning {
             content_wrap = content_wrap.inert();
         }
-        if let Some(ref k) = self.key {
+        if let Some(ref k) = key {
             content_wrap = content_wrap.key(format!("{k}/container"));
         }
 
         let mut backdrop = el()
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(theme.color_bg_container)
-            .opacity(if self.spinning { 0.65 } else { 0.0 })
+            .opacity(if spinning { 0.65 } else { 0.0 })
             .opacity_motion(opacity_anim)
             .a11y_hidden();
         if theme.motion {
             backdrop = backdrop.animated_changes();
         }
-        if !self.spinning {
+        if !spinning {
             backdrop = backdrop.inert();
         }
-        if let Some(ref k) = self.key {
+        if let Some(ref k) = key {
             backdrop = backdrop.key(format!("{k}/veil"));
         }
 
-        let section_overlay = self.spinning.then(|| {
+        let section_overlay = spinning.then(|| {
             let section = Self::build_section(
-                self.size,
+                size,
                 true,
-                self.tip,
-                self.indicator,
-                self.percent,
+                tip,
+                indicator,
+                percent,
                 theme.primary.base,
                 theme.color_fill_secondary,
                 theme,
@@ -228,7 +299,7 @@ impl Spin {
                 .label("Loading")
                 .transition(Transition::none())
                 .child(section);
-            if let Some(ref k) = self.key {
+            if let Some(ref k) = key {
                 overlay = overlay.key(format!("{k}/section"));
             }
             overlay
@@ -238,54 +309,10 @@ impl Spin {
             .child(content_wrap)
             .child(backdrop)
             .children(section_overlay);
-        if let Some(key) = self.key {
+        if let Some(key) = key {
             wrap = wrap.key(key);
         }
         wrap
-    }
-
-    /// Mounts a full-viewport `Spin fullscreen` veil into `OverlayLayer::modals` (official v5.11+).
-    pub fn build_fullscreen(self, theme: &AntTheme, layer: &mut OverlayLayer) {
-        if !self.spinning {
-            return;
-        }
-        let key = self.key.unwrap_or_else(|| "antd-spin-fullscreen".into());
-        let motion = if theme.motion { Transition::opacity() } else { Transition::none() };
-        let ind = Self::build_indicator(
-            self.size,
-            true,
-            self.indicator,
-            self.percent,
-            theme.color_text_light_solid,
-            Color::WHITE.alpha(0.28),
-            theme,
-        );
-        let mut center_col = col().center().gap(12.0).child(ind);
-        if let Some(tip) = self.tip {
-            center_col = center_col.child(
-                text(tip)
-                    .font(theme.font_base().lh(theme.font_size))
-                    .color(theme.color_text_light_solid),
-            );
-        }
-        let mut backdrop = el()
-            .key(key.clone())
-            .role("status")
-            .label("Loading")
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .center()
-            .fill(theme.color_bg_mask)
-            .transition(motion);
-        if theme.motion {
-            let curve: Anim = Curve::tween(0.2, Easing::EASE).into();
-            backdrop = backdrop.transition_motion(curve.clone(), curve);
-        }
-        if let Some(ch) = self.on_close {
-            backdrop = backdrop
-                .on_escape_handler(ch.clone())
-                .child(rune_headless::scrim_handler(format!("{key}/scrim"), ch));
-        }
-        layer.push_modal(backdrop.child(center_col));
     }
 }
 
@@ -375,7 +402,8 @@ impl Watermark {
     pub fn font_size(mut self, size: f32) -> Self { self.font_size = size.clamp(10.0, 36.0); self }
     pub fn color(mut self, color: Color) -> Self { self.color = Some(color); self }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let fg = self.color.unwrap_or_else(|| theme.color_text.alpha(self.opacity));
         let tilt = self.rotate_deg.to_radians();
         let font = rune::TextStyle::new(self.font_size, 400.0);

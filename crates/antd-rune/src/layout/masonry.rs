@@ -3,6 +3,7 @@
 use rune::{El, col, row};
 
 use super::grid::Breakpoint;
+use crate::context::UiCtx;
 use crate::theme::AntTheme;
 
 struct MasonryEntry {
@@ -109,8 +110,8 @@ impl Masonry {
         }
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        let col_count = self.resolve_columns(theme).max(1);
+    pub fn build(self, cx: &UiCtx) -> El {
+        let col_count = self.resolve_columns(cx.theme()).max(1);
         let mut buckets: Vec<Vec<El>> = (0..col_count).map(|_| Vec::new()).collect();
         let mut col_heights: Vec<f32> = vec![0.0; col_count];
         let any_heights = self.items.iter().any(|e| e.height_hint.is_some());

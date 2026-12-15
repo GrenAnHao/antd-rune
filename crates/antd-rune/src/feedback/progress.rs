@@ -7,8 +7,8 @@ use std::rc::Rc;
 use rune::{Color, Easing, El, LoopSpec, col, el, row, text};
 
 use super::circular_arc::{ArcCap, CircularArcSpec, build_circular_arc};
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
 use crate::types::ComponentSize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -177,7 +177,8 @@ impl Progress {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let effective_status = if self.status == ProgressStatus::Exception {
             ProgressStatus::Exception
         } else if self.percent >= 100.0 || self.status == ProgressStatus::Success {
@@ -195,20 +196,21 @@ impl Progress {
         let custom_label = self.formatter.as_ref().map(|f| f(self.percent, self.success_percent));
 
         if self.progress_type == ProgressType::Line {
-            return self.build_line(theme, effective_status, active_c, success_c, trail_c, custom_label);
+            return self.build_line(cx, effective_status, active_c, success_c, trail_c, custom_label);
         }
-        self.build_circular(theme, effective_status, active_c, success_c, trail_c, custom_label)
+        self.build_circular(cx, effective_status, active_c, success_c, trail_c, custom_label)
     }
 
     fn build_line(
         self,
-        theme: &AntTheme,
+        cx: &UiCtx,
         effective_status: ProgressStatus,
         active_c: Color,
         success_c: Color,
         trail_c: Color,
         custom_label: Option<String>,
     ) -> El {
+        let theme = cx.theme();
         let is_inner = self.percent_type == ProgressPercentType::Inner && self.show_info;
         let h = self.stroke_width.unwrap_or(if is_inner {
             20.0
@@ -315,11 +317,11 @@ impl Progress {
                 ProgressStatus::Success => AntIcon::new(&crate::icons::CHECK_CIRCLE_FILLED)
                     .size(ic_sz)
                     .color(theme.success.base)
-                    .build(theme),
+                    .build(cx),
                 ProgressStatus::Exception => AntIcon::new(&crate::icons::CLOSE_CIRCLE_FILLED)
                     .size(ic_sz)
                     .color(theme.error.base)
-                    .build(theme),
+                    .build(cx),
                 _ => text(label_str)
                     .font(if self.small { theme.font_sm() } else { theme.font_base() })
                     .color(theme.color_text),
@@ -345,13 +347,14 @@ impl Progress {
 
     fn build_circular(
         self,
-        theme: &AntTheme,
+        cx: &UiCtx,
         effective_status: ProgressStatus,
         active_c: Color,
         success_c: Color,
         trail_c: Color,
         custom_label: Option<String>,
     ) -> El {
+        let theme = cx.theme();
         let sz = self.size;
         let sw = self.stroke_width.unwrap_or((sz * 0.065).clamp(3.0, 10.0));
         let is_dash = self.progress_type == ProgressType::Dashboard;
@@ -395,11 +398,11 @@ impl Progress {
                 ProgressStatus::Success => AntIcon::new(&crate::icons::CHECK)
                     .size(sz * 0.28)
                     .color(theme.success.base)
-                    .build(theme),
+                    .build(cx),
                 ProgressStatus::Exception => AntIcon::new(&crate::icons::CLOSE)
                     .size(sz * 0.28)
                     .color(theme.error.base)
-                    .build(theme),
+                    .build(cx),
                 _ => text(format!("{:.0}%", self.percent))
                     .font(rune::TextStyle::new((sz * 0.15 + 6.0).clamp(12.0, 28.0), 600.0))
                     .color(theme.color_text),

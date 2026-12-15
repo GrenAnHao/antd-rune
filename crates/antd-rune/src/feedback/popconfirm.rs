@@ -2,35 +2,25 @@
 //! `okType`/`okDanger`/`okLoading`, `showCancel`, `disabled`, `.anchored_fit`, `.focus_return`,
 //! and uncontrolled fallback state).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use rune::{Align, Color, El, Side, Transition, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::general::{Button, ButtonType};
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 use crate::types::{ComponentSize, Placement};
 
-thread_local! {
-    static POPCONFIRM_OPEN: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
-}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PopconfirmOpenState(bool);
 
-/// Clears uncontrolled `Popconfirm` open-state caches (useful for isolated tests).
-pub fn clear_popconfirm_cache() {
-    POPCONFIRM_OPEN.with(|m| m.borrow_mut().clear());
-}
-
-/// Anchored confirmation popover (`Popconfirm`) mounted into `OverlayLayer::popups`.
+/// Anchored confirmation popover (`Popconfirm`) mounted into `UiCtx` popup overlay tier.
 pub struct Popconfirm {
     key: String,
     open: Option<bool>,
     title: String,
     description: Option<String>,
     placement: Placement,
-    ok_text: String,
-    cancel_text: String,
+    ok_text: Option<String>,
+    cancel_text: Option<String>,
     ok_type: ButtonType,
     ok_danger: bool,
     ok_loading: bool,
@@ -50,8 +40,8 @@ impl Popconfirm {
             title: title.into(),
             description: None,
             placement: Placement::Top,
-            ok_text: "Yes".into(),
-            cancel_text: "No".into(),
+            ok_text: None,
+            cancel_text: None,
             ok_type: ButtonType::Primary,
             ok_danger: false,
             ok_loading: false,
@@ -73,8 +63,8 @@ impl Popconfirm {
             title: title.into(),
             description: None,
             placement: Placement::Top,
-            ok_text: "Yes".into(),
-            cancel_text: "No".into(),
+            ok_text: None,
+            cancel_text: None,
             ok_type: ButtonType::Primary,
             ok_danger: false,
             ok_loading: false,
@@ -89,8 +79,8 @@ impl Popconfirm {
 
     pub fn description(mut self, desc: impl Into<String>) -> Self { self.description = Some(desc.into()); self }
     pub fn placement(mut self, placement: Placement) -> Self { self.placement = placement; self }
-    pub fn ok_text(mut self, text: impl Into<String>) -> Self { self.ok_text = text.into(); self }
-    pub fn cancel_text(mut self, text: impl Into<String>) -> Self { self.cancel_text = text.into(); self }
+    pub fn ok_text(mut self, text: impl Into<String>) -> Self { self.ok_text = Some(text.into()); self }
+    pub fn cancel_text(mut self, text: impl Into<String>) -> Self { self.cancel_text = Some(text.into()); self }
     pub fn ok_type(mut self, ty: ButtonType) -> Self { self.ok_type = ty; self }
     pub fn ok_danger(mut self, danger: bool) -> Self { self.ok_danger = danger; self }
     pub fn ok_loading(mut self, loading: bool) -> Self { self.ok_loading = loading; self }
@@ -108,25 +98,32 @@ impl Popconfirm {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let store = cx.store();
+        let scope = cx.scope();
+
         let trigger_key = format!("{}/trigger", self.key);
         let controlled = self.open.is_some();
         let is_open = if self.disabled {
             false
         } else {
             self.open.unwrap_or_else(|| {
-                POPCONFIRM_OPEN.with(|m| m.borrow().get(&self.key).copied().unwrap_or(false))
+                store
+                    .get::<PopconfirmOpenState>(scope, &self.key)
+                    .is_some_and(|st| st.0)
             })
         };
 
         let inner_trigger = if !controlled && !self.disabled {
+            let store_trig = store.clone();
+            let scope_trig = scope.to_owned();
             let k_trig = self.key.clone();
             self.trigger
                 .chain_on_press(rune::TxHandler::any(move |_| {
-                    POPCONFIRM_OPEN.with(|m| {
-                        let mut map = m.borrow_mut();
-                        let next = !map.get(&k_trig).copied().unwrap_or(false);
-                        map.insert(k_trig.clone(), next);
+                    store_trig.update(&scope_trig, &k_trig, PopconfirmOpenState::default, |st| {
+                        st.0 = !st.0;
                     });
                 }))
         } else {
@@ -145,12 +142,12 @@ impl Popconfirm {
             let close_h: Option<rune::TxHandler> = if controlled {
                 self.on_cancel.clone()
             } else {
+                let store_cl = store.clone();
+                let scope_cl = scope.to_owned();
                 let k_cl = self.key.clone();
                 let user_cancel = self.on_cancel.clone();
                 Some(rune::TxHandler::from_erased(move |s, tx| {
-                    POPCONFIRM_OPEN.with(|m| {
-                        m.borrow_mut().insert(k_cl.clone(), false);
-                    });
+                    store_cl.set(&scope_cl, &k_cl, PopconfirmOpenState(false));
                     if let Some(uc) = &user_cancel {
                         uc.call(s, tx);
                     }
@@ -160,12 +157,12 @@ impl Popconfirm {
             let confirm_h: Option<rune::TxHandler> = if controlled {
                 self.on_confirm
             } else {
+                let store_ok = store.clone();
+                let scope_ok = scope.to_owned();
                 let k_ok = self.key.clone();
                 let user_ok = self.on_confirm;
                 Some(rune::TxHandler::from_erased(move |s, tx| {
-                    POPCONFIRM_OPEN.with(|m| {
-                        m.borrow_mut().insert(k_ok.clone(), false);
-                    });
+                    store_ok.set(&scope_ok, &k_ok, PopconfirmOpenState(false));
                     if let Some(uo) = &user_ok {
                         uo.call(s, tx);
                     }
@@ -173,10 +170,17 @@ impl Popconfirm {
             };
 
             if let Some(ch) = close_h.clone() {
-                layer.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
+                cx.push_popup(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
             }
 
-            let mut ok_b = Button::new(self.ok_text)
+            let ok_label = self
+                .ok_text
+                .unwrap_or_else(|| locale.popconfirm.ok_text.clone());
+            let cancel_label = self
+                .cancel_text
+                .unwrap_or_else(|| locale.popconfirm.cancel_text.clone());
+
+            let mut ok_b = Button::new(ok_label)
                 .key(format!("{}/yes", self.key))
                 .button_type(self.ok_type)
                 .danger(self.ok_danger)
@@ -188,18 +192,18 @@ impl Popconfirm {
 
             let mut footer = row().w_full().justify_end().gap(8.0);
             if self.show_cancel {
-                let mut cancel_b = Button::new(self.cancel_text)
+                let mut cancel_b = Button::new(cancel_label)
                     .key(format!("{}/no", self.key))
                     .size(ComponentSize::Small);
                 if let Some(ch) = close_h.clone() {
                     cancel_b = cancel_b.on_press_handler(ch);
                 }
-                footer = footer.child(cancel_b.build(theme));
+                footer = footer.child(cancel_b.build(cx));
             }
-            footer = footer.child(ok_b.build(theme));
+            footer = footer.child(ok_b.build(cx));
 
             let a11y_title = if self.title.trim().is_empty() {
-                "Confirm".to_owned()
+                locale.common.confirm.clone()
             } else {
                 self.title.clone()
             };
@@ -232,7 +236,7 @@ impl Popconfirm {
                 AntIcon::new(&crate::icons::EXCLAMATION_CIRCLE_FILLED)
                     .size(14.0)
                     .color(theme.warning.base)
-                    .build(theme)
+                    .build(cx)
             });
 
             let (side, align) = self.placement.to_side_align();
@@ -273,7 +277,7 @@ impl Popconfirm {
                 card = card.on_escape_handler(ch);
             }
             card = theme.apply_shadow(card, &theme.box_shadow);
-            layer.push_popup(card);
+            cx.push_popup(card);
         }
         trigger
     }

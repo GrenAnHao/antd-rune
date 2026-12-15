@@ -8,6 +8,7 @@ pub mod masonry;
 pub mod space;
 pub mod splitter;
 mod splitter_bar;
+mod splitter_state;
 
 pub use divider::{Divider, DividerDirection, DividerOrientation, DividerVariant};
 pub use flex::{Flex, FlexAlign, FlexGap, FlexJustify};

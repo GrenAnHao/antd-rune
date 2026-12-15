@@ -3,11 +3,10 @@
 
 use rune::{Cursor, El, Transition, Tx, col, el, row, text};
 
+use crate::context::UiCtx;
 use crate::feedback::skeleton::Skeleton;
 use crate::general::{Button, ButtonType};
 use crate::icons::AntIcon;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
 
 /// Semantic preset for Ant Design `Modal.confirm` / `Modal.info` / `Modal.success` / `Modal.warning` / `Modal.error`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,8 +32,9 @@ pub struct Modal {
     mask: bool,
     mask_closable: bool,
     loading: bool,
-    ok_text: String,
-    cancel_text: String,
+    ok_text: Option<String>,
+    cancel_text: Option<String>,
+    close_aria_label: Option<String>,
     ok_type: ButtonType,
     ok_danger: bool,
     ok_disabled: bool,
@@ -64,8 +64,9 @@ impl Modal {
             mask: true,
             mask_closable: true,
             loading: false,
-            ok_text: "OK".into(),
-            cancel_text: "Cancel".into(),
+            ok_text: None,
+            cancel_text: None,
+            close_aria_label: None,
             ok_type: ButtonType::Primary,
             ok_danger: false,
             ok_disabled: false,
@@ -114,8 +115,9 @@ impl Modal {
     pub fn mask(mut self, mask: bool) -> Self { self.mask = mask; self }
     pub fn mask_closable(mut self, closable: bool) -> Self { self.mask_closable = closable; self }
     pub fn loading(mut self, loading: bool) -> Self { self.loading = loading; self }
-    pub fn ok_text(mut self, text: impl Into<String>) -> Self { self.ok_text = text.into(); self }
-    pub fn cancel_text(mut self, text: impl Into<String>) -> Self { self.cancel_text = text.into(); self }
+    pub fn ok_text(mut self, text: impl Into<String>) -> Self { self.ok_text = Some(text.into()); self }
+    pub fn cancel_text(mut self, text: impl Into<String>) -> Self { self.cancel_text = Some(text.into()); self }
+    pub fn close_aria_label(mut self, label: impl Into<String>) -> Self { self.close_aria_label = Some(label.into()); self }
     pub fn ok_type(mut self, ty: ButtonType) -> Self { self.ok_type = ty; self }
     pub fn ok_danger(mut self, danger: bool) -> Self { self.ok_danger = danger; self }
     pub fn ok_disabled(mut self, disabled: bool) -> Self { self.ok_disabled = disabled; self }
@@ -141,10 +143,29 @@ impl Modal {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) {
+    pub fn build(self, cx: &UiCtx) -> El {
         if !self.open {
-            return;
+            return el();
         }
+        let theme = cx.theme();
+        let locale = cx.locale();
+        let show_cancel_in_default_footer = match self.confirm_kind {
+            Some(ModalConfirmKind::Info | ModalConfirmKind::Success | ModalConfirmKind::Warning | ModalConfirmKind::Error) => false,
+            _ => true,
+        };
+        let default_ok = if show_cancel_in_default_footer {
+            locale.modal.ok_text.as_str()
+        } else {
+            locale.modal.just_ok_text.as_str()
+        };
+        let ok_label = self.ok_text.unwrap_or_else(|| default_ok.to_owned());
+        let cancel_label = self
+            .cancel_text
+            .unwrap_or_else(|| locale.modal.cancel_text.clone());
+        let close_label = self
+            .close_aria_label
+            .unwrap_or_else(|| locale.modal.close_aria_label.clone());
+
         let close_h = self.on_cancel.clone();
         let sel_tint = theme.primary.base.alpha(0.22);
         let dialog_motion = if theme.motion {
@@ -158,7 +179,7 @@ impl Modal {
             let mut close_x = el()
                 .key(format!("{}/close", self.key))
                 .role("button")
-                .label("Close modal")
+                .label(close_label)
                 .w(24.0)
                 .h(24.0)
                 .center()
@@ -173,7 +194,7 @@ impl Modal {
                         .size(14.0)
                         .color(theme.color_text_tertiary)
                         .group_color(theme.color_text)
-                        .build(theme),
+                        .build(cx),
                 );
             if let Some(ch) = close_h.clone() {
                 close_x = close_x.on_press(ch);
@@ -182,21 +203,16 @@ impl Modal {
         });
 
         let body_el = if self.loading {
-            Skeleton::new().active(true).rows(3).build(theme)
+            Skeleton::new().active(true).rows(3).build(cx)
         } else {
             self.content
-        };
-
-        let show_cancel_in_default_footer = match self.confirm_kind {
-            Some(ModalConfirmKind::Info | ModalConfirmKind::Success | ModalConfirmKind::Warning | ModalConfirmKind::Error) => false,
-            _ => true,
         };
 
         let footer_opt = if self.hide_footer {
             None
         } else {
             Some(self.footer.unwrap_or_else(|| {
-                let mut ok_btn = Button::new(self.ok_text)
+                let mut ok_btn = Button::new(ok_label)
                     .key(format!("{}/ok", self.key))
                     .button_type(self.ok_type)
                     .danger(self.ok_danger)
@@ -212,15 +228,15 @@ impl Modal {
                 }
                 let mut ftr = row().w_full().pt(12.0).gap(8.0).justify_end();
                 if show_cancel_in_default_footer {
-                    let mut cancel_btn = Button::new(self.cancel_text)
+                    let mut cancel_btn = Button::new(cancel_label)
                         .key(format!("{}/cancel", self.key))
                         .disabled(self.cancel_disabled);
                     if let Some(ch) = close_h.clone() {
                         cancel_btn = cancel_btn.on_press_handler(ch);
                     }
-                    ftr = ftr.child(cancel_btn.build(theme));
+                    ftr = ftr.child(cancel_btn.build(cx));
                 }
-                ftr.child(ok_btn.build(theme))
+                ftr.child(ok_btn.build(cx))
             }))
         };
 
@@ -239,7 +255,7 @@ impl Modal {
             .transition(dialog_motion);
 
         if let Some(kind) = self.confirm_kind {
-            let icon_el = self.custom_icon.unwrap_or_else(|| confirm_kind_icon(kind, theme));
+            let icon_el = self.custom_icon.unwrap_or_else(|| confirm_kind_icon(kind, cx));
             let title_row = row()
                 .w_full()
                 .justify_between()
@@ -339,11 +355,13 @@ impl Modal {
                 }
             }
         }
-        layer.push_modal(backdrop.child(dialog));
+        cx.push_modal(backdrop.child(dialog));
+        el()
     }
 }
 
-fn confirm_kind_icon(kind: ModalConfirmKind, theme: &AntTheme) -> El {
+fn confirm_kind_icon(kind: ModalConfirmKind, cx: &UiCtx) -> El {
+    let theme = cx.theme();
     let (glyph, color) = match kind {
         ModalConfirmKind::Confirm | ModalConfirmKind::Warning => {
             (&crate::icons::EXCLAMATION_CIRCLE_FILLED, theme.warning.base)
@@ -352,7 +370,7 @@ fn confirm_kind_icon(kind: ModalConfirmKind, theme: &AntTheme) -> El {
         ModalConfirmKind::Success => (&crate::icons::CHECK_CIRCLE_FILLED, theme.success.base),
         ModalConfirmKind::Error => (&crate::icons::CLOSE_CIRCLE_FILLED, theme.error.base),
     };
-    AntIcon::new(glyph).size(22.0).color(color).build(theme)
+    AntIcon::new(glyph).size(22.0).color(color).build(cx)
 }
 
 /// Helper that wires typed `modal_tx` & `on_escape` directly when the caller holds `S`.
@@ -364,12 +382,13 @@ pub fn modal_with_typed_dismiss<S: 'static>(
     focus_return: impl Into<String>,
     on_cancel: fn(&mut S, &mut Tx),
     on_ok: fn(&mut S, &mut Tx),
-    theme: &AntTheme,
-    layer: &mut OverlayLayer,
-) {
+    cx: &UiCtx,
+) -> El {
     if !open {
-        return;
+        return el();
     }
+    let theme = cx.theme();
+    let locale = cx.locale();
     let key = key.into();
     let sel_tint = theme.primary.base.alpha(0.22);
     let dialog_motion = if theme.motion {
@@ -382,7 +401,7 @@ pub fn modal_with_typed_dismiss<S: 'static>(
     let close_x = el()
         .key(format!("{key}/close"))
         .role("button")
-        .label("Close modal")
+        .label(locale.modal.close_aria_label.clone())
         .w(24.0)
         .h(24.0)
         .center()
@@ -398,7 +417,7 @@ pub fn modal_with_typed_dismiss<S: 'static>(
                 .size(14.0)
                 .color(theme.color_text_tertiary)
                 .group_color(theme.color_text)
-                .build(theme),
+                .build(cx),
         );
 
     let modal_w = 520.0_f32.min((theme.viewport_width - 32.0).max(260.0));
@@ -441,14 +460,19 @@ pub fn modal_with_typed_dismiss<S: 'static>(
                 .pt(12.0)
                 .gap(8.0)
                 .justify_end()
-                .child(Button::new("Cancel").key(format!("{key}/cancel")).on_press_tx(on_cancel).build(theme))
                 .child(
-                    Button::new("OK")
+                    Button::new(locale.modal.cancel_text.clone())
+                        .key(format!("{key}/cancel"))
+                        .on_press_tx(on_cancel)
+                        .build(cx),
+                )
+                .child(
+                    Button::new(locale.modal.ok_text.clone())
                         .key(format!("{key}/ok"))
                         .primary()
                         .default_button(true)
                         .on_press_tx(on_ok)
-                        .build(theme),
+                        .build(cx),
                 ),
         );
     if theme.dark {
@@ -456,7 +480,7 @@ pub fn modal_with_typed_dismiss<S: 'static>(
     }
     dialog = theme.apply_shadow(dialog, &theme.box_shadow);
 
-    layer.push_modal(
+    cx.push_modal(
         el().key(format!("{key}/mask"))
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .center()
@@ -464,4 +488,5 @@ pub fn modal_with_typed_dismiss<S: 'static>(
             .transition(mask_motion)
             .child(dialog),
     );
+    el()
 }

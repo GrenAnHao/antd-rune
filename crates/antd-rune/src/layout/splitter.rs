@@ -5,8 +5,8 @@
 //!   zone, `2px` centered rail, `2×20` / `20×2` neutral `colorFill` grip pill).
 //! - Borderless `12×24` / `24×12` flanking collapse buttons (`Auto` hover-only, `Always`, `Never`)
 //!   matching `useResizable.ts` / `useResize.ts`.
-//! - Supports both backwards-compatible 2-pane `Splitter::new(k, a, b).build(ratio, &theme)`
-//!   and multi-panel `Splitter::panels(k, vec![...]).build_panels(&theme)` with `lazy`,
+//! - Supports both 2-pane `Splitter::new(k, a, b).ratio(r).build(&cx)`
+//!   and multi-panel `Splitter::panels(k, vec![...]).build(&cx)` with `lazy`,
 //!   `collapsible_motion`, `destroy_on_hidden`, `on_resize`, and `on_dragger_double_click`.
 
 use std::rc::Rc;
@@ -14,8 +14,9 @@ use std::rc::Rc;
 use rune::{El, StateAccess, Tx};
 use rune_headless::Lens;
 
-use super::splitter_bar::{DoubleClickHandler, ResizeHandler, SplitterRenderSpec, clear_state, render_splitter};
-use crate::theme::AntTheme;
+use super::splitter_bar::render_splitter;
+use super::splitter_state::{DoubleClickHandler, ResizeHandler, SplitterRenderSpec, clear_state};
+use crate::context::UiCtx;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SplitterLayout {
@@ -168,6 +169,7 @@ impl SplitterPanel {
 pub struct Splitter {
     key: String,
     legacy_two_pane: bool,
+    initial_ratio: f32,
     layout: SplitterLayout,
     min_ratio: f32,
     max_ratio: f32,
@@ -193,6 +195,7 @@ impl Splitter {
         Self {
             key: key.into(),
             legacy_two_pane: true,
+            initial_ratio: 0.5,
             layout: SplitterLayout::Horizontal,
             min_ratio: 0.15,
             max_ratio: 0.85,
@@ -218,6 +221,7 @@ impl Splitter {
         Self {
             key: key.into(),
             legacy_two_pane: false,
+            initial_ratio: 0.5,
             layout: SplitterLayout::Horizontal,
             min_ratio: 0.0,
             max_ratio: 1.0,
@@ -238,9 +242,15 @@ impl Splitter {
         }
     }
 
+    /// Sets initial split ratio (`0.0..=1.0`, default `0.5`) for a 2-pane `Splitter::new`.
+    pub fn ratio(mut self, ratio: f32) -> Self {
+        self.initial_ratio = ratio;
+        self
+    }
+
     /// Clears cached uncontrolled ratios and collapse state for `key`.
-    pub fn reset_state(key: &str) {
-        clear_state(key);
+    pub fn reset_state(cx: &UiCtx, key: &str) {
+        clear_state(cx, key);
     }
 
     pub fn layout(mut self, layout: SplitterLayout) -> Self {
@@ -354,13 +364,13 @@ impl Splitter {
         self
     }
 
-    /// Builds a 2-panel `Splitter` initialized at `initial_ratio`.
-    pub fn build(mut self, initial_ratio: f32, theme: &AntTheme) -> El {
-        if self.panels.len() == 2 {
+    /// Builds the `Splitter` (2-pane `Splitter::new` or N-panel `Splitter::panels`) from `&UiCtx`.
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        if self.legacy_two_pane && self.panels.len() == 2 {
             let r = if self.ratio_lens.is_some() {
-                initial_ratio
+                self.initial_ratio
             } else {
-                initial_ratio.clamp(self.min_ratio, self.max_ratio)
+                self.initial_ratio.clamp(self.min_ratio, self.max_ratio)
             };
             self.panels[0].min = self.min_ratio;
             self.panels[0].max = self.max_ratio;
@@ -383,11 +393,6 @@ impl Splitter {
                 self.panels[1].collapsible.start = true;
             }
         }
-        self.build_panels(theme)
-    }
-
-    /// Builds an N-panel `Splitter` using per-panel sizes/bounds.
-    pub fn build_panels(mut self, theme: &AntTheme) -> El {
         if let Some(mode) = self.show_icon_override {
             for p in &mut self.panels {
                 p.collapsible.show_icon = mode;
@@ -414,7 +419,7 @@ impl Splitter {
                 on_dragger_double_click: self.on_dragger_double_click,
                 panels: self.panels,
             },
-            theme,
+            cx,
         )
     }
 }

@@ -123,7 +123,7 @@ fn harness_view<S: 'static>(state: &S, cx: &mut Cx<S>) -> El {
     let body = (slot.view)(state, cx, &ui_cx);
 
     if wrap_ant_app {
-        AntApp::from_ctx(body).build_ctx(&ui_cx)
+        AntApp::new(body).build(&ui_cx)
     } else {
         if store.current_epoch() == epoch_before {
             let _ = ui_cx.finish_frame();
