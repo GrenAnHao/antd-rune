@@ -134,6 +134,29 @@ fn harness_view<S: 'static>(state: &S, cx: &mut Cx<S>) -> El {
 
 /// Headless automated test harness bundling `rune::Runtime<S>`, `WidgetStore`,
 /// `HeadlessHost`, `ThemeConfig`/`AntTheme`, `AntLocale`, and `UiCtx` frame lifecycle.
+///
+/// ```rust
+/// use antd_primitives::prelude::*;
+/// use antd_primitives::testing::RuneTestHarness;
+/// use rune::{row, text};
+///
+/// let mut h = RuneTestHarness::new(
+///     0usize,
+///     |count, ui| {
+///         row()
+///             .key("counter-btn")
+///             .size(120.0, ui.theme().control_height)
+///             .keyboard_focus_only()
+///             .on_press(|c: &mut usize| *c += 1)
+///             .child(text(format!("{}: {count}", ui.locale().common.ok)).key("counter-lbl"))
+///     },
+///     (400.0, 200.0),
+/// );
+/// h.click_key("counter-btn");
+/// assert_eq!(*h.state(), 1);
+/// h.assert_no_sticky_mouse_focus();
+/// h.assert_no_duplicate_keys();
+/// ```
 pub struct RuneTestHarness<S: 'static> {
     rt: Runtime<S>,
     window_key: String,
