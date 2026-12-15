@@ -17,7 +17,7 @@ use super::picker_panel_mod::{
 use crate::context::UiCtx;
 use crate::data_entry::time_picker::TimeValue;
 use crate::primitives::PartModifiers;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 pub(crate) fn build_time_subpanel(
     key: &str,

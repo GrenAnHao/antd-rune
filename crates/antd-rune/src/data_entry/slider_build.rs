@@ -9,7 +9,7 @@ use super::slider_types::{
     SliderUiState, format_slider_value, value_to_axis,
 };
 use crate::context::UiCtx;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 fn build_handle_slot(
     handle_key: String,

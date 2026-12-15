@@ -1,7 +1,7 @@
 //! Ant Design `Feedback` category (all 11 feedback components).
 
 pub mod alert;
-pub(crate) mod circular_arc;
+pub use antd_primitives::circular_arc;
 pub mod drawer;
 pub mod indicators;
 pub mod message;

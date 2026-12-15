@@ -3,6 +3,7 @@
 use rune::{Color, El, col, el, row, text};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers};
 

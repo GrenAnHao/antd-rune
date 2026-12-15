@@ -6,7 +6,7 @@ use rune::{Color, Cursor, El, col, el};
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, MotionPrimitives, PopupFrame};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
 pub(crate) fn measured_or_width(cx: &UiCtx, trigger_key: &str, explicit: Option<f32>) -> f32 {

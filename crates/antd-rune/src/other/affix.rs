@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rune::{El, Tx, col};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::primitives::PartModifiers;
 
 /// Semantic sub-parts of [`Affix`] customisable via [`PartModifiers<AffixPart>`].

@@ -13,6 +13,7 @@ use std::rc::Rc;
 use rune::{Anim, Color, Cursor, El, Transition, Tx, col, el, row, text};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::data_display::tooltip::placed_popup_arrow;
 use crate::general::Button;
 use crate::icons::AntIcon;

@@ -12,7 +12,7 @@ use super::menu_model::{MenuItem, MenuMode, MenuPart, MenuTheme, MenuTooltip, Me
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::PartModifiers;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 pub(crate) const OVERFLOW_SUBMENU_KEY: &str = "__antd_menu_overflow";
 

@@ -16,7 +16,7 @@ use crate::desktop::shortcuts::{KeyChord, PlatformTarget, ShortcutBinding, Short
 use crate::icons::{AntIcon, CLOCK_CIRCLE, CLOSE_CIRCLE_FILLED, SEARCH};
 use crate::primitives::{IconSource, MotionPrimitives, Slot};
 use crate::store::WidgetStore;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 type SelectCallback = Rc<dyn Fn(StateAccess<'_>, &str, &mut Tx) + 'static>;
 

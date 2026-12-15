@@ -8,7 +8,7 @@ use rune::{Align, Cursor, El, Side, Tx, TxHandler, col, el, row, text};
 
 use super::{
     TimeAffix, TimeColumnsCfg, TimeExtraFooterFn, TimePickerPart, TimeValue, build_time_affix,
-    build_time_columns, resolve_time_format,
+    build_time_columns, format_time_with_spec, resolve_time_format,
 };
 use crate::context::UiCtx;
 use crate::data_entry::input::{field_pad_x, field_radius, field_text_color};
@@ -19,7 +19,7 @@ use crate::data_entry::picker::{
 use crate::icons::AntIcon;
 use crate::locale::is_zh_cn_tag;
 use crate::primitives::{IconSource, PartModifiers, Slot};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::{ComponentSize, Placement, ValidateStatus, Variant};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -301,8 +301,8 @@ impl TimeRangePicker {
         };
         let ph_s = self.placeholder_start.unwrap_or_else(|| tp_loc.range_placeholder_start.clone());
         let ph_e = self.placeholder_end.unwrap_or_else(|| tp_loc.range_placeholder_end.clone());
-        let s_txt = shown_start.map_or(ph_s, |v| v.format_with_spec(&spec));
-        let e_txt = shown_end.map_or(ph_e, |v| v.format_with_spec(&spec));
+        let s_txt = shown_start.map_or(ph_s, |v| format_time_with_spec(v, &spec));
+        let e_txt = shown_end.map_or(ph_e, |v| format_time_with_spec(v, &spec));
 
         let build_part_el = |part: RangePart, txt: String, has_val: bool, part_dis: bool| {
             let sub = if part == RangePart::Start { "start" } else { "end" };

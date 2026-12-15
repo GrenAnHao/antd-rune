@@ -10,6 +10,7 @@ use std::rc::Rc;
 use rune::{Color, Cursor, Transition, Tx, col, el, row, text};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers, Slot};
 

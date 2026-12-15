@@ -5,6 +5,7 @@ use std::rc::Rc;
 use rune::{AnyPressHandler, Color, Cursor, El, ScrollSpec, Tx, TxHandler, col, el, row, text};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::{MotionPrimitives, PartModifiers, Slot};
 use crate::types::Placement;

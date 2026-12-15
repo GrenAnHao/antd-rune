@@ -42,7 +42,7 @@ use crate::desktop::locale::DesktopLocale;
 use crate::icons::AntIcon;
 use crate::primitives::{ConcentricRing, IconSource, MotionPrimitives, PartModifiers, PopupFrame, Slot};
 use crate::store::WidgetStore;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::Placement as AntPlacement;
 
 /// Semantic sub-part identifiers for [`ContextMenu`] and [`ContextMenuArea`] customization.

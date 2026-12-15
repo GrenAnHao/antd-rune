@@ -15,7 +15,7 @@ use super::{
 };
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::theme::palette::{hsv_to_rgb, rgb_to_hsv};
 use crate::types::{Placement, PresetColor, hex, parse_hex, relative_luminance, to_hex};
 

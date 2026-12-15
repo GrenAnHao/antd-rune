@@ -13,7 +13,7 @@ use super::dropdown_menu::DropdownRtState;
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::PartModifiers;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 fn menu_item_colors(
     item: &DropdownItem,

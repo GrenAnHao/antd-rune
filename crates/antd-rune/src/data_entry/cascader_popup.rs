@@ -12,6 +12,7 @@ use super::cascader_parts::{
     render_highlighted_search_path,
 };
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::data_entry::select::clear_button;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, MotionPrimitives, PartModifiers, Slot};

@@ -45,93 +45,69 @@ struct TimeUiState {
     pending: Option<TimeValue>,
 }
 
-/// Pure-Rust `HH:MM:SS` value for `TimePicker` and `TimeRangePicker`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TimeValue {
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
-}
+pub use antd_tokens::calendar::TimeValue;
 
-impl TimeValue {
-    pub const fn new(hour: u8, minute: u8, second: u8) -> Self {
-        Self { hour: hour % 24, minute: minute % 60, second: second % 60 }
-    }
-    pub fn format_hms(self) -> String { format!("{:02}:{:02}:{:02}", self.hour, self.minute, self.second) }
-    pub fn format_hm(self) -> String { format!("{:02}:{:02}", self.hour, self.minute) }
-    pub fn format_hms_12(self) -> String {
-        let pm = self.hour >= 12;
-        let h12 = match self.hour % 12 { 0 => 12, h => h };
-        format!("{h12:02}:{:02}:{:02} {}", self.minute, self.second, if pm { "PM" } else { "AM" })
-    }
-    pub fn format_hm_12(self) -> String {
-        let pm = self.hour >= 12;
-        let h12 = match self.hour % 12 { 0 => 12, h => h };
-        format!("{h12:02}:{:02} {}", self.minute, if pm { "PM" } else { "AM" })
-    }
-
-    pub(crate) fn format_with_spec(self, spec: &TimeFormatSpec) -> String {
-        let Some(fmt) = spec.custom_fmt.as_deref() else {
-            return match (spec.use_12_hours, spec.show_seconds) {
-                (true, true) => self.format_hms_12(),
-                (true, false) => self.format_hm_12(),
-                (false, true) => self.format_hms(),
-                (false, false) => self.format_hm(),
-            };
+pub(crate) fn format_time_with_spec(tv: TimeValue, spec: &TimeFormatSpec) -> String {
+    let Some(fmt) = spec.custom_fmt.as_deref() else {
+        return match (spec.use_12_hours, spec.show_seconds) {
+            (true, true) => tv.format_hms_12(),
+            (true, false) => tv.format_hm_12(),
+            (false, true) => tv.format_hms(),
+            (false, false) => tv.format_hm(),
         };
-        let pm = self.hour >= 12;
-        let h12 = match self.hour % 12 { 0 => 12, h => h };
-        let mut out = String::with_capacity(fmt.len() + 4);
-        let mut i = 0;
-        let bytes = fmt.as_bytes();
-        while i < bytes.len() {
-            if bytes[i] == b'[' {
-                if let Some(end) = fmt[i + 1..].find(']') {
-                    out.push_str(&fmt[i + 1..i + 1 + end]);
-                    i += 2 + end;
-                    continue;
-                }
-            }
-            let rest = &fmt[i..];
-            if rest.starts_with("HH") {
-                out.push_str(&format!("{:02}", self.hour));
-                i += 2;
-            } else if rest.starts_with('H') {
-                out.push_str(&format!("{}", self.hour));
-                i += 1;
-            } else if rest.starts_with("hh") {
-                out.push_str(&format!("{h12:02}"));
-                i += 2;
-            } else if rest.starts_with('h') {
-                out.push_str(&format!("{h12}"));
-                i += 1;
-            } else if rest.starts_with("mm") {
-                out.push_str(&format!("{:02}", self.minute));
-                i += 2;
-            } else if rest.starts_with('m') {
-                out.push_str(&format!("{}", self.minute));
-                i += 1;
-            } else if rest.starts_with("ss") {
-                out.push_str(&format!("{:02}", self.second));
-                i += 2;
-            } else if rest.starts_with('s') {
-                out.push_str(&format!("{}", self.second));
-                i += 1;
-            } else if rest.starts_with('A') {
-                out.push_str(if pm { "PM" } else { "AM" });
-                i += 1;
-            } else if rest.starts_with('a') {
-                out.push_str(if pm { "pm" } else { "am" });
-                i += 1;
-            } else if let Some(ch) = rest.chars().next() {
-                out.push(ch);
-                i += ch.len_utf8();
-            } else {
-                break;
+    };
+    let pm = tv.hour >= 12;
+    let h12 = match tv.hour % 12 { 0 => 12, h => h };
+    let mut out = String::with_capacity(fmt.len() + 4);
+    let mut i = 0;
+    let bytes = fmt.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'[' {
+            if let Some(end) = fmt[i + 1..].find(']') {
+                out.push_str(&fmt[i + 1..i + 1 + end]);
+                i += 2 + end;
+                continue;
             }
         }
-        out
+        let rest = &fmt[i..];
+        if rest.starts_with("HH") {
+            out.push_str(&format!("{:02}", tv.hour));
+            i += 2;
+        } else if rest.starts_with('H') {
+            out.push_str(&format!("{}", tv.hour));
+            i += 1;
+        } else if rest.starts_with("hh") {
+            out.push_str(&format!("{h12:02}"));
+            i += 2;
+        } else if rest.starts_with('h') {
+            out.push_str(&format!("{h12}"));
+            i += 1;
+        } else if rest.starts_with("mm") {
+            out.push_str(&format!("{:02}", tv.minute));
+            i += 2;
+        } else if rest.starts_with('m') {
+            out.push_str(&format!("{}", tv.minute));
+            i += 1;
+        } else if rest.starts_with("ss") {
+            out.push_str(&format!("{:02}", tv.second));
+            i += 2;
+        } else if rest.starts_with('s') {
+            out.push_str(&format!("{}", tv.second));
+            i += 1;
+        } else if rest.starts_with('A') {
+            out.push_str(if pm { "PM" } else { "AM" });
+            i += 1;
+        } else if rest.starts_with('a') {
+            out.push_str(if pm { "pm" } else { "am" });
+            i += 1;
+        } else if let Some(ch) = rest.chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
     }
+    out
 }
 
 #[derive(Clone, Debug)]
@@ -526,7 +502,7 @@ impl TimePicker {
         let default_val = self.default_open_value.unwrap_or_default();
         let shown = shown_opt.unwrap_or(default_val);
         let trigger_key = format!("{}/trigger", self.key);
-        let formatted = shown_opt.map(|v| v.format_with_spec(&spec));
+        let formatted = shown_opt.map(|v| format_time_with_spec(v, &spec));
 
         let k_cl = self.key.clone();
         let user_close = self.on_close.take();

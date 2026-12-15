@@ -1,0 +1,23 @@
+[package]
+name = "antd-primitives"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core Rune UI context, overlay stack, WidgetStore, host bridge, motion, wave, core icons, and component primitives for antd-rune"
+
+[features]
+default = []
+native-host = []
+testing = ["dep:serde_json"]
+
+[dependencies]
+antd-tokens.workspace = true
+rune.workspace = true
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+rune-headless.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -7,10 +7,12 @@ description = "Native GPU-rendered Ant Design (v5/v6) component library for Rune
 
 [features]
 default = []
-native-host = []
-testing = []
+native-host = ["antd-primitives/native-host"]
+testing = ["antd-primitives/testing"]
 
 [dependencies]
+antd-primitives.workspace = true
+antd-tokens.workspace = true
 rune.workspace = true
 rune-headless.workspace = true
 serde.workspace = true

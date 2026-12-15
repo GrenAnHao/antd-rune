@@ -8,7 +8,7 @@ use rune_headless::Acts;
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 /// Semantic sub-part keys for customizing `FloatButton` and `FloatButtonGroup`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

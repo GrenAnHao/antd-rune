@@ -8,6 +8,7 @@ use std::rc::Rc;
 use rune::{Align, AnimExt, Color, Curve, Easing, El, Side, Transition, Tx, col, el, row, text};
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::general::{Button, ButtonType};
 use crate::icons::AntIcon;
 use crate::primitives::{

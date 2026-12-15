@@ -15,6 +15,7 @@ use super::picker_panel_mod::{
     CalendarPanelOpts, DualSide, PanelExtraOpts, build_calendar_panel, dual_right_view,
 };
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::data_entry::time_picker::TimeValue;
 use crate::primitives::PartModifiers;
 use crate::types::Placement;

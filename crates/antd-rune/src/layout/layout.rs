@@ -4,6 +4,7 @@ use rune::{BoolHandler, Color, Cursor, El, Spring, col, el, row};
 
 use super::grid::Breakpoint;
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::PartModifiers;
 

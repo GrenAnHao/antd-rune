@@ -6,6 +6,7 @@ use rune::{Color, Cursor, El, Tx, col, el, row, spacer, text};
 use rune_headless::StrHandler;
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers};
 use crate::types::{ComponentSize, Variant};

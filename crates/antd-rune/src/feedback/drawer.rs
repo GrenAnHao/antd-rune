@@ -13,7 +13,7 @@ use crate::feedback::skeleton::Skeleton;
 use crate::feedback::watermark::inherited_watermark;
 use crate::icons::AntIcon;
 use crate::primitives::{DragOutcome, DragSession, MotionPrimitives, PartModifiers, Slot};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 /// Semantic sub-parts of [`Drawer`] customizable via [`PartModifiers<DrawerPart>`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,14 +29,7 @@ pub enum DrawerPart {
     Footer,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum DrawerPlacement {
-    #[default]
-    Right,
-    Left,
-    Top,
-    Bottom,
-}
+pub use antd_primitives::drawer::DrawerPlacement;
 
 /// Official Ant Design preset widths/heights (`Default = 378px`, `Large = 736px`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

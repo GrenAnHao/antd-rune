@@ -599,7 +599,7 @@ mod tests {
     use super::*;
     use crate::context::UiCtx;
     use crate::locale::AntLocale;
-    use crate::theme::{AntTheme, ConfigProvider};
+    use crate::theme::{AntTheme, ConfigProvider, ConfigProviderCtxExt};
 
     #[test]
     fn default_and_builtin_packs_cover_all_desktop_subtables() {

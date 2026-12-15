@@ -20,7 +20,7 @@ use crate::icons::{AntIcon, INBOX};
 use crate::overlay::OverlayCollector;
 use crate::primitives::{SelectionKeyOutcome, SelectionMode};
 use crate::store::WidgetStore;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 use super::clipboard;
 use super::{

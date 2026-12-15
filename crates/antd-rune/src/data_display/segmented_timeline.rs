@@ -14,6 +14,7 @@ use rune::{Anim, Color, Cursor, El, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
 use crate::context::UiCtx;
+use crate::theme::AntThemeExt;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers, Slot};
 use crate::types::ComponentSize;

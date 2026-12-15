@@ -12,7 +12,7 @@ use crate::data_entry::time_picker::TimeValue;
 use crate::icons::AntIcon;
 use crate::primitives::IconSource;
 use crate::store::WidgetStore;
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::{Placement, ValidateStatus, Variant};
 
 #[derive(Clone, Debug, Default)]

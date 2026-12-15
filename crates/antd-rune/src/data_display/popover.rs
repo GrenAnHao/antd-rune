@@ -13,7 +13,7 @@ use crate::primitives::{
     MotionPrimitives, OpenChangeFn, PartModifiers, PopupFrame, PopupTriggerController,
     PopupTriggerMode, PopupTriggerState, Slot,
 };
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::Placement;
 
 /// Semantic sub-parts of [`Popover`] customizable via [`PartModifiers<PopoverPart>`].

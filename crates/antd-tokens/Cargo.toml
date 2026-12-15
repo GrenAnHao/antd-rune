@@ -1,0 +1,12 @@
+[package]
+name = "antd-tokens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust Ant Design (v5/v6) design tokens, density profiles, i18n locales, breakpoints, and calendar/time math"
+
+[dependencies]
+rune.workspace = true
+
+[lints]
+workspace = true

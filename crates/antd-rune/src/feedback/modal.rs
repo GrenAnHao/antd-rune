@@ -13,7 +13,7 @@ use crate::feedback::watermark::inherited_watermark;
 use crate::general::{Button, ButtonType};
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, MotionPrimitives, PartModifiers, Slot};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 /// Semantic sub-parts of [`Modal`] customizable via [`PartModifiers<ModalPart>`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

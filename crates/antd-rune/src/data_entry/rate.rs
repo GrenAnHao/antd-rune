@@ -9,7 +9,7 @@ use rune::{BoolHandler, Color, Cursor, El, Key, KeyEvent, KeyHandler, TextStyle,
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers, Slot};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::{ComponentSize, hex};
 
 /// Stabilized semantic sub-parts for `Rate`.

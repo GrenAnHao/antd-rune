@@ -9,7 +9,7 @@ use rune::{Color, Cursor, Transition, Tx, col, row, text};
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers, Slot};
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 
 /// Semantic sub-parts of [`MessageState`] rendering customizable via [`PartModifiers<MessagePart>`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

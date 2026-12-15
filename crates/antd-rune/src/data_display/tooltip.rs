@@ -9,7 +9,7 @@ use crate::primitives::{
     MotionPrimitives, OpenChangeFn, PartModifiers, PopupFrame, PopupTriggerController,
     PopupTriggerMode, Slot,
 };
-use crate::theme::AntTheme;
+use crate::theme::{AntTheme, AntThemeExt};
 use crate::types::{Placement, relative_luminance};
 
 /// Semantic sub-parts of [`Tooltip`] customizable via [`PartModifiers<TooltipPart>`].

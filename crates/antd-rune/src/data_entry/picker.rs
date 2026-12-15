@@ -4,8 +4,6 @@
 //! `disabled_date`/`disabled_time`, `cell_render`, `custom_panel`, `presets`, `extra_footer`,
 //! 4-variant focus/open trigger chrome, 4-corner placement, lazy `cx.locale()`, and semantic `styles`.
 
-#[path = "picker_calendar.rs"]
-mod picker_calendar_mod;
 #[path = "picker_chrome.rs"]
 mod picker_chrome_mod;
 #[path = "picker_date.rs"]
@@ -681,32 +679,5 @@ impl DatePicker {
             );
         }
         self.parts.apply_root(self.parts.apply_part(DatePickerPart::Trigger, trigger, theme), theme)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn calendar_date_arithmetic_week_quarter_buddhist_and_patterns() {
-        assert!(CalendarDate::is_leap_year(2024));
-        assert!(!CalendarDate::is_leap_year(2026));
-        assert_eq!(CalendarDate::days_in_month(2024, 2), 29);
-        assert_eq!(CalendarDate::days_in_month(2026, 2), 28);
-        assert_eq!(CalendarDate::new(2026, 12, 12).weekday(), 6);
-        assert_eq!(CalendarDate::new(2026, 12, 12).add_months(1), CalendarDate::new(2027, 1, 12));
-        assert_eq!(CalendarDate::new(2026, 12, 12).add_months(12), CalendarDate::new(2027, 12, 12));
-        assert_eq!(CalendarDate::new(2026, 12, 12).add_days(-7), CalendarDate::new(2026, 12, 5));
-        assert_eq!(CalendarDate::new(2026, 12, 12).add_days(-12), CalendarDate::new(2026, 11, 30));
-        assert_eq!(CalendarDate::new(2024, 2, 28).add_days(1), CalendarDate::new(2024, 2, 29));
-        assert_eq!(CalendarDate::new(2024, 2, 28).add_days(2), CalendarDate::new(2024, 3, 1));
-        assert_eq!(CalendarDate::new(2026, 12, 12).quarter(), 4);
-        assert_eq!(CalendarDate::new(2026, 12, 12).week_of_year(), 50);
-        assert_eq!(CalendarDate::new(2026, 12, 12).format_pattern("YYYY-wo", None, false), "2026-50th");
-        assert_eq!(CalendarDate::new(2026, 10, 1).format_pattern("YYYY-[Q]Q", None, false), "2026-Q4");
-        assert_eq!(CalendarDate::new(2024, 1, 1).format_pattern("BBBB-MM-DD", None, true), "2567-01-01");
-        let parsed = CalendarDate::parse_patterns("01/02/2015", &["DD/MM/YYYY"], false);
-        assert_eq!(parsed, Some((CalendarDate::new(2015, 2, 1), None)));
     }
 }

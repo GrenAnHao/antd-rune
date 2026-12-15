@@ -3,27 +3,28 @@
 #![forbid(unsafe_code)]
 
 pub mod app_root;
-pub mod context;
 pub mod data_display;
 pub mod data_entry;
 pub mod desktop;
 pub mod feedback;
 pub mod general;
-pub mod host;
 pub mod icons;
 pub mod layout;
-pub mod locale;
-pub mod motion;
 pub mod navigation;
 pub mod other;
-pub mod overlay;
-pub mod primitives;
-pub mod store;
+
+pub use antd_primitives::{context, host, motion, overlay, primitives, store, wave};
 #[cfg(any(test, feature = "testing"))]
-pub mod testing;
-pub mod theme;
-pub mod types;
-pub mod wave;
+pub use antd_primitives::testing;
+pub use antd_tokens::{locale, types};
+
+pub mod theme {
+    //! Ant Design v5/v6 design tokens and context/element extension traits (`AntThemeExt`,
+    //! `ConfigProviderCtxExt`, `RenderEmptyHook`).
+
+    pub use antd_primitives::theme_ext::{AntThemeExt, ConfigProviderCtxExt, RenderEmptyHook};
+    pub use antd_tokens::theme::*;
+}
 
 pub use app_root::{
     AntApp, AppFeedback, AppModalDialog, configure_cx, default_font_families, default_font_smoothing,
@@ -54,9 +55,9 @@ pub use primitives::{
 };
 pub use store::WidgetStore;
 pub use theme::{
-    AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, CustomToken, DensityProfile,
-    ResolvedComponentTokens, SeedToken, ThemeAlgorithm, ThemeConfig, ThemeExtensions,
-    generate_palette,
+    AntTheme, AntThemeExt, ColorRamp, ComponentTokenOverrides, ConfigProvider,
+    ConfigProviderCtxExt, CustomToken, DensityProfile, RenderEmptyHook, ResolvedComponentTokens,
+    SeedToken, ThemeAlgorithm, ThemeConfig, ThemeExtensions, generate_palette,
 };
 pub use types::{
     ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, mix, parse_hex,
@@ -95,8 +96,8 @@ pub mod prelude {
     };
     pub use crate::store::WidgetStore;
     pub use crate::theme::{
-        AntTheme, ConfigProvider, CustomToken, DensityProfile, SeedToken, ThemeAlgorithm,
-        ThemeConfig, ThemeExtensions,
+        AntTheme, AntThemeExt, ConfigProvider, ConfigProviderCtxExt, CustomToken, DensityProfile,
+        RenderEmptyHook, SeedToken, ThemeAlgorithm, ThemeConfig, ThemeExtensions,
     };
     pub use crate::types::{ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, rgba};
 }
