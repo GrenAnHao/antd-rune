@@ -251,10 +251,23 @@ pub(crate) fn build_gradient_bar(
             .pin(Some(x), Some(2.0), None, None)
             .w(handle_sz)
             .h(handle_sz)
+            .radius(handle_sz * 0.5)
             .center()
             .cursor(Cursor::Pointer)
             .focusable(true)
-            .keyboard_focus_only()
+            .keyboard_focus_only();
+        if is_act {
+            let halo_sz = handle_sz + 4.0;
+            handle = handle.child(
+                el().w(halo_sz)
+                    .h(halo_sz)
+                    .radius(halo_sz * 0.5)
+                    .fill(theme.primary.base.alpha(0.20))
+                    .absolute(-2.0, -2.0)
+                    .inert(),
+            );
+        }
+        handle = handle
             .child(dot)
             .on_drag_handler(DragHandler::from_erased(move |mut s, d: &mut Drag, tx| {
                 if d.phase == Phase::Down {
@@ -306,9 +319,6 @@ pub(crate) fn build_gradient_bar(
                 }
                 false
             }));
-        if is_act {
-            handle = handle.box_shadow(theme.focus_ring(theme.primary.base));
-        }
         bar = bar.child(handle);
     }
     bar
