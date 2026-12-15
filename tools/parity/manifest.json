@@ -20,7 +20,7 @@
   ],
   "official_total": 1149,
   "official_visible": 926,
-  "rune_total": 370,
+  "rune_total": 521,
   "official": [
     {
       "component": "affix",
@@ -9547,6 +9547,21 @@
       "title": "静态与 onClick"
     },
     {
+      "slug": "anchor",
+      "id": "anchor-customize-highlight",
+      "title": "自定义高亮 (getCurrentAnchor)"
+    },
+    {
+      "slug": "anchor",
+      "id": "anchor-target-offset",
+      "title": "设置锚点滚动偏移量 (targetOffset)"
+    },
+    {
+      "slug": "anchor",
+      "id": "anchor-replace",
+      "title": "替换浏览器历史记录 (replace)"
+    },
+    {
       "slug": "breadcrumb",
       "id": "bc-basic",
       "title": "基本用法与悬停胶囊态"
@@ -9570,6 +9585,16 @@
       "slug": "breadcrumb",
       "id": "bc-sep-ind",
       "title": "独立的分隔符"
+    },
+    {
+      "slug": "breadcrumb",
+      "id": "bc-with-params",
+      "title": "带路由参数的面包屑 (withParams)"
+    },
+    {
+      "slug": "breadcrumb",
+      "id": "bc-debug-routes",
+      "title": "路由菜单与复合定制 (debug-routes)"
     },
     {
       "slug": "dropdown",
@@ -9842,6 +9867,21 @@
       "title": "新增和关闭卡片页签 (EditableCard)"
     },
     {
+      "slug": "tabs",
+      "id": "tabs-custom-add-trigger",
+      "title": "自定义新增页签触发器 (custom-add-trigger)"
+    },
+    {
+      "slug": "tabs",
+      "id": "tabs-custom-tab-bar",
+      "title": "自定义页签头 (renderTabBar / custom_tab_bar)"
+    },
+    {
+      "slug": "tabs",
+      "id": "tabs-custom-tab-bar-node",
+      "title": "定制页签节点插槽 (render_tab_node)"
+    },
+    {
       "slug": "auto-complete",
       "id": "ac-basic",
       "title": "基本使用"
@@ -9898,6 +9938,26 @@
     },
     {
       "slug": "cascader",
+      "id": "cas-default-value",
+      "title": "默认值"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-custom-trigger",
+      "title": "可以自定义显示 (custom_trigger)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-hover",
+      "title": "移入展开 (expand_trigger = Hover)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-disabled",
+      "title": "禁用选项与整体禁用"
+    },
+    {
+      "slug": "cascader",
       "id": "cas-cos",
       "title": "选择即改变 (changeOnSelect)"
     },
@@ -9908,8 +9968,48 @@
     },
     {
       "slug": "cascader",
-      "id": "cas-disabled",
-      "title": "禁用选项与整体禁用"
+      "id": "cas-show-checked-strategy",
+      "title": "自定义已选项回填方式 (ShowCheckedStrategy)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-size",
+      "title": "三种尺寸"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-custom-render",
+      "title": "自定义已选项 (display_render)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-search",
+      "title": "搜索与关键字高亮 (show_search)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-lazy",
+      "title": "动态加载选项 (on_load_data)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-fields-name",
+      "title": "自定义字段名 (field_names)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-suffix",
+      "title": "前后缀与展开图标 (suffix / expand_icon)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-custom-dropdown",
+      "title": "扩展菜单 (popup_render)"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-placement",
+      "title": "弹出位置 (popup_placement)"
     },
     {
       "slug": "cascader",
@@ -9919,7 +10019,12 @@
     {
       "slug": "cascader",
       "id": "cas-status",
-      "title": "三种尺寸与自定义状态"
+      "title": "自定义状态"
+    },
+    {
+      "slug": "cascader",
+      "id": "cas-panel",
+      "title": "内联面板模式 (CascaderPanel)"
     },
     {
       "slug": "checkbox",
@@ -9963,18 +10068,48 @@
     },
     {
       "slug": "color-picker",
+      "id": "cp-controlled",
+      "title": "受控与完成回调 (onChange vs onChangeComplete)"
+    },
+    {
+      "slug": "color-picker",
+      "id": "cp-line-gradient",
+      "title": "渐变颜色选择器 (line-gradient)"
+    },
+    {
+      "slug": "color-picker",
+      "id": "cp-trigger",
+      "title": "悬浮触发 (trigger = Hover)"
+    },
+    {
+      "slug": "color-picker",
+      "id": "cp-trigger-event",
+      "title": "自定义触发节点 (trigger_render)"
+    },
+    {
+      "slug": "color-picker",
       "id": "cp-format",
       "title": "颜色编码 (HEX / HSB / RGB)"
     },
     {
       "slug": "color-picker",
       "id": "cp-presets",
-      "title": "预设颜色分组"
+      "title": "预设颜色与渐变预设分组"
     },
     {
       "slug": "color-picker",
       "id": "cp-alpha-clear",
       "title": "禁用透明度、清除颜色与自定义文本"
+    },
+    {
+      "slug": "color-picker",
+      "id": "cp-panel-render",
+      "title": "自定义面板渲染 (panelRender)"
+    },
+    {
+      "slug": "color-picker",
+      "id": "cp-pure-panel",
+      "title": "纯面板模式 (build_panel)"
     },
     {
       "slug": "date-picker",
@@ -10219,12 +10354,22 @@
     {
       "slug": "input-number",
       "id": "num-basic",
-      "title": "基本用法与三种大小"
+      "title": "基本用法"
     },
     {
       "slug": "input-number",
-      "id": "num-formatter",
-      "title": "格式化展示 (formatter)"
+      "id": "num-size",
+      "title": "三种大小"
+    },
+    {
+      "slug": "input-number",
+      "id": "num-disabled",
+      "title": "不可用"
+    },
+    {
+      "slug": "input-number",
+      "id": "num-allow-clear",
+      "title": "带清除按钮 (allowClear)"
     },
     {
       "slug": "input-number",
@@ -10233,13 +10378,18 @@
     },
     {
       "slug": "input-number",
+      "id": "num-formatter",
+      "title": "格式化展示 (formatter)"
+    },
+    {
+      "slug": "input-number",
       "id": "num-keyboard",
       "title": "键盘行为 (keyboard)"
     },
     {
       "slug": "input-number",
-      "id": "num-presuffix",
-      "title": "前缀/后缀、一键清除与无步进器"
+      "id": "num-wheel",
+      "title": "鼠标滚轮调节 (changeOnWheel)"
     },
     {
       "slug": "input-number",
@@ -10248,8 +10398,28 @@
     },
     {
       "slug": "input-number",
+      "id": "num-spinner",
+      "title": "拨轮样式 (mode = Spinner)"
+    },
+    {
+      "slug": "input-number",
+      "id": "num-out-of-range",
+      "title": "超出边界标红 (out-of-range)"
+    },
+    {
+      "slug": "input-number",
+      "id": "num-presuffix",
+      "title": "前缀/后缀与前后置标签"
+    },
+    {
+      "slug": "input-number",
       "id": "num-status",
-      "title": "自定义状态、超出边界与不可用"
+      "title": "自定义状态"
+    },
+    {
+      "slug": "input-number",
+      "id": "num-focus",
+      "title": "聚焦控制"
     },
     {
       "slug": "mentions",
@@ -10258,13 +10428,8 @@
     },
     {
       "slug": "mentions",
-      "id": "men-placement",
-      "title": "向上展开 (placement = top)"
-    },
-    {
-      "slug": "mentions",
-      "id": "men-prefix",
-      "title": "自定义触发字符 (prefix)"
+      "id": "men-ro-size",
+      "title": "多行自适应与尺寸"
     },
     {
       "slug": "mentions",
@@ -10273,13 +10438,43 @@
     },
     {
       "slug": "mentions",
-      "id": "men-status",
-      "title": "自定义状态"
+      "id": "men-async",
+      "title": "异步加载与自定义选项 (loading / on_search)"
     },
     {
       "slug": "mentions",
-      "id": "men-ro-size",
-      "title": "尺寸、多行自适应、只读与禁用"
+      "id": "men-form",
+      "title": "配合表单与 Mention 解析 (get_mentions)"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-prefix",
+      "title": "自定义触发字符 (prefix)"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-readonly",
+      "title": "只读与禁用"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-placement",
+      "title": "向上展开 (placement = top)"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-popup-render",
+      "title": "自定义弹出内容 (popupRender)"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-allow-clear",
+      "title": "带清除按钮 (allowClear)"
+    },
+    {
+      "slug": "mentions",
+      "id": "men-status",
+      "title": "自定义状态"
     },
     {
       "slug": "radio",
@@ -10298,8 +10493,18 @@
     },
     {
       "slug": "radio",
+      "id": "radio-options",
+      "title": "配置方式生成 (options / new_strings)"
+    },
+    {
+      "slug": "radio",
       "id": "radio-button",
-      "title": "描边、填底按钮样式与整组禁用"
+      "title": "描边、填底按钮样式与禁用"
+    },
+    {
+      "slug": "radio",
+      "id": "radio-with-name",
+      "title": "统一组名与无障碍语义 (name)"
     },
     {
       "slug": "radio",
@@ -10308,8 +10513,13 @@
     },
     {
       "slug": "rate",
+      "id": "rate-basic",
+      "title": "基本用法"
+    },
+    {
+      "slug": "rate",
       "id": "rate-size",
-      "title": "基本与三种尺寸"
+      "title": "三种尺寸"
     },
     {
       "slug": "rate",
@@ -10323,13 +10533,23 @@
     },
     {
       "slug": "rate",
+      "id": "rate-disabled",
+      "title": "只读 (disabled)"
+    },
+    {
+      "slug": "rate",
       "id": "rate-clear",
-      "title": "清除与只读状态"
+      "title": "清除状态 (allowClear)"
     },
     {
       "slug": "rate",
       "id": "rate-char",
-      "title": "其他字符与自定义图标"
+      "title": "自定义字符与尺寸"
+    },
+    {
+      "slug": "rate",
+      "id": "rate-char-fn",
+      "title": "函数按位自定义字符 (character_fn)"
     },
     {
       "slug": "select",
@@ -10338,8 +10558,28 @@
     },
     {
       "slug": "select",
+      "id": "sel-search-filter-option",
+      "title": "自定义搜索规则 (filterOption)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-search-multi-field",
+      "title": "多字段筛选 (optionFilterProp)"
+    },
+    {
+      "slug": "select",
       "id": "sel-multi",
       "title": "多选、最大选中数与折叠标签"
+    },
+    {
+      "slug": "select",
+      "id": "sel-option-render",
+      "title": "自定义下拉选项渲染 (optionRender)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-search-sort",
+      "title": "带排序的搜索 (filterSort)"
     },
     {
       "slug": "select",
@@ -10348,13 +10588,78 @@
     },
     {
       "slug": "select",
+      "id": "sel-coordinate",
+      "title": "联动选择器 (coordinate)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-label-in-value",
+      "title": "获得选项文本 (labelInValue)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-automatic-tokenization",
+      "title": "自动分词 (tokenSeparators)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-custom-tokenization",
+      "title": "自定义分词 (tokenizer)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-select-users",
+      "title": "异步搜索用户 (on_search)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-suffix",
+      "title": "前后缀自定义图标 (suffix / prefix)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-custom-dropdown",
+      "title": "扩展下拉菜单 (popupRender)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-hide-selected",
+      "title": "隐藏已选择选项 (hideSelected)"
+    },
+    {
+      "slug": "select",
       "id": "sel-variants",
       "title": "四种形态变体"
     },
     {
       "slug": "select",
+      "id": "sel-custom-tag-render",
+      "title": "自定义标签渲染 (tagRender)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-custom-label-render",
+      "title": "自定义选中内容渲染 (labelRender)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-responsive",
+      "title": "响应式最大标签数 (MaxTagCount::Responsive)"
+    },
+    {
+      "slug": "select",
+      "id": "sel-big-data",
+      "title": "大数据虚拟滚动 (virtual_scroll)"
+    },
+    {
+      "slug": "select",
       "id": "sel-size-status",
       "title": "三种大小、前缀与校验状态"
+    },
+    {
+      "slug": "select",
+      "id": "sel-placement",
+      "title": "弹出位置 (placement)"
     },
     {
       "slug": "slider",
@@ -10368,8 +10673,18 @@
     },
     {
       "slug": "slider",
+      "id": "sld-tip-formatter",
+      "title": "自定义提示 (tipFormatter)"
+    },
+    {
+      "slug": "slider",
+      "id": "sld-event",
+      "title": "事件 (onChange / onChangeComplete)"
+    },
+    {
+      "slug": "slider",
       "id": "sld-marks",
-      "title": "带标签的滑块 (marks / included / step)"
+      "title": "带标签的滑块 (marks / included / dots)"
     },
     {
       "slug": "slider",
@@ -10378,13 +10693,33 @@
     },
     {
       "slug": "slider",
+      "id": "sld-show-tooltip",
+      "title": "控制 Tooltip 显示 (tooltip.open)"
+    },
+    {
+      "slug": "slider",
       "id": "sld-tip-reverse",
-      "title": "自定义提示、常显气泡与反向坐标轴"
+      "title": "反向坐标轴 (reverse)"
     },
     {
       "slug": "slider",
       "id": "sld-draggable-track",
       "title": "范围可拖拽 (draggableTrack)"
+    },
+    {
+      "slug": "slider",
+      "id": "sld-multiple",
+      "title": "多节点范围 (multiple & SliderPart)"
+    },
+    {
+      "slug": "slider",
+      "id": "sld-editable",
+      "title": "动态增减节点 (editable)"
+    },
+    {
+      "slug": "slider",
+      "id": "sld-disabled-handle",
+      "title": "单独禁用某个滑块节点"
     },
     {
       "slug": "switch",
@@ -10418,8 +10753,48 @@
     },
     {
       "slug": "time-picker",
-      "id": "tp-format",
-      "title": "选择时分、步长选项与 12 小时制"
+      "id": "tp-size",
+      "title": "三种大小"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-need-confirm",
+      "title": "选择确认 (needConfirm)"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-disabled",
+      "title": "禁用状态"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-hide-column",
+      "title": "选择时分 (format)"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-interval-options",
+      "title": "步长选项"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-addon",
+      "title": "附加内容 (renderExtraFooter)"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-12hours",
+      "title": "12 小时制"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-change-on-scroll",
+      "title": "滚动即时变更 (changeOnScroll)"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-range-picker",
+      "title": "时间范围选择器 (TimeRangePicker)"
     },
     {
       "slug": "time-picker",
@@ -10429,7 +10804,12 @@
     {
       "slug": "time-picker",
       "id": "tp-size-status",
-      "title": "三种大小、校验状态与禁用"
+      "title": "校验状态"
+    },
+    {
+      "slug": "time-picker",
+      "id": "tp-suffix",
+      "title": "自定义前后缀 (prefix / suffix)"
     },
     {
       "slug": "transfer",
@@ -10463,13 +10843,43 @@
     },
     {
       "slug": "tree-select",
+      "id": "ts-treedata",
+      "title": "从数据直接生成 (treeData)"
+    },
+    {
+      "slug": "tree-select",
       "id": "ts-checkable",
       "title": "可勾选与线性样式"
     },
     {
       "slug": "tree-select",
+      "id": "ts-async",
+      "title": "异步加载与简化模式 (from_simple / on_load_data)"
+    },
+    {
+      "slug": "tree-select",
+      "id": "ts-placement",
+      "title": "弹出位置 (placement)"
+    },
+    {
+      "slug": "tree-select",
       "id": "ts-variants",
-      "title": "形态变体与校验状态"
+      "title": "形态变体"
+    },
+    {
+      "slug": "tree-select",
+      "id": "ts-status",
+      "title": "自定义状态 (status)"
+    },
+    {
+      "slug": "tree-select",
+      "id": "ts-suffix",
+      "title": "前后缀自定义图标 (suffix / prefix)"
+    },
+    {
+      "slug": "tree-select",
+      "id": "ts-strategy",
+      "title": "回填策略与 maxCount 规则 (ShowCheckedStrategy)"
     },
     {
       "slug": "upload",
@@ -10584,7 +10994,22 @@
     {
       "slug": "carousel",
       "id": "car-autoplay",
-      "title": "切换箭头、自动播放与渐显 (Fade)"
+      "title": "切换箭头、自动播放与渐显 (Autoplay & Fade)"
+    },
+    {
+      "slug": "carousel",
+      "id": "car-fade",
+      "title": "渐显过渡 (Fade)"
+    },
+    {
+      "slug": "carousel",
+      "id": "car-arrows",
+      "title": "导航箭头与非循环边界 (arrows & infinite = false)"
+    },
+    {
+      "slug": "carousel",
+      "id": "car-dot-duration",
+      "title": "展示播放进度条与悬停暂停 (dotDuration)"
     },
     {
       "slug": "collapse",
@@ -10593,18 +11018,53 @@
     },
     {
       "slug": "collapse",
-      "id": "col-accordion",
-      "title": "手风琴模式 (accordion) 与隐藏箭头"
-    },
-    {
-      "slug": "collapse",
       "id": "col-size",
       "title": "面板尺寸 (Small / Middle / Large) 与右置箭头"
     },
     {
       "slug": "collapse",
+      "id": "col-accordion",
+      "title": "手风琴模式 (accordion)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-mix",
+      "title": "面板嵌套 (mix)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-borderless",
+      "title": "简洁风格 (borderless)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-custom",
+      "title": "自定义面板与图标 (custom)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-icon",
+      "title": "图标位置 (ExpandIconPlacement)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-noarrow",
+      "title": "隐藏箭头 (showArrow = false)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-extra",
+      "title": "额外节点与图标位置切换 (extra)"
+    },
+    {
+      "slug": "collapse",
       "id": "col-ghost",
-      "title": "简洁风格 (borderless) 与幽灵面板 (ghost)"
+      "title": "幽灵折叠面板 (ghost)"
+    },
+    {
+      "slug": "collapse",
+      "id": "col-collapsible",
+      "title": "可折叠触发区域 (collapsible)"
     },
     {
       "slug": "descriptions",
@@ -10689,12 +11149,22 @@
     {
       "slug": "popover",
       "id": "pop-triggers",
-      "title": "触发方式与箭头显隐 (Click / Hover / Focus)"
+      "title": "触发方式与 Hover 间隙桥接"
     },
     {
       "slug": "popover",
       "id": "pop-placement",
       "title": "12 种锚定方位 (Placement)"
+    },
+    {
+      "slug": "popover",
+      "id": "pop-shift",
+      "title": "边缘偏移防裁切 (shift)"
+    },
+    {
+      "slug": "popover",
+      "id": "pop-hover-with-click",
+      "title": "悬停与点击嵌套协同"
     },
     {
       "slug": "qrcode",
@@ -10714,17 +11184,62 @@
     {
       "slug": "segmented",
       "id": "seg-basic",
-      "title": "基本、整体/单项禁用与三种尺寸"
+      "title": "基本用法"
     },
     {
       "slug": "segmented",
       "id": "seg-block-icon",
-      "title": "Block 撑满、图标、纯图标与胶囊形状 (Round)"
+      "title": "Block 撑满容器"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-disabled",
+      "title": "不可用 (整体与单项禁用)"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-controlled",
+      "title": "受控模式"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-custom",
+      "title": "自定义多行插槽与提示 (Custom Slot)"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-dynamic",
+      "title": "动态加载选项 (Dynamic)"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-size",
+      "title": "三种尺寸 (Large / Middle / Small)"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-with-icon",
+      "title": "设置图标与标签"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-icon-only",
+      "title": "仅图标模式"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-shape",
+      "title": "胶囊形状 (SegmentedShape::Round)"
     },
     {
       "slug": "segmented",
       "id": "seg-vertical",
       "title": "垂直方向 (vertical)"
+    },
+    {
+      "slug": "segmented",
+      "id": "seg-with-name",
+      "title": "独立命名分组与键盘焦点漫游"
     },
     {
       "slug": "statistic",
@@ -10798,18 +11313,63 @@
     },
     {
       "slug": "tooltip",
+      "id": "tt-smooth-transition",
+      "title": "共享平滑过渡 (TooltipGroup)"
+    },
+    {
+      "slug": "tooltip",
+      "id": "tt-shift",
+      "title": "边缘偏移防裁切与异步重对齐 (shift / force-align)"
+    },
+    {
+      "slug": "tooltip",
       "id": "tt-colorful",
       "title": "多彩文字提示 (color)"
     },
     {
+      "slug": "tooltip",
+      "id": "tt-disabled",
+      "title": "条件禁用与自定义包裹组件"
+    },
+    {
       "slug": "tour",
       "id": "tour-basic",
-      "title": "基本漫游引导（封面图 / 多方位 / Escape）"
+      "title": "基本漫游引导（聚光灯滑移 / 封面 / Escape）"
     },
     {
       "slug": "tour",
       "id": "tour-variants",
-      "title": "非模态、自定义遮罩色、Primary 与方位控制"
+      "title": "模态变体与品牌主色 (Primary & Color Mask)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-non-modal",
+      "title": "非模态引导 (mask = false)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-placement",
+      "title": "引导方位控制 (Placement)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-mask",
+      "title": "自定义遮罩颜色与单步覆盖 (Mask)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-indicator",
+      "title": "自定义步骤指示器 (indicatorsRender)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-actions-render",
+      "title": "自定义操作栏 (actionsRender)"
+    },
+    {
+      "slug": "tour",
+      "id": "tour-gap",
+      "title": "可调节聚光灯高亮间距与圆角 (TourGap)"
     },
     {
       "slug": "tree",
@@ -10857,6 +11417,36 @@
       "title": "自定义操作与图标"
     },
     {
+      "slug": "alert",
+      "id": "alert-basic",
+      "title": "基本提示"
+    },
+    {
+      "slug": "alert",
+      "id": "alert-icon",
+      "title": "带图标展示"
+    },
+    {
+      "slug": "alert",
+      "id": "alert-loop-banner",
+      "title": "轮播与跑马灯公告"
+    },
+    {
+      "slug": "alert",
+      "id": "alert-smooth-closed",
+      "title": "平滑关闭与恢复"
+    },
+    {
+      "slug": "alert",
+      "id": "alert-error-boundary",
+      "title": "错误边界捕获 (ErrorBoundary)"
+    },
+    {
+      "slug": "alert",
+      "id": "alert-custom-title-alignment",
+      "title": "多行标题首行对齐"
+    },
+    {
       "slug": "drawer",
       "id": "drw-placement",
       "title": "基础抽屉、自定义方位与 Extra/Footer"
@@ -10877,6 +11467,36 @@
       "title": "加载中状态 (Skeleton)"
     },
     {
+      "slug": "drawer",
+      "id": "drw-basic",
+      "title": "基础抽屉"
+    },
+    {
+      "slug": "drawer",
+      "id": "drw-extra",
+      "title": "右上角附加操作按钮 (extra)"
+    },
+    {
+      "slug": "drawer",
+      "id": "drw-resizable",
+      "title": "边缘拖拽调整尺寸"
+    },
+    {
+      "slug": "drawer",
+      "id": "drw-render-in-current",
+      "title": "渲染在当前容器内"
+    },
+    {
+      "slug": "drawer",
+      "id": "drw-form",
+      "title": "抽屉表单"
+    },
+    {
+      "slug": "drawer",
+      "id": "drw-multi-level",
+      "title": "多层抽屉推进"
+    },
+    {
       "slug": "message",
       "id": "msg-types",
       "title": "四种反馈类型与 Loading 加载态"
@@ -10885,6 +11505,16 @@
       "slug": "message",
       "id": "msg-duration",
       "title": "自定义延时、原地更新与全部销毁"
+    },
+    {
+      "slug": "message",
+      "id": "msg-stack",
+      "title": "消息折叠堆叠 (stack)"
+    },
+    {
+      "slug": "message",
+      "id": "msg-thenable",
+      "title": "链式进度与自定义样式"
     },
     {
       "slug": "modal",
@@ -10907,6 +11537,21 @@
       "title": "自定义位置、页脚与宽度"
     },
     {
+      "slug": "modal",
+      "id": "modal-mask",
+      "title": "遮罩风格 (Dimmed / Blur / None)"
+    },
+    {
+      "slug": "modal",
+      "id": "modal-render",
+      "title": "可拖拽头部、footerRender、按钮属性与多语言"
+    },
+    {
+      "slug": "modal",
+      "id": "modal-queue",
+      "title": "命令式确认堆栈、原地更新与全部销毁"
+    },
+    {
       "slug": "notification",
       "id": "ntf-basic",
       "title": "带有图标的通知提醒框"
@@ -10920,6 +11565,16 @@
       "slug": "notification",
       "id": "ntf-progress",
       "title": "进度条、常驻通知与原地更新"
+    },
+    {
+      "slug": "notification",
+      "id": "ntf-with-btn",
+      "title": "自定义按钮、图标与悬停暂停进度"
+    },
+    {
+      "slug": "notification",
+      "id": "ntf-stack",
+      "title": "堆叠折叠模式 (stack)"
     },
     {
       "slug": "popconfirm",
@@ -10940,6 +11595,21 @@
       "slug": "popconfirm",
       "id": "popc-cond",
       "title": "条件触发、禁用与异步加载"
+    },
+    {
+      "slug": "popconfirm",
+      "id": "popc-locale",
+      "title": "国际化与自定义按钮文案"
+    },
+    {
+      "slug": "popconfirm",
+      "id": "popc-shift",
+      "title": "边缘对齐防裁切 (shift)"
+    },
+    {
+      "slug": "popconfirm",
+      "id": "popc-promise",
+      "title": "异步 Promise 自动 Loading 关闭"
     },
     {
       "slug": "progress",
@@ -10972,14 +11642,79 @@
       "title": "自定义文字、边缘形状与数值位置"
     },
     {
+      "slug": "progress",
+      "id": "prog-dynamic",
+      "title": "动态展示"
+    },
+    {
+      "slug": "progress",
+      "id": "prog-segment",
+      "title": "多色彩分段与成功叠层"
+    },
+    {
+      "slug": "progress",
+      "id": "prog-size",
+      "title": "多种尺寸规格 (size)"
+    },
+    {
+      "slug": "progress",
+      "id": "prog-info-position",
+      "title": "进度数值内外与对齐方位"
+    },
+    {
+      "slug": "result",
+      "id": "res-success",
+      "title": "Success 成功结果"
+    },
+    {
+      "slug": "result",
+      "id": "res-info",
+      "title": "Info 提示结果"
+    },
+    {
+      "slug": "result",
+      "id": "res-warning",
+      "title": "Warning 警告结果"
+    },
+    {
+      "slug": "result",
+      "id": "res-403",
+      "title": "403 无权限"
+    },
+    {
+      "slug": "result",
+      "id": "res-404",
+      "title": "404 页面不存在"
+    },
+    {
+      "slug": "result",
+      "id": "res-500",
+      "title": "500 服务器错误"
+    },
+    {
       "slug": "result",
       "id": "res-basic",
-      "title": "多状态结果页与 403/404/500 插画"
+      "title": "多状态结果页交互切换与错误明细"
     },
     {
       "slug": "result",
       "id": "res-custom",
       "title": "自定义 Icon 结果页"
+    },
+    {
+      "slug": "skeleton",
+      "id": "skel-basic",
+      "title": "基本用法"
+    },
+    {
+      "slug": "skeleton",
+      "id": "skel-active",
+      "title": "动画效果"
+    },
+    {
+      "slug": "skeleton",
+      "id": "skel-list",
+      "title": "列表骨架切换"
     },
     {
       "slug": "skeleton",
@@ -11027,6 +11762,11 @@
       "title": "进度环模式与全屏遮罩 (Fullscreen)"
     },
     {
+      "slug": "spin",
+      "id": "spin-delay",
+      "title": "延迟防抖 (delay = 500ms)"
+    },
+    {
       "slug": "watermark",
       "id": "wm-basic",
       "title": "基本水印与多行水印"
@@ -11035,6 +11775,21 @@
       "slug": "watermark",
       "id": "wm-custom",
       "title": "自定义配置 (角度 / 透明度 / 字号 / 间距)"
+    },
+    {
+      "slug": "watermark",
+      "id": "wm-multi-line",
+      "title": "多行水印"
+    },
+    {
+      "slug": "watermark",
+      "id": "wm-image",
+      "title": "图片水印"
+    },
+    {
+      "slug": "watermark",
+      "id": "wm-portal",
+      "title": "弹窗/抽屉水印继承 (inherit)"
     },
     {
       "slug": "affix",
