@@ -29,8 +29,9 @@ pub use navigation::*;
 pub use other::*;
 pub use overlay::OverlayLayer;
 pub use theme::{
-    AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, ResolvedComponentTokens, SeedToken,
-    ThemeAlgorithm, ThemeConfig, generate_palette,
+    AntTheme, ColorRamp, ComponentTokenOverrides, ConfigProvider, CustomToken, DensityProfile,
+    ResolvedComponentTokens, SeedToken, ThemeAlgorithm, ThemeConfig, ThemeExtensions,
+    generate_palette,
 };
 pub use types::{
     ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, mix, parse_hex,
@@ -49,6 +50,9 @@ pub mod prelude {
     pub use crate::navigation::*;
     pub use crate::other::*;
     pub use crate::overlay::OverlayLayer;
-    pub use crate::theme::{AntTheme, ConfigProvider, SeedToken, ThemeAlgorithm, ThemeConfig};
+    pub use crate::theme::{
+        AntTheme, ConfigProvider, CustomToken, DensityProfile, SeedToken, ThemeAlgorithm,
+        ThemeConfig, ThemeExtensions,
+    };
     pub use crate::types::{ComponentSize, Placement, PresetColor, ValidateStatus, Variant, hex, rgba};
 }

@@ -1,17 +1,22 @@
 //! Resolved `AntTheme` (MapToken + AliasToken + ComponentTokens) and `ConfigProvider`.
 
+use std::rc::Rc;
+
 use rune::{Color, El, Shadow, TextStyle};
 
-use super::algorithm::{AlgorithmFlags, ThemeAlgorithm};
+use super::algorithm::{AlgorithmFlags, SurfaceTokens, ThemeAlgorithm, derive_shadows};
+use super::density::DensityProfile;
+use super::ext::{CustomToken, ThemeExtensions};
 use super::palette::{ColorRamp, generate_palette};
 use super::seed::{ComponentTokenOverrides, SeedToken, ThemeConfig};
-use crate::types::{ComponentSize, PresetColor, hex, mix, relative_luminance, rgba};
+use crate::types::{ComponentSize, PresetColor, hex, relative_luminance};
 
 /// Resolved Ant Design design tokens ready for every component `.build(&theme)`.
 #[derive(Clone, Debug)]
 pub struct AntTheme {
     pub dark: bool,
     pub compact: bool,
+    pub density: DensityProfile,
     pub wireframe: bool,
     pub motion: bool,
     pub component_size: ComponentSize,
@@ -108,6 +113,9 @@ pub struct AntTheme {
 
     // Component-level resolved tokens
     pub components: ResolvedComponentTokens,
+
+    // Open custom extension tokens
+    pub extensions: ThemeExtensions,
 }
 
 /// Component-specific resolved tokens (matching Ant Design's Component Token layer).
@@ -165,131 +173,32 @@ impl AntTheme {
         })
     }
 
-    /// Resolves a full `AntTheme` from a `ThemeConfig` (`seed` + `algorithms` + `components`).
+    /// Desktop-first compact light theme (`controlHeight: 26`, `fontSize: 13`).
+    pub fn desktop_compact() -> Self {
+        Self::from_config(&ThemeConfig {
+            density: Some(DensityProfile::DesktopCompact),
+            ..ThemeConfig::default()
+        })
+    }
+
+    /// High-density IDE/workbench light theme (`controlHeight: 24`, `fontSize: 12`).
+    pub fn ide_dense() -> Self {
+        Self::from_config(&ThemeConfig {
+            density: Some(DensityProfile::IdeDense),
+            ..ThemeConfig::default()
+        })
+    }
+
+    /// Resolves a full `AntTheme` from a `ThemeConfig` (`seed` + `algorithms` + `density` + `components`).
     pub fn from_config(cfg: &ThemeConfig) -> Self {
         let flags = AlgorithmFlags::from_slice(&cfg.algorithms);
         let dark = flags.dark;
-        let compact = flags.compact;
+        let density = DensityProfile::resolve(cfg.density, flags.compact);
+        let compact = density.is_compact();
         let seed = cfg.seed.clone();
+        let surf = SurfaceTokens::derive(dark, &seed);
 
-        let color_bg_base = seed
-            .color_bg_base
-            .unwrap_or_else(|| if dark { hex(0x000000) } else { hex(0xFFFFFF) });
-        let color_text_base = seed
-            .color_text_base
-            .unwrap_or_else(|| if dark { hex(0xFFFFFF) } else { hex(0x000000) });
-
-        let (
-            color_bg_layout,
-            color_bg_container,
-            color_bg_elevated,
-            color_bg_spotlight,
-            color_bg_mask,
-            color_text,
-            color_text_secondary,
-            color_text_tertiary,
-            color_text_quaternary,
-            color_border,
-            color_border_secondary,
-            color_split,
-            color_fill,
-            color_fill_secondary,
-            color_fill_tertiary,
-            color_fill_quaternary,
-            color_fill_alter,
-            color_bg_container_disabled,
-        ) = if dark {
-            let custom_bg = seed.color_bg_base.is_some();
-            let container = if custom_bg {
-                mix(hex(0xFFFFFF), color_bg_base, 0.08)
-            } else {
-                hex(0x141414)
-            };
-            let elevated = if custom_bg {
-                mix(hex(0xFFFFFF), color_bg_base, 0.12)
-            } else {
-                hex(0x1F1F1F)
-            };
-            let spotlight = if custom_bg {
-                mix(hex(0xFFFFFF), color_bg_base, 0.26)
-            } else {
-                hex(0x424242)
-            };
-            let border_sec = if custom_bg {
-                mix(hex(0xFFFFFF), color_bg_base, 0.19)
-            } else {
-                hex(0x303030)
-            };
-            let fill_alter = if custom_bg {
-                mix(color_text_base, container, 0.04)
-            } else {
-                hex(0x1D1D1D)
-            };
-            (
-                color_bg_base,
-                container,
-                elevated,
-                spotlight,
-                rgba(0, 0, 0, 0.45),
-                color_text_base.alpha(0.85),
-                color_text_base.alpha(0.65),
-                color_text_base.alpha(0.45),
-                color_text_base.alpha(0.25),
-                spotlight,
-                border_sec,
-                rgba(253, 253, 253, 0.12),
-                color_text_base.alpha(0.18),
-                color_text_base.alpha(0.12),
-                color_text_base.alpha(0.08),
-                color_text_base.alpha(0.04),
-                fill_alter,
-                color_text_base.alpha(0.08),
-            )
-        } else {
-            let custom_bg = seed.color_bg_base.is_some();
-            let layout = if custom_bg {
-                mix(hex(0x000000), color_bg_base, 0.04)
-            } else {
-                hex(0xF5F5F5)
-            };
-            let border = if custom_bg {
-                mix(hex(0x000000), color_bg_base, 0.15)
-            } else {
-                hex(0xD9D9D9)
-            };
-            let border_sec = if custom_bg {
-                mix(hex(0x000000), color_bg_base, 0.06)
-            } else {
-                hex(0xF0F0F0)
-            };
-            let fill_alter = if custom_bg {
-                mix(color_text_base, color_bg_base, 0.02)
-            } else {
-                hex(0xFAFAFA)
-            };
-            (
-                layout,
-                color_bg_base,
-                color_bg_base,
-                rgba(0, 0, 0, 0.85),
-                rgba(0, 0, 0, 0.45),
-                color_text_base.alpha(0.88),
-                color_text_base.alpha(0.65),
-                color_text_base.alpha(0.45),
-                color_text_base.alpha(0.25),
-                border,
-                border_sec,
-                rgba(5, 5, 5, 0.06),
-                color_text_base.alpha(0.15),
-                color_text_base.alpha(0.06),
-                color_text_base.alpha(0.04),
-                color_text_base.alpha(0.02),
-                fill_alter,
-                color_text_base.alpha(0.04),
-            )
-        };
-
-        let bg_for_dark = Some(color_bg_container);
+        let bg_for_dark = Some(surf.color_bg_container);
         let primary = ColorRamp::from_steps(generate_palette(seed.color_primary, dark, bg_for_dark));
         let success = ColorRamp::from_steps(generate_palette(seed.color_success, dark, bg_for_dark));
         let warning = ColorRamp::from_steps(generate_palette(seed.color_warning, dark, bg_for_dark));
@@ -298,57 +207,9 @@ impl AntTheme {
         let link_seed = seed.color_link.unwrap_or(seed.color_primary);
         let link = ColorRamp::from_steps(generate_palette(link_seed, dark, bg_for_dark));
 
-        let base_font = if compact { (seed.font_size - 1.0).max(12.0) } else { seed.font_size };
-        let font_size = base_font;
-        let font_size_sm = (base_font - 2.0).max(10.0);
-        let font_size_lg = base_font + 2.0;
-        let font_size_xl = base_font + 6.0;
-
-        let line_height_base = (font_size + 8.0).round();
-        let line_height_sm = (font_size_sm + 8.0).round();
-        let line_height_lg = (font_size_lg + 8.0).round();
-
-        let (border_radius, border_radius_xs, border_radius_sm, border_radius_lg) = if seed.wireframe {
-            (0.0, 0.0, 0.0, 0.0)
-        } else {
-            let r = seed.border_radius.max(0.0);
-            let scale = r / 6.0;
-            (r, (2.0 * scale).round(), (4.0 * scale).round(), (8.0 * scale).round())
-        };
-
-        let (padding_xxs, padding_xs, padding_sm, padding, padding_md, padding_lg, padding_xl) = if compact {
-            (2.0, 4.0, 8.0, 12.0, 12.0, 16.0, 24.0)
-        } else {
-            let u = seed.size_unit;
-            (u, u * 2.0, u * 3.0, u * 4.0, u * 4.0, u * 6.0, u * 8.0)
-        };
-
-        let base_h = if compact {
-            (seed.control_height - 4.0).max(24.0)
-        } else {
-            seed.control_height
-        };
-        let control_height = base_h;
-        let control_height_sm = (base_h - 8.0).max(20.0);
-        let control_height_xs = (base_h - 16.0).max(16.0);
-        let control_height_lg = base_h + 8.0;
-
-        let box_shadow_tertiary = vec![
-            Shadow { y: 1.0, blur: 2.0, color: rgba(0, 0, 0, if dark { 0.24 } else { 0.05 }), ..Shadow::default() },
-            Shadow { y: 1.0, blur: 6.0, spread: -1.0, color: rgba(0, 0, 0, if dark { 0.16 } else { 0.03 }), ..Shadow::default() },
-            Shadow { y: 2.0, blur: 4.0, color: rgba(0, 0, 0, if dark { 0.16 } else { 0.03 }), ..Shadow::default() },
-        ];
-        let box_shadow_secondary = vec![
-            Shadow { y: 6.0, blur: 16.0, color: rgba(0, 0, 0, if dark { 0.36 } else { 0.08 }), ..Shadow::default() },
-            Shadow { y: 3.0, blur: 6.0, spread: -4.0, color: rgba(0, 0, 0, if dark { 0.48 } else { 0.12 }), ..Shadow::default() },
-            Shadow { y: 9.0, blur: 28.0, spread: 8.0, color: rgba(0, 0, 0, if dark { 0.24 } else { 0.05 }), ..Shadow::default() },
-        ];
-        let box_shadow = box_shadow_secondary.clone();
-        let box_shadow_card = vec![
-            Shadow { y: 1.0, blur: 2.0, spread: -2.0, color: rgba(0, 0, 0, if dark { 0.36 } else { 0.16 }), ..Shadow::default() },
-            Shadow { y: 3.0, blur: 6.0, color: rgba(0, 0, 0, if dark { 0.28 } else { 0.12 }), ..Shadow::default() },
-            Shadow { y: 5.0, blur: 12.0, spread: 4.0, color: rgba(0, 0, 0, if dark { 0.22 } else { 0.09 }), ..Shadow::default() },
-        ];
+        let m = density.resolve_metrics(&seed);
+        let (box_shadow, box_shadow_secondary, box_shadow_tertiary, box_shadow_card) =
+            derive_shadows(dark);
 
         let primary_fg = if relative_luminance(primary.base) > 0.62 {
             hex(0x000000).alpha(0.88)
@@ -360,100 +221,104 @@ impl AntTheme {
         let components = ResolvedComponentTokens {
             button_primary_color: ov.button_primary_color.unwrap_or(primary_fg),
             button_font_weight: ov.button_font_weight.unwrap_or(400.0),
-            input_bg: ov.input_bg.unwrap_or(color_bg_container),
-            table_header_bg: ov.table_header_bg.unwrap_or(color_fill_alter),
-            table_row_hover_bg: ov.table_row_hover_bg.unwrap_or(color_fill_alter),
-            card_padding_lg: ov.card_padding_lg.unwrap_or(padding_lg),
-            modal_header_bg: ov.modal_header_bg.unwrap_or(color_bg_elevated),
+            input_bg: ov.input_bg.unwrap_or(surf.color_bg_container),
+            table_header_bg: ov.table_header_bg.unwrap_or(surf.color_fill_alter),
+            table_row_hover_bg: ov.table_row_hover_bg.unwrap_or(surf.color_fill_alter),
+            card_padding_lg: ov.card_padding_lg.unwrap_or(m.padding_lg),
+            modal_header_bg: ov.modal_header_bg.unwrap_or(surf.color_bg_elevated),
             menu_dark_bg: ov.menu_dark_bg.unwrap_or_else(|| hex(0x001529)),
             menu_dark_item_bg: hex(0x000C17),
-            menu_item_height: ov.menu_item_height.unwrap_or(if compact { 32.0 } else { 40.0 }),
+            menu_item_height: ov.menu_item_height.unwrap_or(m.menu_item_height),
             tabs_ink_bar_color: ov.tabs_ink_bar_color.unwrap_or(primary.base),
             layout_sider_bg: ov.layout_sider_bg.unwrap_or_else(|| hex(0x001529)),
-            layout_header_bg: ov.layout_header_bg.unwrap_or(color_bg_container),
-            layout_header_height: ov.layout_header_height.unwrap_or(if compact { 52.0 } else { 64.0 }),
+            layout_header_bg: ov.layout_header_bg.unwrap_or(surf.color_bg_container),
+            layout_header_height: ov.layout_header_height.unwrap_or(m.layout_header_height),
         };
 
-        Self {
+        let mut theme = Self {
             dark,
             compact,
+            density,
             wireframe: seed.wireframe,
             motion: seed.motion,
             component_size: cfg.component_size,
             seed,
-            color_bg_base,
-            color_bg_layout,
-            color_bg_container,
-            color_bg_elevated,
-            color_bg_spotlight,
-            color_bg_mask,
-            color_bg_text_hover: color_fill_secondary,
-            color_bg_text_active: color_fill,
-            color_text_base,
-            color_text,
-            color_text_secondary,
-            color_text_tertiary,
-            color_text_quaternary,
-            color_text_disabled: color_text_quaternary,
-            color_text_placeholder: color_text_quaternary,
+            color_bg_base: surf.color_bg_base,
+            color_bg_layout: surf.color_bg_layout,
+            color_bg_container: surf.color_bg_container,
+            color_bg_elevated: surf.color_bg_elevated,
+            color_bg_spotlight: surf.color_bg_spotlight,
+            color_bg_mask: surf.color_bg_mask,
+            color_bg_text_hover: surf.color_fill_secondary,
+            color_bg_text_active: surf.color_fill,
+            color_text_base: surf.color_text_base,
+            color_text: surf.color_text,
+            color_text_secondary: surf.color_text_secondary,
+            color_text_tertiary: surf.color_text_tertiary,
+            color_text_quaternary: surf.color_text_quaternary,
+            color_text_disabled: surf.color_text_quaternary,
+            color_text_placeholder: surf.color_text_quaternary,
             color_text_light_solid: hex(0xFFFFFF),
-            color_border,
-            color_border_secondary,
-            color_split,
-            color_fill,
-            color_fill_secondary,
-            color_fill_tertiary,
-            color_fill_quaternary,
-            color_fill_alter,
-            color_bg_container_disabled,
+            color_border: surf.color_border,
+            color_border_secondary: surf.color_border_secondary,
+            color_split: surf.color_split,
+            color_fill: surf.color_fill,
+            color_fill_secondary: surf.color_fill_secondary,
+            color_fill_tertiary: surf.color_fill_tertiary,
+            color_fill_quaternary: surf.color_fill_quaternary,
+            color_fill_alter: surf.color_fill_alter,
+            color_bg_container_disabled: surf.color_bg_container_disabled,
             primary,
             success,
             warning,
             error,
             info,
             link,
-            font_size,
-            font_size_sm,
-            font_size_lg,
-            font_size_xl,
+            font_size: m.font_size,
+            font_size_sm: m.font_size_sm,
+            font_size_lg: m.font_size_lg,
+            font_size_xl: m.font_size_xl,
             font_size_heading_1: 38.0,
             font_size_heading_2: 30.0,
             font_size_heading_3: 24.0,
             font_size_heading_4: 20.0,
             font_size_heading_5: 16.0,
-            line_height_base,
-            line_height_sm,
-            line_height_lg,
+            line_height_base: m.line_height_base,
+            line_height_sm: m.line_height_sm,
+            line_height_lg: m.line_height_lg,
             font_weight_strong: 600.0,
-            border_radius,
-            border_radius_xs,
-            border_radius_sm,
-            border_radius_lg,
-            padding_xxs,
-            padding_xs,
-            padding_sm,
-            padding,
-            padding_md,
-            padding_lg,
-            padding_xl,
-            margin_xxs: padding_xxs,
-            margin_xs: padding_xs,
-            margin_sm: padding_sm,
-            margin: padding,
-            margin_md: padding_md,
-            margin_lg: padding_lg,
-            margin_xl: padding_xl,
-            control_height_xs,
-            control_height_sm,
-            control_height,
-            control_height_lg,
+            border_radius: m.border_radius,
+            border_radius_xs: m.border_radius_xs,
+            border_radius_sm: m.border_radius_sm,
+            border_radius_lg: m.border_radius_lg,
+            padding_xxs: m.padding_xxs,
+            padding_xs: m.padding_xs,
+            padding_sm: m.padding_sm,
+            padding: m.padding,
+            padding_md: m.padding_md,
+            padding_lg: m.padding_lg,
+            padding_xl: m.padding_xl,
+            margin_xxs: m.padding_xxs,
+            margin_xs: m.padding_xs,
+            margin_sm: m.padding_sm,
+            margin: m.padding,
+            margin_md: m.padding_md,
+            margin_lg: m.padding_lg,
+            margin_xl: m.padding_xl,
+            control_height_xs: m.control_height_xs,
+            control_height_sm: m.control_height_sm,
+            control_height: m.control_height,
+            control_height_lg: m.control_height_lg,
             box_shadow,
             box_shadow_secondary,
             box_shadow_tertiary,
             box_shadow_card,
             components,
+            extensions: ThemeExtensions::from_registry(&cfg.extensions),
             viewport_width: 1280.0,
-        }
+        };
+        cfg.extensions.derive_into(&mut theme);
+        theme
     }
 
     /// Attaches live window width (`cx.window_size().0`) for responsive `Grid` and layouts.
@@ -514,6 +379,24 @@ impl AntTheme {
             .family(rune::tok::Family::SystemMono)
     }
 
+    /// Tabular-numeral (`'tnum' 1`) text style at `size` px (`400` weight) for jitter-free
+    /// telemetry counters, table cells, slider readouts, and status bars.
+    pub fn font_tabular(&self, size: f32) -> TextStyle {
+        let sz = if size.is_finite() && size > 0.0 { size } else { self.font_size };
+        let lh_pad = (self.line_height_base - self.font_size).max(4.0);
+        TextStyle::new(sz, 400.0)
+            .lh((sz + lh_pad).round())
+            .features("'tnum' 1")
+    }
+
+    /// Returns the pre-derived `Rc<T>` from [`ThemeExtensions`] if registered, or deterministically
+    /// derives `T::derive(self)` on demand without panicking.
+    pub fn ext<T: CustomToken + 'static>(&self) -> Rc<T> {
+        self.extensions
+            .get::<T>()
+            .unwrap_or_else(|| Rc::new(T::derive(self)))
+    }
+
     /// Heading typography for levels `1..=5` (`600` weight).
     pub fn heading(&self, level: u8) -> TextStyle {
         let (size, lh) = match level {
@@ -569,24 +452,30 @@ impl ConfigProvider {
         }
     }
 
-    /// Inherits seed, algorithms, and overrides from an existing `AntTheme`.
+    /// Inherits seed, algorithms, density, and registered extension derivers from `theme`.
     pub fn from_theme(theme: &AntTheme) -> Self {
         let mut algorithms = Vec::new();
         if theme.dark {
             algorithms.push(ThemeAlgorithm::Dark);
         }
-        if theme.compact {
+        if theme.density == DensityProfile::Compact {
             algorithms.push(ThemeAlgorithm::Compact);
         }
         if algorithms.is_empty() {
             algorithms.push(ThemeAlgorithm::Default);
         }
+        let density = match theme.density {
+            DensityProfile::Standard | DensityProfile::Compact => None,
+            other => Some(other),
+        };
         Self {
             config: ThemeConfig {
                 seed: theme.seed.clone(),
                 algorithms,
                 components: ComponentTokenOverrides::default(),
                 component_size: theme.component_size,
+                density,
+                extensions: theme.extensions.registry().clone(),
             },
         }
     }
@@ -633,7 +522,27 @@ impl ConfigProvider {
         self.config.algorithms.retain(|&a| a != ThemeAlgorithm::Compact);
         if compact {
             self.config.algorithms.push(ThemeAlgorithm::Compact);
+        } else if self.config.density == Some(DensityProfile::Compact) {
+            self.config.density = None;
         }
+        self
+    }
+
+    /// Selects a multi-tier [`DensityProfile`] (takes precedence over `ThemeAlgorithm::Compact`).
+    pub fn density(mut self, density: DensityProfile) -> Self {
+        self.config.density = Some(density);
+        self
+    }
+
+    /// Registers a [`CustomToken`] deriver to be pre-computed when resolving the theme.
+    pub fn register_token<T: CustomToken + 'static>(mut self) -> Self {
+        self.config.extensions.register::<T>();
+        self
+    }
+
+    /// Mutable variant of [`ConfigProvider::register_token`].
+    pub fn register_token_mut<T: CustomToken + 'static>(&mut self) -> &mut Self {
+        self.config.extensions.register::<T>();
         self
     }
 
@@ -687,7 +596,7 @@ impl ConfigProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::to_hex;
+    use crate::types::{rgba, to_hex};
 
     #[test]
     fn default_light_and_dark_tokens_match_antd_v6() {
