@@ -11,6 +11,7 @@
 //! `en-US` / `zh-CN` derivation and full override support through [`AntLocale::with_ext`](crate::AntLocale::with_ext)
 //! and [`ConfigProvider::locale`](crate::ConfigProvider::locale).
 
+pub mod dock;
 pub mod locale;
 
 pub use locale::{
