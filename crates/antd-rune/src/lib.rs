@@ -31,7 +31,7 @@ pub use app_root::{
 pub use context::{FieldScope, UiCtx};
 pub use data_display::*;
 pub use data_entry::*;
-pub use desktop::DesktopLocale;
+pub use desktop::*;
 pub use feedback::*;
 pub use general::*;
 pub use host::{
@@ -70,7 +70,7 @@ pub mod prelude {
     pub use crate::context::{FieldScope, UiCtx};
     pub use crate::data_display::*;
     pub use crate::data_entry::*;
-    pub use crate::desktop::DesktopLocale;
+    pub use crate::desktop::*;
     pub use crate::feedback::*;
     pub use crate::general::*;
     pub use crate::host::{

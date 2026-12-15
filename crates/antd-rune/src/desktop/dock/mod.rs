@@ -39,6 +39,8 @@
 pub mod layout;
 pub mod panel;
 pub mod workspace;
+#[cfg(test)]
+mod tests;
 
 pub use layout::{
     DockTabState, SashDragStep, SplitAxis, WorkspaceNode, apply_sash_drag_step,
