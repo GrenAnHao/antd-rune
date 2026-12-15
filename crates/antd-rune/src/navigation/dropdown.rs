@@ -9,9 +9,9 @@ use super::dropdown_menu::{
     DropdownRenderSpec, OpenChangeHandler, dropdown_open_state, render_dropdown,
     set_dropdown_open_state,
 };
+use crate::context::UiCtx;
 use crate::general::{Button, ButtonType};
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::{ComponentSize, Placement};
 
 /// Interaction mode that opens a [`Dropdown`] or [`DropdownButton`] menu
@@ -37,7 +37,7 @@ pub enum DropdownOpenSource {
 pub struct DropdownItem {
     pub key: String,
     pub label: String,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub extra: Option<String>,
     pub selected: bool,
     pub disabled: bool,
@@ -88,8 +88,8 @@ impl DropdownItem {
         }
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -121,7 +121,7 @@ impl DropdownItem {
     }
 }
 
-/// Anchored `Dropdown` menu mounted into `OverlayLayer::popups` with `Hover` default trigger,
+/// Anchored `Dropdown` menu emitted via [`UiCtx::push_popup`] with `Hover` default trigger,
 /// `Click`, `ContextMenu`, cascading submenus, item groups, and centered/corner arrow support.
 pub struct Dropdown {
     key: String,
@@ -214,8 +214,7 @@ impl Dropdown {
 
     /// Sets multiple interaction trigger modes (e.g. `[DropdownTrigger::Hover, DropdownTrigger::Click]`).
     pub fn triggers(mut self, modes: impl IntoIterator<Item = DropdownTrigger>) -> Self {
-        let collected: Vec<DropdownTrigger> = modes.into_iter().collect();
-        self.triggers = collected;
+        self.triggers = modes.into_iter().collect();
         self
     }
 
@@ -264,7 +263,7 @@ impl Dropdown {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
         render_dropdown(
             DropdownRenderSpec {
                 key: self.key,
@@ -285,8 +284,7 @@ impl Dropdown {
                 on_open_change: self.on_open_change,
                 on_select: self.on_select,
             },
-            theme,
-            layer,
+            cx,
         )
     }
 }
@@ -300,7 +298,7 @@ pub struct DropdownButton {
     danger: bool,
     disabled: bool,
     loading: bool,
-    icon: &'static rune::Icon,
+    icon: IconSource,
     placement: Placement,
     arrow: bool,
     open: Option<bool>,
@@ -325,7 +323,7 @@ impl DropdownButton {
             danger: false,
             disabled: false,
             loading: false,
-            icon: &crate::icons::DOWN,
+            icon: (&crate::icons::DOWN).into(),
             placement: Placement::BottomRight,
             arrow: false,
             open: None,
@@ -371,8 +369,8 @@ impl DropdownButton {
         self
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = icon;
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = icon.into();
         self
     }
 
@@ -443,7 +441,8 @@ impl DropdownButton {
         self
     }
 
-    pub fn build(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let sz = self.size.unwrap_or(theme.component_size);
         let r = match sz {
             ComponentSize::Small => theme.border_radius_sm,
@@ -461,12 +460,12 @@ impl DropdownButton {
             .loading(self.loading)
             .disabled(self.disabled)
             .corners([r, 0.0, 0.0, r]);
-        let mut left = left_btn.build(theme);
+        let mut left = left_btn.build(cx);
         left = self.acts.apply(left, !self.disabled && !self.loading);
 
         let mut right_btn = Button::icon_only(self.icon)
             .key(format!("{}/more", self.key))
-            .tooltip("More actions")
+            .tooltip(cx.locale().common.more.clone())
             .button_type(self.button_type)
             .size(sz)
             .danger(self.danger)
@@ -492,23 +491,27 @@ impl DropdownButton {
         let effective_open = if controlled {
             self.open
         } else {
-            Some(dropdown_open_state(&self.key))
+            Some(dropdown_open_state(cx, &self.key))
         };
         let effective_close = if controlled {
             self.on_close
         } else {
+            let store = cx.store().clone();
+            let scope = cx.scope().to_owned();
             let k_cl = self.key.clone();
             Some(rune::TxHandler::any(move |_| {
-                set_dropdown_open_state(&k_cl, false);
+                set_dropdown_open_state(&store, &scope, &k_cl, false);
             }))
         };
         let effective_open_change = self.on_open_change.or_else(|| {
             if controlled {
                 None
             } else {
+                let store = cx.store().clone();
+                let scope = cx.scope().to_owned();
                 let k_oc = self.key.clone();
                 Some(Rc::new(move |_: StateAccess<'_>, next, _, _| {
-                    set_dropdown_open_state(&k_oc, next);
+                    set_dropdown_open_state(&store, &scope, &k_oc, next);
                 }))
             }
         });
@@ -518,7 +521,7 @@ impl DropdownButton {
         // action button only triggers its own `on_press` action without opening the dropdown.
         let right_dd = Dropdown {
             key: self.key,
-            trigger: right_btn.build(theme),
+            trigger: right_btn.build(cx),
             items: self.items,
             open: effective_open,
             placement: self.placement,
@@ -535,7 +538,7 @@ impl DropdownButton {
             on_open_change: effective_open_change,
             on_select: self.on_select,
         }
-        .build(theme, layer);
+        .build(cx);
 
         let mut wrap = row().gap(0.0).center_y().child(left);
         if self.button_type == ButtonType::Primary && !self.disabled {

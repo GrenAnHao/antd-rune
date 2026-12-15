@@ -1,19 +1,16 @@
 //! Ant Design `Tabs` (`Line`, `Card`, `EditableCard`) (`Navigation`).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 use rune::{Color, Cursor, El, TextStyle, Tx, col, el, row, text};
 use rune_headless::StrHandler;
 
+use crate::context::UiCtx;
 use crate::icons::AntIcon;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 use crate::types::ComponentSize;
 
-thread_local! {
-    /// Uncontrolled active tab key fallback when `Tabs` omits `on_change`.
-    static TABS_ACTIVE: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
-}
+/// Store-backed uncontrolled active tab key fallback when `Tabs` omits `on_change`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TabsActiveState(String);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TabsType {
@@ -45,7 +42,7 @@ pub enum TabIndicatorAlign {
 pub struct TabPane {
     pub key: String,
     pub label: String,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub disabled: bool,
     pub closable: bool,
     pub content: El,
@@ -63,8 +60,8 @@ impl TabPane {
         }
     }
 
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -92,8 +89,8 @@ pub struct Tabs {
     tab_bar_gutter: Option<f32>,
     indicator_size: Option<f32>,
     indicator_align: TabIndicatorAlign,
-    add_icon: &'static rune::Icon,
-    remove_icon: &'static rune::Icon,
+    add_icon: IconSource,
+    remove_icon: IconSource,
     items: Vec<TabPane>,
     extra_left: Option<El>,
     extra: Option<El>,
@@ -115,8 +112,8 @@ impl Tabs {
             tab_bar_gutter: None,
             indicator_size: None,
             indicator_align: TabIndicatorAlign::Center,
-            add_icon: &crate::icons::PLUS,
-            remove_icon: &crate::icons::CLOSE,
+            add_icon: (&crate::icons::PLUS).into(),
+            remove_icon: (&crate::icons::CLOSE).into(),
             items,
             extra_left: None,
             extra: None,
@@ -171,13 +168,13 @@ impl Tabs {
         self
     }
 
-    pub fn add_icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.add_icon = icon;
+    pub fn add_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.add_icon = icon.into();
         self
     }
 
-    pub fn remove_icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.remove_icon = icon;
+    pub fn remove_icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.remove_icon = icon.into();
         self
     }
 
@@ -211,17 +208,18 @@ impl Tabs {
         self
     }
 
-    pub fn build(mut self, theme: &AntTheme) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
+        let store = cx.store().clone();
+        let scope = cx.scope().to_owned();
+        let close_word = cx.locale().common.close.clone();
         let controlled = self.on_change.is_some();
         let active_key = if controlled {
             self.active_key.clone()
         } else {
-            TABS_ACTIVE.with(|m| {
-                m.borrow()
-                    .get(&self.key)
-                    .cloned()
-                    .unwrap_or_else(|| self.active_key.clone())
-            })
+            store
+                .get::<TabsActiveState>(&scope, &self.key)
+                .map_or_else(|| self.active_key.clone(), |s| s.0)
         };
 
         let is_card = matches!(self.tabs_type, TabsType::Card | TabsType::EditableCard);
@@ -342,7 +340,7 @@ impl Tabs {
                 if let Some(hc) = hover_tint {
                     builder = builder.group_color(hc);
                 }
-                tab_row = tab_row.child(builder.build(theme));
+                tab_row = tab_row.child(builder.build(cx));
             }
             let mut label_el = text(pane.label)
                 .font(if is_active { active_font } else { title_font })
@@ -357,7 +355,7 @@ impl Tabs {
                 let mut x_btn = el()
                     .key(format!("{}/close-{}", self.key, pane.key))
                     .role("button")
-                    .label(format!("Close {a11y_label}"))
+                    .label(format!("{close_word} {a11y_label}"))
                     .w(16.0)
                     .h(16.0)
                     .center()
@@ -369,11 +367,11 @@ impl Tabs {
                     .keyboard_focus_only()
                     .focus_ring(2.0, 1.0, theme.primary.border)
                     .child(
-                        AntIcon::new(self.remove_icon)
+                        AntIcon::new(self.remove_icon.clone())
                             .size(10.0)
                             .color(theme.color_text_tertiary)
                             .group_color(theme.color_text)
-                            .build(theme),
+                            .build(cx),
                     );
                 if let Some(close_h) = self.on_close.clone() {
                     x_btn = x_btn.on_press(rune::TxHandler::from_erased(move |s, tx| close_h(s, &close_k, tx)));
@@ -462,15 +460,15 @@ impl Tabs {
                 let tabs_id = self.key.clone();
                 let k = pane.key.clone();
                 let chg_h = self.on_change.clone();
+                let store = store.clone();
+                let scope = scope.clone();
                 tab = tab
                     .hover_group_pointer()
                     .cursor(Cursor::Pointer)
                     .focus_ring(2.0, 1.0, theme.primary.border)
                     .on_press(rune::TxHandler::from_erased(move |s, tx| {
                         if !controlled {
-                            TABS_ACTIVE.with(|m| {
-                                m.borrow_mut().insert(tabs_id.clone(), k.clone());
-                            });
+                            store.set(&scope, &tabs_id, TabsActiveState(k.clone()));
                         }
                         if let Some(h) = &chg_h {
                             h(s, &k, tx);
@@ -509,7 +507,7 @@ impl Tabs {
                         .size(13.0)
                         .color(theme.color_text)
                         .group_color(theme.primary.hover)
-                        .build(theme),
+                        .build(cx),
                 );
             if let Some(add_h) = self.on_add {
                 add_btn = add_btn.on_press(add_h);

@@ -1,27 +1,25 @@
 //! Ant Design v6 `Steps` (`Default`, `Dot`, `Navigation`, `Panel`, `Inline`; `Filled` & `Outlined`) (`Navigation`).
 
+#[path = "steps_item.rs"]
+mod steps_item;
 #[path = "steps_panel.rs"]
 mod steps_panel;
 #[path = "steps_parts.rs"]
 mod steps_parts;
+#[path = "steps_styles.rs"]
+mod steps_styles;
 
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, TextStyle, Tx, col, el, row, text};
+use rune::{Color, El, TextStyle, Tx, col, el, row};
 
-use crate::data_display::Tooltip;
-use crate::icons::AntIcon;
+use crate::context::UiCtx;
 use crate::layout::Breakpoint;
-use crate::overlay::OverlayLayer;
-use crate::theme::AntTheme;
+use crate::primitives::IconSource;
 
-pub use steps_parts::{
-    DisplayStep, StepsStyleInfo, StepsStyles, clear_steps_cache, compute_display_steps,
-};
-use steps_parts::{
-    STEPS_CURRENT, apply_root_styles, build_nav_ink, build_step_indicator, build_step_rail_h,
-    build_step_rail_v, make_step_label, resolve_step_palette,
-};
+use steps_item::{StepsBuildEnv, append_step_item};
+pub use steps_styles::{DisplayStep, StepsStyleInfo, StepsStyles, compute_display_steps};
+use steps_styles::{StepsCurrentState, apply_root_styles};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum StepStatus {
@@ -71,7 +69,7 @@ pub struct StepItem {
     pub title: String,
     pub sub_title: Option<String>,
     pub description: Option<String>,
-    pub icon: Option<&'static rune::Icon>,
+    pub icon: Option<IconSource>,
     pub icon_spin: bool,
     pub status: Option<StepStatus>,
     pub disabled: bool,
@@ -106,9 +104,9 @@ impl StepItem {
         self
     }
 
-    /// Custom vector icon replacing the default step number/check circle.
-    pub fn icon(mut self, icon: &'static rune::Icon) -> Self {
-        self.icon = Some(icon);
+    /// Custom icon replacing the default step number/check circle.
+    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -297,21 +295,15 @@ impl Steps {
         self
     }
 
-    pub fn build(self, theme: &AntTheme) -> El {
-        self.build_inner(theme, None)
-    }
-
-    /// Builds `Steps` with `OverlayLayer` support (renders real Ant Design `Tooltip` popups for `Inline` step descriptions).
-    pub fn build_with_layer(self, theme: &AntTheme, layer: &mut OverlayLayer) -> El {
-        self.build_inner(theme, Some(layer))
-    }
-
-    fn build_inner(self, theme: &AntTheme, mut layer: Option<&mut OverlayLayer>) -> El {
+    pub fn build(self, cx: &UiCtx) -> El {
+        let theme = cx.theme();
         let controlled = self.on_change.is_some();
         let current = if controlled || !self.clickable_uncontrolled {
             self.current
         } else {
-            STEPS_CURRENT.with(|m| m.borrow().get(&self.key).copied().unwrap_or(self.current))
+            cx.store()
+                .get::<StepsCurrentState>(cx.scope(), &self.key)
+                .map_or(self.current, |s| s.0)
         };
 
         let mapped_cur = current.saturating_sub(self.initial);
@@ -361,7 +353,7 @@ impl Steps {
                 self.clickable_uncontrolled,
                 controlled,
                 self.on_change,
-                theme,
+                cx,
             );
             return apply_root_styles(panel, &eff_styles);
         }
@@ -438,347 +430,40 @@ impl Steps {
         .instant_changes();
         container = apply_root_styles(container, &eff_styles);
 
-        let has_max_count = self.max_count.is_some();
+        let env = StepsBuildEnv {
+            key: &self.key,
+            initial: self.initial,
+            active_idx,
+            count,
+            small: self.small,
+            ellipsis: self.ellipsis,
+            has_max_count: self.max_count.is_some(),
+            horizontal,
+            is_dot,
+            is_inline,
+            is_nav,
+            vert_label,
+            icon_sz,
+            outer_icon_sz,
+            heading_h,
+            rail_thick,
+            eff_percent,
+            variant: self.variant,
+            controlled,
+            clickable_uncontrolled: self.clickable_uncontrolled,
+            on_change: &self.on_change,
+            title_ov,
+            sub_ov,
+            rail_ov,
+            eff_styles: &eff_styles,
+            title_font,
+            sub_font,
+            desc_font,
+            statuses: &statuses,
+        };
 
         for (idx, ds) in display_steps.into_iter().enumerate() {
-            let status = statuses[idx];
-            let next_status = statuses.get(idx + 1).copied();
-            let is_last = idx + 1 == count;
-            let is_active = idx == active_idx;
-            let is_ellipsis = ds.origin_index.is_none();
-            let clickable = !is_ellipsis
-                && !ds.item.disabled
-                && (controlled || self.clickable_uncontrolled);
-
-            let pal = resolve_step_palette(status, is_ellipsis, self.variant, theme);
-            let hover_text_c = (clickable && !is_active).then_some(pal.hover_text);
-
-            let step_key = format!("{}/{}", self.key, ds.key_suffix);
-            let ind = build_step_indicator(
-                &step_key,
-                &ds.item,
-                ds.origin_index,
-                status,
-                is_active,
-                is_nav,
-                clickable,
-                self.initial,
-                self.small,
-                is_dot,
-                is_inline,
-                icon_sz,
-                heading_h,
-                eff_percent,
-                eff_styles.item_icon_radius_pct,
-                &pal,
-                theme,
-            );
-
-            let title_c = title_ov
-                .unwrap_or_else(|| if is_inline { theme.color_text_secondary } else { pal.title });
-            let sub_c = sub_ov
-                .unwrap_or_else(|| if is_inline { theme.color_text_quaternary } else { pal.subtitle });
-            let has_title = !ds.item.title.is_empty();
-            let mut title_txt = text(ds.item.title.clone()).key(format!("{step_key}/title")).font(title_font).color(title_c);
-            if self.ellipsis || is_inline {
-                title_txt = title_txt.truncate();
-            }
-            if let Some(hc) = hover_text_c {
-                title_txt = title_txt.group_color(hc);
-            }
-
-            let title_rail_gap = if self.small { theme.margin_xs } else { theme.margin };
-            let title_header = if is_inline {
-                let mut hcol = col().items_center().gap(0.0).child(title_txt);
-                if let Some(sub) = ds.item.sub_title {
-                    hcol = hcol.child(text(sub).key(format!("{step_key}/sub")).font(sub_font).color(sub_c).truncate());
-                }
-                hcol
-            } else {
-                let mut trow = row()
-                    .center_y()
-                    .gap(if has_title || ds.item.sub_title.is_some() { 8.0 } else { 0.0 });
-                if has_title {
-                    trow = trow.child(title_txt);
-                }
-                if !vert_label {
-                    trow = trow.min_h(heading_h);
-                }
-                if !is_nav && !vert_label && (!is_last || !horizontal) {
-                    trow = trow.w_full();
-                }
-                if let Some(sub) = ds.item.sub_title {
-                    let mut sub_txt = text(sub).key(format!("{step_key}/sub")).font(sub_font).color(sub_c);
-                    sub_txt = if self.ellipsis {
-                        sub_txt.truncate()
-                    } else if is_nav {
-                        sub_txt.wrap()
-                    } else {
-                        sub_txt
-                    };
-                    trow = trow.child(sub_txt);
-                }
-                if horizontal && !is_last && !is_nav && !vert_label {
-                    let mut rail_el = build_step_rail_h(
-                        format!("{step_key}/rail"),
-                        status,
-                        next_status,
-                        rail_ov,
-                        rail_thick,
-                        true,
-                        theme,
-                    )
-                    .shrink()
-                    .w(0.0)
-                    .min_w(0.0);
-                    if has_title {
-                        rail_el = rail_el.ml(title_rail_gap);
-                    }
-                    trow = trow.child(rail_el);
-                }
-                trow
-            };
-
-            let mut text_col = col().gap(if vert_label { 0.0 } else { 2.0 }).min_w(0.0);
-            if vert_label {
-                text_col = text_col.items_center();
-            } else if is_nav {
-                text_col = text_col.shrink();
-            } else if !is_last || !horizontal {
-                text_col = text_col.grow(1.0);
-            }
-            text_col = text_col.child(title_header);
-
-            let desc_for_tooltip = ds.item.description.clone();
-            if let Some(desc) = ds.item.description
-                && !is_inline
-            {
-                let mut desc_txt = text(desc)
-                    .key(format!("{step_key}/desc"))
-                    .font(desc_font)
-                    .color(eff_styles.item_content_color.unwrap_or_else(|| {
-                        if is_active && status != StepStatus::Error {
-                            theme.color_text
-                        } else {
-                            pal.content
-                        }
-                    }));
-                desc_txt = if self.ellipsis {
-                    desc_txt.truncate()
-                } else {
-                    desc_txt.wrap()
-                };
-                if let Some(hc) = hover_text_c {
-                    desc_txt = desc_txt.group_color(hc);
-                }
-                text_col = text_col.child(desc_txt);
-            }
-
-            let mut step_el = if horizontal {
-                if is_nav {
-                    row()
-                        .grow(1.0)
-                        .shrink()
-                        .w(0.0)
-                        .min_w(0.0)
-                        .justify_center()
-                        .center_y()
-                        .py(theme.padding_sm)
-                        .px(theme.padding_xs)
-                        .gap(8.0)
-                        .child(ind)
-                        .child(text_col)
-                        .children(is_active.then(|| build_nav_ink(&self.key, &step_key, true, theme)))
-                } else if vert_label {
-                    let rail_gap = if is_inline { 0.0 } else { 4.0 };
-                    let prev_status = if idx > 0 { statuses[idx - 1] } else { StepStatus::Wait };
-                    let rail_l = build_step_rail_h(
-                        format!("{step_key}/rail-l"),
-                        prev_status,
-                        Some(status),
-                        rail_ov,
-                        rail_thick,
-                        idx > 0,
-                        theme,
-                    );
-                    let rail_r = build_step_rail_h(
-                        format!("{step_key}/rail-r"),
-                        status,
-                        next_status,
-                        rail_ov,
-                        rail_thick,
-                        !is_last,
-                        theme,
-                    );
-                    let col_inner = if is_inline {
-                        let hover_card = col()
-                            .w_full()
-                            .min_w(0.0)
-                            .items_center()
-                            .px(4.0)
-                            .pt(11.0)
-                            .pb(0.0)
-                            .gap(8.0)
-                            .radius(theme.border_radius_sm)
-                            .hover_fill(theme.color_bg_text_hover)
-                            .child(ind)
-                            .child(text_col);
-                        let rail_overlay = row()
-                            .inert()
-                            .pin(Some(0.0), Some(11.0), Some(0.0), None)
-                            .h(heading_h)
-                            .center_y()
-                            .child(rail_l)
-                            .child(el().w(icon_sz).h(heading_h))
-                            .child(rail_r);
-                        col().w_full().min_w(0.0).px(2.0).child(hover_card).child(rail_overlay)
-                    } else {
-                        let mut ind_wrap = el().h(heading_h).center().child(ind);
-                        if eff_percent.is_some() && !is_dot && !(status == StepStatus::Process) {
-                            ind_wrap = ind_wrap.w(outer_icon_sz);
-                        }
-                        let top_rail = row()
-                            .w_full()
-                            .h(heading_h)
-                            .center_y()
-                            .child(rail_l.mr(rail_gap))
-                            .child(ind_wrap)
-                            .child(rail_r.ml(rail_gap));
-                        let row_gap = if self.small { 8.0 } else { 12.0 };
-                        col().w_full().min_w(0.0).items_center().gap(row_gap).child(top_rail).child(text_col)
-                    };
-                    if is_inline && desc_for_tooltip.is_some() && layer.is_some() {
-                        col_inner
-                    } else {
-                        col_inner.grow(1.0).shrink().w(0.0)
-                    }
-                } else {
-                    let mut ind_wrap = el().h(heading_h).center().child(ind);
-                    if eff_percent.is_some() && !is_dot {
-                        ind_wrap = ind_wrap.w(outer_icon_sz);
-                    }
-                    let mut r = row().items_start().gap(8.0).child(ind_wrap).child(text_col);
-                    if idx > 0 {
-                        r = r.ml(if self.small { 12.0 } else { 16.0 });
-                    }
-                    if !is_last {
-                        r = r.grow(1.0).shrink().w(0.0).min_w(outer_icon_sz);
-                    }
-                    r
-                }
-            } else if is_nav {
-                row()
-                    .w_full()
-                    .center_y()
-                    .justify_center()
-                    .py(theme.padding_sm)
-                    .px(theme.padding_xs)
-                    .gap(8.0)
-                    .child(ind)
-                    .child(text_col)
-                    .children(is_active.then(|| build_nav_ink(&self.key, &step_key, false, theme)))
-            } else {
-                let rail_col_w = if is_dot { 12.0 } else { outer_icon_sz };
-                let left_rail = col()
-                    .w(rail_col_w)
-                    .items_center()
-                    .gap(6.0)
-                    .pt(((heading_h - outer_icon_sz) * 0.5).max(0.0))
-                    .child(ind)
-                    .children((!is_last).then(|| {
-                        build_step_rail_v(
-                            format!("{step_key}/rail"),
-                            status,
-                            next_status,
-                            rail_ov,
-                            rail_thick,
-                            theme,
-                        )
-                    }));
-                let mut vr = row()
-                    .w_full()
-                    .items_stretch()
-                    .gap(if is_dot { 12.0 } else { 16.0 })
-                    .child(left_rail)
-                    .child(text_col.pb(if is_last { 0.0 } else { theme.padding_sm }));
-                if !is_last {
-                    vr = vr.min_h(theme.control_height * 1.5);
-                }
-                vr
-            };
-
-            let step_label = make_step_label(&ds.item.title, idx);
-            step_el = step_el.key(step_key.clone());
-            if has_max_count {
-                step_el = step_el
-                    .transition_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
-                    .frame_motion(rune::Anim::INSTANT);
-            }
-
-            if clickable && let Some(orig) = ds.origin_index {
-                let k_steps = self.key.clone();
-                let on_chg = self.on_change.clone();
-                let target_val = self.initial + orig;
-                let w_key = step_key.clone();
-                let should_wave = !is_dot && !is_nav && ds.item.icon.is_none();
-                step_el = step_el
-                    .role("button")
-                    .label(step_label)
-                    .hover_group_pointer()
-                    .cursor(Cursor::Pointer)
-                    .focusable(true)
-                    .keyboard_focus_only()
-                    .focus_ring(2.0, 1.0, theme.primary.border)
-                    .on_press(rune::TxHandler::from_erased(move |s, tx| {
-                        if should_wave {
-                            crate::wave::trigger(&w_key);
-                        }
-                        if !controlled {
-                            STEPS_CURRENT.with(|m| {
-                                m.borrow_mut().insert(k_steps.clone(), target_val);
-                            });
-                        }
-                        if let Some(h) = &on_chg {
-                            h(s, target_val, tx);
-                        }
-                    }));
-            } else if ds.item.disabled {
-                step_el = step_el.disabled(true).cursor(Cursor::NotAllowed);
-            } else if is_inline {
-                step_el = step_el.cursor(Cursor::Pointer);
-            }
-
-            if is_inline && let Some(tip_text) = desc_for_tooltip {
-                if let Some(ov_layer) = layer.as_deref_mut() {
-                    step_el = Tooltip::new(format!("{}/tip-{idx}", self.key), tip_text, step_el)
-                        .build(theme, ov_layer)
-                        .grow(1.0)
-                        .shrink()
-                        .w(0.0)
-                        .min_w(0.0);
-                } else {
-                    step_el = step_el.help(tip_text).help_delay(0.1);
-                }
-            }
-
-            container = container.child(step_el);
-            if horizontal && is_nav && !is_last {
-                container = container.child(
-                    AntIcon::new(&crate::icons::RIGHT)
-                        .size(12.0)
-                        .color(theme.color_text_disabled)
-                        .build(theme),
-                );
-            } else if !horizontal && is_nav && !is_last {
-                container = container.child(
-                    row().w_full().justify_center().py(4.0).child(
-                        AntIcon::new(&crate::icons::DOWN)
-                            .size(10.0)
-                            .color(theme.color_text_disabled)
-                            .build(theme),
-                    ),
-                );
-            }
+            container = append_step_item(container, idx, ds, &env, cx);
         }
 
         container
