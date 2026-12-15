@@ -94,6 +94,28 @@ pub fn focus_uncontrolled_input(
     );
 }
 
+/// Reads the current text buffer of an uncontrolled `Input` / `PasswordInput` / `TextArea`.
+pub fn read_uncontrolled_input(store: &crate::store::WidgetStore, scope: &str, key: &str) -> String {
+    store
+        .get::<InputTextState>(scope, key)
+        .map_or_else(String::new, |st| st.0.text.clone())
+}
+
+/// Writes/resets the text buffer of an uncontrolled `Input` / `PasswordInput` / `TextArea`.
+pub fn write_uncontrolled_input(
+    store: &crate::store::WidgetStore,
+    scope: &str,
+    key: &str,
+    text: impl Into<String>,
+) {
+    let txt = text.into();
+    if txt.is_empty() {
+        store.remove::<InputTextState>(scope, key);
+    } else {
+        store.set(scope, key, InputTextState(TextEdit::new(txt)));
+    }
+}
+
 /// Extended Ant Design `count` configuration (`show`, `max`, `strategy`, `exceed_formatter`, `formatter`).
 #[derive(Clone, Default)]
 pub struct CountConfig {

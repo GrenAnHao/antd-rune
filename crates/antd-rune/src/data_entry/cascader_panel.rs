@@ -118,7 +118,8 @@ impl CascaderPanel {
         self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.disabled = self.disabled || cx.field_disabled();
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();

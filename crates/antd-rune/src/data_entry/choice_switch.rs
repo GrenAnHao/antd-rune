@@ -18,7 +18,7 @@ pub struct Switch {
     checked: bool,
     disabled: bool,
     loading: bool,
-    small: bool,
+    small: Option<bool>,
     wave: bool,
     checked_text: Option<String>,
     unchecked_text: Option<String>,
@@ -36,7 +36,7 @@ impl Switch {
             checked,
             disabled: false,
             loading: false,
-            small: false,
+            small: None,
             wave: true,
             checked_text: None,
             unchecked_text: None,
@@ -49,12 +49,12 @@ impl Switch {
     }
 
     pub fn small(mut self, small: bool) -> Self {
-        self.small = small;
+        self.small = Some(small);
         self
     }
 
     pub fn size(mut self, size: ComponentSize) -> Self {
-        self.small = size == ComponentSize::Small;
+        self.small = Some(size == ComponentSize::Small);
         self
     }
 
@@ -117,7 +117,11 @@ impl Switch {
         self
     }
 
-    pub fn build(self, cx: &UiCtx) -> El {
+    pub fn build(mut self, cx: &UiCtx) -> El {
+        self.disabled = self.disabled || cx.field_disabled();
+        let is_small = self
+            .small
+            .unwrap_or_else(|| cx.field_size() == Some(ComponentSize::Small));
         let theme = cx.theme();
         let store = cx.store();
         let scope = cx.scope();
@@ -140,7 +144,7 @@ impl Switch {
             f32,
             f32,
             f32,
-        ) = if self.small {
+        ) = if is_small {
             (28.0, 16.0, 12.0, 6.0, 18.0, 10.0, 9.0)
         } else {
             (44.0, 22.0, 18.0, 9.0, 24.0, 12.0, theme.font_size)
