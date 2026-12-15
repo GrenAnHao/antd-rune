@@ -8,6 +8,10 @@ mod part2;
 mod part3;
 #[path = "feedback_other_part4.rs"]
 mod part4;
+#[path = "feedback_other_part5.rs"]
+mod part5;
+#[path = "feedback_other_part6.rs"]
+mod part6;
 
 use antd_rune::icons;
 use antd_rune::prelude::*;
@@ -276,16 +280,19 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         );
 
+    let mut demos = vec![
+        CodeBoxSpec::new("alert-types", "四种样式与图标", "单行模式采用 8px 12px 内边距与 16px 实心图标，严格对应各语义色阶的 step-1 背景与 step-3 描边。", "Alert::new(\"Success Tips\").success().show_icon(true).build(&theme)", d1),
+        CodeBoxSpec::new("alert-filled", "无边框 Filled 变体", "Ant Design v6.4 新增 variant=\"filled\"，保留浅色语义背景与圆角但去除外边框。", "Alert::new(\"Info Text\").info().filled().show_icon(true).build(&theme)", d2).ribbon("6.4.0"),
+        CodeBoxSpec::new("alert-desc", "含有辅助性文字介绍", "含 description 时切换 20px 24px 宽内边距与 24px 线性轮廓图标，标题升至 16px。", "Alert::new(\"Success Tips\").success().show_icon(true).description(\"Detailed...\").build(&theme)", d3),
+        CodeBoxSpec::new("alert-closable", "可关闭的警告提示", "支持默认关闭图标或自定义 close_text，未传 on_close 时自动启用非受控关闭回退。", "Alert::new(\"Error\").error().close_text(\"Close Now\").on_close(...).build(&theme)", d4),
+        CodeBoxSpec::new("alert-banner", "顶部公告 Banner", "banner(true) 自动切换无圆角无边框通栏样式，默认 Warning 类型并自动开启图标（可显式 show_icon(false) 关闭）。", "Alert::new(\"Warning text\").banner(true).build(&theme)", d5),
+        CodeBoxSpec::new("alert-action", "自定义操作与图标", "通过 action 在右侧放置按钮组，通过 icon 替换默认语义图标。", "Alert::new(\"Error\").error().action(Button::new(\"Detail\").danger(true).build(&theme)).build(&theme)", d6),
+    ];
+    demos.extend(part5::alert_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("alert-types", "四种样式与图标", "单行模式采用 8px 12px 内边距与 16px 实心图标，严格对应各语义色阶的 step-1 背景与 step-3 描边。", "Alert::new(\"Success Tips\").success().show_icon(true).build(&theme)", d1),
-            CodeBoxSpec::new("alert-filled", "无边框 Filled 变体", "Ant Design v6.4 新增 variant=\"filled\"，保留浅色语义背景与圆角但去除外边框。", "Alert::new(\"Info Text\").info().filled().show_icon(true).build(&theme)", d2).ribbon("6.4.0"),
-            CodeBoxSpec::new("alert-desc", "含有辅助性文字介绍", "含 description 时切换 20px 24px 宽内边距与 24px 线性轮廓图标，标题升至 16px。", "Alert::new(\"Success Tips\").success().show_icon(true).description(\"Detailed...\").build(&theme)", d3),
-            CodeBoxSpec::new("alert-closable", "可关闭的警告提示", "支持默认关闭图标或自定义 close_text，未传 on_close 时自动启用非受控关闭回退。", "Alert::new(\"Error\").error().close_text(\"Close Now\").on_close(...).build(&theme)", d4),
-            CodeBoxSpec::new("alert-banner", "顶部公告 Banner", "banner(true) 自动切换无圆角无边框通栏样式，默认 Warning 类型并自动开启图标（可显式 show_icon(false) 关闭）。", "Alert::new(\"Warning text\").banner(true).build(&theme)", d5),
-            CodeBoxSpec::new("alert-action", "自定义操作与图标", "通过 action 在右侧放置按钮组，通过 icon 替换默认语义图标。", "Alert::new(\"Error\").error().action(Button::new(\"Detail\").danger(true).build(&theme)).build(&theme)", d6),
-        ],
+        demos,
         vec![
             ApiRow::new("alert_type / title", "警告语义类型与标题文案", "AlertType (Success | Info | Warning | Error)", "Info (banner: Warning)"),
             ApiRow::new("variant", "样式变体（带边框或无边框填充）", "AlertVariant (Outlined | Filled)", "Outlined"),
@@ -369,6 +376,7 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 size_key.clone(),
             )
             .option_type(RadioOptionType::Button)
+            .size(ComponentSize::Small)
             .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "drawer", |d| d.drw_size_key = v.to_owned()))
             .build(cx),
         )
@@ -481,14 +489,17 @@ fn doc_drawer(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     .on_close(|st: &mut GalleryState, _| mutate_demo(st, "drawer", |d| d.drw_load_open = false))
     .build(cx);
 
+    let mut drw_demos = vec![
+        CodeBoxSpec::new("drw-placement", "基础抽屉、自定义方位与 Extra/Footer", "选择四方向停靠方位并打开抽屉，支持头部 extra 操作区、底部 footer 分割线、Escape 与焦点归还。", "Drawer::new(\"drw\", s.open, \"Basic Drawer\", body)\n    .placement(DrawerPlacement::Right)\n    .extra(actions).footer(footer)\n    .on_close(|st, _| st.open = false)\n    .build(&theme, &mut layer);", d1),
+        CodeBoxSpec::new("drw-size", "预设宽度 (Default / Large)", "提供 DrawerSize::Default (378px)、DrawerSize::Large (736px) 及任意自定义宽度。", "Drawer::new(\"drw\", open, \"Large Drawer\", body)\n    .preset_size(DrawerSize::Large)\n    .build(&theme, &mut layer);", d2),
+        CodeBoxSpec::new("drw-mask", "遮罩控制与关闭按钮位置", "支持 mask(false) 无遮罩、mask_closable(false) 禁止点击蒙层关闭，以及 v5.28 关闭按钮置于右侧 End。", "Drawer::new(\"drw\", open, \"Title\", body)\n    .mask(true).mask_closable(false)\n    .close_placement(DrawerClosePlacement::End)\n    .build(&theme, &mut layer);", d3),
+        CodeBoxSpec::new("drw-loading", "加载中状态 (Skeleton)", "Ant Design v5.18+ 内置 Skeleton 骨架屏占位，点击右上角按钮可实时切换加载完成内容。", "Drawer::new(\"drw\", open, \"Loading Drawer\", body)\n    .loading(s.loading)\n    .build(&theme, &mut layer);", d4).ribbon("5.18.0"),
+    ];
+    drw_demos.extend(part5::drawer_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("drw-placement", "基础抽屉、自定义方位与 Extra/Footer", "选择四方向停靠方位并打开抽屉，支持头部 extra 操作区、底部 footer 分割线、Escape 与焦点归还。", "Drawer::new(\"drw\", s.open, \"Basic Drawer\", body)\n    .placement(DrawerPlacement::Right)\n    .extra(actions).footer(footer)\n    .on_close(|st, _| st.open = false)\n    .build(&theme, &mut layer);", d1),
-            CodeBoxSpec::new("drw-size", "预设宽度 (Default / Large)", "提供 DrawerSize::Default (378px)、DrawerSize::Large (736px) 及任意自定义宽度。", "Drawer::new(\"drw\", open, \"Large Drawer\", body)\n    .preset_size(DrawerSize::Large)\n    .build(&theme, &mut layer);", d2),
-            CodeBoxSpec::new("drw-mask", "遮罩控制与关闭按钮位置", "支持 mask(false) 无遮罩、mask_closable(false) 禁止点击蒙层关闭，以及 v5.28 关闭按钮置于右侧 End。", "Drawer::new(\"drw\", open, \"Title\", body)\n    .mask(true).mask_closable(false)\n    .close_placement(DrawerClosePlacement::End)\n    .build(&theme, &mut layer);", d3),
-            CodeBoxSpec::new("drw-loading", "加载中状态 (Skeleton)", "Ant Design v5.18+ 内置 Skeleton 骨架屏占位，点击右上角按钮可实时切换加载完成内容。", "Drawer::new(\"drw\", open, \"Loading Drawer\", body)\n    .loading(s.loading)\n    .build(&theme, &mut layer);", d4).ribbon("5.18.0"),
-        ],
+        drw_demos,
         vec![
             ApiRow::new("placement", "抽屉滑出方向与对应滑动过渡", "DrawerPlacement (Right | Left | Top | Bottom)", "Right"),
             ApiRow::new("size / preset_size", "抽屉像素尺寸或 Default(378) / Large(736)", "f32 / DrawerSize", "378.0"),
@@ -557,12 +568,15 @@ fn doc_message(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         )
         .child(Button::new("Destroy All").key("msg-btn-clear").danger(true).on_press(|st: &mut GalleryState| st.feedback.message.destroy_all()).build(cx));
 
+    let mut msg_demos = vec![
+        CodeBoxSpec::new("msg-types", "四种反馈类型与 Loading 加载态", "点击按钮从顶部滑入 9px 12px 悬浮胶囊（16px 实心图标或 GPU 旋转 Loading 图标），3.0s 自动过期或点击立即关闭。", "st.feedback.message.push_timed(NoticeKind::Success, \"This is a success message\", tx);\nst.feedback.message.push_timed_with_duration(NoticeKind::Loading, \"Action in progress..\", 2.5, tx);", d1),
+        CodeBoxSpec::new("msg-duration", "自定义延时、原地更新与全部销毁", "支持自定义 duration（0s 永不自动关闭）、push_or_update 按 key 原地更新消息状态与内容，以及 destroy_all 清空队列。", "st.feedback.message.push_or_update(\"updatable\", NoticeKind::Loading, \"Loading...\", 0.0, tx);\nst.feedback.message.push_or_update(\"updatable\", NoticeKind::Success, \"Loaded!\", 3.0, tx);", d2),
+    ];
+    msg_demos.extend(part5::message_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("msg-types", "四种反馈类型与 Loading 加载态", "点击按钮从顶部滑入 9px 12px 悬浮胶囊（16px 实心图标或 GPU 旋转 Loading 图标），3.0s 自动过期或点击立即关闭。", "st.feedback.message.push_timed(NoticeKind::Success, \"This is a success message\", tx);\nst.feedback.message.push_timed_with_duration(NoticeKind::Loading, \"Action in progress..\", 2.5, tx);", d1),
-            CodeBoxSpec::new("msg-duration", "自定义延时、原地更新与全部销毁", "支持自定义 duration（0s 永不自动关闭）、push_or_update 按 key 原地更新消息状态与内容，以及 destroy_all 清空队列。", "st.feedback.message.push_or_update(\"updatable\", NoticeKind::Loading, \"Loading...\", 0.0, tx);\nst.feedback.message.push_or_update(\"updatable\", NoticeKind::Success, \"Loaded!\", 3.0, tx);", d2),
-        ],
+        msg_demos,
         vec![
             ApiRow::new("MessageState::push_timed", "压入定时全局提示（默认 3.0s 自动过期）", "(&mut self, NoticeKind, impl Into<String>, &mut Tx)", "3.0s"),
             ApiRow::new("push_timed_with_duration", "自定义自动关闭秒数（0.0 表示不自动关闭）", "(NoticeKind, content, f64, &mut Tx)", "-"),

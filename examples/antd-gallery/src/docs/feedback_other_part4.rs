@@ -120,16 +120,19 @@ pub(super) fn doc_spin(
         .on_close(|st: &mut GalleryState, _| mutate_demo(st, "spin", |d| d.spin_fullscreen = false))
         .build(cx);
 
+    let mut spin_demos = vec![
+        CodeBoxSpec::new("spin-basic", "基本用法", "一个简单的 loading 状态。", "Spin::new().build(&theme)", d_basic),
+        CodeBoxSpec::new("spin-sizes", "各种大小", "小的用于文本加载，默认用于卡片容器级加载，大的用于页面级加载（Small 14px / Middle 20px / Large 32px）。", "Spin::new().size(ComponentSize::Small).build(&theme)\nSpin::new().build(&theme)\nSpin::new().size(ComponentSize::Large).build(&theme)", d_sizes),
+        CodeBoxSpec::new("spin-custom-indicator", "自定义指示符", "使用自定义指示符替代默认 4 点加载图形，与官方 LoadingOutlined (1s 线性旋转) 同步。", "Spin::new().indicator(AntIcon::new(&icons::LOADING).spin(true).build(&theme)).build(&theme)", d_custom),
+        CodeBoxSpec::new("spin-nested", "卡片加载中", "可以直接把内容内嵌到 Spin 中，将现有容器变为加载状态。", "Spin::new().spinning(s.loading).wrap_content(card, &theme)", d2),
+        CodeBoxSpec::new("spin-tip", "自定义描述文案", "使用 description / tip 自定义描述文案，默认配合柔和文字投影直接居中悬浮于半透明遮罩之上。", "Spin::new().description(\"Loading...\").wrap_content(alert, &theme)", d_tip),
+        CodeBoxSpec::new("spin-percent", "进度环模式与全屏遮罩 (Fullscreen)", "v5.18 percent 模式支持百分比圆环指示；v5.11 build_fullscreen 挂载全视口暗化加载遮罩（支持 Escape / 点击退出）。", "Spin::new().percent(65.0).size(ComponentSize::Large).build(&theme)\nSpin::new().spinning(open).fullscreen(true).build_fullscreen(&theme, &mut layer);", d3).ribbon("5.18.0"),
+    ];
+    spin_demos.extend(super::part6::spin_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, true,
-        vec![
-            CodeBoxSpec::new("spin-basic", "基本用法", "一个简单的 loading 状态。", "Spin::new().build(&theme)", d_basic),
-            CodeBoxSpec::new("spin-sizes", "各种大小", "小的用于文本加载，默认用于卡片容器级加载，大的用于页面级加载（Small 14px / Middle 20px / Large 32px）。", "Spin::new().size(ComponentSize::Small).build(&theme)\nSpin::new().build(&theme)\nSpin::new().size(ComponentSize::Large).build(&theme)", d_sizes),
-            CodeBoxSpec::new("spin-custom-indicator", "自定义指示符", "使用自定义指示符替代默认 4 点加载图形，与官方 LoadingOutlined (1s 线性旋转) 同步。", "Spin::new().indicator(AntIcon::new(&icons::LOADING).spin(true).build(&theme)).build(&theme)", d_custom),
-            CodeBoxSpec::new("spin-nested", "卡片加载中", "可以直接把内容内嵌到 Spin 中，将现有容器变为加载状态。", "Spin::new().spinning(s.loading).wrap_content(card, &theme)", d2),
-            CodeBoxSpec::new("spin-tip", "自定义描述文案", "使用 description / tip 自定义描述文案，默认配合柔和文字投影直接居中悬浮于半透明遮罩之上。", "Spin::new().description(\"Loading...\").wrap_content(alert, &theme)", d_tip),
-            CodeBoxSpec::new("spin-percent", "进度环模式与全屏遮罩 (Fullscreen)", "v5.18 percent 模式支持百分比圆环指示；v5.11 build_fullscreen 挂载全视口暗化加载遮罩（支持 Escape / 点击退出）。", "Spin::new().percent(65.0).size(ComponentSize::Large).build(&theme)\nSpin::new().spinning(open).fullscreen(true).build_fullscreen(&theme, &mut layer);", d3).ribbon("5.18.0"),
-        ],
+        spin_demos,
         vec![
             ApiRow::new("spinning", "是否为加载中状态", "bool", "true"),
             ApiRow::new("size", "指示器尺寸规格", "ComponentSize (Small | Middle | Large)", "Middle"),
@@ -225,12 +228,15 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) 
             .build(cx),
         );
 
+    let mut wm_demos = vec![
+        CodeBoxSpec::new("wm-basic", "基本水印与多行水印", "默认 -22° 交错排布、裁剪边界且完全指针穿透；支持 multi_line 多行文本印章。", "Watermark::new(\"Ant Design v6.7.3\", box_el).build(&theme)\nWatermark::multi_line([\"Ant Design\", \"Happy Working\"], box_el).build(&theme)", d1),
+        CodeBoxSpec::new("wm-custom", "自定义配置 (角度 / 透明度 / 字号 / 间距)", "实时调节 rotate、opacity、font_size 与 gap 预览水印视觉密度。", "Watermark::multi_line([\"Ant Design\", \"Confidential\"], box_el)\n    .rotate(-22.0).opacity(0.15).font_size(16.0).gap(96.0)\n    .build(&theme)", d2),
+    ];
+    wm_demos.extend(super::part6::watermark_extra_boxes(cx));
+
     render_doc_page(
         meta, s, cx, false,
-        vec![
-            CodeBoxSpec::new("wm-basic", "基本水印与多行水印", "默认 -22° 交错排布、裁剪边界且完全指针穿透；支持 multi_line 多行文本印章。", "Watermark::new(\"Ant Design v6.7.3\", box_el).build(&theme)\nWatermark::multi_line([\"Ant Design\", \"Happy Working\"], box_el).build(&theme)", d1),
-            CodeBoxSpec::new("wm-custom", "自定义配置 (角度 / 透明度 / 字号 / 间距)", "实时调节 rotate、opacity、font_size 与 gap 预览水印视觉密度。", "Watermark::multi_line([\"Ant Design\", \"Confidential\"], box_el)\n    .rotate(-22.0).opacity(0.15).font_size(16.0).gap(96.0)\n    .build(&theme)", d2),
-        ],
+        wm_demos,
         vec![
             ApiRow::new("Watermark::new / multi_line", "单行或多行水印文字内容", "String / IntoIterator<String>", "-"),
             ApiRow::new("rotate / opacity", "倾斜旋转角度（度） / 文字不透明度", "f32 / f32", "-22.0 / 0.15"),

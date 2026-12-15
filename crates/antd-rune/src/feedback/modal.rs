@@ -1,12 +1,57 @@
 //! Ant Design `Modal` dialog (`basic`, `confirm`, `info/success/warning/error`, `centered`,
-//! `top`, `loading` skeleton, custom `footer`, `mask`/`maskClosable`, `keyboard`, `focus_return`).
+//! `top`, `loading` skeleton, custom `footer` / `footerRender`, `modalRender` & draggable header,
+//! `MaskStyle` blur/dimmed/none, `MotionPrimitives::modal_transition`, `ModalPart`, `keyboard`,
+//! and `focus_return`).
 
-use rune::{Cursor, El, Transition, Tx, col, el, row, text};
+use std::rc::Rc;
+
+use rune::{Anim, Color, Cursor, El, Phase, Tx, col, el, row, text};
 
 use crate::context::UiCtx;
 use crate::feedback::skeleton::Skeleton;
+use crate::feedback::watermark::inherited_watermark;
 use crate::general::{Button, ButtonType};
 use crate::icons::AntIcon;
+use crate::primitives::{IconSource, MotionPrimitives, PartModifiers, Slot};
+use crate::theme::AntTheme;
+
+/// Semantic sub-parts of [`Modal`] customizable via [`PartModifiers<ModalPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModalPart {
+    Mask,
+    Dialog,
+    Header,
+    Title,
+    CloseButton,
+    Body,
+    Footer,
+    OkButton,
+    CancelButton,
+}
+
+/// Backdrop mask style for [`Modal`] and [`super::Drawer`] (`Dimmed`, `Blur(sigma)`, or `None`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum ModalMaskStyle {
+    #[default]
+    Dimmed,
+    Blur(f32),
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct ModalDragState {
+    dx: f32,
+    dy: f32,
+    dragging: bool,
+    rest_rect: Option<[f32; 4]>,
+    viewport: Option<[f32; 2]>,
+}
+
+/// Custom modal container wrapper callback receiving `(modal_el, cx)`.
+pub type ModalRenderFn = Rc<dyn Fn(El, &UiCtx) -> El>;
+
+/// Custom modal footer renderer receiving `(cancel_btn, ok_btn, cx)` (`modal/demo/footer-render.tsx`).
+pub type ModalFooterRenderFn = Rc<dyn Fn(El, El, &UiCtx) -> El>;
 
 /// Semantic preset for Ant Design `Modal.confirm` / `Modal.info` / `Modal.success` / `Modal.warning` / `Modal.error`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -19,19 +64,21 @@ pub enum ModalConfirmKind {
 }
 
 /// Modal dialog with mask, close button, centered/top positioning, confirm presets, skeleton loading,
-/// Escape & focus-return support.
+/// draggable header, `modalRender`, `footerRender`, backdrop blur, Escape & focus-return support.
 pub struct Modal {
     key: String,
     open: bool,
-    title: String,
+    title: Slot,
     width: f32,
     centered: bool,
     top: f32,
     closable: bool,
     keyboard: bool,
-    mask: bool,
+    mask_style: ModalMaskStyle,
     mask_closable: bool,
     loading: bool,
+    draggable: bool,
+    reset_drag_on_close: bool,
     ok_text: Option<String>,
     cancel_text: Option<String>,
     close_aria_label: Option<String>,
@@ -43,15 +90,19 @@ pub struct Modal {
     hide_footer: bool,
     confirm_kind: Option<ModalConfirmKind>,
     custom_icon: Option<El>,
+    icon_source: Option<IconSource>,
     focus_return_key: Option<String>,
     content: El,
     footer: Option<El>,
+    footer_render: Option<ModalFooterRenderFn>,
+    modal_render: Option<ModalRenderFn>,
     on_ok: Option<rune::TxHandler>,
     on_cancel: Option<rune::TxHandler>,
+    parts: PartModifiers<ModalPart>,
 }
 
 impl Modal {
-    pub fn new(key: impl Into<String>, open: bool, title: impl Into<String>, content: El) -> Self {
+    pub fn new(key: impl Into<String>, open: bool, title: impl Into<Slot>, content: El) -> Self {
         Self {
             key: key.into(),
             open,
@@ -61,9 +112,11 @@ impl Modal {
             top: 100.0,
             closable: true,
             keyboard: true,
-            mask: true,
+            mask_style: ModalMaskStyle::Dimmed,
             mask_closable: true,
             loading: false,
+            draggable: false,
+            reset_drag_on_close: true,
             ok_text: None,
             cancel_text: None,
             close_aria_label: None,
@@ -75,16 +128,20 @@ impl Modal {
             hide_footer: false,
             confirm_kind: None,
             custom_icon: None,
+            icon_source: None,
             focus_return_key: None,
             content,
             footer: None,
+            footer_render: None,
+            modal_render: None,
             on_ok: None,
             on_cancel: None,
+            parts: PartModifiers::new(),
         }
     }
 
     /// Official Ant Design `Modal.confirm` preset (`416px` width, warning icon, Cancel + OK).
-    pub fn confirm(key: impl Into<String>, open: bool, title: impl Into<String>, content: El) -> Self {
+    pub fn confirm(key: impl Into<String>, open: bool, title: impl Into<Slot>, content: El) -> Self {
         Self::new(key, open, title, content)
             .width(416.0)
             .closable(false)
@@ -97,7 +154,7 @@ impl Modal {
         kind: ModalConfirmKind,
         key: impl Into<String>,
         open: bool,
-        title: impl Into<String>,
+        title: impl Into<Slot>,
         content: El,
     ) -> Self {
         Self::new(key, open, title, content)
@@ -112,9 +169,51 @@ impl Modal {
     pub fn top(mut self, top_px: f32) -> Self { self.top = top_px.max(0.0); self.centered = false; self }
     pub fn closable(mut self, closable: bool) -> Self { self.closable = closable; self }
     pub fn keyboard(mut self, keyboard: bool) -> Self { self.keyboard = keyboard; self }
-    pub fn mask(mut self, mask: bool) -> Self { self.mask = mask; self }
+
+    pub fn mask(mut self, mask: bool) -> Self {
+        self.mask_style = if mask {
+            if matches!(self.mask_style, ModalMaskStyle::Blur(_)) {
+                self.mask_style
+            } else {
+                ModalMaskStyle::Dimmed
+            }
+        } else {
+            ModalMaskStyle::None
+        };
+        self
+    }
+
+    /// Enables frosted Gaussian backdrop blur (`mask={{ blur: true }}` -> `Blur(8.0)`).
+    pub fn mask_blur(mut self, blur: bool) -> Self {
+        self.mask_style = if blur {
+            ModalMaskStyle::Blur(8.0)
+        } else {
+            ModalMaskStyle::Dimmed
+        };
+        self
+    }
+
+    /// Configures backdrop mask presentation (`Dimmed`, `Blur(sigma)`, or `None`).
+    pub fn mask_style(mut self, style: ModalMaskStyle) -> Self {
+        self.mask_style = style;
+        self
+    }
+
     pub fn mask_closable(mut self, closable: bool) -> Self { self.mask_closable = closable; self }
     pub fn loading(mut self, loading: bool) -> Self { self.loading = loading; self }
+
+    /// Enables viewport-bounded 1:1 header dragging with `Escape` rollback (`modal/demo/modal-render.tsx`).
+    pub fn draggable(mut self, draggable: bool) -> Self {
+        self.draggable = draggable;
+        self
+    }
+
+    /// Resets header drag offset when the modal closes (default `true`).
+    pub fn reset_drag_on_close(mut self, reset: bool) -> Self {
+        self.reset_drag_on_close = reset;
+        self
+    }
+
     pub fn ok_text(mut self, text: impl Into<String>) -> Self { self.ok_text = Some(text.into()); self }
     pub fn cancel_text(mut self, text: impl Into<String>) -> Self { self.cancel_text = Some(text.into()); self }
     pub fn close_aria_label(mut self, label: impl Into<String>) -> Self { self.close_aria_label = Some(label.into()); self }
@@ -127,14 +226,33 @@ impl Modal {
     pub fn hide_footer(mut self, hide: bool) -> Self { self.hide_footer = hide; self }
     pub fn confirm_kind(mut self, kind: ModalConfirmKind) -> Self { self.confirm_kind = Some(kind); self }
     pub fn icon(mut self, icon: El) -> Self { self.custom_icon = Some(icon); self }
+    pub fn icon_source(mut self, icon: impl Into<IconSource>) -> Self { self.icon_source = Some(icon.into()); self }
     pub fn focus_return(mut self, trigger_key: impl Into<String>) -> Self {
         self.focus_return_key = Some(trigger_key.into());
         self
     }
     pub fn footer(mut self, footer: El) -> Self { self.footer = Some(footer); self.hide_footer = false; self }
 
+    /// Custom footer builder receiving `(cancel_btn_el, ok_btn_el, cx)` (`modal/demo/footer-render.tsx`).
+    pub fn footer_render(mut self, f: impl Fn(El, El, &UiCtx) -> El + 'static) -> Self {
+        self.footer_render = Some(Rc::new(f));
+        self.hide_footer = false;
+        self
+    }
+
+    /// Custom modal dialog wrapper transform (`modal/demo/modal-render.tsx`).
+    pub fn modal_render(mut self, f: impl Fn(El, &UiCtx) -> El + 'static) -> Self {
+        self.modal_render = Some(Rc::new(f));
+        self
+    }
+
     pub fn on_ok<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
         self.on_ok = Some(rune::TxHandler::new(f));
+        self
+    }
+
+    pub fn on_ok_handler(mut self, handler: rune::TxHandler) -> Self {
+        self.on_ok = Some(handler);
         self
     }
 
@@ -143,8 +261,31 @@ impl Modal {
         self
     }
 
+    pub fn on_cancel_handler(mut self, handler: rune::TxHandler) -> Self {
+        self.on_cancel = Some(handler);
+        self
+    }
+
+    /// Attaches a [`PartModifiers<ModalPart>`] collection for customizing sub-part elements.
+    pub fn parts(mut self, parts: PartModifiers<ModalPart>) -> Self {
+        self.parts = parts;
+        self
+    }
+
+    /// Appends a modifier targeting a specific [`ModalPart`].
+    pub fn map_part(mut self, part: ModalPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts = self.parts.map_part(part, f);
+        self
+    }
+
     pub fn build(self, cx: &UiCtx) -> El {
+        let store = cx.store();
+        let scope = cx.scope();
+        let drag_key = format!("{}/drag", self.key);
         if !self.open {
+            if self.draggable && self.reset_drag_on_close {
+                store.remove::<ModalDragState>(scope, &drag_key);
+            }
             return el();
         }
         let theme = cx.theme();
@@ -168,12 +309,7 @@ impl Modal {
 
         let close_h = self.on_cancel.clone();
         let sel_tint = theme.primary.base.alpha(0.22);
-        let dialog_motion = if theme.motion {
-            Transition::scale(0.95).combined(Transition::opacity())
-        } else {
-            Transition::none()
-        };
-        let mask_motion = if theme.motion { Transition::opacity() } else { Transition::none() };
+        let modal_tr = MotionPrimitives::modal_transition(theme);
 
         let close_btn = self.closable.then(|| {
             let mut close_x = el()
@@ -199,7 +335,7 @@ impl Modal {
             if let Some(ch) = close_h.clone() {
                 close_x = close_x.on_press(ch);
             }
-            close_x
+            self.parts.apply_part(ModalPart::CloseButton, close_x, theme)
         });
 
         let body_el = if self.loading {
@@ -207,40 +343,133 @@ impl Modal {
         } else {
             self.content
         };
+        let wrapped_body = self.parts.apply_part(
+            ModalPart::Body,
+            col().w_full().selection_group(true).child(body_el),
+            theme,
+        );
+
+        let build_ok = || {
+            let mut ok_btn = Button::new(ok_label.clone())
+                .key(format!("{}/ok", self.key))
+                .button_type(self.ok_type)
+                .danger(self.ok_danger)
+                .disabled(self.ok_disabled)
+                .loading(self.confirm_loading)
+                .default_button(true);
+            if let Some(oh) = self.on_ok.clone() {
+                ok_btn = ok_btn.on_press_handler(oh);
+            } else if !show_cancel_in_default_footer
+                && let Some(ch) = close_h.clone()
+            {
+                ok_btn = ok_btn.on_press_handler(ch);
+            }
+            self.parts.apply_part(ModalPart::OkButton, ok_btn.build(cx), theme)
+        };
+        let build_cancel = || {
+            let mut cancel_btn = Button::new(cancel_label.clone())
+                .key(format!("{}/cancel", self.key))
+                .disabled(self.cancel_disabled);
+            if let Some(ch) = close_h.clone() {
+                cancel_btn = cancel_btn.on_press_handler(ch);
+            }
+            self.parts
+                .apply_part(ModalPart::CancelButton, cancel_btn.build(cx), theme)
+        };
 
         let footer_opt = if self.hide_footer {
             None
+        } else if let Some(fr) = self.footer_render {
+            let ftr = fr(build_cancel(), build_ok(), cx);
+            Some(self.parts.apply_part(ModalPart::Footer, ftr, theme))
+        } else if let Some(explicit) = self.footer {
+            Some(self.parts.apply_part(ModalPart::Footer, explicit, theme))
         } else {
-            Some(self.footer.unwrap_or_else(|| {
-                let mut ok_btn = Button::new(ok_label)
-                    .key(format!("{}/ok", self.key))
-                    .button_type(self.ok_type)
-                    .danger(self.ok_danger)
-                    .disabled(self.ok_disabled)
-                    .loading(self.confirm_loading)
-                    .default_button(true);
-                if let Some(oh) = self.on_ok {
-                    ok_btn = ok_btn.on_press_handler(oh);
-                } else if !show_cancel_in_default_footer {
-                    if let Some(ch) = close_h.clone() {
-                        ok_btn = ok_btn.on_press_handler(ch);
-                    }
-                }
-                let mut ftr = row().w_full().pt(12.0).gap(8.0).justify_end();
-                if show_cancel_in_default_footer {
-                    let mut cancel_btn = Button::new(cancel_label)
-                        .key(format!("{}/cancel", self.key))
-                        .disabled(self.cancel_disabled);
-                    if let Some(ch) = close_h.clone() {
-                        cancel_btn = cancel_btn.on_press_handler(ch);
-                    }
-                    ftr = ftr.child(cancel_btn.build(cx));
-                }
-                ftr.child(ok_btn.build(cx))
-            }))
+            let mut ftr = row().w_full().pt(12.0).gap(8.0).justify_end();
+            if show_cancel_in_default_footer {
+                ftr = ftr.child(build_cancel());
+            }
+            ftr = ftr.child(build_ok());
+            Some(self.parts.apply_part(ModalPart::Footer, ftr, theme))
         };
 
         let modal_w = self.width.min((theme.viewport_width - 32.0).max(260.0));
+        let title_el = match self.title {
+            Slot::Text(s) => text(s)
+                .key(format!("{}/title", self.key))
+                .role("heading")
+                .level(2)
+                .grow(1.0)
+                .min_w(0.0)
+                .font(theme.font_lg_strong())
+                .color(theme.color_text)
+                .selectable(true)
+                .selection_color(sel_tint)
+                .wrap(),
+            Slot::Custom { render, .. } => render(cx).key(format!("{}/title", self.key)),
+        };
+        let title_el = self.parts.apply_part(ModalPart::Title, title_el, theme);
+
+        let attach_header_drag = |hdr: El| {
+            if !self.draggable {
+                return hdr;
+            }
+            let st_drag = store.clone();
+            let sc_drag = scope.to_owned();
+            let dk_drag = drag_key.clone();
+            let vp_w_fallback = theme.viewport_width;
+            let vp_h_fallback = (theme.viewport_width * 0.75).max(480.0);
+            let fallback_top = if self.centered {
+                (vp_h_fallback * 0.5 - 120.0).max(16.0)
+            } else {
+                self.top
+            };
+            hdr.cursor(Cursor::Move).on_drag_any(move |d, tx| match d.phase {
+                Phase::Down => {
+                    let cur = st_drag
+                        .get::<ModalDragState>(&sc_drag, &dk_drag)
+                        .unwrap_or_default();
+                    d.set_data_rect([cur.dx, cur.dy, 0.0, 0.0]);
+                    st_drag.update(&sc_drag, &dk_drag, ModalDragState::default, |st| {
+                        st.dragging = true;
+                    });
+                    tx.live_only();
+                }
+                Phase::Move | Phase::Up => {
+                    let [saved_dx, saved_dy, _, _] = d.data_rect();
+                    let cur = st_drag
+                        .get::<ModalDragState>(&sc_drag, &dk_drag)
+                        .unwrap_or_default();
+                    let [vp_w, vp_h] = cur.viewport.unwrap_or([vp_w_fallback, vp_h_fallback]);
+                    let (min_dx, max_dx, min_dy, max_dy) = if let Some(rest) = cur.rest_rect {
+                        (
+                            (-rest[0]).min(0.0),
+                            (vp_w - rest[2]).max(0.0),
+                            (-rest[1]).min(0.0),
+                            (vp_h - rest[3]).max(0.0),
+                        )
+                    } else {
+                        let hx = ((vp_w - modal_w) * 0.5).max(0.0);
+                        (-hx, hx, -fallback_top, (vp_h - fallback_top - 140.0).max(0.0))
+                    };
+                    let (next_dx, next_dy) = if d.phase == Phase::Up && d.cancelled() {
+                        (saved_dx, saved_dy)
+                    } else {
+                        (
+                            (saved_dx + d.dx).clamp(min_dx, max_dx),
+                            (saved_dy + d.dy).clamp(min_dy, max_dy),
+                        )
+                    };
+                    let still_dragging = d.phase == Phase::Move;
+                    st_drag.update(&sc_drag, &dk_drag, ModalDragState::default, |st| {
+                        st.dx = next_dx;
+                        st.dy = next_dy;
+                        st.dragging = still_dragging;
+                    });
+                }
+            })
+        };
+
         let mut dialog = col()
             .key(self.key.clone())
             .role("dialog")
@@ -251,29 +480,25 @@ impl Modal {
             .py(20.0)
             .gap(4.0)
             .radius(theme.border_radius_lg)
-            .fill(theme.color_bg_elevated)
-            .transition(dialog_motion);
+            .fill(theme.color_bg_elevated);
 
         if let Some(kind) = self.confirm_kind {
-            let icon_el = self.custom_icon.unwrap_or_else(|| confirm_kind_icon(kind, cx));
-            let title_row = row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .child(
-                    text(self.title)
-                        .key(format!("{}/title", self.key))
-                        .role("heading")
-                        .level(2)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .font(theme.font_lg_strong())
-                        .color(theme.color_text)
-                        .selectable(true)
-                        .selection_color(sel_tint)
-                        .wrap(),
-                )
-                .children(close_btn);
+            let icon_el = if let Some(src) = self.icon_source {
+                src.render(cx, 22.0, confirm_kind_color(kind, theme))
+            } else if let Some(custom) = self.custom_icon {
+                custom
+            } else {
+                confirm_kind_icon(kind, cx)
+            };
+            let title_row = attach_header_drag(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .center_y()
+                    .child(title_el)
+                    .children(close_btn),
+            );
+            let title_row = self.parts.apply_part(ModalPart::Header, title_row, theme);
             dialog = dialog.child(
                 row()
                     .w_full()
@@ -287,49 +512,83 @@ impl Modal {
                             .gap(8.0)
                             .selection_group(true)
                             .child(title_row)
-                            .child(body_el),
+                            .child(wrapped_body),
                     ),
             );
         } else {
-            let header = row()
-                .w_full()
-                .justify_between()
-                .center_y()
-                .pb(8.0)
-                .child(
-                    text(self.title)
-                        .key(format!("{}/title", self.key))
-                        .role("heading")
-                        .level(2)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .font(theme.font_lg_strong())
-                        .color(theme.color_text)
-                        .selectable(true)
-                        .selection_color(sel_tint)
-                        .wrap(),
-                )
-                .children(close_btn);
-            dialog = dialog
-                .child(header)
-                .child(col().w_full().selection_group(true).child(body_el));
+            let header = attach_header_drag(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .center_y()
+                    .pb(8.0)
+                    .child(title_el)
+                    .children(close_btn),
+            );
+            let header = self.parts.apply_part(ModalPart::Header, header, theme);
+            dialog = dialog.child(header).child(wrapped_body);
         }
 
         if let Some(ftr) = footer_opt {
             dialog = dialog.child(ftr);
         }
+        if let Some(wm) = inherited_watermark(cx) {
+            dialog = dialog
+                .clip_soft(0.0)
+                .child(wm.build_overlay(cx, &PartModifiers::new()));
+        }
         if theme.dark {
             dialog = dialog.border(1.0, theme.color_border_secondary);
         }
         dialog = theme.apply_shadow(dialog, &theme.box_shadow);
+        dialog = modal_tr.apply_dialog(dialog);
+
+        if self.draggable {
+            let drag = store
+                .get::<ModalDragState>(scope, &drag_key)
+                .unwrap_or_default();
+            let st_layout = store.clone();
+            let sc_layout = scope.to_owned();
+            let dk_layout = drag_key.clone();
+            dialog = dialog
+                .offset(drag.dx, drag.dy)
+                .offset_motion(Anim::INSTANT)
+                .on_layout_any(move |rect, tx| {
+                    let cur = st_layout
+                        .get::<ModalDragState>(&sc_layout, &dk_layout)
+                        .unwrap_or_default();
+                    if !cur.dragging {
+                        let next_rest = [
+                            rect[0] - cur.dx,
+                            rect[1] - cur.dy,
+                            rect[2] - cur.dx,
+                            rect[3] - cur.dy,
+                        ];
+                        let diff = cur.rest_rect.map_or(f32::INFINITY, |prev| {
+                            (prev[0] - next_rest[0])
+                                .abs()
+                                .max((prev[1] - next_rest[1]).abs())
+                                .max((prev[2] - next_rest[2]).abs())
+                                .max((prev[3] - next_rest[3]).abs())
+                        });
+                        if diff > 0.5 {
+                            st_layout.update(&sc_layout, &dk_layout, ModalDragState::default, |st| {
+                                st.rest_rect = Some(next_rest);
+                            });
+                        }
+                    }
+                    tx.live_only();
+                });
+        }
 
         if let Some(ret) = self.focus_return_key {
             dialog = dialog.focus_return(ret);
         }
+        let has_mask = !matches!(self.mask_style, ModalMaskStyle::None);
         if let Some(ch) = close_h {
             if self.keyboard {
                 dialog = dialog
-                    .modal_handler(self.mask && self.mask_closable, ch.clone())
+                    .modal_handler(has_mask && self.mask_closable, ch.clone())
                     .on_escape_handler(ch);
             } else {
                 dialog = dialog.modal_trap();
@@ -337,26 +596,66 @@ impl Modal {
         } else {
             dialog = dialog.modal_trap();
         }
+        if let Some(mr) = self.modal_render {
+            dialog = mr(dialog, cx);
+        }
+        dialog = self.parts.apply_part(ModalPart::Dialog, dialog, theme);
 
         let mut backdrop = col()
             .key(format!("{}/mask", self.key))
-            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .transition(mask_motion);
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+        if self.draggable {
+            let st_vp = store.clone();
+            let sc_vp = scope.to_owned();
+            let dk_vp = drag_key;
+            backdrop = backdrop.on_layout_any(move |rect, tx| {
+                let w = (rect[2] - rect[0]).max(0.0);
+                let h = (rect[3] - rect[1]).max(0.0);
+                if w > 0.0 && h > 0.0 {
+                    st_vp.update(&sc_vp, &dk_vp, ModalDragState::default, |st| {
+                        st.viewport = Some([w, h]);
+                    });
+                }
+                tx.live_only();
+            });
+        }
         backdrop = if self.centered {
             backdrop.center()
         } else {
             backdrop.items_center().pt(self.top)
         };
-        if self.mask {
-            backdrop = backdrop.fill(theme.color_bg_mask);
-            if self.mask_closable {
-                if let Some(ch) = self.on_cancel {
-                    backdrop = backdrop.child(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
-                }
+        match self.mask_style {
+            ModalMaskStyle::Dimmed => {
+                backdrop = backdrop.fill(theme.color_bg_mask);
+            }
+            ModalMaskStyle::Blur(sigma) => {
+                backdrop = backdrop
+                    .fill(theme.color_bg_mask)
+                    .backdrop_blur(sigma.max(1.0));
+            }
+            ModalMaskStyle::None => {
+                backdrop = backdrop.fill(Color::TRANSPARENT);
             }
         }
+        if has_mask
+            && self.mask_closable
+            && let Some(ch) = self.on_cancel
+        {
+            backdrop = backdrop.child(rune_headless::scrim_handler(format!("{}/scrim", self.key), ch));
+        }
+        backdrop = modal_tr.apply_scrim(backdrop);
+        backdrop = self.parts.apply_part(ModalPart::Mask, backdrop, theme);
         cx.push_modal(backdrop.child(dialog));
         el()
+    }
+}
+
+fn confirm_kind_color(kind: ModalConfirmKind, theme: &AntTheme) -> Color {
+    match kind {
+        ModalConfirmKind::Confirm | ModalConfirmKind::Warning => theme.warning.base,
+        ModalConfirmKind::Info => theme.info.base,
+        ModalConfirmKind::Success => theme.success.base,
+        ModalConfirmKind::Error => theme.error.base,
     }
 }
 
@@ -391,12 +690,7 @@ pub fn modal_with_typed_dismiss<S: 'static>(
     let locale = cx.locale();
     let key = key.into();
     let sel_tint = theme.primary.base.alpha(0.22);
-    let dialog_motion = if theme.motion {
-        Transition::scale(0.95).combined(Transition::opacity())
-    } else {
-        Transition::none()
-    };
-    let mask_motion = if theme.motion { Transition::opacity() } else { Transition::none() };
+    let modal_tr = MotionPrimitives::modal_transition(theme);
 
     let close_x = el()
         .key(format!("{key}/close"))
@@ -431,7 +725,6 @@ pub fn modal_with_typed_dismiss<S: 'static>(
         .gap(4.0)
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)
-        .transition(dialog_motion)
         .modal_tx(true, on_cancel)
         .on_escape(on_cancel)
         .focus_return(focus_return)
@@ -478,15 +771,15 @@ pub fn modal_with_typed_dismiss<S: 'static>(
     if theme.dark {
         dialog = dialog.border(1.0, theme.color_border_secondary);
     }
-    dialog = theme.apply_shadow(dialog, &theme.box_shadow);
+    dialog = modal_tr.apply_dialog(theme.apply_shadow(dialog, &theme.box_shadow));
 
-    cx.push_modal(
+    let backdrop = modal_tr.apply_scrim(
         el().key(format!("{key}/mask"))
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .center()
             .fill(theme.color_bg_mask)
-            .transition(mask_motion)
             .child(dialog),
     );
+    cx.push_modal(backdrop);
     el()
 }

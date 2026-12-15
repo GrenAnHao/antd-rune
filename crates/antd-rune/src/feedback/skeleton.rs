@@ -5,8 +5,19 @@ use rune::{Color, Easing, El, LoopSpec, col, el, row};
 
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
+use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 use crate::types::ComponentSize;
+
+/// Semantic sub-parts of [`Skeleton`] customizable via [`PartModifiers<SkeletonPart>`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SkeletonPart {
+    Root,
+    Avatar,
+    Title,
+    Paragraph,
+    Line,
+}
 
 /// Shape preset for `SkeletonAvatar` and `SkeletonButton`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -57,6 +68,7 @@ pub struct Skeleton {
     rows: usize,
     round: bool,
     content: Option<El>,
+    parts: PartModifiers<SkeletonPart>,
 }
 
 impl Skeleton {
@@ -74,6 +86,7 @@ impl Skeleton {
             rows: 3,
             round: false,
             content: None,
+            parts: PartModifiers::new(),
         }
     }
 
@@ -89,6 +102,11 @@ impl Skeleton {
     pub fn rows(mut self, rows: usize) -> Self { self.rows = rows.clamp(1, 10); self }
     pub fn round(mut self, round: bool) -> Self { self.round = round; self }
     pub fn child(mut self, content: El) -> Self { self.content = Some(content); self }
+    pub fn parts(mut self, parts: PartModifiers<SkeletonPart>) -> Self { self.parts = parts; self }
+    pub fn map_part(mut self, part: SkeletonPart, f: impl Fn(El, &AntTheme) -> El + 'static) -> Self {
+        self.parts = self.parts.map_part(part, f);
+        self
+    }
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
@@ -98,12 +116,15 @@ impl Skeleton {
         let bar_r = if self.round { 8.0 } else { theme.border_radius_sm };
         let mut lines = col().grow(1.0).min_w(0.0).gap(16.0);
         if self.title {
+            let title_bar = shimmer_block(
+                el().w_frac(self.title_width).h(16.0).radius(bar_r),
+                self.active,
+                theme,
+            );
             lines = lines.child(
-                el().w_full().pb(8.0).child(shimmer_block(
-                    el().w_frac(self.title_width).h(16.0).radius(bar_r),
-                    self.active,
-                    theme,
-                )),
+                el().w_full()
+                    .pb(8.0)
+                    .child(self.parts.apply_part(SkeletonPart::Title, title_bar, theme)),
             );
         }
         if self.paragraph {
@@ -113,9 +134,10 @@ impl Skeleton {
                 } else {
                     shimmer_block(el().w_full().h(16.0).radius(bar_r), self.active, theme)
                 };
-                lines = lines.child(bar);
+                lines = lines.child(self.parts.apply_part(SkeletonPart::Line, bar, theme));
             }
         }
+        let lines = self.parts.apply_part(SkeletonPart::Paragraph, lines, theme);
         let mut r = row().w_full().items_start().gap(16.0);
         if self.avatar {
             let av_sz = match self.avatar_size {
@@ -127,13 +149,15 @@ impl Skeleton {
                 SkeletonShape::Square => theme.border_radius_sm,
                 _ => av_sz * 0.5,
             };
-            r = r.child(shimmer_block(el().w(av_sz).h(av_sz).radius(av_r), self.active, theme));
+            let av = shimmer_block(el().w(av_sz).h(av_sz).radius(av_r), self.active, theme);
+            r = r.child(self.parts.apply_part(SkeletonPart::Avatar, av, theme));
         }
         r = r.child(lines);
         if let Some(key) = self.key {
             r = r.key(key);
         }
-        r
+        let root = self.parts.apply_part(SkeletonPart::Root, r, theme);
+        self.parts.apply_root(root, theme)
     }
 }
 
