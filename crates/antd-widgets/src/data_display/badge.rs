@@ -2,14 +2,16 @@
 //! transitions, concentric anti-aliased dots, presets/CSS color parsing, standalone & offset
 //! positioning, `title` hover tooltip, and `BadgePart` customization.
 
-use rune::{Color, El, LoopSpec, Transition, el, row, text};
+use std::sync::OnceLock;
+
+use rune::{Color, El, ElementShader, LoopSpec, ShaderSpec, ShaderUniforms, Transition, el, row, text};
 
 use crate::context::UiCtx;
 use crate::data_display::tooltip::Tooltip;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
-use crate::types::{PresetColor, hex, mix, rgba};
+use crate::types::{PresetColor, hex, linear_to_srgb, mix, rgba};
 
 /// Semantic sub-part keys for customizing `Badge`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -549,10 +551,47 @@ pub enum RibbonPlacement {
     End,
 }
 
+const RIBBON_CORNER_WGSL: &str = r#"
+@fragment
+fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
+    let size = max(u_rune.pixel_size, vec2<f32>(1.0, 1.0));
+    let p = in.uv * size;
+    let fold_c = u_rune.params[0u];
+    let is_start = u_rune.params[1u].x > 0.5;
+    let inv_diag = 1.0 / length(size);
+    var acc = 0.0;
+    for (var s = 0u; s < 4u; s = s + 1u) {
+        var off = vec2<f32>(-0.125, 0.375);
+        if (s == 0u) { off = vec2<f32>(-0.375, -0.125); }
+        else if (s == 1u) { off = vec2<f32>(0.125, -0.375); }
+        else if (s == 2u) { off = vec2<f32>(0.375, 0.125); }
+        let sp = p + off;
+        let sx = select(sp.x, size.x - sp.x, is_start);
+        let d = (size.y * sx + size.x * sp.y - size.x * size.y) * inv_diag;
+        acc = acc + clamp(0.5 - d * 1.5, 0.0, 1.0);
+    }
+    let avg_a = fold_c.a * (acc * 0.25);
+    if (avg_a <= 1e-5) {
+        return vec4<f32>(0.0);
+    }
+    return rune_from_srgb(vec4<f32>(fold_c.rgb, avg_a));
+}
+"#;
+
+static RIBBON_CORNER_SHADER: OnceLock<ShaderSpec> = OnceLock::new();
+
+fn ribbon_corner_shader() -> ShaderSpec {
+    RIBBON_CORNER_SHADER
+        .get_or_init(|| ShaderSpec::new(RIBBON_CORNER_WGSL))
+        .clone()
+}
+
 /// Corner ribbon overlay (`Badge.Ribbon`) wrapping a card or panel.
 pub struct BadgeRibbon {
+    key: Option<String>,
     text: String,
     color: Option<Color>,
+    preset: Option<PresetColor>,
     placement: RibbonPlacement,
     child: El,
 }
@@ -560,20 +599,29 @@ pub struct BadgeRibbon {
 impl BadgeRibbon {
     pub fn new(text: impl Into<String>, child: El) -> Self {
         Self {
+            key: None,
             text: text.into(),
             color: None,
+            preset: None,
             placement: RibbonPlacement::End,
             child,
         }
     }
 
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self.preset = None;
         self
     }
 
     pub fn preset(mut self, preset: PresetColor) -> Self {
-        self.color = Some(preset.seed());
+        self.preset = Some(preset);
+        self.color = None;
         self
     }
 
@@ -584,39 +632,67 @@ impl BadgeRibbon {
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
-        let bg = self.color.unwrap_or(theme.primary.base);
-        let fold_c = mix(Color::BLACK, bg, 0.35);
+        let bg = self
+            .color
+            .or_else(|| self.preset.map(|p| theme.preset(p).base))
+            .unwrap_or(theme.primary.base);
+        // Official Ant Design CSS: `filter: brightness(75%)` on folded corner triangle.
+        let fold_c = mix(Color::BLACK, bg, 0.25);
+        let fold_srgb = [
+            linear_to_srgb(fold_c.r),
+            linear_to_srgb(fold_c.g),
+            linear_to_srgb(fold_c.b),
+            fold_c.a.clamp(0.0, 1.0),
+        ];
+        let offset = theme.margin_xs;
+        let top = theme.margin_xs;
+        let ribbon_h = theme.line_height_base;
+        let corner_w = offset;
+        let corner_h = offset * 0.75;
+        let corner_top = top + ribbon_h;
         let r = theme.border_radius_sm;
-        let (corner, ribbon) = match self.placement {
-            RibbonPlacement::End => (
-                el().w(4.0)
-                    .h(4.0)
-                    .corners([0.0, 0.0, 4.0, 0.0])
-                    .fill(fold_c)
-                    .pin(None, Some(30.0), Some(-4.0), None),
-                el().px(8.0)
-                    .h(22.0)
-                    .center()
-                    .corners([r, r, 0.0, r])
-                    .fill(bg)
-                    .pin(None, Some(8.0), Some(-4.0), None)
-                    .child(text(self.text).font(theme.font_sm()).color(theme.color_text_light_solid)),
-            ),
-            RibbonPlacement::Start => (
-                el().w(4.0)
-                    .h(4.0)
-                    .corners([0.0, 0.0, 0.0, 4.0])
-                    .fill(fold_c)
-                    .pin(Some(-4.0), Some(30.0), None, None),
-                el().px(8.0)
-                    .h(22.0)
-                    .center()
-                    .corners([r, r, r, 0.0])
-                    .fill(bg)
-                    .pin(Some(-4.0), Some(8.0), None, None)
-                    .child(text(self.text).font(theme.font_sm()).color(theme.color_text_light_solid)),
-            ),
-        };
-        el().w_full().child(self.child).child(corner).child(ribbon)
+        let is_start = matches!(self.placement, RibbonPlacement::Start);
+
+        let uniforms = ShaderUniforms::new()
+            .vec4(fold_srgb)
+            .vec4([if is_start { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]);
+        let mut corner = el()
+            .w(corner_w)
+            .h(corner_h)
+            .inert()
+            .shader(ElementShader::new(ribbon_corner_shader()).uniforms(uniforms));
+        let mut ribbon = el()
+            .px(theme.padding_xs)
+            .h(ribbon_h)
+            .center()
+            .fill(bg)
+            .child(
+                text(self.text)
+                    .font(theme.font_base())
+                    .color(theme.color_text_light_solid),
+            );
+
+        if is_start {
+            corner = corner.pin(Some(-offset), Some(corner_top), None, None);
+            ribbon = ribbon
+                .corners([r, r, r, 0.0])
+                .pin(Some(-offset), Some(top), None, None);
+        } else {
+            corner = corner.pin(None, Some(corner_top), Some(-offset), None);
+            ribbon = ribbon
+                .corners([r, r, 0.0, r])
+                .pin(None, Some(top), Some(-offset), None);
+        }
+
+        if let Some(ref k) = self.key {
+            corner = corner.key(format!("{k}/corner"));
+            ribbon = ribbon.key(format!("{k}/indicator"));
+        }
+
+        let mut root = el().w_full().child(self.child).child(corner).child(ribbon);
+        if let Some(k) = self.key {
+            root = root.key(k);
+        }
+        root
     }
 }

@@ -1,8 +1,7 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Badge 徽标数` documentation page.
 
 use antd_rune::data_display::avatar_badge::{
-    Avatar, AvatarShape, AvatarSize, Badge, BadgePart, BadgeRibbon, BadgeSize, BadgeStatus,
-    RibbonPlacement, parse_css_color,
+    Avatar, AvatarShape, AvatarSize, Badge, BadgeRibbon, BadgeSize, BadgeStatus, parse_css_color,
 };
 use antd_rune::icons;
 use antd_rune::prelude::*;
@@ -221,34 +220,34 @@ pub fn doc_badge(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         })));
 
     // 6. Ribbon (`demo/ribbon.tsx`)
-    let d_ribbon = col()
-        .gap(12.0)
-        .child(
-            BadgeRibbon::new(
-                "Hippies",
-                Card::new()
-                    .key("bdg-doc-rib-card")
-                    .title("Pushes open the window")
-                    .size(ComponentSize::Small)
-                    .child(text("and raises the spyglass.").font(theme.font_base()).color(theme.color_text))
-                    .build(cx),
+    let ribbon_presets: [Option<PresetColor>; 8] = [
+        None,
+        Some(PresetColor::Pink),
+        Some(PresetColor::Red),
+        Some(PresetColor::Cyan),
+        Some(PresetColor::Green),
+        Some(PresetColor::Purple),
+        Some(PresetColor::Volcano),
+        Some(PresetColor::Magenta),
+    ];
+    let mut d_ribbon = col().w_full().gap(16.0);
+    for (idx, preset_opt) in ribbon_presets.into_iter().enumerate() {
+        let card = Card::new()
+            .key(format!("bdg-doc-rib-card-{idx}"))
+            .title("Pushes open the window")
+            .size(ComponentSize::Small)
+            .child(
+                text("and raises the spyglass.")
+                    .font(theme.font_base())
+                    .color(theme.color_text),
             )
-            .parts_note_placeholder(cx),
-        )
-        .child(
-            BadgeRibbon::new(
-                "Hippies",
-                Card::new()
-                    .key("bdg-doc-rib-cyan")
-                    .title("Pushes open the window")
-                    .size(ComponentSize::Small)
-                    .child(text("Ribbon Start + Cyan").font(theme.font_base()).color(theme.color_text))
-                    .build(cx),
-            )
-            .preset(PresetColor::Cyan)
-            .placement(RibbonPlacement::Start)
-            .build(cx),
-        );
+            .build(cx);
+        let mut rib = BadgeRibbon::new("Hippies", card).key(format!("bdg-doc-rib-{idx}"));
+        if let Some(p) = preset_opt {
+            rib = rib.preset(p);
+        }
+        d_ribbon = d_ribbon.child(rib.build(cx));
+    }
 
     render_doc_page(
         meta,
@@ -275,15 +274,4 @@ pub fn doc_badge(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             TokenRow::new("dotSize", "徽标小红点直径", "f32", "6.0"),
         ],
     )
-}
-
-trait RibbonBuildExt {
-    fn parts_note_placeholder(self, cx: &UiCtx) -> El;
-}
-
-impl RibbonBuildExt for BadgeRibbon {
-    fn parts_note_placeholder(self, cx: &UiCtx) -> El {
-        let _ = PartModifiers::<BadgePart>::default();
-        self.build(cx)
-    }
 }

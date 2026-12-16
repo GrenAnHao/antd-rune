@@ -4,15 +4,16 @@
 
 use std::sync::Arc;
 
-use rune::{El, el, text};
+use rune::{El, col, el, text};
 
 use super::{
-    AntImage, Avatar, Badge, Calendar, Card, CardTab, Carousel, CheckableTag, Collapse,
-    CollapsePanel, ColumnWidth, Countdown, Empty, Popover, QrCode, QrStatus, Segmented,
-    SegmentedOption, Statistic, Table, TableColumn, TableFilterOption, Tag, Tooltip, Tour,
-    TourStep, Tree, TreeNode,
+    AntImage, Avatar, Badge, BadgeRibbon, Calendar, Card, CardTab, Carousel, CheckableTag,
+    Collapse, CollapsePanel, ColumnWidth, Countdown, Empty, Popover, QrCode, QrStatus,
+    RibbonPlacement, Segmented, SegmentedOption, Statistic, Table, TableColumn, TableFilterOption,
+    Tag, Tooltip, Tour, TourStep, Tree, TreeNode,
 };
 use antd_tokens::CalendarDate;
+use antd_tokens::types::PresetColor;
 use crate::context::UiCtx;
 use crate::locale::AntLocale;
 use crate::primitives::IconSource;
@@ -397,4 +398,71 @@ fn icon_source_static_dynamic_and_custom_render_across_display_widgets() {
     assert!(h.find("emp-ic").is_some());
     assert!(h.find("qr-ic").is_some());
     assert!(h.find("tag-ic").is_some());
+}
+
+#[test]
+fn badge_ribbon_folded_corner_geometry_dark_preset_and_zero_fps_idle() {
+    let mut h = RuneTestHarness::new(
+        (),
+        |_, cx| {
+            col()
+                .w(300.0)
+                .padding(24.0)
+                .gap(20.0)
+                .child(
+                    BadgeRibbon::new("Hippies", el().key("card-end").w_full().h(64.0))
+                        .key("rib-end")
+                        .preset(PresetColor::Cyan)
+                        .build(cx),
+                )
+                .child(
+                    BadgeRibbon::new("Start", el().key("card-start").w_full().h(64.0))
+                        .key("rib-start")
+                        .placement(RibbonPlacement::Start)
+                        .preset(PresetColor::Pink)
+                        .build(cx),
+                )
+        },
+        (480.0, 320.0),
+    );
+    h.pump_until_idle(1.0 / 60.0, 120);
+    h.assert_no_duplicate_keys();
+    assert!(!h.runtime().animating());
+
+    let el_rect = |harness: &RuneTestHarness<()>, key: &str| {
+        harness
+            .elements()
+            .into_iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+            .unwrap_or_else(|| panic!("missing element `{key}`"))
+    };
+
+    let end_card = el_rect(&h, "card-end");
+    let end_ind = el_rect(&h, "rib-end/indicator");
+    let end_corner = el_rect(&h, "rib-end/corner");
+    assert!((end_ind.rect[3] - 22.0).abs() < 0.1);
+    assert!((end_ind.rect[1] - (end_card.rect[1] + 8.0)).abs() < 0.1);
+    assert!(((end_ind.rect[0] + end_ind.rect[2]) - (end_card.rect[0] + end_card.rect[2] + 8.0)).abs() < 0.1);
+    assert!((end_corner.rect[2] - 8.0).abs() < 0.1);
+    assert!((end_corner.rect[3] - 6.0).abs() < 0.1);
+    assert!(((end_corner.rect[0] + end_corner.rect[2]) - (end_ind.rect[0] + end_ind.rect[2])).abs() < 0.1);
+    assert!((end_corner.rect[1] - (end_ind.rect[1] + end_ind.rect[3])).abs() < 0.1);
+
+    let start_card = el_rect(&h, "card-start");
+    let start_ind = el_rect(&h, "rib-start/indicator");
+    let start_corner = el_rect(&h, "rib-start/corner");
+    assert!((start_ind.rect[0] - (start_card.rect[0] - 8.0)).abs() < 0.1);
+    assert!((start_corner.rect[2] - 8.0).abs() < 0.1);
+    assert!((start_corner.rect[3] - 6.0).abs() < 0.1);
+    assert!((start_corner.rect[0] - start_ind.rect[0]).abs() < 0.1);
+    assert!((start_corner.rect[1] - (start_ind.rect[1] + start_ind.rect[3])).abs() < 0.1);
+
+    let cyan_light = h.theme().preset(PresetColor::Cyan).base;
+    assert_eq!(end_ind.fill, cyan_light);
+    h.set_dark(true);
+    h.pump_until_idle(1.0 / 60.0, 120);
+    assert!(!h.runtime().animating());
+    let cyan_dark = h.theme().preset(PresetColor::Cyan).base;
+    assert_eq!(el_rect(&h, "rib-end/indicator").fill, cyan_dark);
+    assert_ne!(cyan_light, cyan_dark);
 }
