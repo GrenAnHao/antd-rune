@@ -19,6 +19,7 @@ struct SliderLocal {
     dec_val: f64,
     event_live: f32,
     event_done: f32,
+    mark_val: f32,
     reverse: bool,
     drag_range: (f32, f32),
     multi: Vec<f32>,
@@ -32,10 +33,11 @@ impl Default for SliderLocal {
         Self {
             disabled: false,
             basic_range: (20.0, 50.0),
-            int_val: 8.0,
-            dec_val: 0.42,
+            int_val: 1.0,
+            dec_val: 0.0,
             event_live: 30.0,
             event_done: 30.0,
+            mark_val: 37.0,
             reverse: true,
             drag_range: (20.0, 60.0),
             multi: vec![0.0, 10.0, 20.0],
@@ -44,6 +46,14 @@ impl Default for SliderLocal {
             dis_handles: [false, false, false],
         }
     }
+}
+
+fn slider_gradient_stop(pct: f32) -> rune::Color {
+    let p = pct.clamp(0.0, 1.0);
+    let r = (135.0 + (255.0 - 135.0) * p).round() as u32;
+    let g = (208.0 + (204.0 - 208.0) * p).round() as u32;
+    let b = (104.0 + (199.0 - 104.0) * p).round() as u32;
+    hex((r << 16) | (g << 8) | b)
 }
 
 fn temp_marks(s: Slider) -> Slider {
@@ -56,7 +66,7 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let local: SliderLocal = read_doc(cx, "slider");
 
     let d_basic = col()
-        .w_full().gap(12.0)
+        .w_full().gap(2.0)
         .child(Slider::new("sld-doc-single", 30.0).disabled(local.disabled).build(cx))
         .child(
             Slider::new_range("sld-doc-range", local.basic_range.0, local.basic_range.1)
@@ -65,23 +75,22 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         )
         .child(
-            row().gap(10.0).center_y()
-                .child(text("Disabled:").font(theme.font_base()).color(theme.color_text_secondary))
-                .child(Switch::new("sld-doc-dis-sw", local.disabled).small(true).on_change(|st: &mut GalleryState| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.disabled = !l.disabled)).build(cx))
-                .child(Tag::new(format!("Range [{:.0}, {:.0}]", local.basic_range.0, local.basic_range.1)).preset(PresetColor::Blue).build(cx)),
+            row().gap(6.0).center_y()
+                .child(text("Disabled:").font(theme.font_base()).color(theme.color_text))
+                .child(Switch::new("sld-doc-dis-sw", local.disabled).small(true).on_change(|st: &mut GalleryState| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.disabled = !l.disabled)).build(cx)),
         );
 
     let d_sync = col()
-        .w_full().gap(14.0)
+        .w_full().gap(10.0)
         .child(
-            row().w_full().gap(14.0).center_y()
-                .child(Slider::new("sld-doc-int", local.int_val as f32).range(1.0, 20.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v as f64)).build(cx).grow(1.0))
-                .child(el().w(108.0).child(InputNumber::new("sld-doc-int-num", local.int_val).min(1.0).max(20.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v)).build(cx))),
+            row().w_full().gap(16.0).center_y()
+                .child(el().grow(1.0).min_w(0.0).child(Slider::new("sld-doc-int", local.int_val as f32).range(1.0, 20.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v as f64)).build(cx)))
+                .child(el().grow(1.0).min_w(0.0).child(InputNumber::new("sld-doc-int-num", local.int_val).min(1.0).max(20.0).step(1.0).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.int_val = v)).build(cx))),
         )
         .child(
-            row().w_full().gap(14.0).center_y()
-                .child(Slider::new("sld-doc-dec", local.dec_val as f32).range(0.0, 1.0).step(0.01).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v as f64)).build(cx).grow(1.0))
-                .child(el().w(108.0).child(InputNumber::new("sld-doc-dec-num", local.dec_val).min(0.0).max(1.0).step(0.01).precision(2).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v)).build(cx))),
+            row().w_full().gap(16.0).center_y()
+                .child(el().grow(1.0).min_w(0.0).child(Slider::new("sld-doc-dec", local.dec_val as f32).range(0.0, 1.0).step(0.01).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v as f64)).build(cx)))
+                .child(el().grow(1.0).min_w(0.0).child(InputNumber::new("sld-doc-dec-num", local.dec_val).min(0.0).max(1.0).step(0.01).precision(2).on_change(|st: &mut GalleryState, v, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.dec_val = v)).build(cx))),
         );
 
     let d_tip_formatter = col()
@@ -100,65 +109,54 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(text(format!("live: {:.0} · onChangeComplete: {:.0}", local.event_live, local.event_done)).font(theme.font_sm()).color(theme.color_text_secondary));
 
     let d_marks = col()
-        .w_full().gap(16.0)
-        .child(temp_marks(Slider::new("sld-doc-main", s.slider_val)).on_change(|st: &mut GalleryState, v, _| st.slider_val = v).build(cx))
+        .w_full().gap(10.0)
+        .child(text("included=true").font(theme.font_strong()).color(theme.color_text))
+        .child(temp_marks(Slider::new("sld-doc-main", local.mark_val)).on_change(|st: &mut GalleryState, v, _| { st.slider_val = v; mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.mark_val = v); }).build(cx))
         .child(temp_marks(Slider::new_range("sld-doc-marks-rng", 26.0, 37.0)).build(cx))
+        .child(text("included=false").font(theme.font_strong()).color(theme.color_text))
         .child(temp_marks(Slider::new("sld-doc-excl", 37.0)).included(false).build(cx))
-        .child(temp_marks(Slider::new("sld-doc-step10", 37.0)).step(10.0).dots(true).build(cx))
+        .child(text("marks & step").font(theme.font_strong()).color(theme.color_text))
+        .child(temp_marks(Slider::new("sld-doc-step10", 37.0)).step(10.0).build(cx))
+        .child(text("step=null").font(theme.font_strong()).color(theme.color_text))
         .child(temp_marks(Slider::new("sld-doc-marksonly", 37.0)).marks_only(true).build(cx));
 
     let d_vertical = row()
-        .w_full().flex_wrap().gap(32.0).pl(12.0).py(8.0)
-        .child(Slider::new("sld-doc-v1", 30.0).vertical(true).height(200.0).build(cx))
-        .child(Slider::new_range("sld-doc-v2", 20.0, 50.0).vertical(true).step(10.0).height(200.0).build(cx))
-        .child(temp_marks(Slider::new_range("sld-doc-v3", 26.0, 37.0)).vertical(true).height(200.0).build(cx));
+        .w_full().flex_wrap().gap(70.0).pl(56.0).py(8.0)
+        .child(Slider::new("sld-doc-v1", 30.0).vertical(true).height(300.0).build(cx))
+        .child(Slider::new_range("sld-doc-v2", 20.0, 50.0).vertical(true).step(10.0).height(300.0).build(cx))
+        .child(temp_marks(Slider::new_range("sld-doc-v3", 26.0, 37.0)).vertical(true).height(300.0).build(cx));
 
     let d_show_tip = col().w_full().pt(20.0).child(
         Slider::new("sld-doc-always-tip", 30.0).tooltip_open(true).build(cx),
     );
 
     let d_reverse = col()
-        .w_full().gap(12.0)
+        .w_full().gap(2.0)
         .child(Slider::new("sld-doc-rev-s", 30.0).reverse(local.reverse).build(cx))
         .child(Slider::new_range("sld-doc-rev-r", 20.0, 50.0).reverse(local.reverse).build(cx))
         .child(
-            row().gap(10.0).center_y()
-                .child(text("Reversed:").font(theme.font_base()).color(theme.color_text_secondary))
+            row().gap(6.0).center_y()
+                .child(text("Reversed:").font(theme.font_base()).color(theme.color_text))
                 .child(Switch::new("sld-doc-rev-sw", local.reverse).small(true).on_change(|st: &mut GalleryState| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.reverse = !l.reverse)).build(cx)),
         );
 
-    let d_drag_track = col()
-        .w_full().gap(12.0)
-        .child(
-            Slider::new_range("sld-doc-dragtrack", local.drag_range.0, local.drag_range.1)
-                .draggable_track(true)
-                .on_range_change(|st: &mut GalleryState, lo, hi, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.drag_range = (lo, hi)))
-                .build(cx),
-        )
-        .child(Tag::new(format!("[{:.0}, {:.0}]", local.drag_range.0, local.drag_range.1)).preset(PresetColor::Geekblue).build(cx));
+    let d_drag_track = Slider::new_range("sld-doc-dragtrack", local.drag_range.0, local.drag_range.1)
+        .draggable_track(true)
+        .on_range_change(|st: &mut GalleryState, lo, hi, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.drag_range = (lo, hi)))
+        .build(cx);
 
-    let d_multiple = col()
-        .w_full().gap(10.0)
-        .child(
-            Slider::new_multi("sld-doc-multi", local.multi.clone())
-                .map_part(SliderPart::Track, |el_n, _| el_n.fill(rune::Color::TRANSPARENT))
-                .map_part(SliderPart::Tracks, |el_n, _| {
-                    el_n.gradient(hex(0x87D068), hex(0xFFCCC7))
-                })
-                .on_multi_change(|st: &mut GalleryState, vals, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.multi = vals))
-                .build(cx),
-        )
-        .child(text(format!("Stops: {:?}", local.multi)).font(theme.font_code()).color(theme.color_text_secondary));
+    let g_start = slider_gradient_stop(local.multi.first().copied().unwrap_or(0.0) / 100.0);
+    let g_end = slider_gradient_stop(local.multi.last().copied().unwrap_or(0.0) / 100.0);
+    let d_multiple = Slider::new_multi("sld-doc-multi", local.multi.clone())
+        .map_part(SliderPart::Track, |el_n, _| el_n.fill(rune::Color::TRANSPARENT))
+        .map_part(SliderPart::Tracks, move |el_n, _| el_n.gradient(g_start, g_end))
+        .on_multi_change(|st: &mut GalleryState, vals, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.multi = vals))
+        .build(cx);
 
-    let d_editable = col()
-        .w_full().gap(10.0)
-        .child(
-            Slider::new_multi("sld-doc-edit", local.editable_vals.clone())
-                .editable(true).min_count(1).max_count(5)
-                .on_multi_change(|st: &mut GalleryState, vals, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.editable_vals = vals))
-                .build(cx),
-        )
-        .child(text(format!("Handles ({}/5): {:?} — 点击空白轨添加，垂直拖出轨道或按 Delete 删除", local.editable_vals.len(), local.editable_vals)).font(theme.font_sm()).color(theme.color_text_secondary).wrap());
+    let d_editable = Slider::new_multi("sld-doc-edit", local.editable_vals.clone())
+        .editable(true).min_count(1).max_count(5)
+        .on_multi_change(|st: &mut GalleryState, vals, _| mutate_doc::<SliderLocal>(st, "slider", "slider", |l| l.editable_vals = vals))
+        .build(cx);
 
     let d_dis_handle = col()
         .w_full().gap(12.0)

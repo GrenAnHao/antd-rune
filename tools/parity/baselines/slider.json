@@ -1,0 +1,15 @@
+{
+  "component": "slider",
+  "mapped_demos": 12,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 16,
+  "total_findings": 286,
+  "findings_by_category": {
+    "layout-major": 54,
+    "missing-element": 65,
+    "extra-element": 152,
+    "layout-minor": 8,
+    "color": 7
+  }
+}

@@ -18,7 +18,8 @@ fn build_handle_slot(
     spec: &SliderRenderSpec,
     theme: &AntTheme,
 ) -> El {
-    let handle_border = if handle_disabled { theme.color_text_disabled } else { theme.primary.base };
+    let disabled_ring = crate::types::alpha_over(theme.color_text_disabled, theme.color_bg_container);
+    let handle_border = if handle_disabled { disabled_ring } else { theme.primary.border };
     let inner_sz = (HANDLE_SZ - 4.0).max(4.0);
     let mut handle_circle = el()
         .key(handle_key)
@@ -34,6 +35,9 @@ fn build_handle_slot(
     let handle_circle = spec.parts.apply_part(SliderPart::Handle, handle_circle, theme);
 
     let mut slot = el().w(HANDLE_SZ).h(HANDLE_SZ).center();
+    if !handle_disabled {
+        slot = slot.hover_group_pointer();
+    }
     let mut adornments = el().w(0.0).h(0.0).absolute(0.0, 0.0).inert();
     let mut has_adornments = false;
     if !handle_disabled {
@@ -110,7 +114,7 @@ fn value_in_included(v: f32, values: &[f32], included: bool) -> bool {
 
 fn build_track_bar(spec: &SliderRenderSpec, values: &[f32], theme: &AntTheme) -> El {
     let (min_v, max_v) = (spec.min, spec.max);
-    let track_bg = if spec.disabled { theme.color_text_disabled } else { theme.primary.border };
+    let track_bg = if spec.disabled { theme.color_bg_container_disabled } else { theme.primary.border };
 
     let mut positions: Vec<f32> = if !spec.included || values.is_empty() {
         vec![0.0, 0.0]
@@ -215,7 +219,7 @@ pub(crate) fn build_slider(
     bar = if spec.vertical {
         bar.w(24.0).h(spec.height.unwrap_or(200.0)).items_center()
     } else {
-        let b = bar.h(24.0).center_y();
+        let b = bar.h(22.0).center_y();
         if spec.marks.is_empty() {
             match spec.width {
                 Some(w) => b.w(w),
@@ -231,7 +235,7 @@ pub(crate) fn build_slider(
         let d_pos = value_to_axis(dot_val, min_v, max_v, spec.reverse, spec.vertical);
         let active = value_in_included(dot_val, &values, spec.included);
         let dot_c = if spec.disabled {
-            theme.color_text_disabled
+            theme.color_bg_container_disabled
         } else if active {
             theme.primary.border
         } else {

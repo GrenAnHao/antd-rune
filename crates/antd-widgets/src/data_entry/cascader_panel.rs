@@ -214,6 +214,7 @@ impl CascaderPanel {
                 expand_icon: self.expand_icon.as_ref(),
                 expand_slot: self.expand_slot.as_ref(),
                 option_render: self.option_render.as_ref(),
+                in_popup: false,
                 empty_text,
                 not_found_slot: self.not_found_slot,
                 parts: &self.parts,

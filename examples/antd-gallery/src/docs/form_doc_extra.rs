@@ -242,7 +242,7 @@ pub(super) fn extra_form_demos(loc: &FormDocLocal, cx: &UiCtx) -> Vec<CodeBoxSpe
             Form::new()
                 .key("f-ctx")
                 .layout(FormLayout::Horizontal)
-                .label_width(96.0)
+                .label_width(116.0)
                 .add_item(
                     FormItem::new(
                         "f-ctx-grp",

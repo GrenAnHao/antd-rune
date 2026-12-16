@@ -420,7 +420,7 @@ impl FormItem {
             let laid_label = match effective_layout {
                 FormLayout::Horizontal => {
                     let mut hr = r.w(eff_label_width).pr(theme.margin_xs);
-                    hr = if eff_label_wrap { hr.min_h(control_h) } else { hr.h(control_h) };
+                    hr = if eff_label_wrap { hr.min_h(control_h) } else { hr.h(control_h).clip_x() };
                     hr = match eff_label_align {
                         FormLabelAlign::Start => hr.justify_start(),
                         FormLabelAlign::End => hr.justify_end(),
@@ -502,16 +502,19 @@ impl FormItem {
             el().key(format!("{}/help-empty", self.key)).w_full().h(0.0)
         };
         let help_disclosure = MotionPrimitives::animated_disclosure_box(help_inner, has_help, theme)
-            .key(format!("{}/help-box", self.key));
+            .key(format!("{}/help-box", self.key))
+            .w_full();
 
         let mut field_col = col()
             .grow(1.0)
             .min_w(0.0)
+            .items_start()
             .gap(2.0)
             .child(control_row)
             .child(help_disclosure);
         if let Some(extra) = self.extra {
             let ex_el = text(extra)
+                .w_full()
                 .font(theme.font_base())
                 .color(theme.color_text_tertiary)
                 .pt(2.0)

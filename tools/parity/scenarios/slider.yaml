@@ -2,9 +2,9 @@ slider/basic:
   - name: drag_and_escape_rollback
     steps:
       - capture: initial
-      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single" }, dx: 80, dy: 0, dur_ms: 200 }
+      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single/handle" }, dx: 80, dy: 0, dur_ms: 200 }
       - capture: dragged
-      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single" }, dx: 90, dy: 0, dur_ms: 200, cancel_escape: true }
+      - drag: { target: { web_selector: ".ant-slider-handle", index: 0, rune_key: "sld-doc-single/handle" }, dx: 90, dy: 0, dur_ms: 200, cancel_escape: true }
       - capture: cancelled_rollback
   - name: toggle_disabled
     steps:

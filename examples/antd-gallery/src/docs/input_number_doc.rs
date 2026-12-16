@@ -16,6 +16,7 @@ use crate::state::GalleryState;
 
 #[derive(Clone)]
 struct InputsDemoState {
+    num_basic_val: f64,
     num_kb_enabled: bool,
     num_kb_val: f64,
     num_disabled: bool,
@@ -36,6 +37,7 @@ struct InputsDemoState {
 impl Default for InputsDemoState {
     fn default() -> Self {
         Self {
+            num_basic_val: 3.0,
             num_kb_enabled: true,
             num_kb_val: 3.0,
             num_disabled: true,
@@ -72,12 +74,13 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
     let local: InputsDemoState = read_doc(cx, "innum");
 
-    let d_basic = row().flex_wrap().gap(12.0).center_y().child(
-        InputNumber::new("num-doc-main", s.number_val)
-            .min(0.0).max(100.0)
-            .on_change(|st: &mut GalleryState, v, _| st.number_val = v)
-            .build(cx),
-    );
+    let d_basic = InputNumber::new("num-doc-main", local.num_basic_val)
+        .min(1.0).max(10.0)
+        .on_change(|st: &mut GalleryState, v, _| {
+            st.number_val = v;
+            mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_basic_val = v);
+        })
+        .build(cx);
 
     let d_size = row()
         .flex_wrap().gap(12.0).center_y()
@@ -85,8 +88,9 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(InputNumber::new("num-doc-md", 3.0).min(1.0).max(100000.0).build(cx))
         .child(InputNumber::new("num-doc-sm", 3.0).min(1.0).max(100000.0).size(ComponentSize::Small).build(cx));
 
-    let d_disabled = row()
-        .flex_wrap().gap(12.0).center_y()
+    let d_disabled = col()
+        .gap(16.0)
+        .items_start()
         .child(
             InputNumber::new("num-doc-dis", local.num_dis_val)
                 .min(1.0).max(10.0).disabled(local.num_disabled)
@@ -94,25 +98,26 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         )
         .child(
-            Button::new("Toggle disabled").key("num-doc-dis-btn").primary().size(ComponentSize::Small)
+            Button::new("Toggle disabled").key("num-doc-dis-btn").primary()
                 .on_press(|st: &mut GalleryState| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_disabled = !l.num_disabled))
                 .build(cx),
         );
 
     let d_allow_clear = col()
-        .gap(10.0)
+        .gap(12.0)
+        .items_start()
         .child(
-            InputNumber::new_opt("num-doc-clr-1", local.num_clear_a).width(140.0).allow_clear(true).placeholder("Clearable")
+            InputNumber::new_opt("num-doc-clr-1", local.num_clear_a).width(120.0).allow_clear(true).placeholder("input with clear icon")
                 .on_change_opt(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_clear_a = v))
                 .build(cx),
         )
         .child(
-            InputNumber::new_opt("num-doc-clr-2", local.num_clear_b).width(140.0).suffix("kg").allow_clear(true).placeholder("0 kg")
+            InputNumber::new_opt("num-doc-clr-2", local.num_clear_b).width(120.0).suffix("kg").allow_clear(true).placeholder("0 kg")
                 .on_change_opt(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_clear_b = v))
                 .build(cx),
         )
         .child(
-            InputNumber::new_opt("num-doc-clr-3", local.num_clear_c).width(160.0).mode(InputNumberMode::Spinner).allow_clear(true).placeholder("0")
+            InputNumber::new_opt("num-doc-clr-3", local.num_clear_c).width(150.0).mode(InputNumberMode::Spinner).allow_clear(true).placeholder("0")
                 .on_change_opt(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_clear_c = v))
                 .build(cx),
         );
@@ -167,15 +172,17 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         )
         .child(text(format!("聚焦后滚轮调节 (last step: {})", local.num_wheel_dir)).font(theme.font_sm()).color(theme.color_text_secondary));
 
-    let d_variants = row()
-        .flex_wrap().gap(12.0).center_y()
-        .child(InputNumber::new("num-doc-v-out", 3.0).variant(Variant::Outlined).build(cx))
-        .child(InputNumber::new("num-doc-filled", 3.0).variant(Variant::Filled).build(cx))
-        .child(InputNumber::new("num-doc-v-none", 3.0).variant(Variant::Borderless).build(cx))
-        .child(InputNumber::new("num-doc-v-under", 3.0).variant(Variant::Underlined).build(cx));
+    let d_variants = col()
+        .gap(12.0)
+        .items_start()
+        .child(InputNumber::new_opt("num-doc-v-out", None).width(200.0).placeholder("Outlined").variant(Variant::Outlined).build(cx))
+        .child(InputNumber::new_opt("num-doc-filled", None).width(200.0).placeholder("Filled").variant(Variant::Filled).build(cx))
+        .child(InputNumber::new_opt("num-doc-v-none", None).width(200.0).placeholder("Borderless").variant(Variant::Borderless).build(cx))
+        .child(InputNumber::new_opt("num-doc-v-under", None).width(200.0).placeholder("Underlined").variant(Variant::Underlined).build(cx));
 
     let d_spinner = col()
-        .gap(12.0)
+        .gap(16.0)
+        .items_start()
         .child(
             InputNumber::new("num-doc-spin-out", local.num_spin_a).width(150.0).min(1.0).max(10.0).mode(InputNumberMode::Spinner)
                 .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_spin_a = v))
@@ -188,26 +195,43 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         );
 
     let d_oor = row()
-        .flex_wrap().gap(12.0).center_y()
+        .flex_wrap().gap(8.0).center_y()
         .child(
             InputNumber::new("num-doc-oor", local.num_oor_val).min(1.0).max(10.0)
                 .on_change(|st: &mut GalleryState, v, _| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_oor_val = v))
                 .build(cx),
         )
         .child(
-            Button::new("Reset").key("num-doc-oor-rst").primary().size(ComponentSize::Small)
+            Button::new("Reset").key("num-doc-oor-rst").primary()
                 .on_press(|st: &mut GalleryState| mutate_doc::<InputsDemoState>(st, "input-number", "innum", |l| l.num_oor_val = 99.0))
                 .build(cx),
         );
 
+    let user_addon = rune::el()
+        .h(theme.control_height)
+        .px(theme.padding_sm)
+        .center()
+        .fill(theme.color_fill_alter)
+        .border_sides([1.0, 0.0, 1.0, 1.0], theme.color_border)
+        .border_layout()
+        .corners([theme.border_radius, 0.0, 0.0, theme.border_radius])
+        .child(AntIcon::new(&icons::USER).size(14.0).color(theme.color_text).build(cx));
     let d_presuffix = col()
-        .gap(10.0)
+        .w_full().gap(12.0)
+        .child(InputNumber::new_opt("num-doc-pre-rmb", None).prefix("￥").block(true).build(cx))
         .child(
-            row().flex_wrap().gap(12.0).center_y()
-                .child(InputNumber::new("num-doc-pre-rmb", 100.0).prefix("￥").suffix("RMB").allow_clear(true).build(cx))
-                .child(InputNumber::new("num-doc-pre-usr", 50.0).prefix_icon(&icons::USER).controls(false).build(cx)),
+            row().w_full().gap(0.0).center_y()
+                .child(user_addon)
+                .child(
+                    InputNumber::new_opt("num-doc-addon", None)
+                        .prefix("￥")
+                        .block(true)
+                        .map_root(|n, t| n.grow(1.0).min_w(0.0).corners([0.0, t.border_radius, t.border_radius, 0.0]))
+                        .build(cx),
+                ),
         )
-        .child(InputNumber::new("num-doc-addon", 100.0).addon_before("+").addon_after("$").build(cx));
+        .child(InputNumber::new_opt("num-doc-pre-dis", None).prefix("￥").disabled(true).block(true).build(cx))
+        .child(InputNumber::new_opt("num-doc-suf-rmb", None).suffix("RMB").block(true).build(cx));
 
     let d_status = row()
         .flex_wrap().gap(12.0).center_y()
@@ -253,9 +277,9 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             ApiRow::new("parts / map_part / map_root", "InputNumberPart 语义子节点定制钩子", "PartModifiers<InputNumberPart>", "-"),
         ],
         vec![
-            TokenRow::new("controlWidth", "默认最小输入宽度", "f32", "104.0"),
+            TokenRow::new("controlWidth", "默认最小输入宽度", "f32", "90.0"),
             TokenRow::new("handleWidth", "右侧上下步进器宽度", "f32", "22.0"),
-            TokenRow::new("colorError", "out-of-range 超界字体与边框色", "Color", "#FF4D4F"),
+            TokenRow::new("colorError", "out-of-range 超界字体色", "Color", "#FF4D4F"),
         ],
     )
 }

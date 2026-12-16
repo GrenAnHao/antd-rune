@@ -9,43 +9,40 @@ use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
 use crate::docs::{mutate_doc, read_doc};
 use crate::state::GalleryState;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct MentionsLocal {
+    basic_edit: TextEdit,
     async_loading: bool,
     async_query: String,
     form_error: Option<String>,
     form_submitted: String,
-    clear_single: TextEdit,
-    clear_multi: TextEdit,
+    clear_val: TextEdit,
     popup_extra_hits: usize,
+}
+
+impl Default for MentionsLocal {
+    fn default() -> Self {
+        Self {
+            basic_edit: TextEdit::new("@afc163"),
+            async_loading: false,
+            async_query: String::new(),
+            form_error: None,
+            form_submitted: String::new(),
+            clear_val: TextEdit::new("hello world"),
+            popup_extra_hits: 0,
+        }
+    }
 }
 
 pub fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let loc = read_doc::<MentionsLocal>(cx, "mentions");
-    let users: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "antgroup".into(), "rune-gpu".into()];
+    let users: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "yesmeck".into()];
     let mixed: Vec<String> = vec!["afc163".into(), "zombieJ".into(), "design-token".into(), "ant-design".into()];
     let empty_ed = TextEdit::default();
-    let ro_ed = TextEdit::new("Hello @afc163 (readonly)");
+    let status_seed = TextEdit::new("@afc163");
     let top_seed = TextEdit::new("Type @ here");
 
-    let d_basic = col().w_full().max_w(340.0).gap(10.0)
-        .child(
-            Mentions::new("men-doc-main", &s.mentions_edit, users.clone())
-                .allow_clear(true)
-                .on_edit(|st: &mut GalleryState| &mut st.mentions_edit)
-                .on_clear(|st: &mut GalleryState, _| st.mentions_edit = TextEdit::default())
-                .on_pick(|st: &mut GalleryState, user, _| {
-                    let cur = st.mentions_edit.text.clone();
-                    let next = if let Some(idx) = cur.rfind('@') {
-                        format!("{}@{user} ", &cur[..idx])
-                    } else {
-                        format!("Hello @{user} ")
-                    };
-                    st.mentions_edit = TextEdit::new(next);
-                })
-                .build(cx),
-        )
-        .child(Text::new("提示：输入 `@` 呼出成员列表，支持上下键选择、回车插入与 Esc 关闭").secondary().build(cx));
+    let d_basic = Mentions::new("men-doc-main", &loc.basic_edit, users.clone()).build(cx);
 
     let async_opts = if loc.async_loading {
         Vec::new()
@@ -62,24 +59,16 @@ pub fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             })
             .collect()
     };
-    let d_async = col().w_full().max_w(340.0).gap(8.0)
-        .child(
-            Mentions::new("men-doc-async", &empty_ed, Vec::new())
-                .options(async_opts)
-                .loading(loc.async_loading)
-                .on_search(|st: &mut GalleryState, q, _, _| {
-                    mutate_doc::<MentionsLocal>(st, "mentions", "mentions", |l| {
-                        l.async_query = q.to_owned();
-                    });
-                })
-                .placeholder("输入 `@` 动态搜索成员")
-                .build(cx),
-        )
-        .child(row().gap(8.0).center_y()
-            .child(Switch::new("men-doc-load-sw", loc.async_loading).on_change(|st: &mut GalleryState| {
-                mutate_doc::<MentionsLocal>(st, "mentions", "mentions", |l| l.async_loading = !l.async_loading);
-            }).build(cx))
-            .child(Text::new("模拟异步加载中 (loading)").secondary().build(cx)));
+    let d_async = Mentions::new("men-doc-async", &empty_ed, Vec::new())
+        .options(async_opts)
+        .loading(loc.async_loading)
+        .on_search(|st: &mut GalleryState, q, _, _| {
+            mutate_doc::<MentionsLocal>(st, "mentions", "mentions", |l| {
+                l.async_query = q.to_owned();
+            });
+        })
+        .placeholder("")
+        .build(cx);
 
     let entities = Mentions::get_mentions(&s.mentions_edit.text, &["@"], " ");
     let mut d_form = col().w_full().max_w(360.0).gap(10.0)
@@ -122,17 +111,17 @@ pub fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         d_form = d_form.child(Tag::new(info).preset(PresetColor::Blue).build(cx));
     }
 
-    let d_prefix = col().w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-prefix", &empty_ed, mixed).prefixes(vec!["@".into(), "#".into()]).allow_clear(true).placeholder("输入 @ 提及成员，或输入 # 关联话题").build(cx));
+    let d_prefix = col().w_full().gap(10.0)
+        .child(Mentions::new("men-doc-prefix", &empty_ed, mixed).prefixes(vec!["@".into(), "#".into()]).placeholder("input @ to mention people, # to mention tag").build(cx));
 
-    let d_readonly = col().w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-dis", &ro_ed, users.clone()).disabled(true).build(cx))
-        .child(Mentions::new("men-doc-ro", &ro_ed, users.clone()).read_only(true).build(cx));
+    let d_readonly = col().w_full().gap(12.0)
+        .child(Mentions::new("men-doc-dis", &empty_ed, users.clone()).disabled(true).placeholder("this is disabled Mentions").build(cx))
+        .child(Mentions::new("men-doc-ro", &empty_ed, users.clone()).read_only(true).placeholder("this is readOnly Mentions").build(cx));
 
-    let d_placement = col().w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-top", &top_seed, users.clone()).placement_top(true).allow_clear(true).placeholder("向上展开建议浮层 (placement = top)").build(cx));
+    let d_placement = col().w_full().gap(10.0)
+        .child(Mentions::new("men-doc-top", &top_seed, users.clone()).placement_top(true).build(cx));
 
-    let d_popup_render = col().w_full().max_w(340.0).gap(8.0)
+    let d_popup_render = col().w_full().gap(8.0)
         .child(
             Mentions::new("men-doc-popup-render", &empty_ed, users.clone())
                 .popup_render(move |cx, menu| {
@@ -148,23 +137,24 @@ pub fn doc_mentions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         );
 
-    let d_allow_clear = col().w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-clr-1", &loc.clear_single, users.clone()).allow_clear(true).clear_icon(&icons::CLOSE_SQUARE_FILLED).placeholder("自定义清除图标").build(cx))
-        .child(Mentions::new("men-doc-clr-2", &loc.clear_multi, users.clone()).allow_clear(true).auto_size(3, 5).placeholder("多行 Mentions 支持一键清空").build(cx));
+    let d_allow_clear = col().w_full().gap(18.0)
+        .child(Mentions::new("men-doc-clr-0", &loc.clear_val, users.clone()).allow_clear(true).build(cx))
+        .child(Mentions::new("men-doc-clr-1", &loc.clear_val, users.clone()).allow_clear(true).clear_icon(&icons::CLOSE_SQUARE_FILLED).build(cx))
+        .child(Mentions::new("men-doc-clr-2", &loc.clear_val, users.clone()).allow_clear(true).auto_size(3, 5).build(cx));
 
-    let d_variants = col().w_full().max_w(340.0).gap(10.0)
+    let d_variants = col().w_full().gap(12.0)
         .child(Mentions::new("men-doc-v-out", &empty_ed, users.clone()).variant(Variant::Outlined).placeholder("Outlined").build(cx))
         .child(Mentions::new("men-doc-filled", &empty_ed, users.clone()).variant(Variant::Filled).placeholder("Filled").build(cx))
         .child(Mentions::new("men-doc-v-none", &empty_ed, users.clone()).variant(Variant::Borderless).placeholder("Borderless").build(cx))
         .child(Mentions::new("men-doc-v-under", &empty_ed, users.clone()).variant(Variant::Underlined).placeholder("Underlined").build(cx));
 
-    let d_auto_size = col().w_full().max_w(340.0).gap(10.0)
+    let d_auto_size = col().w_full().gap(10.0)
         .child(Mentions::new("men-doc-lg", &empty_ed, users.clone()).size(ComponentSize::Large).placeholder("Large (40px)").build(cx))
         .child(Mentions::new("men-doc-auto", &empty_ed, users.clone()).auto_size(2, 4).allow_clear(true).placeholder("多行自适应高度 (auto_size 2~4)").build(cx));
 
-    let d_status = col().w_full().max_w(340.0).gap(10.0)
-        .child(Mentions::new("men-doc-err", &empty_ed, users.clone()).status(ValidateStatus::Error).placeholder("Error status").build(cx))
-        .child(Mentions::new("men-doc-warn", &empty_ed, users).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
+    let d_status = col().w(168.0).gap(12.0)
+        .child(Mentions::new("men-doc-err", &status_seed, users.clone()).status(ValidateStatus::Error).build(cx))
+        .child(Mentions::new("men-doc-warn", &status_seed, users).status(ValidateStatus::Warning).build(cx));
 
     render_doc_page(
         meta,

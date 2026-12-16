@@ -2,7 +2,7 @@ form/basic:
   - name: submit_validation
     steps:
       - capture: initial
-      - click: { web_selector: "button[type='submit']", text: "Submit" }
+      - click: { web_selector: "button[type='submit']", role: "button", text: "Submit", rune_key: "f-basic-submit" }
       - capture: validated
 
 form/disabled:

@@ -426,6 +426,7 @@ impl<'a> Mentions<'a> {
                             let picked = nav_st
                                 .get::<MentionsUiState>(&nav_sc, &nav_key)
                                 .and_then(|st| st.active_idx)
+                                .or_else(|| nav_items.iter().position(|o| !o.disabled))
                                 .and_then(|i| nav_items.get(i).cloned())
                                 .filter(|o| !o.disabled);
                             if let Some(opt) = picked {

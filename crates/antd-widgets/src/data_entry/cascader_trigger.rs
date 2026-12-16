@@ -448,6 +448,7 @@ pub(crate) fn build_cascader_trigger(cx: &UiCtx, args: CascaderTriggerArgs<'_>) 
             } else if let Some(dr) = &args.display_render {
                 el().grow(1.0)
                     .min_w(0.0)
+                    .clip_x()
                     .child(dr(cx, &labels, &path_nodes))
             } else {
                 text(labels.join(" / "))

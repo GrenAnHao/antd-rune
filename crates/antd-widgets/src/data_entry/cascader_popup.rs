@@ -31,6 +31,7 @@ pub(crate) struct CascaderColumnsArgs<'a> {
     pub(crate) expand_icon: Option<&'a IconSource>,
     pub(crate) expand_slot: Option<&'a Slot>,
     pub(crate) option_render: Option<&'a CascaderOptionRender>,
+    pub(crate) in_popup: bool,
     pub(crate) empty_text: String,
     pub(crate) not_found_slot: Option<Slot>,
     pub(crate) parts: &'a PartModifiers<CascaderPart>,
@@ -59,13 +60,17 @@ pub(crate) fn render_cascader_columns(cx: &UiCtx, args: CascaderColumnsArgs<'_>)
         let active_val = args.active_cols_path.get(depth).cloned();
         let mut col_list = col()
             .key(format!("{}/col-{depth}", args.widget_key))
-            .min_w(136.0)
-            .max_h(220.0)
+            .min_w(120.0)
             .hit()
             .on_press(TxHandler::any(|tx: &mut Tx| tx.live_only()))
             .padding(theme.padding_xxs)
             .gap(2.0)
             .scroll(ScrollSpec { stick_bottom: false });
+        col_list = if args.in_popup {
+            col_list.h(180.0)
+        } else {
+            col_list.max_h(180.0)
+        };
         if depth > 0 {
             col_list = col_list
                 .border_sides([0.0, 0.0, 0.0, 1.0], theme.color_split)

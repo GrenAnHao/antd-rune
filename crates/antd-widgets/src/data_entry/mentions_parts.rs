@@ -238,8 +238,9 @@ pub(crate) fn render_mentions_popup(
         };
         list = list.child(parts.apply_part(MentionsPart::Empty, empty, theme));
     } else {
+        let effective_active = active_idx.or_else(|| matches.iter().position(|o| !o.disabled));
         for (i, opt) in matches.into_iter().enumerate() {
-            let highlighted = active_idx == Some(i) && !opt.disabled;
+            let highlighted = effective_active == Some(i) && !opt.disabled;
             let row_fg = if opt.disabled {
                 theme.color_text_disabled
             } else {
@@ -247,12 +248,7 @@ pub(crate) fn render_mentions_popup(
             };
             let label_node = if opt.label.is_text() {
                 let text_lbl = opt.label.as_text().unwrap_or(&opt.value);
-                let display = if text_lbl == opt.value {
-                    format!("{pref}{text_lbl}")
-                } else {
-                    text_lbl.to_owned()
-                };
-                text(display).font(theme.font_base()).color(row_fg)
+                text(text_lbl.to_owned()).font(theme.font_base()).color(row_fg)
             } else {
                 opt.label.render_styled(cx, theme.font_base(), row_fg)
             };
@@ -308,7 +304,7 @@ pub(crate) fn render_mentions_popup(
         .hit()
         .preserve_focus_on_press(true)
         .on_press(TxHandler::any(|tx: &mut Tx| tx.live_only()))
-        .min_w(180.0)
+        .min_w(108.0)
         .padding(theme.padding_xxs)
         .radius(theme.border_radius_lg)
         .fill(theme.color_bg_elevated)

@@ -13,6 +13,7 @@ use crate::state::GalleryState;
 
 #[derive(Clone)]
 struct CascaderLocal {
+    basic_path: Vec<String>,
     cos_path: Vec<String>,
     multi_paths: Vec<Vec<String>>,
     strat_parent: Vec<Vec<String>>,
@@ -21,6 +22,7 @@ struct CascaderLocal {
     lazy_loaded: Vec<String>,
     size: ComponentSize,
     placement: Placement,
+    panel_disabled: bool,
     panel_single: Vec<String>,
     panel_multi: Vec<Vec<String>>,
 }
@@ -28,17 +30,16 @@ struct CascaderLocal {
 impl Default for CascaderLocal {
     fn default() -> Self {
         Self {
-            cos_path: vec!["zhejiang".into()],
-            multi_paths: vec![
-                vec!["bamboo".into(), "little".into(), "cards".into()],
-                vec!["light".into(), "n1".into()],
-            ],
+            basic_path: Vec::new(),
+            cos_path: Vec::new(),
+            multi_paths: Vec::new(),
             strat_parent: vec![vec!["light".into()]],
             strat_child: vec![vec!["bamboo".into(), "little".into(), "cards".into()]],
             custom_city: Vec::new(),
             lazy_loaded: Vec::new(),
             size: ComponentSize::Middle,
             placement: Placement::BottomLeft,
+            panel_disabled: false,
             panel_single: Vec::new(),
             panel_multi: Vec::new(),
         }
@@ -47,16 +48,30 @@ impl Default for CascaderLocal {
 
 fn make_nodes() -> Vec<CascaderNode> {
     vec![
-        CascaderNode::new("zhejiang", "Zhejiang 浙江").children(vec![
-            CascaderNode::new("hangzhou", "Hangzhou 杭州").children(vec![
-                CascaderNode::new("xihu", "West Lake 西湖").field("code", "310000"),
-                CascaderNode::new("binjiang", "Binjiang 滨江").field("code", "310051"),
+        CascaderNode::new("zhejiang", "Zhejiang").children(vec![
+            CascaderNode::new("hangzhou", "Hangzhou").children(vec![
+                CascaderNode::new("xihu", "West Lake").field("code", "752100"),
             ]),
-            CascaderNode::new("ningbo", "Ningbo 宁波"),
         ]),
-        CascaderNode::new("jiangsu", "Jiangsu 江苏").children(vec![
-            CascaderNode::new("nanjing", "Nanjing 南京").children(vec![
-                CascaderNode::new("zhonghuamen", "Zhong Hua Men 中华门").field("code", "210000"),
+        CascaderNode::new("jiangsu", "Jiangsu").children(vec![
+            CascaderNode::new("nanjing", "Nanjing").children(vec![
+                CascaderNode::new("zhonghuamen", "Zhong Hua Men").field("code", "453400"),
+            ]),
+        ]),
+    ]
+}
+
+fn make_search_nodes() -> Vec<CascaderNode> {
+    vec![
+        CascaderNode::new("zhejiang", "Zhejiang").children(vec![
+            CascaderNode::new("hangzhou", "Hangzhou").children(vec![
+                CascaderNode::new("xihu", "West Lake"),
+                CascaderNode::new("xiasha", "Xia Sha").disabled(true),
+            ]),
+        ]),
+        CascaderNode::new("jiangsu", "Jiangsu").children(vec![
+            CascaderNode::new("nanjing", "Nanjing").children(vec![
+                CascaderNode::new("zhonghuamen", "Zhong Hua Men"),
             ]),
         ]),
     ]
@@ -81,21 +96,23 @@ fn make_multi_nodes() -> Vec<CascaderNode> {
 pub fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let loc = read_doc::<CascaderLocal>(cx, "cascader");
 
-    let d_basic = el().w_full().max_w(300.0).child(
-        Cascader::new("cas-doc-main", make_nodes(), s.cascader_path.clone())
-            .open(s.cascader_open)
-            .allow_clear(true)
-            .on_toggle(|st: &mut GalleryState| st.cascader_open = !st.cascader_open)
-            .on_close(|st: &mut GalleryState, _| st.cascader_open = false)
-            .on_change(|st: &mut GalleryState, path, _| st.cascader_path = path)
-            .build(cx),
-    );
+    let d_basic = Cascader::new("cas-doc-main", make_nodes(), loc.basic_path.clone())
+        .width(184.0)
+        .placeholder("Please select")
+        .open(s.cascader_open)
+        .allow_clear(true)
+        .on_toggle(|st: &mut GalleryState| st.cascader_open = !st.cascader_open)
+        .on_close(|st: &mut GalleryState, _| st.cascader_open = false)
+        .on_change(|st: &mut GalleryState, path, _| {
+            st.cascader_path = path.clone();
+            mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.basic_path = path);
+        })
+        .build(cx);
 
-    let d_def_val = el().w_full().max_w(300.0).child(
-        Cascader::new("cas-doc-defval", make_nodes(), vec!["zhejiang".into(), "hangzhou".into(), "xihu".into()])
-            .allow_clear(true)
-            .build(cx),
-    );
+    let d_def_val = Cascader::new("cas-doc-defval", make_nodes(), vec!["zhejiang".into(), "hangzhou".into(), "xihu".into()])
+        .width(184.0)
+        .allow_clear(true)
+        .build(cx);
 
     let custom_txt = if loc.custom_city.is_empty() {
         "Unselect".to_owned()
@@ -127,34 +144,30 @@ pub fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     let mut dis_nodes = make_nodes();
     dis_nodes[1].disabled = true;
-    dis_nodes[0].children[1].disabled = true;
-    let d_dis_opt = col().w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-dis-opt", dis_nodes, vec![]).placeholder("Jiangsu / Ningbo 选项已禁用").allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-dis", make_nodes(), s.cascader_path.clone()).disabled(true).build(cx));
+    let d_dis_opt = Cascader::new("cas-doc-dis-opt", dis_nodes, vec![])
+        .width(184.0)
+        .placeholder("Please select")
+        .allow_clear(true)
+        .build(cx);
 
-    let d_cos = col().w_full().max_w(320.0).gap(8.0)
-        .child(
-            Cascader::new("cas-doc-cos", make_nodes(), loc.cos_path.clone())
-                .change_on_select(true)
-                .allow_clear(true)
-                .on_change(|st: &mut GalleryState, path, _| {
-                    mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.cos_path = path);
-                })
-                .build(cx),
-        )
-        .child(Text::new(format!("当前回填路径: {}", if loc.cos_path.is_empty() { "未选择".into() } else { loc.cos_path.join(" / ") })).secondary().build(cx));
+    let d_cos = Cascader::new("cas-doc-cos", make_nodes(), loc.cos_path.clone())
+        .width(184.0)
+        .placeholder("Please select")
+        .change_on_select(true)
+        .allow_clear(true)
+        .on_change(|st: &mut GalleryState, path, _| {
+            mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.cos_path = path);
+        })
+        .build(cx);
 
-    let d_multi = col().w_full().max_w(360.0).gap(8.0)
-        .child(
-            Cascader::new("cas-doc-multi", make_multi_nodes(), Vec::new())
-                .values(loc.multi_paths.clone())
-                .allow_clear(true)
-                .on_change_multiple(|st: &mut GalleryState, paths, _| {
-                    mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.multi_paths = paths);
-                })
-                .build(cx),
-        )
-        .child(Text::new(format!("已选 {} 项（支持父级半选/全选及标签删除）", loc.multi_paths.len())).secondary().build(cx));
+    let d_multi = Cascader::new("cas-doc-multi", make_multi_nodes(), Vec::new())
+        .values(loc.multi_paths.clone())
+        .placeholder("")
+        .allow_clear(true)
+        .on_change_multiple(|st: &mut GalleryState, paths, _| {
+            mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.multi_paths = paths);
+        })
+        .build(cx);
 
     let d_strategy = col().w_full().max_w(360.0).gap(10.0)
         .child(
@@ -183,23 +196,26 @@ pub fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(RadioGroup::new("cas-doc-sz-rg", vec![ChoiceOption::new("Large", "Large"), ChoiceOption::new("Middle", "Middle"), ChoiceOption::new("Small", "Small")], cur_sz_k).option_type(RadioOptionType::Button).size(ComponentSize::Small).on_change(|st: &mut GalleryState, v, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.size = match v { "Large" => ComponentSize::Large, "Small" => ComponentSize::Small, _ => ComponentSize::Middle }); }).build(cx))
         .child(Cascader::new("cas-doc-sz-main", make_nodes(), vec![]).size(loc.size).placeholder("Size preview").build(cx));
 
-    let d_custom_render = el().w_full().max_w(340.0).child(
-        Cascader::new("cas-doc-cust-ren", make_nodes(), vec!["zhejiang".into(), "hangzhou".into(), "xihu".into()])
-            .display_render(|cx, labels, nodes| {
-                let code = nodes.last().and_then(|n| n.fields.iter().find(|(k, _)| k == "code").map(|(_, v)| v.as_str())).unwrap_or("");
-                let s = if code.is_empty() { labels.join(" / ") } else { format!("{} ({code})", labels.join(" / ")) };
-                text(s).font(cx.theme().font_base()).color(cx.theme().primary.base)
-            })
-            .build(cx),
-    );
+    let d_custom_render = Cascader::new("cas-doc-cust-ren", make_nodes(), vec!["zhejiang".into(), "hangzhou".into(), "xihu".into()])
+        .display_render(|cx, labels, nodes| {
+            let code = nodes.last().and_then(|n| n.fields.iter().find(|(k, _)| k == "code").map(|(_, v)| v.as_str())).unwrap_or("");
+            let base = labels.join(" / ");
+            if code.is_empty() {
+                text(base).truncate().font(cx.theme().font_base()).color(cx.theme().color_text)
+            } else {
+                row().gap(4.0).center_y()
+                    .child(text(base).truncate().font(cx.theme().font_base()).color(cx.theme().color_text))
+                    .child(text(format!("({code})")).font(cx.theme().font_base()).color(cx.theme().primary.base))
+            }
+        })
+        .build(cx);
 
-    let d_search = el().w_full().max_w(320.0).child(
-        Cascader::new("cas-doc-search", make_nodes(), Vec::new())
-            .show_search(true)
-            .allow_clear(true)
-            .placeholder("Please select (type to search)")
-            .build(cx),
-    );
+    let d_search = Cascader::new("cas-doc-search", make_search_nodes(), Vec::new())
+        .width(184.0)
+        .show_search(true)
+        .allow_clear(true)
+        .placeholder("Please select")
+        .build(cx);
 
     let lazy_nodes = vec![
         CascaderNode::new("zhejiang", "Zhejiang").is_leaf(false).children(
@@ -264,20 +280,29 @@ pub fn doc_cascader(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(RadioGroup::new("cas-doc-plc-rg", vec![ChoiceOption::new("TopLeft", "TopLeft"), ChoiceOption::new("TopRight", "TopRight"), ChoiceOption::new("BottomLeft", "BottomLeft"), ChoiceOption::new("BottomRight", "BottomRight")], plc_k).option_type(RadioOptionType::Button).size(ComponentSize::Small).on_change(|st: &mut GalleryState, v, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.placement = match v { "TopRight" => Placement::TopRight, "BottomLeft" => Placement::BottomLeft, "BottomRight" => Placement::BottomRight, _ => Placement::TopLeft }); }).build(cx))
         .child(el().w(240.0).child(Cascader::new("cas-doc-plc-main", make_nodes(), Vec::new()).popup_placement(loc.placement).build(cx)));
 
-    let d_variants = col().w_full().max_w(300.0).gap(10.0)
-        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).placeholder("Outlined").variant(Variant::Outlined).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).placeholder("Filled").variant(Variant::Filled).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).placeholder("Borderless").variant(Variant::Borderless).allow_clear(true).build(cx))
-        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).placeholder("Underlined").variant(Variant::Underlined).allow_clear(true).build(cx));
+    let d_variants = col().gap(12.0).items_start()
+        .child(Cascader::new("cas-doc-none", make_nodes(), vec![]).width(184.0).placeholder("Please select").variant(Variant::Borderless).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-filled", make_nodes(), vec![]).width(184.0).placeholder("Please select").variant(Variant::Filled).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-v-out", make_nodes(), vec![]).width(184.0).placeholder("Please select").variant(Variant::Outlined).allow_clear(true).build(cx))
+        .child(Cascader::new("cas-doc-under", make_nodes(), vec![]).width(184.0).placeholder("Please select").variant(Variant::Underlined).allow_clear(true).build(cx));
 
     let d_status = col().w_full().max_w(300.0).gap(10.0)
         .child(Cascader::new("cas-doc-err", make_nodes(), vec![]).status(ValidateStatus::Error).placeholder("Error status").build(cx))
         .child(Cascader::new("cas-doc-warn", make_nodes(), vec![]).status(ValidateStatus::Warning).placeholder("Warning status").build(cx));
 
-    let d_panel = col().gap(12.0)
-        .child(CascaderPanel::new("cas-doc-pnl-s", make_nodes()).path(loc.panel_single.clone()).on_change(|st: &mut GalleryState, p, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.panel_single = p); }).build(cx))
-        .child(CascaderPanel::new("cas-doc-pnl-m", make_multi_nodes()).values(loc.panel_multi.clone()).show_checked_strategy(CascaderCheckedStrategy::ShowParent).on_change_multiple(|st: &mut GalleryState, ps, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.panel_multi = ps); }).build(cx))
-        .child(CascaderPanel::new("cas-doc-pnl-empty", Vec::new()).build(cx));
+    let d_panel = col().gap(12.0).items_start()
+        .child(
+            Switch::new("cas-doc-pnl-sw", loc.panel_disabled)
+                .checked_children("Disabled")
+                .unchecked_children("Enabled")
+                .on_change(|st: &mut GalleryState| {
+                    mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.panel_disabled = !l.panel_disabled);
+                })
+                .build(cx),
+        )
+        .child(CascaderPanel::new("cas-doc-pnl-s", make_nodes()).disabled(loc.panel_disabled).path(loc.panel_single.clone()).on_change(|st: &mut GalleryState, p, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.panel_single = p); }).build(cx))
+        .child(CascaderPanel::new("cas-doc-pnl-m", make_nodes()).disabled(loc.panel_disabled).values(loc.panel_multi.clone()).show_checked_strategy(CascaderCheckedStrategy::ShowParent).on_change_multiple(|st: &mut GalleryState, ps, _| { mutate_doc::<CascaderLocal>(st, "cascader", "cascader", |l| l.panel_multi = ps); }).build(cx))
+        .child(CascaderPanel::new("cas-doc-pnl-empty", Vec::new()).disabled(loc.panel_disabled).build(cx));
 
     render_doc_page(
         meta,

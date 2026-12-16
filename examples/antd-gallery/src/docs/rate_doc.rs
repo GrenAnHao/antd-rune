@@ -13,18 +13,20 @@ use crate::state::GalleryState;
 
 #[derive(Clone)]
 struct RateLocal {
+    half_val: f32,
     tip_val: f32,
 }
 
 impl Default for RateLocal {
     fn default() -> Self {
-        Self { tip_val: 3.0 }
+        Self { half_val: 2.5, tip_val: 3.0 }
     }
 }
 
 pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
-    let tip_val = read_doc::<RateLocal>(cx, "rate").tip_val;
+    let loc = read_doc::<RateLocal>(cx, "rate");
+    let tip_val = loc.tip_val;
     let tip_labels = ["terrible", "bad", "normal", "good", "wonderful"];
     let cur_tip = if tip_val >= 1.0 {
         tip_labels.get((tip_val.round() as usize).saturating_sub(1)).copied().unwrap_or("")
@@ -37,75 +39,74 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 2. size.tsx
     let d_size = col()
-        .gap(12.0)
-        .child(row().gap(12.0).center_y().child(Rate::new("rate-doc-sz-lg", 0.0).size(ComponentSize::Large).build(cx)).child(text("Large (25px)").font(theme.font_sm()).color(theme.color_text_tertiary)))
-        .child(row().gap(12.0).center_y().child(Rate::new("rate-doc-sz-md", 0.0).size(ComponentSize::Middle).build(cx)).child(text("Middle (20px)").font(theme.font_sm()).color(theme.color_text_tertiary)))
-        .child(row().gap(12.0).center_y().child(Rate::new("rate-doc-sz-sm", 0.0).size(ComponentSize::Small).build(cx)).child(text("Small (15px)").font(theme.font_sm()).color(theme.color_text_tertiary)));
+        .gap(16.0)
+        .child(Rate::new("rate-doc-sz-lg", 0.0).size(ComponentSize::Large).build(cx))
+        .child(Rate::new("rate-doc-sz-md", 0.0).size(ComponentSize::Middle).build(cx))
+        .child(Rate::new("rate-doc-sz-sm", 0.0).size(ComponentSize::Small).build(cx));
 
     // 3. half.tsx
-    let d_half = row()
-        .flex_wrap().gap(16.0).center_y()
-        .child(
-            Rate::new("rate-doc-half", s.rate_val)
-                .allow_half(true)
-                .on_change(|st: &mut GalleryState, v, _| st.rate_val = v)
-                .build(cx),
-        )
-        .child(Tag::new(format!("{:.1} 星", s.rate_val)).color(TagColor::Warning).build(cx));
+    let d_half = Rate::new("rate-doc-half", loc.half_val)
+        .allow_half(true)
+        .on_change(|st: &mut GalleryState, v, _| {
+            st.rate_val = v;
+            mutate_doc::<RateLocal>(st, "rate", "rate", |l| l.half_val = v);
+        })
+        .build(cx);
 
     // 4. text.tsx
-    let d_tooltips = row()
-        .flex_wrap().gap(14.0).center_y()
+    let mut d_tooltips = col()
+        .gap(16.0)
         .child(
             Rate::new("rate-doc-tips", tip_val)
                 .tooltips(tip_labels)
                 .on_change(|st: &mut GalleryState, v, _| mutate_doc::<RateLocal>(st, "rate", "rate", |l| l.tip_val = v))
                 .build(cx),
-        )
-        .child(text(if cur_tip.is_empty() { "未评分" } else { cur_tip }).font(theme.font_base()).color(theme.color_text_secondary));
+        );
+    if !cur_tip.is_empty() {
+        d_tooltips = d_tooltips.child(text(cur_tip).font(theme.font_base()).color(theme.color_text));
+    }
 
     // 5. disabled.tsx
     let d_disabled = Rate::new("rate-doc-disabled", 2.0).disabled(true).build(cx);
 
     // 6. clear.tsx
     let d_clear = col()
-        .gap(12.0)
+        .gap(16.0)
         .child(
-            row().gap(12.0).center_y()
+            row().gap(16.0).center_y()
                 .child(Rate::new("rate-doc-clr-yes", 3.0).allow_clear(true).build(cx))
-                .child(text("allowClear: true").font(theme.font_sm()).color(theme.color_text_secondary)),
+                .child(text("allowClear: true").font(theme.font_base()).color(theme.color_text)),
         )
         .child(
-            row().gap(12.0).center_y()
+            row().gap(16.0).center_y()
                 .child(Rate::new("rate-doc-clr-no", 3.0).allow_clear(false).build(cx))
-                .child(text("allowClear: false").font(theme.font_sm()).color(theme.color_text_secondary)),
+                .child(text("allowClear: false").font(theme.font_base()).color(theme.color_text)),
         );
 
     // 7. character.tsx
     let d_char = col()
-        .gap(12.0)
-        .child(Rate::new("rate-doc-heart", 0.0).allow_half(true).character_icon(&icons::HEART_FILLED).color(hex(0xEB2F96)).build(cx))
+        .gap(16.0)
+        .child(Rate::new("rate-doc-heart", 0.0).allow_half(true).character_icon(&icons::HEART).build(cx))
         .child(Rate::new("rate-doc-letter", 0.0).allow_half(true).character("A").font_size(36.0).build(cx))
         .child(Rate::new("rate-doc-cjk", 0.0).allow_half(true).character("好").build(cx));
 
     // 8. character-function.tsx
     let d_char_fn = col()
-        .gap(12.0)
+        .gap(16.0)
         .child(
             Rate::new("rate-doc-fn-num", 2.0)
-                .character_fn(|idx, ui_cx| text(format!("{}", idx + 1)).font(ui_cx.theme().font_strong()))
+                .character_list(["1", "2", "3", "4", "5"])
                 .build(cx),
         )
         .child(
             Rate::new("rate-doc-fn-ic", 3.0)
-                .character_fn(|idx, ui_cx| {
-                    let ic = match idx {
-                        0 | 1 => &icons::FROWN,
-                        2 => &icons::SMILE,
-                        _ => &icons::LIKE,
-                    };
-                    AntIcon::new(ic).size(20.0).color(ui_cx.theme().color_text).build(ui_cx)
-                })
+                .character_icons([
+                    &icons::FROWN,
+                    &icons::FROWN,
+                    &icons::SMILE,
+                    &icons::SMILE,
+                    &icons::SMILE,
+                ])
                 .map_part(RatePart::Star, |el_n, _| el_n)
                 .build(cx),
         );

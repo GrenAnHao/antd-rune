@@ -13,7 +13,7 @@ cascader/change-on-select:
       - capture: initial
       - click: { web_selector: ".ant-cascader", rune_key: "cas-doc-cos/trigger" }
       - capture: dropdown_open
-      - click: "Zhejiang"
+      - click: { web_selector: ".ant-cascader-menu-item", text: "Zhejiang", rune_key: "cas-doc-cos/col-0-item-0" }
       - capture: intermediate_selected
 
 cascader/search:

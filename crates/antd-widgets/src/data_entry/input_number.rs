@@ -11,12 +11,9 @@ use rune::{
 };
 
 use crate::context::UiCtx;
-use crate::data_entry::input::{
-    AffixContent, field_affix_color, field_colors, field_focus_halo, field_hover_border,
-    field_pad_x, field_radius, field_text_color,
-};
+use crate::data_entry::input::{AffixContent, field_affix_color, field_pad_x, field_radius, field_text_color};
 use crate::icons::AntIcon;
-use crate::primitives::{IconSource, PartModifiers};
+use crate::primitives::{FieldChrome, IconSource, PartModifiers};
 use crate::theme::AntTheme;
 use crate::types::{ComponentSize, ValidateStatus, Variant};
 
@@ -285,14 +282,11 @@ impl InputNumber {
         let controlled = self.on_change.is_some() || self.on_change_opt.is_some();
 
         let ui_snap = store.get::<InputNumberUiState>(scope, &self.key).unwrap_or_default();
+        let is_focused = !self.disabled && (FieldChrome::is_focused(cx, &self.key) || ui_snap.focused);
         let cur_opt = if controlled { self.value } else { ui_snap.val.unwrap_or(self.value) };
         let cur_val = cur_opt.unwrap_or(0.0);
         let out_of_range = cur_opt.is_some_and(|v| v < self.min || v > self.max);
-        let eff_status = if out_of_range && self.status.is_none() {
-            Some(ValidateStatus::Error)
-        } else {
-            self.status
-        };
+        let eff_status = self.status;
 
         let formatted = match cur_opt {
             None => None,
@@ -323,9 +317,6 @@ impl InputNumber {
         let emit_for_num = emit_opt.clone();
         let emit_val: NumEmit = Rc::new(move |s, next, tx| emit_for_num(s, Some(next), tx));
 
-        let (bg, border, accent, hover_bg) = field_colors(theme, self.variant, eff_status, self.disabled);
-        let hover_b = field_hover_border(theme, eff_status);
-        let halo = field_focus_halo(theme, eff_status);
         let fg = if out_of_range && !self.disabled {
             theme.error.base
         } else {
@@ -348,7 +339,8 @@ impl InputNumber {
 
         let at_max = cur_opt.is_some_and(|v| v >= self.max);
         let at_min = cur_opt.is_some_and(|v| v <= self.min);
-        let divider_c = if self.variant == Variant::Borderless {
+        let is_spinner = self.mode == InputNumberMode::Spinner;
+        let divider_c = if self.variant == Variant::Borderless || (is_spinner && self.variant == Variant::Filled && !is_focused) {
             theme.color_border_secondary
         } else {
             theme.color_border
@@ -358,14 +350,19 @@ impl InputNumber {
         let handle_bg = if self.disabled {
             theme.color_bg_container_disabled
         } else if self.variant == Variant::Filled {
-            theme.color_fill_secondary
+            if is_focused {
+                theme.components.input_bg
+            } else if is_spinner {
+                Color::TRANSPARENT
+            } else {
+                theme.color_fill_secondary
+            }
         } else if self.variant == Variant::Borderless {
             Color::TRANSPARENT
         } else {
             theme.components.input_bg
         };
 
-        let is_spinner = self.mode == InputNumberMode::Spinner;
         let default_up = if is_spinner { &crate::icons::PLUS } else { &crate::icons::UP };
         let default_down = if is_spinner { &crate::icons::MINUS } else { &crate::icons::DOWN };
         let up_glyph = self.up_icon.unwrap_or_else(|| IconSource::from(default_up));
@@ -401,7 +398,7 @@ impl InputNumber {
             }
             b.child(
                 AntIcon::new(glyph)
-                    .size(if is_spinner { 12.0 } else { 9.0 })
+                    .size(if is_spinner { 12.0 } else { 8.0 })
                     .color(icon_c)
                     .group_color(if enabled { theme.primary.base } else { icon_c })
                     .build(cx),
@@ -419,41 +416,34 @@ impl InputNumber {
         });
         let mut wrap = row()
             .key(self.key.clone()).role("spinbutton").label(a11y_label)
-            .min_w(if is_spinner { 120.0 } else { 104.0 }).h(h).gap(theme.padding_xxs).center_y()
-            .fill(bg).corners(box_corners).focusable(!self.disabled);
+            .min_w(if is_spinner { 120.0 } else { 90.0 }).h(h).gap(theme.padding_xxs).center_y()
+            .focusable(!self.disabled);
         wrap = if let Some(w) = self.width {
             wrap.w(w)
         } else if self.block {
             wrap.w_full()
         } else {
-            wrap
+            wrap.w(if is_spinner { 150.0 } else { 90.0 })
         };
         wrap = if is_spinner {
             wrap.px(0.0)
         } else {
-            wrap.pl(pad_x).pr(if self.controls { 0.0 } else { pad_x })
+            wrap.px(pad_x)
         };
 
-        match (self.variant, border) {
-            (Variant::Underlined, Some(b)) => {
-                wrap = wrap.border_sides([0.0, 0.0, 1.0, 0.0], b).border_layout();
-                if !self.disabled { wrap = wrap.hover_border(hover_b).focus_border(accent); }
-            }
-            (Variant::Filled, Some(b)) => {
-                wrap = wrap.border(1.0, b).border_layout();
-                if !self.disabled { wrap = wrap.hover_fill(hover_bg).focus_border(accent); }
-            }
-            (Variant::Outlined, Some(b)) => {
-                wrap = wrap.border(1.0, b).border_layout();
-                if !self.disabled { wrap = wrap.hover_border(hover_b).focus_border(accent).focus_ring(2.0, 0.0, halo); }
-            }
-            _ => {}
-        }
+        wrap = FieldChrome::new(self.key.clone())
+            .variant(self.variant)
+            .size(size)
+            .status(eff_status)
+            .disabled(self.disabled)
+            .corners(box_corners)
+            .apply(wrap, cx);
 
         if !self.disabled {
             let focus_key = self.key.clone();
             let (k_f, st_f, sc_f) = (self.key.clone(), store.clone(), scope.to_owned());
             wrap = wrap
+                .hover_group()
                 .cursor(Cursor::Text)
                 .on_press(rune::TxHandler::any(move |tx: &mut Tx| tx.focus(&focus_key, false)))
                 .on_focus_change_any(move |focused, tx| {
@@ -535,7 +525,8 @@ impl InputNumber {
             let reset_opt = if self.nullable { None } else { Some(reset_val) };
             let clr_btn = el()
                 .key(format!("{}/clear", self.key)).role("button").label("Clear number")
-                .w(16.0).h(16.0).mr(2.0).center().cursor(Cursor::Pointer).hover_group_pointer().keyboard_focus_only()
+                .w(16.0).h(16.0).mr(if is_focused && self.controls && !is_spinner && self.suffix.is_none() { handle_w } else { 0.0 })
+                .center().cursor(Cursor::Pointer).hover_group_pointer().preserve_focus_on_press(true).keyboard_focus_only()
                 .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
                     em_c(s.reborrow(), reset_opt, tx);
                     if let Some(h) = &user_clr { h.call(s, tx); }
@@ -544,7 +535,10 @@ impl InputNumber {
             wrap = wrap.child(self.parts.apply_part(InputNumberPart::ClearButton, clr_btn, theme));
         }
         if let Some(suf) = self.suffix {
-            let s_el = text(suf).pr(4.0).font(font).color(affix_c);
+            let s_el = text(suf)
+                .pr(if is_focused && self.controls && !is_spinner { handle_w } else { 0.0 })
+                .font(font)
+                .color(affix_c);
             wrap = wrap.child(self.parts.apply_part(InputNumberPart::Suffix, s_el, theme));
         }
         if self.controls {
@@ -555,12 +549,17 @@ impl InputNumber {
                 )
                 .border_sides([0.0, 0.0, 0.0, 1.0], divider_c).border_layout();
                 wrap = wrap.child(self.parts.apply_part(InputNumberPart::Actions, inc, theme));
-            } else {
-                let stepper = col()
-                    .h_full().border_sides([0.0, 0.0, 0.0, 1.0], divider_c).border_layout()
+            } else if interactive {
+                let mut stepper = col()
+                    .pin(None, Some(1.0), Some(1.0), Some(1.0))
+                    .w(handle_w)
+                    .border_sides([0.0, 0.0, 0.0, 1.0], divider_c).border_layout()
                     .child(make_step_btn("up", "Increase value", up_glyph, next_up, InputNumberStepDirection::Up, at_max, [0.0, inner_r, 0.0, 0.0], handle_w))
                     .child(el().w(handle_w).h(1.0).fill(divider_c))
                     .child(make_step_btn("down", "Decrease value", down_glyph, next_down, InputNumberStepDirection::Down, at_min, [0.0, 0.0, inner_r, 0.0], handle_w));
+                if !is_focused {
+                    stepper = stepper.group_opacity(0.0, 1.0);
+                }
                 wrap = wrap.child(self.parts.apply_part(InputNumberPart::Actions, stepper, theme));
             }
         }

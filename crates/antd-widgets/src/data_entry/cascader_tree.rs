@@ -354,21 +354,34 @@ impl Cascader {
             }
         });
 
+        let show_search_open = self.show_search;
+        let trig_focus_k = trigger_key.clone();
+        let was_open = is_open;
         let toggle_handler = if let Some(t) = self.on_toggle.take() {
-            Some(t)
+            Some(rune::TxHandler::from_erased(move |s, tx| {
+                if show_search_open && !was_open {
+                    tx.focus(&trig_focus_k, false);
+                }
+                t.call(s, tx);
+            }))
         } else if !controlled_open {
             let k_tog = self.key.clone();
             let store_tog = store.clone();
             let scope_tog = scope.to_owned();
-            Some(rune::TxHandler::from_erased(move |_, _| {
+            Some(rune::TxHandler::from_erased(move |_, tx| {
+                let mut opened = false;
                 store_tog.update(&scope_tog, &k_tog, CascaderUiState::default, |st| {
                     st.open = !st.open;
+                    opened = st.open;
                     if !st.open {
                         st.active_cursor = None;
                         st.search_cursor = None;
                         st.query.clear();
                     }
                 });
+                if show_search_open && opened {
+                    tx.focus(&trig_focus_k, false);
+                }
             }))
         } else {
             None
@@ -512,6 +525,7 @@ impl Cascader {
                         expand_icon: self.expand_icon.as_ref(),
                         expand_slot: self.expand_slot.as_ref(),
                         option_render: self.option_render.as_ref(),
+                        in_popup: true,
                         empty_text,
                         not_found_slot: self.not_found_slot,
                         parts: &self.parts,

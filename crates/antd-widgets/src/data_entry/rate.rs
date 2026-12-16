@@ -25,6 +25,7 @@ pub enum RatePart {
 struct RateUiState {
     value: Option<f32>,
     hover_val: Option<f32>,
+    cleaned_val: Option<f32>,
 }
 
 #[derive(Clone)]
@@ -159,7 +160,7 @@ impl Rate {
     }
 
     fn render_glyph(&self, idx: usize, sz: f32, col: Color, cx: &UiCtx) -> El {
-        let style = TextStyle::new(sz, 600.0).lh(sz);
+        let style = TextStyle::new(sz, 400.0).lh(sz);
         match &self.character {
             RateChar::DefaultStar => AntIcon::new(&crate::icons::STAR_FILLED).size(sz).color(col).build(cx),
             RateChar::Icon(ic) => AntIcon::new(ic.clone()).size(sz).color(col).build(cx),
@@ -174,7 +175,7 @@ impl Rate {
             RateChar::Text(t) => text(t.clone()).font(style).color(col),
             RateChar::Texts(list) => {
                 let t = list.get(idx - 1).cloned().unwrap_or_else(|| idx.to_string());
-                text(t).font(TextStyle::new(sz * 0.85, 600.0).lh(sz)).color(col)
+                text(t).font(TextStyle::new(sz, 400.0).lh(sz)).color(col)
             }
             RateChar::Slot(slot) => slot.render_styled(cx, style, col),
             RateChar::IndexFn(f) => el().center().color(col).child(f(idx - 1, cx)),
@@ -195,7 +196,12 @@ impl Rate {
             ComponentSize::Middle => (theme.control_height * 0.625).round(),
             ComponentSize::Large => (theme.control_height_lg * 0.625).round(),
         });
-        let half_w = star_sz * 0.5;
+        let box_w = match &self.character {
+            RateChar::Text(t) if t.is_ascii() && t.len() == 1 => (star_sz * 0.70).round().max(12.0),
+            RateChar::Texts(list) if list.iter().all(|t| t.is_ascii() && t.len() == 1) => (star_sz * 0.65).round().max(12.0),
+            _ => star_sz,
+        };
+        let half_w = box_w * 0.5;
         let max_stars = self.count as f32;
         let step_r = if self.allow_half { 0.5 } else { 1.0 };
 
@@ -205,20 +211,44 @@ impl Rate {
 
         let (k_emit, store_emit, scope_emit) = (self.key.clone(), store.clone(), scope.to_owned());
         let user_cb = self.on_change.clone();
-        let emit: Rc<dyn Fn(rune::StateAccess<'_>, f32, &mut Tx)> = Rc::new(move |s, v, tx| {
+        let emit: Rc<dyn Fn(rune::StateAccess<'_>, f32, f32, &mut Tx)> = Rc::new(move |s, v, clicked_at, tx| {
+            let cleared = v == 0.0 && clicked_at > 0.0;
+            store_emit.update(&scope_emit, &k_emit, RateUiState::default, |u| {
+                if user_cb.is_none() {
+                    u.value = Some(v);
+                }
+                if cleared {
+                    u.hover_val = None;
+                    u.cleaned_val = Some(clicked_at);
+                } else {
+                    u.cleaned_val = None;
+                }
+            });
             if let Some(cb) = &user_cb {
                 cb(s, v, tx);
-            } else {
-                store_emit.update(&scope_emit, &k_emit, RateUiState::default, |u| u.value = Some(v));
             }
         });
         let emit_hov: Rc<dyn Fn(rune::StateAccess<'_>, Option<f32>, &mut Tx)> = {
             let (k_h, st_h, sc_h, u_hc) = (self.key.clone(), store.clone(), scope.to_owned(), self.on_hover_change.clone());
             Rc::new(move |s, hv, tx| {
-                st_h.update(&sc_h, &k_h, RateUiState::default, |u| u.hover_val = hv);
+                let mut changed = false;
+                let mut eff_hv = hv;
+                st_h.update(&sc_h, &k_h, RateUiState::default, |u| {
+                    if let Some(c) = u.cleaned_val {
+                        if hv.is_some_and(|v| (v - c).abs() < 0.01) {
+                            eff_hv = None;
+                        } else {
+                            u.cleaned_val = None;
+                        }
+                    }
+                    if u.hover_val != eff_hv {
+                        u.hover_val = eff_hv;
+                        changed = true;
+                    }
+                });
                 if let Some(cb) = &u_hc {
-                    cb(s, hv, tx);
-                } else {
+                    cb(s, eff_hv, tx);
+                } else if !changed {
                     tx.live_only();
                 }
             })
@@ -246,7 +276,7 @@ impl Rate {
                 .role("radio")
                 .label(aria_lbl)
                 .checked(full || half)
-                .w(star_sz)
+                .w(box_w)
                 .h(star_sz)
                 .center()
                 .focusable(!self.disabled)
@@ -254,8 +284,22 @@ impl Rate {
                 .child(self.render_glyph(idx, star_sz, if full { active_gold } else { inactive }, cx));
 
             if half {
-                let first_half = el().w(half_w).h(star_sz).absolute(0.0, 0.0).clip_rounded(0.0)
-                    .child(el().w(star_sz).h(star_sz).center().child(self.render_glyph(idx, star_sz, active_gold, cx)));
+                let first_half = el()
+                    .w(half_w)
+                    .h(star_sz)
+                    .absolute(0.0, 0.0)
+                    .clip_x()
+                    .child(
+                        el().w(0.0)
+                            .h(0.0)
+                            .absolute(0.0, 0.0)
+                            .child(
+                                el().w(box_w)
+                                    .h(star_sz)
+                                    .center()
+                                    .child(self.render_glyph(idx, star_sz, active_gold, cx)),
+                            ),
+                    );
                 star = star.child(self.parts.apply_part(RatePart::StarFirst, first_half, theme));
             }
 
@@ -268,19 +312,21 @@ impl Rate {
                         &theme.box_shadow_tertiary,
                     );
                     star = star.hover_group_pointer().child(
-                        row().w(96.0).center().absolute((star_sz - 96.0) * 0.5, -30.0)
-                            .group_opacity(0.0, 1.0).inert().child(bubble),
+                        el().w(0.0).h(0.0).absolute(0.0, 0.0).inert().child(
+                            row().w(96.0).center().absolute((box_w - 96.0) * 0.5, -30.0)
+                                .group_opacity(0.0, 1.0).inert().child(bubble),
+                        ),
                     );
                 }
 
                 let (h_star, h_key) = (emit.clone(), emit.clone());
                 star = star
-                    .on_press(rune::TxHandler::from_erased(move |s, tx| h_star(s, full_target, tx)))
+                    .on_press(rune::TxHandler::from_erased(move |s, tx| h_star(s, full_target, f_idx, tx)))
                     .on_key_handler(KeyHandler::from_erased(move |s, ev: &KeyEvent, tx| match ev.key {
-                        Key::Right | Key::Up => { h_key(s, (committed_val + step_r).clamp(0.0, max_stars), tx); true }
-                        Key::Left | Key::Down => { h_key(s, (committed_val - step_r).clamp(0.0, max_stars), tx); true }
-                        Key::Home => { h_key(s, 0.0, tx); true }
-                        Key::End => { h_key(s, max_stars, tx); true }
+                        Key::Right | Key::Up => { h_key(s, (committed_val + step_r).clamp(0.0, max_stars), 0.0, tx); true }
+                        Key::Left | Key::Down => { h_key(s, (committed_val - step_r).clamp(0.0, max_stars), 0.0, tx); true }
+                        Key::Home => { h_key(s, 0.0, 0.0, tx); true }
+                        Key::End => { h_key(s, max_stars, 0.0, tx); true }
                         _ => false,
                     }));
 
@@ -295,14 +341,14 @@ impl Rate {
                         .on_hover_change_handler(BoolHandler::from_erased(move |s, inside, tx| {
                             eh_l(s, inside.then_some(half_val), tx);
                         }))
-                        .on_press(rune::TxHandler::from_erased(move |s, tx| h_left(s, half_target, tx)));
+                        .on_press(rune::TxHandler::from_erased(move |s, tx| h_left(s, half_target, half_val, tx)));
                     let right_zone = el()
                         .key(format!("{}/star-{idx}-full", self.key)).role("button").label(format!("{idx} stars"))
                         .w(half_w).h(star_sz).absolute(half_w, 0.0).cursor(Cursor::Pointer).focusable(false)
                         .on_hover_change_handler(BoolHandler::from_erased(move |s, inside, tx| {
                             eh_r(s, inside.then_some(f_idx), tx);
                         }))
-                        .on_press(rune::TxHandler::from_erased(move |s, tx| h_right(s, full_target, tx)));
+                        .on_press(rune::TxHandler::from_erased(move |s, tx| h_right(s, full_target, f_idx, tx)));
                     star = star
                         .child(self.parts.apply_part(RatePart::StarFirst, left_zone, theme))
                         .child(self.parts.apply_part(RatePart::StarSecond, right_zone, theme));
@@ -313,7 +359,7 @@ impl Rate {
                     }));
                 }
             } else {
-                star = star.disabled(true).cursor(Cursor::NotAllowed);
+                star = star.disabled(true).cursor(Cursor::Default);
             }
             r = r.child(self.parts.apply_part(RatePart::Star, star, theme));
         }

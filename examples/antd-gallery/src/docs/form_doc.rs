@@ -16,7 +16,6 @@ use crate::state::GalleryState;
 #[derive(Clone)]
 pub(super) struct FormDocLocal {
     layout: FormLayout,
-    err: Option<String>,
     req_mark: RequiredMark,
     fb_status: ValidateStatus,
     form_disabled: bool,
@@ -56,8 +55,18 @@ impl Default for FormDocLocal {
         let basic_model = FormModel::new()
             .with_initial_text("username", "")
             .with_initial_text("password", "")
-            .with_field("username", FormFieldSpec::new().label("Username").rule(FormRule::required()))
-            .with_field("password", FormFieldSpec::new().label("Password").rule(FormRule::required()));
+            .with_field(
+                "username",
+                FormFieldSpec::new()
+                    .label("Username")
+                    .rule(FormRule::required().message("Please input your username!")),
+            )
+            .with_field(
+                "password",
+                FormFieldSpec::new()
+                    .label("Password")
+                    .rule(FormRule::required().message("Please input your password!")),
+            );
 
         let hooks_model = FormModel::new()
             .with_field("note", FormFieldSpec::new().label("Note").rule(FormRule::required()));
@@ -145,10 +154,9 @@ impl Default for FormDocLocal {
 
         Self {
             layout: FormLayout::Horizontal,
-            err: Some("请输入有效服务标识".into()),
-            req_mark: RequiredMark::Default,
+            req_mark: RequiredMark::Optional,
             fb_status: ValidateStatus::Success,
-            form_disabled: false,
+            form_disabled: true,
             variant: Variant::Outlined,
             size: ComponentSize::Middle,
             basic_model,
@@ -214,180 +222,88 @@ pub fn doc_form(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let loc = read_doc::<FormDocLocal>(cx, "form");
     let empty_ed = TextEdit::default();
 
-    // 1. Existing form-layout
-    let d_layout = col()
-        .w_full()
-        .gap(12.0)
-        .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .child(
-                    Button::new("Horizontal")
-                        .size(ComponentSize::Small)
-                        .primary()
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
-                                l.layout = FormLayout::Horizontal;
-                            });
-                        })
-                        .build(cx),
-                )
-                .child(
-                    Button::new("Vertical")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
-                                l.layout = FormLayout::Vertical;
-                            });
-                        })
-                        .build(cx),
-                )
-                .child(
-                    Button::new("Inline")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
-                                l.layout = FormLayout::Inline;
-                            });
-                        })
-                        .build(cx),
-                ),
+    // 1. form-layout
+    let cur_lay_k = match loc.layout { FormLayout::Vertical => "vertical", FormLayout::Inline => "inline", FormLayout::Horizontal => "horizontal" };
+    let d_layout = Form::new()
+        .key("f-doc-layout").layout(loc.layout).label_width(96.0).max_width(600.0)
+        .add_item(
+            FormItem::render("f-doc-lay-sel", move |fcx| {
+                RadioGroup::new("f-doc-lay-rg", vec![ChoiceOption::new("horizontal", "Horizontal"), ChoiceOption::new("vertical", "Vertical"), ChoiceOption::new("inline", "Inline")], cur_lay_k)
+                    .option_type(RadioOptionType::Button)
+                    .on_change(|st: &mut GalleryState, v, _| mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
+                        l.layout = match v { "vertical" => FormLayout::Vertical, "inline" => FormLayout::Inline, _ => FormLayout::Horizontal };
+                    }))
+                    .build(fcx)
+            })
+            .label("Form Layout"),
         )
-        .child(
-            Form::new()
-                .key("f-doc-layout")
-                .layout(loc.layout)
-                .add_item(
-                    FormItem::new(
-                        "f-doc-svc",
-                        Input::new("f-doc-svc-in", &empty_ed)
-                            .placeholder("prod-gateway-01")
-                            .build(cx),
-                    )
-                    .label("Service Name")
-                    .required(true)
-                    .error(loc.err.as_deref()),
-                )
-                .add_item(
-                    FormItem::new(
-                        "f-doc-btn",
-                        Button::new("Clear Error")
-                            .size(ComponentSize::Small)
-                            .on_press(|st: &mut GalleryState| {
-                                mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
-                                    l.err = if l.err.is_some() { None } else { Some("请输入有效服务标识".into()) };
-                                });
-                            })
-                            .build(cx),
-                    )
-                    .label("Action"),
-                )
-                .build(cx),
-        );
+        .add_item(FormItem::render("f-doc-fa", |fcx| { let ed = TextEdit::default(); Input::new("f-doc-fa-in", &ed).placeholder("input placeholder").build(fcx) }).label("Field A"))
+        .add_item(FormItem::render("f-doc-fb-l", |fcx| { let ed = TextEdit::default(); Input::new("f-doc-fb-l-in", &ed).placeholder("input placeholder").build(fcx) }).label("Field B"))
+        .item(row().pl(if loc.layout == FormLayout::Horizontal { 96.0 } else { 0.0 }).child(Button::new("Submit").primary().build(cx)))
+        .build(cx);
 
-    // 2. Existing form-required-mark
-    let d_req_mark = col()
-        .w_full()
-        .gap(10.0)
-        .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .children([
-                    ("Default", RequiredMark::Default),
-                    ("Optional", RequiredMark::Optional),
-                    ("Customize", RequiredMark::Customize),
-                    ("Hidden", RequiredMark::Hidden),
-                ]
-                .into_iter()
-                .map(|(lbl, mk)| {
-                    Button::new(lbl)
-                        .size(ComponentSize::Small)
-                        .on_press(move |st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| l.req_mark = mk);
-                        })
-                        .build(cx)
-                })),
+    // 2. form-required-mark
+    let cur_rm_k = match loc.req_mark { RequiredMark::Default => "default", RequiredMark::Optional => "optional", RequiredMark::Hidden => "hidden", RequiredMark::Customize => "customize" };
+    let d_req_mark = Form::new()
+        .key("f-doc-req").layout(FormLayout::Vertical).required_mark(loc.req_mark).max_width(600.0)
+        .add_item(
+            FormItem::render("f-rm-mode", move |fcx| {
+                RadioGroup::new("f-rm-rg", vec![ChoiceOption::new("default", "Default"), ChoiceOption::new("optional", "Optional"), ChoiceOption::new("hidden", "Hidden"), ChoiceOption::new("customize", "Customize")], cur_rm_k)
+                    .option_type(RadioOptionType::Button)
+                    .on_change(|st: &mut GalleryState, v, _| mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
+                        l.req_mark = match v { "optional" => RequiredMark::Optional, "hidden" => RequiredMark::Hidden, "customize" => RequiredMark::Customize, _ => RequiredMark::Default };
+                    }))
+                    .build(fcx)
+            })
+            .label("Required Mark"),
         )
-        .child(
-            Form::new()
-                .key("f-doc-req")
-                .required_mark(loc.req_mark)
-                .add_item(
-                    FormItem::new("f-rm-a", Input::new("f-rm-a-in", &empty_ed).placeholder("Required field").build(cx))
-                        .label("Field A")
-                        .required(true)
-                        .tooltip("这是必填字段提示"),
-                )
-                .add_item(
-                    FormItem::new("f-rm-b", Input::new("f-rm-b-in", &empty_ed).placeholder("Optional field").build(cx))
-                        .label("Field B")
-                        .required(false),
-                )
-                .build(cx),
-        );
+        .add_item(FormItem::render("f-rm-a", |fcx| { let ed = TextEdit::default(); Input::new("f-rm-a-in", &ed).placeholder("input placeholder").build(fcx) }).label("Field A").required(true).tooltip("This is a required field"))
+        .add_item(FormItem::render("f-rm-b", |fcx| { let ed = TextEdit::default(); Input::new("f-rm-b-in", &ed).placeholder("input placeholder").build(fcx) }).label("Field B").required(false).tooltip("Tooltip with customize icon"))
+        .item(row().child(Button::new("Submit").primary().build(cx)))
+        .build(cx);
 
     // 3. Existing form-validation
-    let d_validation = col()
-        .w_full()
-        .gap(10.0)
-        .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .children([
-                    ("Success", ValidateStatus::Success),
-                    ("Warning", ValidateStatus::Warning),
-                    ("Error", ValidateStatus::Error),
-                    ("Validating", ValidateStatus::Validating),
-                ]
-                .into_iter()
-                .map(|(lbl, st_val)| {
-                    Button::new(lbl)
-                        .size(ComponentSize::Small)
-                        .on_press(move |st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| l.fb_status = st_val);
-                        })
-                        .build(cx)
-                })),
-        )
-        .child(
-            FormItem::new("f-doc-fb", Input::new("f-doc-fb-in", &empty_ed).placeholder("Feedback preview").status(loc.fb_status).build(cx))
-                .label("Validation")
-                .has_feedback(true)
-                .status(loc.fb_status)
-                .help("Animated disclosure alert feedback")
-                .build(cx),
-        );
+    let d_validation = col().w_full().gap(10.0)
+        .child(row().flex_wrap().gap(8.0).children([("Success", ValidateStatus::Success), ("Warning", ValidateStatus::Warning), ("Error", ValidateStatus::Error), ("Validating", ValidateStatus::Validating)].into_iter().map(|(lbl, st_val)| {
+            Button::new(lbl).size(ComponentSize::Small).on_press(move |st: &mut GalleryState| mutate_doc::<FormDocLocal>(st, "form", "form", |l| l.fb_status = st_val)).build(cx)
+        })))
+        .child(FormItem::new("f-doc-fb", Input::new("f-doc-fb-in", &empty_ed).placeholder("Feedback preview").status(loc.fb_status).build(cx)).label("Validation").has_feedback(true).status(loc.fb_status).help("Animated disclosure alert feedback").build(cx));
 
-    // 4. Existing form-disabled (FieldScope cascade)
+    // 4. form-disabled (FieldScope cascade)
     let d_disabled = col()
         .w_full()
-        .gap(10.0)
+        .max_w(600.0)
+        .gap(12.0)
         .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Checkbox::new("f-doc-dis-chk", loc.form_disabled)
-                        .label("Form disabled")
-                        .on_change(|st: &mut GalleryState| {
-                            mutate_doc::<FormDocLocal>(st, "form", "form", |l| l.form_disabled = !l.form_disabled);
-                        })
-                        .build(cx),
-                ),
+            Checkbox::new("f-doc-dis-chk", loc.form_disabled)
+                .label("Form disabled")
+                .on_change(|st: &mut GalleryState| {
+                    mutate_doc::<FormDocLocal>(st, "form", "form", |l| l.form_disabled = !l.form_disabled);
+                })
+                .build(cx),
         )
         .child(
             Form::new()
                 .key("f-doc-dis")
+                .layout(FormLayout::Horizontal)
+                .label_width(104.0)
                 .disabled(loc.form_disabled)
-                .add_item(FormItem::render("f-dis-in", move |fcx| {
+                .add_item(FormItem::render("f-dis-chk", |fcx| Checkbox::new("f-dis-c", false).label("Checkbox").build(fcx)).label("Checkbox"))
+                .add_item(FormItem::render("f-dis-rad", |fcx| {
+                    RadioGroup::new("f-dis-r", vec![ChoiceOption::new("apple", "Apple"), ChoiceOption::new("pear", "Pear")], "").build(fcx)
+                }).label("Radio"))
+                .add_item(FormItem::render("f-dis-in", |fcx| {
                     let ed = TextEdit::default();
-                    Input::new("f-dis-i", &ed).placeholder("Cascaded Input").build(fcx)
+                    Input::new("f-dis-i", &ed).build(fcx)
                 }).label("Input"))
-                .add_item(FormItem::render("f-dis-num", |fcx| InputNumber::new("f-dis-n", 42.0).build(fcx)).label("Number"))
-                .add_item(FormItem::render("f-dis-sw", |fcx| Switch::new("f-dis-s", true).label("Disabled Switch").build(fcx)).label("Switch"))
+                .add_item(FormItem::render("f-dis-sel", |fcx| {
+                    Select::new("f-dis-se", vec![SelectOption::new("demo", "Demo")]).build(fcx)
+                }).label("Select"))
+                .add_item(FormItem::render("f-dis-cas", |fcx| {
+                    Cascader::new("f-dis-ca", vec![CascaderNode::new("zhejiang", "Zhejiang")], Vec::new()).build(fcx)
+                }).label("Cascader"))
+                .add_item(FormItem::render("f-dis-num", |fcx| InputNumber::new_opt("f-dis-n", None).build(fcx)).label("InputNumber"))
+                .add_item(FormItem::render("f-dis-sw", |fcx| Switch::new("f-dis-s", false).build(fcx)).label("Switch"))
                 .build(cx),
         );
 
@@ -434,43 +350,66 @@ pub fn doc_form(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         );
 
     // 6. form-basic
+    let basic_u_seed = loc.basic_model.get_text("username").to_owned();
+    let basic_p_seed = loc.basic_model.get_text("password").to_owned();
     let d_basic = col()
         .w_full()
+        .max_w(600.0)
         .gap(8.0)
         .child(
             Form::new()
                 .key("f-basic")
                 .layout(FormLayout::Horizontal)
-                .label_width(96.0)
+                .label_width(180.0)
                 .add_item(
-                    FormItem::new(
-                        "f-b-u",
-                        build_bound_in("f-b-u-in", "username", "Username", &loc.basic_model, |l| &mut l.basic_model, cx),
-                    )
+                    FormItem::render("f-b-u", move |fcx| {
+                        let seed = TextEdit::new(basic_u_seed);
+                        Input::new("f-b-u-in", &seed)
+                            .on_change(|st: &mut GalleryState, _| {
+                                let txt = read_uncontrolled_input(&st.store, "doc/form", "f-b-u-in");
+                                mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
+                                    l.basic_model.on_value_change("username", FormValue::Text(txt), &AntLocale::en_us());
+                                });
+                            })
+                            .build(fcx)
+                    })
                     .label("Username")
                     .name("username")
                     .required(true)
                     .bind_model(&loc.basic_model),
                 )
                 .add_item(
-                    FormItem::new(
-                        "f-b-p",
-                        build_bound_in("f-b-p-in", "password", "Password", &loc.basic_model, |l| &mut l.basic_model, cx),
-                    )
+                    FormItem::render("f-b-p", move |fcx| {
+                        let seed = TextEdit::new(basic_p_seed);
+                        PasswordInput::new("f-b-p-in", &seed, false)
+                            .on_change(|st: &mut GalleryState, _| {
+                                let txt = read_uncontrolled_input(&st.store, "doc/form", "f-b-p-in");
+                                mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
+                                    l.basic_model.on_value_change("password", FormValue::Text(txt), &AntLocale::en_us());
+                                });
+                            })
+                            .build(fcx)
+                    })
                     .label("Password")
                     .name("password")
                     .required(true)
                     .bind_model(&loc.basic_model),
                 )
                 .item(
-                    row().pl(96.0).child(
+                    row().pl(180.0).pb(24.0).child(
+                        Checkbox::new("f-b-rem", true).label("Remember me").build(cx),
+                    ),
+                )
+                .item(
+                    row().pl(180.0).child(
                         Button::new("Submit")
+                            .key("f-basic-submit")
                             .primary()
                             .on_press(|st: &mut GalleryState| {
                                 mutate_doc::<FormDocLocal>(st, "form", "form", |l| {
                                     l.basic_submitted = match l.basic_model.validate_all(&AntLocale::en_us()) {
                                         Ok(()) => format!("Submitted: {}", l.basic_model.get_text("username")),
-                                        Err(e) => format!("{} validation error(s)", e.len()),
+                                        Err(_) => String::new(),
                                     };
                                 });
                             })
@@ -537,16 +476,30 @@ pub fn doc_form(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .build(cx);
 
     // 8. form-layout-multiple & 9. form-layout-can-wrap
-    let d_layout_multi = Form::new()
-        .key("f-multi-layout")
-        .layout(FormLayout::Vertical)
-        .add_item(FormItem::new("f-ml-1", Input::new("f-ml-1-in", &empty_ed).placeholder("Vertical row").build(cx)).label("Vertical Item"))
-        .add_item(
-            FormItem::new("f-ml-2", Input::new("f-ml-2-in", &empty_ed).placeholder("Horizontal override").build(cx))
-                .label("Horizontal Override")
-                .layout(FormLayout::Horizontal),
+    let d_layout_multi = col()
+        .w_full()
+        .gap(8.0)
+        .child(
+            Form::new()
+                .key("f-multi-layout")
+                .layout(FormLayout::Horizontal)
+                .label_width(96.0)
+                .add_item(FormItem::new("f-ml-1", Input::new("f-ml-1-in", &empty_ed).build(cx)).label("horizontal").required(true))
+                .add_item(FormItem::new("f-ml-2", Input::new("f-ml-2-in", &empty_ed).build(cx)).label("vertical").required(true).layout(FormLayout::Vertical))
+                .add_item(FormItem::new("f-ml-3", Input::new("f-ml-3-in", &empty_ed).build(cx)).label("vertical2").required(true).layout(FormLayout::Vertical))
+                .build(cx),
         )
-        .build(cx);
+        .child(Divider::new().margin(8.0).build(cx))
+        .child(
+            Form::new()
+                .key("f-multi-layout-2")
+                .layout(FormLayout::Vertical)
+                .label_width(96.0)
+                .add_item(FormItem::new("f-ml-4", Input::new("f-ml-4-in", &empty_ed).build(cx)).label("vertical").required(true))
+                .add_item(FormItem::new("f-ml-5", Input::new("f-ml-5-in", &empty_ed).build(cx)).label("vertical2").required(true))
+                .add_item(FormItem::new("f-ml-6", Input::new("f-ml-6-in", &empty_ed).build(cx)).label("horizontal").required(true).layout(FormLayout::Horizontal))
+                .build(cx),
+        );
 
     let d_label_wrap = Form::new()
         .key("f-wrap")
