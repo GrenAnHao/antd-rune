@@ -293,7 +293,7 @@ impl TimeRangePicker {
         };
 
         let constrained = self.width.is_some() || self.block;
-        let part_min_w = if spec.use_12_hours { 96.0 } else { 78.0 };
+        let part_min_w = if spec.use_12_hours { 94.0 } else { 82.0 };
         let bar_color = match self.status {
             Some(ValidateStatus::Error) => theme.error.base,
             Some(ValidateStatus::Warning) => theme.warning.base,
@@ -408,10 +408,11 @@ impl TimeRangePicker {
         let enter_tween = crate::motion::sync_picker_open_motion(cx, &self.key, is_open);
 
         if is_open {
-            let active_val = match active_part {
-                RangePart::Start => shown_start.or(self.default_open_value).unwrap_or_default(),
-                RangePart::End => shown_end.or(shown_start).or(self.default_open_value).unwrap_or_default(),
+            let active_opt = match active_part {
+                RangePart::Start => shown_start.or(self.default_open_value),
+                RangePart::End => shown_end.or(shown_start).or(self.default_open_value),
             };
+            let active_val = active_opt.unwrap_or_default();
             let dis_t = self.disabled_time.as_ref().map_or_else(DisabledTime::default, |f| f(active_part));
             let (k_col, store_col, scope_col) = (self.key.clone(), store.clone(), scope.to_owned());
             let er_col = emit_range.clone();
@@ -440,7 +441,7 @@ impl TimeRangePicker {
                 }
             });
             let cols = build_time_columns(cx, &TimeColumnsCfg {
-                key: &self.key, active: active_val, spec: &spec,
+                key: &self.key, active: active_opt, spec: &spec,
                 hour_step: self.hour_step, minute_step: self.minute_step, second_step: self.second_step,
                 disabled_t: &dis_t, hide_disabled: self.hide_disabled_options, change_on_scroll: self.change_on_scroll,
                 on_select: on_col_sel,

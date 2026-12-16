@@ -13,34 +13,41 @@ use crate::state::GalleryState;
 
 #[derive(Clone)]
 struct UploadDocLocal {
+    default_files: Vec<UploadFile>,
     controlled_files: Vec<UploadFile>,
     manual_files: Vec<UploadFile>,
-    avatar_circle: bool,
-    avatar_files: Vec<UploadFile>,
+    avatar_card_files: Vec<UploadFile>,
+    avatar_circle_files: Vec<UploadFile>,
 }
 
 impl Default for UploadDocLocal {
     fn default() -> Self {
         Self {
-            controlled_files: vec![
+            default_files: vec![
                 UploadFile {
-                    uid: "c-1".into(),
-                    name: "release-notes.pdf".into(),
+                    uid: "1".into(),
+                    name: "xxx.png".into(),
+                    status: UploadStatus::Uploading(33),
+                },
+                UploadFile {
+                    uid: "2".into(),
+                    name: "yyy.png".into(),
                     status: UploadStatus::Done,
                 },
                 UploadFile {
-                    uid: "c-2".into(),
-                    name: "design-spec.png".into(),
-                    status: UploadStatus::Uploading(62),
+                    uid: "3".into(),
+                    name: "zzz.png".into(),
+                    status: UploadStatus::Error,
                 },
             ],
-            manual_files: vec![UploadFile {
-                uid: "m-1".into(),
-                name: "queued-archive.zip".into(),
-                status: UploadStatus::Uploading(0),
+            controlled_files: vec![UploadFile {
+                uid: "c-1".into(),
+                name: "xxx.png".into(),
+                status: UploadStatus::Done,
             }],
-            avatar_circle: false,
-            avatar_files: Vec::new(),
+            manual_files: Vec::new(),
+            avatar_card_files: Vec::new(),
+            avatar_circle_files: Vec::new(),
         }
     }
 }
@@ -49,72 +56,69 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
     let loc = read_doc::<UploadDocLocal>(cx, "upload");
 
-    // 1. Existing up-click
-    let d_click = Upload::new("up-doc-click", s.upload_files.clone())
+    // 1. Existing up-click (defaultFileList.tsx)
+    let d_click = Upload::new("up-doc-click", loc.default_files.clone())
+        .button_text("Upload")
         .on_change(|st: &mut GalleryState, files, _| {
-            let prev = st.upload_files.len();
-            st.upload_files = files.to_vec();
-            if files.len() > prev
-                && let Some(last) = files.last()
-            {
-                st.feedback.message.success(format!("已上传 {}", last.name));
+            let mut added = None;
+            mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
+                if files.len() > l.default_files.len() {
+                    added = files.last().map(|f| f.name.clone());
+                }
+                l.default_files = files.to_vec();
+            });
+            if let Some(name) = added {
+                st.feedback.message.success(format!("已上传 {name}"));
             }
         })
         .build(cx);
 
-    // 2. up-basic
-    let d_basic = Upload::new(
-        "up-doc-basic",
-        vec![UploadFile {
-            uid: "b-1".into(),
-            name: "xxx.png".into(),
-            status: UploadStatus::Done,
-        }],
-    )
-    .build(cx);
-
-    // 3. up-avatar (picture-card / picture-circle with show_upload_list(false))
-    let mut avatar_up = Upload::new("up-doc-avatar", loc.avatar_files.clone())
-        .show_upload_list(false)
-        .max_count(1)
-        .accept("image/*")
-        .on_change(|st: &mut GalleryState, files, _| {
-            mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                l.avatar_files = files.to_vec();
-            });
-        });
-    avatar_up = if loc.avatar_circle {
-        avatar_up.picture_circle()
-    } else {
-        avatar_up.picture_card()
-    };
-    let d_avatar = col()
-        .gap(10.0)
-        .child(avatar_up.build(cx))
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Switch::new("up-av-circle", loc.avatar_circle)
-                        .on_change(|st: &mut GalleryState| {
-                            mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                                l.avatar_circle = !l.avatar_circle;
-                            });
-                        })
-                        .build(cx),
-                )
-                .child(text("picture-circle").font(theme.font_sm()).color(theme.color_text_secondary)),
-        );
-
-    // 4. Existing up-dragger
-    let d_dragger = Upload::new("up-doc-drag", Vec::new())
-        .dragger(true)
-        .title("点击或拖拽文件到此区域上传")
-        .hint("支持单次或批量上传，严禁上传公司涉密资料或其他违规文件。")
+    // 2. up-basic (basic.tsx)
+    let d_basic = Upload::new("up-doc-basic", Vec::new())
+        .button_text("Click to Upload")
         .build(cx);
 
-    // 5. Existing up-picture-card
+    // 3. up-avatar (avatar.tsx: picture-card + picture-circle side by side)
+    let d_avatar = row()
+        .flex_wrap()
+        .gap(16.0)
+        .child(
+            Upload::new("up-doc-avatar", loc.avatar_card_files.clone())
+                .picture_card()
+                .show_upload_list(false)
+                .button_text("Upload")
+                .max_count(1)
+                .accept("image/*")
+                .on_change(|st: &mut GalleryState, files, _| {
+                    mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
+                        l.avatar_card_files = files.to_vec();
+                    });
+                })
+                .build(cx),
+        )
+        .child(
+            Upload::new("up-doc-avatar-circle", loc.avatar_circle_files.clone())
+                .picture_circle()
+                .show_upload_list(false)
+                .button_text("Upload")
+                .max_count(1)
+                .accept("image/*")
+                .on_change(|st: &mut GalleryState, files, _| {
+                    mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
+                        l.avatar_circle_files = files.to_vec();
+                    });
+                })
+                .build(cx),
+        );
+
+    // 4. Existing up-dragger (drag.tsx)
+    let d_dragger = Upload::new("up-doc-drag", Vec::new())
+        .dragger(true)
+        .title("Click or drag file to this area to upload")
+        .hint("Support for a single or bulk upload. Strictly prohibited from uploading company data or other banned files.")
+        .build(cx);
+
+    // 5. Existing up-picture-card (picture-card.tsx / picture-circle.tsx)
     let pic_files = vec![
         UploadFile {
             uid: "pc-1".into(),
@@ -123,12 +127,12 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         },
         UploadFile {
             uid: "pc-2".into(),
-            name: "uploading.png".into(),
-            status: UploadStatus::Uploading(64),
+            name: "image.png".into(),
+            status: UploadStatus::Uploading(50),
         },
         UploadFile {
             uid: "pc-3".into(),
-            name: "broken.png".into(),
+            name: "image.png".into(),
             status: UploadStatus::Error,
         },
     ];
@@ -138,20 +142,41 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(
             Upload::new("up-doc-card", pic_files.clone())
                 .picture_card()
-                .max_count(5)
+                .button_text("Upload")
+                .max_count(8)
                 .build(cx),
         )
         .child(
-            Upload::new("up-doc-circle", pic_files.clone())
+            Upload::new("up-doc-circle", pic_files)
                 .picture_circle()
-                .max_count(5)
+                .button_text("Upload")
+                .max_count(8)
                 .build(cx),
         );
 
-    // 6. Existing up-picture-style
-    let d_picture = Upload::new("up-doc-pic", pic_files)
+    // 6. Existing up-picture-style (picture-style.tsx)
+    let pic_style_files = vec![
+        UploadFile {
+            uid: "ps-1".into(),
+            name: "xxx.png".into(),
+            status: UploadStatus::Uploading(33),
+        },
+        UploadFile {
+            uid: "ps-2".into(),
+            name: "yyy.png".into(),
+            status: UploadStatus::Done,
+        },
+        UploadFile {
+            uid: "ps-3".into(),
+            name: "zzz.png".into(),
+            status: UploadStatus::Error,
+        },
+    ];
+    let d_picture = Upload::new("up-doc-pic", pic_style_files)
         .picture()
-        .max_count(3)
+        .button_text("Upload")
+        .button_primary(true)
+        .max_count(5)
         .build(cx);
 
     // 7. up-fileList (controlled)
@@ -160,6 +185,7 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .gap(8.0)
         .child(
             Upload::new("up-doc-filelist", loc.controlled_files.clone())
+                .button_text("Upload")
                 .on_change(|st: &mut GalleryState, files, _| {
                     mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
                         l.controlled_files = files.to_vec();
@@ -168,10 +194,10 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         );
 
-    // 8. up-paste
+    // 8. up-paste (paste.tsx)
     let d_paste = Upload::new("up-doc-paste", Vec::new())
         .pastable(true)
-        .button_text("Paste (Ctrl+V) or click to upload")
+        .button_text("Paste or click to upload")
         .build(cx);
 
     // 9. up-directory
@@ -212,73 +238,49 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .button_text("Upload png only")
         .build(cx);
 
-    // 12. up-preview-file
-    let d_preview = Upload::new(
-        "up-doc-preview",
-        vec![UploadFile {
-            uid: "pv-1".into(),
-            name: "architecture-diagram.png".into(),
-            status: UploadStatus::Done,
-        }],
-    )
-    .picture_card()
-    .build(cx);
-
-    // 13. up-max-count
-    let d_max_count = col()
-        .w_full()
-        .gap(10.0)
-        .child(
-            Upload::new(
-                "up-doc-mc1",
-                vec![UploadFile {
-                    uid: "mc1-1".into(),
-                    name: "single.png".into(),
-                    status: UploadStatus::Done,
-                }],
-            )
-            .max_count(1)
-            .button_text("Upload (Max: 1)")
-            .build(cx),
-        )
-        .child(
-            Upload::new(
-                "up-doc-mc3",
-                vec![UploadFile {
-                    uid: "mc3-1".into(),
-                    name: "first.png".into(),
-                    status: UploadStatus::Done,
-                }],
-            )
-            .max_count(3)
-            .button_text("Upload (Max: 3)")
-            .build(cx),
-        );
-
-    // 14. up-transform-file
-    let d_transform = Upload::new("up-doc-transform", Vec::new())
-        .transform_name(|name| format!("watermarked_{name}"))
-        .button_text("Upload (Transform)")
+    // 12. up-preview-file (preview-file.tsx)
+    let d_preview = Upload::new("up-doc-preview", Vec::new())
+        .picture()
+        .button_text("Upload")
         .build(cx);
 
-    // 15. up-upload-with-aliyun-oss
+    // 13. up-max-count (max-count.tsx)
+    let d_max_count = col()
+        .w_full()
+        .gap(24.0)
+        .child(
+            Upload::new("up-doc-mc1", Vec::new())
+                .picture()
+                .max_count(1)
+                .button_text("Upload (Max: 1)")
+                .build(cx),
+        )
+        .child(
+            Upload::new("up-doc-mc3", Vec::new())
+                .picture()
+                .max_count(3)
+                .button_text("Upload (Max: 3)")
+                .build(cx),
+        );
+
+    // 14. up-transform-file (transform-file.tsx)
+    let d_transform = Upload::new("up-doc-transform", Vec::new())
+        .picture()
+        .transform_name(|name| format!("watermarked_{name}"))
+        .button_text("Upload")
+        .build(cx);
+
+    // 15. up-upload-with-aliyun-oss (upload-with-aliyun-oss.tsx)
     let d_oss = row()
         .w_full()
         .flex_wrap()
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .child(text("OSS Host:").font(theme.font_strong()).color(theme.color_text))
+        .child(text("Photos :").font(theme.font_base()).color(theme.color_text))
         .child(
-            Upload::new(
-                "up-doc-oss",
-                vec![UploadFile {
-                    uid: "oss-1".into(),
-                    name: "signed-object.webp".into(),
-                    status: UploadStatus::Done,
-                }],
-            )
-            .button_text("Click to Upload (OSS)")
-            .build(cx),
+            Upload::new("up-doc-oss", Vec::new())
+                .button_text("Click to Upload")
+                .build(cx),
         );
 
     // 16. up-upload-custom-action-icon
@@ -287,7 +289,7 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .download_icon(&icons::DOWNLOAD)
         .show_remove_icon(true)
         .remove_icon(&icons::STAR)
-        .extra(|f| format!("({:.1} MB)", (f.name.len() as f32) * 0.14));
+        .extra(|_| "(1.18MB)".to_owned());
     let d_custom_icons = Upload::new(
         "up-doc-custom-act",
         vec![
@@ -298,11 +300,17 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             },
             UploadFile {
                 uid: "ca-2".into(),
+                name: "yyy.png".into(),
+                status: UploadStatus::Done,
+            },
+            UploadFile {
+                uid: "ca-3".into(),
                 name: "zzz.png".into(),
                 status: UploadStatus::Error,
             },
         ],
     )
+    .button_text("Upload")
     .show_upload_list_config(custom_cfg)
     .on_download(|st: &mut GalleryState, uid, _| {
         st.feedback.message.info(format!("下载文件 {uid}"));
@@ -314,11 +322,12 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         "up-doc-crop",
         vec![UploadFile {
             uid: "cr-1".into(),
-            name: "cover-photo.png".into(),
+            name: "image.png".into(),
             status: UploadStatus::Done,
         }],
     )
     .picture_card()
+    .button_text("Upload")
     .crop_image(true)
     .max_count(5)
     .build(cx);
@@ -327,24 +336,11 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let prog_cfg = UploadProgressConfig::new()
         .stroke_gradient(hex(0x108EE9), hex(0x87D068))
         .stroke_width(3.0)
-        .format(|pct| format!("{pct}.00%"));
-    let d_progress = Upload::new(
-        "up-doc-progress",
-        vec![
-            UploadFile {
-                uid: "pr-1".into(),
-                name: "gradient-upload.mp4".into(),
-                status: UploadStatus::Uploading(68),
-            },
-            UploadFile {
-                uid: "pr-2".into(),
-                name: "completed.png".into(),
-                status: UploadStatus::Done,
-            },
-        ],
-    )
-    .progress_config(prog_cfg)
-    .build(cx);
+        .format(|pct| format!("{pct}%"));
+    let d_progress = Upload::new("up-doc-progress", Vec::new())
+        .button_text("Click to Upload")
+        .progress_config(prog_cfg)
+        .build(cx);
 
     render_doc_page(
         meta,

@@ -25,7 +25,7 @@ pub struct TableTransfer<S: 'static> {
     right_columns: Vec<TableColumn<TransferItem>>,
     titles: Option<(String, String)>,
     operations: Option<(String, String)>,
-    list_width: f32,
+    list_width: Option<f32>,
     disabled: bool,
     one_way: bool,
     show_search: bool,
@@ -47,7 +47,7 @@ impl<S: 'static> TableTransfer<S> {
             right_columns,
             titles: None,
             operations: None,
-            list_width: 340.0,
+            list_width: None,
             disabled: false,
             one_way: false,
             show_search: false,
@@ -67,7 +67,7 @@ impl<S: 'static> TableTransfer<S> {
     }
 
     pub fn list_width(mut self, width: f32) -> Self {
-        self.list_width = width.max(220.0);
+        self.list_width = Some(width.max(220.0));
         self
     }
 
@@ -248,31 +248,34 @@ impl<S: 'static> TableTransfer<S> {
                 tx.instant();
             });
 
-            let hdr = row()
+            let mut hdr = row()
                 .w_full()
-                .h(38.0)
+                .h(40.0)
                 .px(12.0)
                 .center_y()
                 .justify_between()
                 .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
+                .border_layout()
                 .child(
                     text(if checked_ref.is_empty() {
                         locale.transfer.format_total_count(row_count)
                     } else {
                         locale.transfer.format_count(checked_ref.len(), row_count)
                     })
-                    .font(theme.font_sm())
-                    .color(theme.color_text_secondary),
-                )
-                .child(
+                    .font(theme.font_base())
+                    .color(theme.color_text),
+                );
+            if !title.is_empty() {
+                hdr = hdr.child(
                     text(title.to_owned())
-                        .font(theme.font_strong())
+                        .font(theme.font_base())
                         .color(theme.color_text),
                 );
+            }
 
             let mut pane = col()
                 .key(format!("{}/{side_name}", self.key))
-                .w(self.list_width)
+                .min_h(200.0)
                 .radius(theme.border_radius_lg)
                 .fill(if all_disabled {
                     theme.color_bg_container_disabled
@@ -280,8 +283,14 @@ impl<S: 'static> TableTransfer<S> {
                     theme.color_bg_container
                 })
                 .border(1.0, border_c)
+                .border_layout()
                 .clip_soft(0.0)
                 .child(hdr);
+            pane = if let Some(w) = self.list_width {
+                pane.w(w)
+            } else {
+                pane.grow(1.0).min_w(0.0)
+            };
             if self.show_search {
                 pane = pane.child(build_panel_search_bar(
                     cx,
@@ -295,7 +304,7 @@ impl<S: 'static> TableTransfer<S> {
                 ));
             }
             let tbl_el = tbl.row_selection(&checked_ref).build(cx);
-            pane.child(el().w_full().padding(8.0).child(tbl_el))
+            pane.child(el().w_full().child(tbl_el))
         };
 
         let left_pane = build_pane(
@@ -378,11 +387,10 @@ impl<S: 'static> TableTransfer<S> {
         row()
             .key(self.key)
             .w_full()
-            .flex_wrap()
             .gap(8.0)
-            .items_start()
+            .items_stretch()
             .child(left_pane)
-            .child(ops)
+            .child(col().justify_center().child(ops))
             .child(right_pane)
     }
 }
@@ -431,7 +439,7 @@ impl<S: 'static> TreeTransfer<S> {
             key: key.into(),
             nodes,
             titles: None,
-            list_size: (230.0, 260.0),
+            list_size: (300.0, 260.0),
             disabled: false,
             status: None,
             on_change: None,
@@ -538,10 +546,30 @@ impl<S: 'static> TreeTransfer<S> {
         });
         let (pw, ph) = self.list_size;
 
+        let left_count = if cur_state.left_checked.is_empty() {
+            locale.transfer.format_total_count(flat.len())
+        } else {
+            locale
+                .transfer
+                .format_count(cur_state.left_checked.len(), flat.len())
+        };
+        let mut left_hdr = row()
+            .w_full()
+            .h(40.0)
+            .px(12.0)
+            .center_y()
+            .justify_between()
+            .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
+            .border_layout()
+            .child(text(left_count).font(theme.font_base()).color(theme.color_text));
+        if !l_title.is_empty() {
+            left_hdr = left_hdr.child(text(l_title).font(theme.font_base()).color(theme.color_text));
+        }
+
         let left_panel = col()
             .key(format!("{}/left", self.key))
             .w(pw)
-            .h(ph)
+            .min_h(ph)
             .radius(theme.border_radius_lg)
             .fill(if all_disabled {
                 theme.color_bg_container_disabled
@@ -549,21 +577,8 @@ impl<S: 'static> TreeTransfer<S> {
                 theme.color_bg_container
             })
             .border(1.0, border_c)
-            .child(
-                row()
-                    .w_full()
-                    .h(40.0)
-                    .px(12.0)
-                    .center_y()
-                    .justify_between()
-                    .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
-                    .child(
-                        text(format!("{} selected", cur_state.left_checked.len()))
-                            .font(theme.font_sm())
-                            .color(theme.color_text_secondary),
-                    )
-                    .child(text(l_title).font(theme.font_base()).color(theme.color_text)),
-            )
+            .border_layout()
+            .child(left_hdr)
             .child(
                 col()
                     .w_full()
@@ -581,41 +596,77 @@ impl<S: 'static> TreeTransfer<S> {
             .py(4.0)
             .gap(1.0)
             .scroll(ScrollSpec { stick_bottom: false });
-        for item in &right_items {
-            let is_chk = cur_state.right_checked.contains(&item.key);
-            let ik = item.key.clone();
-            let (st_r, sc_r, k_r) = (store.clone(), scope.to_owned(), self.key.clone());
-            let base_r = cur_state.clone();
-            let cb_r = self.on_change.clone();
-            let cb = Checkbox::new(format!("{}/right-chk-{}", self.key, item.key), is_chk)
-                .label(item.title.clone())
-                .disabled(all_disabled || item.disabled)
-                .on_change_tx::<S>(move |s, tx| {
-                    let mut next = base_r.clone();
-                    if let Some(cb_fn) = &cb_r {
-                        next.toggle_right(&ik);
-                        cb_fn(s, &next, tx);
-                    } else {
-                        let _ = st_r.update::<TransferState>(&sc_r, &k_r, || next.clone(), |st| {
-                            st.toggle_right(&ik);
-                        });
-                    }
-                    tx.instant();
-                });
+        if right_items.is_empty() {
             right_body = right_body.child(
-                row()
-                    .key(format!("{}/right-row-{}", self.key, item.key))
-                    .w_full()
-                    .h(32.0)
-                    .px(12.0)
-                    .center_y()
-                    .fill(if is_chk {
-                        theme.primary.bg
-                    } else {
-                        Color::TRANSPARENT
-                    })
-                    .child(cb.build(cx)),
+                col().w_full()
+                    .grow(1.0)
+                    .py(24.0)
+                    .center()
+                    .gap(4.0)
+                    .child(rune::icon(crate::icons::empty_simple(theme.dark), 40.0))
+                    .child(
+                        text(locale.select.not_found.clone())
+                            .font(theme.font_sm())
+                            .color(theme.color_text_disabled),
+                    ),
             );
+        } else {
+            for item in &right_items {
+                let is_chk = cur_state.right_checked.contains(&item.key);
+                let ik = item.key.clone();
+                let (st_r, sc_r, k_r) = (store.clone(), scope.to_owned(), self.key.clone());
+                let base_r = cur_state.clone();
+                let cb_r = self.on_change.clone();
+                let cb = Checkbox::new(format!("{}/right-chk-{}", self.key, item.key), is_chk)
+                    .label(item.title.clone())
+                    .disabled(all_disabled || item.disabled)
+                    .on_change_tx::<S>(move |s, tx| {
+                        let mut next = base_r.clone();
+                        if let Some(cb_fn) = &cb_r {
+                            next.toggle_right(&ik);
+                            cb_fn(s, &next, tx);
+                        } else {
+                            let _ = st_r.update::<TransferState>(&sc_r, &k_r, || next.clone(), |st| {
+                                st.toggle_right(&ik);
+                            });
+                        }
+                        tx.instant();
+                    });
+                right_body = right_body.child(
+                    row()
+                        .key(format!("{}/right-row-{}", self.key, item.key))
+                        .w_full()
+                        .h(32.0)
+                        .px(12.0)
+                        .center_y()
+                        .fill(if is_chk {
+                            theme.primary.bg
+                        } else {
+                            Color::TRANSPARENT
+                        })
+                        .child(cb.build(cx)),
+                );
+            }
+        }
+
+        let right_count = if cur_state.right_checked.is_empty() {
+            locale.transfer.format_total_count(right_items.len())
+        } else {
+            locale
+                .transfer
+                .format_count(cur_state.right_checked.len(), right_items.len())
+        };
+        let mut right_hdr = row()
+            .w_full()
+            .h(40.0)
+            .px(12.0)
+            .center_y()
+            .justify_between()
+            .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
+            .border_layout()
+            .child(text(right_count).font(theme.font_base()).color(theme.color_text));
+        if !r_title.is_empty() {
+            right_hdr = right_hdr.child(text(r_title).font(theme.font_base()).color(theme.color_text));
         }
 
         let right_panel = col()
@@ -629,21 +680,8 @@ impl<S: 'static> TreeTransfer<S> {
                 theme.color_bg_container
             })
             .border(1.0, border_c)
-            .child(
-                row()
-                    .w_full()
-                    .h(40.0)
-                    .px(12.0)
-                    .center_y()
-                    .justify_between()
-                    .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
-                    .child(
-                        text(locale.transfer.format_total_count(right_items.len()))
-                            .font(theme.font_sm())
-                            .color(theme.color_text_secondary),
-                    )
-                    .child(text(r_title).font(theme.font_base()).color(theme.color_text)),
-            )
+            .border_layout()
+            .child(right_hdr)
             .child(right_body);
 
         let can_right = !all_disabled && !cur_state.left_checked.is_empty();

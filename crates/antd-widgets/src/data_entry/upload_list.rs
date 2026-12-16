@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cursor, El, Pixels, SurfaceFit, Tx, TxHandler, col, el, row, text};
+use rune::{Color, Cursor, El, Pixels, SurfaceFit, Tx, TxHandler, col, el, row, text};
 
 use super::upload_parts::{
     UploadFile, UploadListType, UploadPart, UploadProgressConfig, UploadShowListConfig,
@@ -39,8 +39,11 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
 
     for file in cfg.files {
         let is_err = file.status == UploadStatus::Error;
+        let is_done = file.status == UploadStatus::Done;
         let (fg, icon_c) = if is_err {
             (theme.error.base, theme.error.base)
+        } else if is_done {
+            (theme.primary.base, theme.color_text_tertiary)
         } else {
             (theme.color_text, theme.color_text_tertiary)
         };
@@ -60,8 +63,8 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
                     .h(48.0)
                     .radius(theme.border_radius_sm)
                     .center()
-                    .fill(if is_err {
-                        theme.error.bg
+                    .fill(if is_err || is_up {
+                        Color::TRANSPARENT
                     } else {
                         theme.primary.bg
                     })
@@ -71,7 +74,7 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
                         } else {
                             &crate::icons::PICTURE
                         })
-                        .size(22.0)
+                        .size(26.0)
                         .color(if is_err {
                             theme.error.base
                         } else {
@@ -179,7 +182,6 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
         let name_key = format!("{}/name-{}", cfg.key, file.uid);
         let mut name_el = text(file.name.clone())
             .key(name_key.clone())
-            .grow(1.0)
             .truncate()
             .font(theme.font_base())
             .color(fg);
@@ -195,6 +197,15 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
                 }));
         }
 
+        let mut name_group = row().grow(1.0).min_w(0.0).center_y().gap(2.0).child(name_el);
+        if let Some(ex) = extra_str {
+            name_group = name_group.child(
+                text(ex)
+                    .font(theme.font_base())
+                    .color(theme.color_text_quaternary),
+            );
+        }
+
         let mut item_row = row()
             .w_full()
             .px(6.0)
@@ -205,24 +216,13 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
             .hover_group_pointer()
             .hover_fill(theme.color_fill_tertiary)
             .child(lead_icon)
-            .child(name_el);
+            .child(name_group);
 
-        if let Some(ex) = extra_str {
+        if let UploadStatus::Uploading(pct) = file.status
+            && let Some(fmt) = cfg.progress_config.as_ref().and_then(|c| c.format.as_ref())
+        {
             item_row = item_row.child(
-                text(ex)
-                    .font(theme.font_sm())
-                    .color(theme.color_text_tertiary),
-            );
-        }
-
-        if let UploadStatus::Uploading(pct) = file.status {
-            let pct_lbl = cfg
-                .progress_config
-                .as_ref()
-                .and_then(|c| c.format.as_ref())
-                .map_or_else(|| format!("{pct}%"), |fmt| fmt(pct));
-            item_row = item_row.child(
-                text(pct_lbl)
+                text(fmt(pct))
                     .font(theme.font_tabular(theme.font_size_sm))
                     .color(theme.color_text_tertiary),
             );
@@ -249,6 +249,7 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
                 .focusable(true)
                 .keyboard_focus_only()
                 .press_on_return()
+                .group_opacity(0.0, 1.0)
                 .child(
                     AntIcon::new(dl_icon)
                         .size(13.0)

@@ -148,11 +148,11 @@ pub(crate) fn build_panel_search_bar(
         .role("textbox")
         .label(search_lbl)
         .w_full()
-        .h(28.0)
-        .px(8.0)
+        .h(32.0)
+        .px(11.0)
         .gap(6.0)
         .center_y()
-        .radius(theme.border_radius_sm)
+        .radius(theme.border_radius)
         .fill(if all_disabled {
             theme.color_bg_container_disabled
         } else {
@@ -164,7 +164,7 @@ pub(crate) fn build_panel_search_bar(
         .focus_on_press()
         .child(
             AntIcon::new(&crate::icons::SEARCH)
-                .size(12.0)
+                .size(14.0)
                 .color(theme.color_text_quaternary)
                 .build(cx),
         )
@@ -176,7 +176,7 @@ pub(crate) fn build_panel_search_bar(
             })
             .grow(1.0)
             .truncate()
-            .font(theme.font_sm())
+            .font(theme.font_base())
             .color(if query.is_empty() {
                 theme.color_text_placeholder
             } else {
@@ -285,7 +285,7 @@ pub(crate) fn build_panel_search_bar(
         sb = sb.disabled(true).cursor(Cursor::NotAllowed);
     }
     let sb = parts.apply_part(TransferPart::SearchInput, sb, theme);
-    el().w_full().px(12.0).pt(10.0).pb(4.0).child(sb)
+    el().w_full().padding(12.0).child(sb)
 }
 
 pub(crate) fn build_selection_menu_popup(

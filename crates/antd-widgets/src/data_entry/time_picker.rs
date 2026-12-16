@@ -184,7 +184,7 @@ pub(crate) type TimeExtraFooterFn = Rc<dyn Fn(&UiCtx) -> El>;
 
 pub(crate) struct TimeColumnsCfg<'a> {
     pub(crate) key: &'a str,
-    pub(crate) active: TimeValue,
+    pub(crate) active: Option<TimeValue>,
     pub(crate) spec: &'a TimeFormatSpec,
     pub(crate) hour_step: u8,
     pub(crate) minute_step: u8,
@@ -197,19 +197,20 @@ pub(crate) struct TimeColumnsCfg<'a> {
 
 pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
     let theme = cx.theme();
-    let col_h = 360.0;
-    let cell_h = 22.0;
-    let cur = cfg.active;
+    let col_h = 224.0;
+    let cell_h = 28.0;
+    let cur = cfg.active.unwrap_or_default();
+    let has_active = cfg.active.is_some();
     let is_pm = cur.hour >= 12;
     let cur_h12 = match cur.hour % 12 { 0 => 12, x => x };
 
-    let make_col = |sub: &str, items: Vec<(u8, String, TimeValue, bool)>, active: u8| {
+    let make_col = |sub: &str, items: Vec<(u8, String, TimeValue, bool)>, active: Option<u8>| {
         let mut enabled_items: Vec<(u8, TimeValue)> = Vec::new();
         let mut list = col()
             .key(format!("{}/{sub}", cfg.key))
             .w(56.0)
-            .h(col_h)
-            .padding(4.0)
+            .h(col_h - 8.0)
+            .px(4.0)
             .gap(0.0)
             .scroll(ScrollSpec { stick_bottom: false });
         for (n, lbl, next, dis) in items {
@@ -219,7 +220,7 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
             if !dis {
                 enabled_items.push((n, next));
             }
-            let sel = n == active;
+            let sel = active == Some(n);
             let mut cell = el()
                 .key(format!("{}/{sub}-{n}", cfg.key))
                 .role("button")
@@ -232,11 +233,9 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
                 .keyboard_focus_only()
                 .child(
                     text(lbl)
-                        .font(if sel { theme.font_strong() } else { theme.font_base() })
+                        .font(theme.font_base())
                         .color(if dis {
                             theme.color_text_disabled
-                        } else if sel {
-                            theme.primary.base
                         } else {
                             theme.color_text
                         }),
@@ -259,17 +258,19 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
                     return false;
                 }
                 let step: isize = if ev.dy < 0.0 { 1 } else { -1 };
-                let cur_idx = enabled_items.iter().position(|(n, _)| *n == active).unwrap_or(0) as isize;
+                let cur_idx = active
+                    .and_then(|a| enabled_items.iter().position(|(n, _)| *n == a))
+                    .unwrap_or(0) as isize;
                 let max_idx = (enabled_items.len() - 1) as isize;
                 let next_idx = (cur_idx + step).clamp(0, max_idx) as usize;
                 cb_wheel(s, enabled_items[next_idx].1, tx);
                 true
             }));
         }
-        list
+        el().py(4.0).child(list)
     };
 
-    let mut row_cols = row();
+    let mut row_cols = row().h(col_h);
     let mut has_prev = false;
     let push_col = |r: El, prev: &mut bool, c: El| -> El {
         let out = if *prev { r.child(el().w(1.0).h(col_h).fill(theme.color_split)).child(c) } else { r.child(c) };
@@ -293,7 +294,7 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
                 .map(|n| (n, format!("{n:02}"), TimeValue::new(n, cur.minute, cur.second), cfg.disabled_t.is_hour_disabled(n)))
                 .collect()
         };
-        let active_h = if cfg.spec.use_12_hours { cur_h12 } else { cur.hour };
+        let active_h = has_active.then_some(if cfg.spec.use_12_hours { cur_h12 } else { cur.hour });
         row_cols = push_col(row_cols, &mut has_prev, make_col("hr", hr_items, active_h));
     }
     if cfg.spec.show_minutes {
@@ -301,14 +302,14 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
             .step_by(cfg.minute_step.max(1) as usize)
             .map(|n| (n, format!("{n:02}"), TimeValue::new(cur.hour, n, cur.second), cfg.disabled_t.is_minute_disabled(n)))
             .collect();
-        row_cols = push_col(row_cols, &mut has_prev, make_col("min", min_items, cur.minute));
+        row_cols = push_col(row_cols, &mut has_prev, make_col("min", min_items, has_active.then_some(cur.minute)));
     }
     if cfg.spec.show_seconds {
         let sec_items: Vec<(u8, String, TimeValue, bool)> = (0u8..60)
             .step_by(cfg.second_step.max(1) as usize)
             .map(|n| (n, format!("{n:02}"), TimeValue::new(cur.hour, cur.minute, n), cfg.disabled_t.is_second_disabled(n)))
             .collect();
-        row_cols = push_col(row_cols, &mut has_prev, make_col("sec", sec_items, cur.second));
+        row_cols = push_col(row_cols, &mut has_prev, make_col("sec", sec_items, has_active.then_some(cur.second)));
     }
     if cfg.spec.use_12_hours {
         let (am_lbl, pm_lbl) = if cfg.spec.lowercase_meridiem { ("am", "pm") } else { ("AM", "PM") };
@@ -318,7 +319,7 @@ pub(crate) fn build_time_columns(cx: &UiCtx, cfg: &TimeColumnsCfg<'_>) -> El {
             (0u8, am_lbl.to_owned(), TimeValue::new(am_h, cur.minute, cur.second), false),
             (1u8, pm_lbl.to_owned(), TimeValue::new(pm_h, cur.minute, cur.second), false),
         ];
-        row_cols = push_col(row_cols, &mut has_prev, make_col("mer", mer_items, u8::from(is_pm)));
+        row_cols = push_col(row_cols, &mut has_prev, make_col("mer", mer_items, has_active.then_some(u8::from(is_pm))));
     }
     row_cols
 }
@@ -499,8 +500,8 @@ impl TimePicker {
         let is_open = self.open.unwrap_or(snap.open) && !self.disabled;
         let cur_opt = if controlled_val { self.value } else { snap.value.unwrap_or(self.value) };
         let shown_opt = if self.need_confirm && is_open { snap.pending.or(cur_opt) } else { cur_opt };
-        let default_val = self.default_open_value.unwrap_or_default();
-        let shown = shown_opt.unwrap_or(default_val);
+        let active_opt = shown_opt.or(self.default_open_value);
+        let shown = active_opt.unwrap_or_default();
         let trigger_key = format!("{}/trigger", self.key);
         let formatted = shown_opt.map(|v| format_time_with_spec(v, &spec));
 
@@ -549,6 +550,7 @@ impl TimePicker {
             }
         });
 
+        let constrained = self.width.is_some() || self.block;
         let mut trigger = row()
             .key(trigger_key.clone()).role("combobox").label(placeholder.clone()).expanded(is_open)
             .shrink().h(h).px(field_pad_x(size)).gap(theme.padding_xxs).center_y().radius(radius);
@@ -557,15 +559,24 @@ impl TimePicker {
         } else if self.block {
             trigger.w_full()
         } else {
-            trigger.w_full().min_w(132.0)
+            trigger.w_fit()
         };
         if let Some(pre) = self.prefix {
             let pre_el = self.parts.apply_part(TimePickerPart::Prefix, build_time_affix(cx, pre, font, pre_c), theme);
             trigger = trigger.child(pre_el);
         }
+        let disp_min_w = match size {
+            ComponentSize::Large => 92.0,
+            ComponentSize::Small => 78.0,
+            ComponentSize::Middle => 82.0,
+        };
+        let disp = if constrained {
+            text(formatted.unwrap_or(placeholder)).grow(1.0).min_w(0.0).truncate()
+        } else {
+            text(formatted.unwrap_or(placeholder)).min_w(disp_min_w)
+        };
         trigger = trigger.child(
-            text(formatted.unwrap_or(placeholder))
-                .grow(1.0).min_w(0.0).truncate().font(font)
+            disp.font(font)
                 .color(if shown_opt.is_some() { fg } else { theme.color_text_placeholder })
                 .motion(rune::Spring::NONE),
         );
@@ -623,7 +634,7 @@ impl TimePicker {
             });
             let cols = build_time_columns(cx, &TimeColumnsCfg {
                 key: &self.key,
-                active: shown,
+                active: active_opt,
                 spec: &spec,
                 hour_step: self.hour_step,
                 minute_step: self.minute_step,
@@ -636,20 +647,20 @@ impl TimePicker {
             let mut popup = col().key(format!("{}/popup", self.key))
                 .child(self.parts.apply_part(TimePickerPart::Columns, cols, theme));
             if let Some(ex_fn) = self.extra_footer {
-                let ex_row = row().w_full().px(12.0).py(6.0).center_y()
+                let ex_row = row().w_full().min_h(38.0).px(12.0).py(6.0).center_y()
                     .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split).border_layout()
                     .child(ex_fn(cx));
                 popup = popup.child(self.parts.apply_part(TimePickerPart::Footer, ex_row, theme));
             }
             if self.show_now || self.need_confirm {
                 let mut footer = row()
-                    .w_full().px(12.0).py(6.0).center_y().justify_between()
+                    .w_full().h(40.0).px(12.0).center_y().justify_between()
                     .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split).border_layout();
                 if self.show_now {
                     let now_val = self.now;
                     let (chg_now, cl_now) = (emit_change.clone(), close_handler.clone());
                     let now_btn = el()
-                        .key(format!("{}/now", self.key)).role("button").label(now_label.clone()).px(6.0).h(24.0).center()
+                        .key(format!("{}/now", self.key)).role("button").label(now_label.clone()).h(24.0).center()
                         .radius(theme.border_radius_sm).hover_group_pointer().cursor(Cursor::Pointer).keyboard_focus_only()
                         .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
                             chg_now(s.reborrow(), now_val, tx);
@@ -661,22 +672,31 @@ impl TimePicker {
                     footer = footer.child(el().w(1.0).h(1.0));
                 }
                 if self.need_confirm {
-                    let (k_ok, store_ok, scope_ok) = (self.key.clone(), store.clone(), scope.to_owned());
-                    let (chg_ok, cl_ok, user_ok) = (emit_change.clone(), close_handler.clone(), self.on_ok.clone());
-                    let ok_h = rune::TxHandler::from_erased(move |mut s, tx| {
-                        let chosen = store_ok.get::<TimeUiState>(&scope_ok, &k_ok)
-                            .and_then(|st| st.pending)
-                            .unwrap_or(shown);
-                        chg_ok(s.reborrow(), chosen, tx);
-                        if let Some(u) = &user_ok { u(s.reborrow(), chosen, tx); }
-                        cl_ok.call(s, tx);
-                    });
-                    let ok_btn = el()
-                        .key(format!("{}/ok", self.key)).role("button").label(ok_label.clone()).px(8.0).h(24.0).center()
-                        .radius(theme.border_radius_sm).fill(theme.primary.base).hover_fill(theme.primary.hover)
-                        .press_fill(theme.primary.active).cursor(Cursor::Pointer).keyboard_focus_only()
-                        .on_press(ok_h)
-                        .child(text(ok_label).font(theme.font_sm()).color(theme.components.button_primary_color));
+                    let ok_disabled = active_opt.is_none();
+                    let ok_btn = if ok_disabled {
+                        el()
+                            .key(format!("{}/ok", self.key)).role("button").label(ok_label.clone()).px(8.0).h(24.0).center()
+                            .radius(theme.border_radius_sm).fill(theme.color_bg_container_disabled)
+                            .border(1.0, theme.color_border).border_layout().disabled(true).cursor(Cursor::NotAllowed)
+                            .child(text(ok_label).font(theme.font_sm()).color(theme.color_text_disabled))
+                    } else {
+                        let (k_ok, store_ok, scope_ok) = (self.key.clone(), store.clone(), scope.to_owned());
+                        let (chg_ok, cl_ok, user_ok) = (emit_change.clone(), close_handler.clone(), self.on_ok.clone());
+                        let ok_h = rune::TxHandler::from_erased(move |mut s, tx| {
+                            let chosen = store_ok.get::<TimeUiState>(&scope_ok, &k_ok)
+                                .and_then(|st| st.pending)
+                                .unwrap_or(shown);
+                            chg_ok(s.reborrow(), chosen, tx);
+                            if let Some(u) = &user_ok { u(s.reborrow(), chosen, tx); }
+                            cl_ok.call(s, tx);
+                        });
+                        el()
+                            .key(format!("{}/ok", self.key)).role("button").label(ok_label.clone()).px(8.0).h(24.0).center()
+                            .radius(theme.border_radius_sm).fill(theme.primary.base).hover_fill(theme.primary.hover)
+                            .press_fill(theme.primary.active).cursor(Cursor::Pointer).keyboard_focus_only()
+                            .on_press(ok_h)
+                            .child(text(ok_label).font(theme.font_sm()).color(theme.components.button_primary_color))
+                    };
                     footer = footer.child(ok_btn);
                 }
                 popup = popup.child(self.parts.apply_part(TimePickerPart::Footer, footer, theme));

@@ -6,7 +6,7 @@
 use antd_rune::data_entry::time_picker::{TimePickerPart, TimeRangePicker};
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, el, row, text};
+use rune::{El, col, row};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -15,6 +15,7 @@ use crate::state::GalleryState;
 
 #[derive(Clone)]
 struct TimeDemoState {
+    basic_val: Option<TimeValue>,
     need_confirm_val: Option<TimeValue>,
     addon_val: Option<TimeValue>,
     addon_open: bool,
@@ -29,6 +30,7 @@ struct TimeDemoState {
 impl Default for TimeDemoState {
     fn default() -> Self {
         Self {
+            basic_val: None,
             need_confirm_val: None,
             addon_val: None,
             addon_open: false,
@@ -42,126 +44,98 @@ impl Default for TimeDemoState {
     }
 }
 
-fn el_w(w: f32, child: El) -> El {
-    el().w(w).child(child)
-}
-
 pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
-    let theme = cx.theme();
     let local: TimeDemoState = read_doc(cx, "tp");
-    let cur_str = s.time_val.map_or_else(|| "未选择".into(), |v| v.format_hms());
 
     // 1. basic.tsx + value.tsx
-    let d_basic = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(el_w(
-            180.0,
-            TimePicker::new("tp-doc-main", s.time_val)
-                .open(s.time_open)
-                .on_toggle(|st: &mut GalleryState| st.time_open = !st.time_open)
-                .on_close(|st: &mut GalleryState, _| st.time_open = false)
-                .on_change(|st: &mut GalleryState, t, _| st.time_val = Some(t))
-                .on_clear(|st: &mut GalleryState, _| st.time_val = None)
-                .build(cx),
-        ))
-        .child(Tag::new(cur_str).preset(PresetColor::Blue).build(cx));
+    let d_basic = TimePicker::new("tp-doc-main", local.basic_val)
+        .default_open_value(TimeValue::new(0, 0, 0))
+        .open(s.time_open)
+        .on_toggle(|st: &mut GalleryState| st.time_open = !st.time_open)
+        .on_close(|st: &mut GalleryState, _| st.time_open = false)
+        .on_change(|st: &mut GalleryState, t, _| {
+            st.time_val = Some(t);
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.basic_val = Some(t));
+        })
+        .on_clear(|st: &mut GalleryState, _| {
+            st.time_val = None;
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.basic_val = None);
+        })
+        .build(cx);
 
     // 2. size.tsx
     let t_def = Some(TimeValue::new(12, 8, 23));
     let d_size = row()
         .flex_wrap()
-        .gap(10.0)
+        .gap(8.0)
         .center_y()
-        .child(el_w(160.0, TimePicker::new("tp-doc-sz-lg", t_def).size(ComponentSize::Large).build(cx)))
-        .child(el_w(150.0, TimePicker::new("tp-doc-sz-md", t_def).size(ComponentSize::Middle).build(cx)))
-        .child(el_w(140.0, TimePicker::new("tp-doc-sz-sm", t_def).size(ComponentSize::Small).build(cx)));
+        .child(TimePicker::new("tp-doc-sz-lg", t_def).size(ComponentSize::Large).build(cx))
+        .child(TimePicker::new("tp-doc-sz-md", t_def).size(ComponentSize::Middle).build(cx))
+        .child(TimePicker::new("tp-doc-sz-sm", t_def).size(ComponentSize::Small).build(cx));
 
     // 3. need-confirm.tsx
-    let nc_txt = local.need_confirm_val.map_or_else(|| "未确认".into(), |t| t.format_hms());
-    let d_need_confirm = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(el_w(
-            172.0,
-            TimePicker::new("tp-doc-need-conf", local.need_confirm_val)
-                .need_confirm(true)
-                .on_change(|st: &mut GalleryState, v, _| {
-                    mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.need_confirm_val = Some(v));
-                })
-                .on_clear(|st: &mut GalleryState, _| {
-                    mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.need_confirm_val = None);
-                })
-                .build(cx),
-        ))
-        .child(text(format!("已确认: {nc_txt}")).font(theme.font_sm()).color(theme.color_text_secondary));
+    let d_need_confirm = TimePicker::new("tp-doc-need-conf", local.need_confirm_val)
+        .need_confirm(true)
+        .on_change(|st: &mut GalleryState, v, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.need_confirm_val = Some(v));
+        })
+        .on_clear(|st: &mut GalleryState, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.need_confirm_val = None);
+        })
+        .build(cx);
 
     // 4. disabled.tsx
-    let d_disabled = el_w(160.0, TimePicker::new("tp-doc-disabled", t_def).disabled(true).build(cx));
+    let d_disabled = TimePicker::new("tp-doc-disabled", t_def).disabled(true).build(cx);
 
     // 5. hide-column.tsx
-    let d_hide_col = el_w(
-        140.0,
-        TimePicker::new("tp-doc-hide-col", Some(TimeValue::new(12, 8, 0)))
-            .format("HH:mm")
-            .build(cx),
-    );
+    let d_hide_col = TimePicker::new("tp-doc-hide-col", Some(TimeValue::new(12, 8, 0)))
+        .format("HH:mm")
+        .build(cx);
 
     // 6. interval-options.tsx
-    let d_interval = el_w(
-        172.0,
-        TimePicker::new("tp-doc-interval", Some(TimeValue::new(10, 15, 20)))
-            .hour_step(1)
-            .minute_step(15)
-            .second_step(10)
-            .build(cx),
-    );
+    let d_interval = TimePicker::new("tp-doc-interval", None)
+        .hour_step(1)
+        .minute_step(15)
+        .second_step(10)
+        .build(cx);
 
     // 7. addon.tsx
-    let d_addon = el_w(
-        172.0,
-        TimePicker::new("tp-doc-addon", local.addon_val)
-            .open(local.addon_open)
-            .need_confirm(false)
-            .on_toggle(|st: &mut GalleryState| {
-                mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = !l.addon_open);
-            })
-            .on_close(|st: &mut GalleryState, _| {
-                mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = false);
-            })
-            .on_change(|st: &mut GalleryState, v, _| {
-                mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_val = Some(v));
-            })
-            .render_extra_footer(|ui_cx| {
-                Button::new("OK")
-                    .key("tp-doc-addon-ok")
-                    .primary()
-                    .size(ComponentSize::Small)
-                    .on_press(|st: &mut GalleryState| {
-                        mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = false);
-                    })
-                    .build(ui_cx)
-            })
-            .build(cx),
-    );
+    let d_addon = TimePicker::new("tp-doc-addon", local.addon_val)
+        .open(local.addon_open)
+        .on_toggle(|st: &mut GalleryState| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = !l.addon_open);
+        })
+        .on_close(|st: &mut GalleryState, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = false);
+        })
+        .on_change(|st: &mut GalleryState, v, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_val = Some(v));
+        })
+        .render_extra_footer(|ui_cx| {
+            Button::new("OK")
+                .key("tp-doc-addon-ok")
+                .primary()
+                .size(ComponentSize::Small)
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.addon_open = false);
+                })
+                .build(ui_cx)
+        })
+        .build(cx);
 
     // 8. 12hours.tsx
     let d_12h = row()
         .flex_wrap()
-        .gap(10.0)
-        .child(el_w(
-            188.0,
+        .gap(8.0)
+        .child(
             TimePicker::new("tp-doc-12h-def", local.val_12h_a)
                 .use_12_hours(true)
                 .on_change(|st: &mut GalleryState, v, _| {
                     mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.val_12h_a = Some(v));
                 })
                 .build(cx),
-        ))
-        .child(el_w(
-            188.0,
+        )
+        .child(
             TimePicker::new("tp-doc-12h-upper", local.val_12h_b)
                 .use_12_hours(true)
                 .format("h:mm:ss A")
@@ -169,9 +143,8 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.val_12h_b = Some(v));
                 })
                 .build(cx),
-        ))
-        .child(el_w(
-            156.0,
+        )
+        .child(
             TimePicker::new("tp-doc-12h-lower", local.val_12h_c)
                 .use_12_hours(true)
                 .format("h:mm a")
@@ -179,28 +152,19 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.val_12h_c = Some(v));
                 })
                 .build(cx),
-        ));
+        );
 
     // 9. change-on-scroll.tsx
-    let cos_txt = local.scroll_val.map_or_else(|| "滚轮调节时间".into(), |v| v.format_hms());
-    let d_scroll = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
-        .child(el_w(
-            172.0,
-            TimePicker::new("tp-doc-cos", local.scroll_val)
-                .change_on_scroll(true)
-                .need_confirm(false)
-                .on_change(|st: &mut GalleryState, v, _| {
-                    mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.scroll_val = Some(v));
-                })
-                .on_clear(|st: &mut GalleryState, _| {
-                    mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.scroll_val = None);
-                })
-                .build(cx),
-        ))
-        .child(text(cos_txt).font(theme.font_sm()).color(theme.color_text_secondary));
+    let d_scroll = TimePicker::new("tp-doc-cos", local.scroll_val)
+        .change_on_scroll(true)
+        .need_confirm(false)
+        .on_change(|st: &mut GalleryState, v, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.scroll_val = Some(v));
+        })
+        .on_clear(|st: &mut GalleryState, _| {
+            mutate_doc::<TimeDemoState>(st, "time-picker", "tp", |l| l.scroll_val = None);
+        })
+        .build(cx);
 
     // 10. range-picker.tsx
     let d_range = TimeRangePicker::new("tp-doc-range", local.range_start, local.range_end)
@@ -214,37 +178,59 @@ pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .build(cx);
 
     // 11. variant.tsx
-    let d_variants = row()
-        .flex_wrap()
-        .gap(10.0)
-        .child(el_w(150.0, TimePicker::new("tp-doc-v-out", Some(TimeValue::new(8, 0, 0))).variant(Variant::Outlined).build(cx)))
-        .child(el_w(150.0, TimePicker::new("tp-doc-v-fill", Some(TimeValue::new(9, 30, 0))).variant(Variant::Filled).build(cx)))
-        .child(el_w(150.0, TimePicker::new("tp-doc-v-none", Some(TimeValue::new(12, 0, 0))).variant(Variant::Borderless).build(cx)))
-        .child(el_w(150.0, TimePicker::new("tp-doc-v-under", Some(TimeValue::new(18, 15, 0))).variant(Variant::Underlined).build(cx)));
+    let d_variants = col()
+        .gap(12.0)
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(TimePicker::new("tp-doc-v-out", None).placeholder("Outlined").variant(Variant::Outlined).build(cx))
+                .child(TimeRangePicker::new("tp-doc-vr-out", None, None).placeholder("Outlined Start", "Outlined End").variant(Variant::Outlined).build(cx)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(TimePicker::new("tp-doc-v-fill", None).placeholder("Filled").variant(Variant::Filled).build(cx))
+                .child(TimeRangePicker::new("tp-doc-vr-fill", None, None).placeholder("Filled Start", "Filled End").variant(Variant::Filled).build(cx)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(TimePicker::new("tp-doc-v-none", None).placeholder("Borderless").variant(Variant::Borderless).build(cx))
+                .child(TimeRangePicker::new("tp-doc-vr-none", None, None).placeholder("Borderless Start", "Borderless End").variant(Variant::Borderless).build(cx)),
+        )
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .child(TimePicker::new("tp-doc-v-under", None).placeholder("Underlined").variant(Variant::Underlined).build(cx))
+                .child(TimeRangePicker::new("tp-doc-vr-under", None, None).placeholder("Underlined Start", "Underlined End").variant(Variant::Underlined).build(cx)),
+        );
 
     // 12. status.tsx
-    let d_status = row()
-        .flex_wrap()
-        .gap(10.0)
-        .child(el_w(160.0, TimePicker::new("tp-doc-err", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Error).build(cx)))
-        .child(el_w(160.0, TimePicker::new("tp-doc-warn", Some(TimeValue::new(14, 0, 0))).status(ValidateStatus::Warning).build(cx)));
+    let d_status = col()
+        .gap(8.0)
+        .child(TimePicker::new("tp-doc-err", None).status(ValidateStatus::Error).build(cx))
+        .child(TimePicker::new("tp-doc-warn", None).status(ValidateStatus::Warning).build(cx))
+        .child(TimeRangePicker::new("tp-doc-r-err", None, None).status(ValidateStatus::Error).build(cx))
+        .child(TimeRangePicker::new("tp-doc-r-warn", None, None).status(ValidateStatus::Warning).build(cx));
 
     // 13. suffix.tsx
     let d_suffix = col()
         .gap(12.0)
-        .child(el_w(
-            172.0,
+        .child(
             TimePicker::new("tp-doc-suf-icon", None)
                 .suffix_icon(&icons::SMILE)
                 .default_open_value(TimeValue::new(0, 0, 0))
                 .build(cx),
-        ))
-        .child(el_w(
-            172.0,
+        )
+        .child(
             TimePicker::new("tp-doc-pre-icon", None)
                 .prefix_icon(&icons::SMILE)
                 .build(cx),
-        ))
+        )
         .child(
             TimeRangePicker::new("tp-doc-range-pre", None, None)
                 .prefix_icon(&icons::SMILE)

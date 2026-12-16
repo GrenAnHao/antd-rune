@@ -188,7 +188,7 @@ pub struct Transfer {
     left_icon: Option<IconSource>,
     right_loading: bool,
     left_loading: bool,
-    list_size: (f32, f32),
+    list_size: Option<(f32, f32)>,
     disabled: bool,
     one_way: bool,
     show_search: bool,
@@ -217,7 +217,7 @@ impl Transfer {
             left_icon: None,
             right_loading: false,
             left_loading: false,
-            list_size: (212.0, 240.0),
+            list_size: None,
             disabled: false,
             one_way: false,
             show_search: false,
@@ -267,7 +267,7 @@ impl Transfer {
 
     /// Sets custom `(width, height)` for each shuttle list panel.
     pub fn list_size(mut self, width: f32, height: f32) -> Self {
-        self.list_size = (width.max(160.0), height.max(160.0));
+        self.list_size = Some((width.max(160.0), height.max(160.0)));
         self
     }
 
@@ -432,11 +432,10 @@ impl Transfer {
             Some(ValidateStatus::Warning) => theme.warning.base,
             _ => theme.color_border,
         };
-        let (panel_w, base_h) = self.list_size;
-        let panel_h = if self.show_search {
-            base_h.max(264.0)
-        } else {
-            base_h
+        let (panel_w, panel_h) = match (self.list_size, self.pagination) {
+            (Some((w, h)), _) => (w, Some(h)),
+            (None, Some(_)) => (250.0, None),
+            (None, None) => (180.0, Some(200.0)),
         };
 
         let init_st = cur_state.clone();

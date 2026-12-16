@@ -1,0 +1,12 @@
+{
+  "component": "time-picker",
+  "mapped_demos": 14,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 17,
+  "total_findings": 996,
+  "findings_by_category": {
+    "missing-element": 47,
+    "extra-element": 949
+  }
+}

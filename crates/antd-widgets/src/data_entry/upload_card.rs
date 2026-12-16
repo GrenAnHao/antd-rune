@@ -51,10 +51,14 @@ pub(crate) fn render_picture_card_upload(
     };
     let mut grid = row()
         .key(cfg.key.to_owned())
-        .w_full()
         .flex_wrap()
         .gap(8.0)
         .center_y();
+    grid = if cfg.show_upload_list {
+        grid.w_full()
+    } else {
+        grid.w_fit()
+    };
 
     if !cfg.show_upload_list {
         let lbl = cfg
@@ -201,14 +205,14 @@ pub(crate) fn render_picture_card_upload(
             tile = tile.child(
                 col().w_full().center().gap(8.0).child(
                     text(locale.upload.uploading.clone())
-                        .font(theme.font_sm())
-                        .color(theme.color_text_tertiary),
+                        .font(theme.font_base())
+                        .color(theme.color_text),
                 )
                 .child(build_progress_track(pct, cfg.progress_config, theme)),
             );
         } else {
             let thumb_bg = if is_err {
-                theme.error.bg
+                Color::TRANSPARENT
             } else {
                 theme.primary.bg
             };
@@ -235,11 +239,11 @@ pub(crate) fn render_picture_card_upload(
                     .radius(inner_r)
                     .fill(thumb_bg)
                     .center()
-                    .gap(4.0)
+                    .gap(6.0)
                     .px(4.0)
                     .child(
                         AntIcon::new(&crate::icons::PICTURE)
-                            .size(24.0)
+                            .size(26.0)
                             .color(thumb_ic)
                             .build(cx),
                     )
@@ -247,7 +251,7 @@ pub(crate) fn render_picture_card_upload(
                         text(file.name.clone())
                             .w_full()
                             .truncate()
-                            .font(theme.font_sm())
+                            .font(theme.font_base())
                             .color(if is_err {
                                 theme.error.base
                             } else {

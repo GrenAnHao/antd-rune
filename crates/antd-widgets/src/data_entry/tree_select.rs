@@ -677,6 +677,8 @@ impl<'a> TreeSelect<'a> {
             el().color(affix_c).child(slot.render_styled(cx, font, affix_c))
         } else if let Some(icon) = self.suffix_icon {
             AntIcon::new(icon).size(12.0).color(affix_c).build(cx)
+        } else if is_open && (self.searchable || self.search_edit.is_some()) {
+            AntIcon::new(&crate::icons::SEARCH).size(12.0).color(affix_c).build(cx)
         } else {
             AntIcon::new(if is_open {
                 &crate::icons::UP

@@ -34,7 +34,7 @@ pub(crate) struct TransferPanelParams<'a> {
     pub(crate) pagination: Option<usize>,
     pub(crate) virtual_scroll: bool,
     pub(crate) panel_w: f32,
-    pub(crate) panel_h: f32,
+    pub(crate) panel_h: Option<f32>,
     pub(crate) panel_border: Color,
     pub(crate) item_render: Option<&'a TransferItemRenderFn>,
     pub(crate) footer_render: Option<&'a TransferFooterRenderFn>,
@@ -83,46 +83,49 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
         locale.transfer.format_count(p.checked.len(), p.list.len())
     };
 
-    let mut hdr_left = row().gap(6.0).center_y();
+    let mut hdr_left = row().gap(4.0).center_y();
+    let show_checkbox_in_hdr = p.show_select_all && !hide_checks && p.pagination.is_none();
     if p.show_select_all && !hide_checks {
-        let select_all_lbl = if p.title.is_empty() {
-            locale.transfer.select_all.clone()
-        } else {
-            format!("{} {}", locale.transfer.select_all, p.title)
-        };
-        let mut hdr_cb = Checkbox::new(format!("{}/{}-all", p.base_key, p.side_name), all_chk)
-            .indeterminate(indet)
-            .disabled(enabled_keys.is_empty())
-            .aria_label(select_all_lbl);
-        if !enabled_keys.is_empty() {
-            let is_r = p.is_right;
-            if let Some(all_h) = p.on_toggle_all {
-                hdr_cb = hdr_cb.on_press_handler(TxHandler::from_erased(move |s, tx| {
-                    all_h(s, is_r, tx);
-                }));
+        if show_checkbox_in_hdr {
+            let select_all_lbl = if p.title.is_empty() {
+                locale.transfer.select_all.clone()
             } else {
-                let item_h = p.emit_toggle_item.clone();
-                let keys_to_flip: Vec<String> = if all_chk {
-                    enabled_keys
-                        .iter()
-                        .filter(|k| p.checked.contains(k))
-                        .cloned()
-                        .collect()
+                format!("{} {}", locale.transfer.select_all, p.title)
+            };
+            let mut hdr_cb = Checkbox::new(format!("{}/{}-all", p.base_key, p.side_name), all_chk)
+                .indeterminate(indet)
+                .disabled(enabled_keys.is_empty())
+                .aria_label(select_all_lbl);
+            if !enabled_keys.is_empty() {
+                let is_r = p.is_right;
+                if let Some(all_h) = p.on_toggle_all {
+                    hdr_cb = hdr_cb.on_press_handler(TxHandler::from_erased(move |s, tx| {
+                        all_h(s, is_r, tx);
+                    }));
                 } else {
-                    enabled_keys
-                        .iter()
-                        .filter(|k| !p.checked.contains(k))
-                        .cloned()
-                        .collect()
-                };
-                hdr_cb = hdr_cb.on_press_handler(TxHandler::from_erased(move |mut s, tx| {
-                    for k in &keys_to_flip {
-                        item_h(s.reborrow(), is_r, k, tx);
-                    }
-                }));
+                    let item_h = p.emit_toggle_item.clone();
+                    let keys_to_flip: Vec<String> = if all_chk {
+                        enabled_keys
+                            .iter()
+                            .filter(|k| p.checked.contains(k))
+                            .cloned()
+                            .collect()
+                    } else {
+                        enabled_keys
+                            .iter()
+                            .filter(|k| !p.checked.contains(k))
+                            .cloned()
+                            .collect()
+                    };
+                    hdr_cb = hdr_cb.on_press_handler(TxHandler::from_erased(move |mut s, tx| {
+                        for k in &keys_to_flip {
+                            item_h(s.reborrow(), is_r, k, tx);
+                        }
+                    }));
+                }
             }
+            hdr_left = hdr_left.child(hdr_cb.build(cx));
         }
-        hdr_left = hdr_left.child(hdr_cb.build(cx));
 
         if !enabled_keys.is_empty() {
             let menu_btn_key = format!("{}/{}-menu-btn", p.base_key, p.side_name);
@@ -274,7 +277,7 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
             if !row_dis {
                 let rm = p.emit_remove_target.clone();
                 let k = item.key.clone();
-                r = r.hover_fill(theme.color_fill_tertiary).child(
+                r = r.child(
                     el().key(format!("{}/right-del-{}", p.base_key, item.key))
                         .role("button")
                         .label(format!("{} {}", locale.transfer.remove, item.title))
@@ -283,16 +286,15 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
                         .center()
                         .radius(theme.border_radius_sm)
                         .hover_group_pointer()
-                        .hover_fill(theme.color_fill_secondary)
                         .cursor(Cursor::Pointer)
                         .focusable(true)
                         .keyboard_focus_only()
                         .on_press(TxHandler::from_erased(move |s, tx| rm(s, &k, tx)))
                         .child(
                             AntIcon::new(&crate::icons::DELETE)
-                                .size(12.0)
-                                .color(theme.color_text_tertiary)
-                                .group_color(theme.error.base)
+                                .size(14.0)
+                                .color(theme.color_border)
+                                .group_color(theme.color_text_secondary)
                                 .build(cx),
                         ),
                 );
@@ -347,11 +349,14 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
     let mut body = col()
         .key(format!("{}/{}-scroll", p.base_key, p.side_name))
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .py(4.0)
-        .gap(1.0)
-        .scroll(ScrollSpec { stick_bottom: false });
+        .py(0.0)
+        .gap(0.0);
+    if p.panel_h.is_some() {
+        body = body
+            .grow(1.0)
+            .min_h(0.0)
+            .scroll(ScrollSpec { stick_bottom: false });
+    }
     if row_els.is_empty() {
         body = body.child(
             col().w_full()
@@ -382,7 +387,6 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
     let mut panel = col()
         .key(format!("{}/{}", p.base_key, p.side_name))
         .w(p.panel_w)
-        .h(p.panel_h)
         .radius(theme.border_radius_lg)
         .fill(if p.all_disabled {
             theme.color_bg_container_disabled
@@ -393,6 +397,9 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
         .border_layout()
         .clip_soft(0.0)
         .child(hdr);
+    if let Some(h) = p.panel_h {
+        panel = panel.h(h);
+    }
     if p.show_search {
         panel = panel.child(build_panel_search_bar(
             cx,
@@ -413,15 +420,17 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
         let (st_n, sc_n, k_n) = (store.clone(), scope.to_owned(), p.base_key.to_owned());
         let pager = row()
             .w_full()
-            .h(30.0)
-            .px(10.0)
+            .h(40.0)
+            .px(8.0)
             .center_y()
-            .justify_end()
-            .gap(8.0)
+            .justify_start()
+            .gap(6.0)
             .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_split)
+            .border_layout()
             .child(
                 Button::icon_only(&crate::icons::LEFT)
                     .key(format!("{}/{}-prev", p.base_key, p.side_name))
+                    .text_btn()
                     .size(ComponentSize::Small)
                     .disabled(safe_page <= 1)
                     .on_press_handler(TxHandler::from_erased(move |_, tx| {
@@ -442,13 +451,29 @@ pub(crate) fn render_transfer_panel(cx: &UiCtx, p: TransferPanelParams<'_>) -> E
                     .build(cx),
             )
             .child(
-                text(format!("{safe_page} / {total_pages}"))
-                    .font(theme.font_tabular(theme.font_size_sm))
-                    .color(theme.color_text_secondary),
+                el().min_w(44.0)
+                    .h(24.0)
+                    .px(6.0)
+                    .center()
+                    .radius(theme.border_radius_sm)
+                    .fill(theme.color_bg_container)
+                    .border(1.0, theme.color_border)
+                    .border_layout()
+                    .child(
+                        text(format!("{safe_page}"))
+                            .font(theme.font_tabular(theme.font_size))
+                            .color(theme.color_text),
+                    ),
+            )
+            .child(
+                text(format!("/  {total_pages}"))
+                    .font(theme.font_tabular(theme.font_size))
+                    .color(theme.color_text),
             )
             .child(
                 Button::icon_only(&crate::icons::RIGHT)
                     .key(format!("{}/{}-next", p.base_key, p.side_name))
+                    .text_btn()
                     .size(ComponentSize::Small)
                     .disabled(safe_page >= total_pages)
                     .on_press_handler(TxHandler::from_erased(move |_, tx| {

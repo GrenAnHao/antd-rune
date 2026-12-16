@@ -60,6 +60,7 @@ pub struct Upload {
     accept: Option<String>,
     max_count: Option<usize>,
     button_text: Option<String>,
+    button_primary: bool,
     title: Option<String>,
     hint: Option<String>,
     files: Vec<UploadFile>,
@@ -93,6 +94,7 @@ impl Upload {
             accept: None,
             max_count: None,
             button_text: None,
+            button_primary: false,
             title: None,
             hint: None,
             files,
@@ -139,6 +141,7 @@ impl Upload {
     pub fn accept(mut self, accept: impl Into<String>) -> Self { self.accept = Some(accept.into()); self }
     pub fn max_count(mut self, max: usize) -> Self { self.max_count = Some(max.max(1)); self }
     pub fn button_text(mut self, label: impl Into<String>) -> Self { self.button_text = Some(label.into()); self }
+    pub fn button_primary(mut self, primary: bool) -> Self { self.button_primary = primary; self }
     pub fn title(mut self, title: impl Into<String>) -> Self { self.title = Some(title.into()); self }
     pub fn hint(mut self, hint: impl Into<String>) -> Self { self.hint = Some(hint.into()); self }
 
@@ -501,7 +504,8 @@ impl Upload {
                 .role("button")
                 .label(drag_title.clone())
                 .w_full()
-                .py(20.0)
+                .min_h(208.0)
+                .py(28.0)
                 .px(16.0)
                 .center()
                 .gap(4.0)
@@ -545,6 +549,9 @@ impl Upload {
                     &crate::icons::UPLOAD
                 })
                 .disabled(self.disabled);
+            if self.button_primary {
+                btn = btn.primary();
+            }
             if !self.disabled
                 && let Some(h) = trigger_h
             {
@@ -557,14 +564,14 @@ impl Upload {
             self.parts.apply_part(UploadPart::Trigger, btn_el, theme)
         };
 
-        let mut header_row = row()
+        let header_row = row()
             .key(format!("{}/header", self.key))
             .w_full()
             .flex_wrap()
             .gap(8.0)
             .center_y()
             .child(trigger);
-        if self.manual {
+        let manual_btn = if self.manual {
             let has_pending = files
                 .iter()
                 .any(|f| matches!(f.status, UploadStatus::Uploading(0)));
@@ -600,8 +607,10 @@ impl Upload {
                     tx.instant();
                 }));
             }
-            header_row = header_row.child(start_btn.build(cx));
-        }
+            Some(start_btn.build(cx))
+        } else {
+            None
+        };
 
         let has_files = !files.is_empty() && self.show_upload_list;
         let list = render_upload_file_list(
@@ -639,6 +648,9 @@ impl Upload {
         }
         if has_files {
             root = root.child(self.parts.apply_part(UploadPart::FileList, list, theme));
+        }
+        if let Some(sb) = manual_btn {
+            root = root.child(el().pt(8.0).child(sb));
         }
         let root = self.parts.apply_part(UploadPart::Root, root, theme);
         self.parts.apply_root(root, theme)

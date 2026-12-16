@@ -9,7 +9,7 @@ upload/drag:
   - name: hover_dragger_area
     steps:
       - capture: initial
-      - hover: { web_selector: ".ant-upload-drag", index: 0, rune_key: "up-doc-drag" }
+      - hover: { web_selector: ".ant-upload-drag", index: 0, rune_key: "up-doc-drag/dragger" }
       - capture: hovered
 
 upload/avatar:

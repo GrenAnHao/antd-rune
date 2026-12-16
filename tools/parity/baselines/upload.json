@@ -1,0 +1,16 @@
+{
+  "component": "upload",
+  "mapped_demos": 19,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 52,
+  "total_findings": 1259,
+  "findings_by_category": {
+    "layout-major": 692,
+    "color": 157,
+    "layout-minor": 188,
+    "extra-element": 177,
+    "missing-element": 44,
+    "motion": 1
+  }
+}
