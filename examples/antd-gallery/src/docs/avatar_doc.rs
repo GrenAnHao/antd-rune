@@ -40,43 +40,45 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 1. Basic (`demo/basic.tsx`)
     let d_basic = col()
-        .gap(12.0)
+        .gap(16.0)
         .child(
             row()
                 .gap(16.0)
+                .flex_wrap()
                 .center_y()
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(64.0)).build(cx))
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Large).build(cx))
                 .child(Avatar::icon(&icons::USER).size(AvatarSize::Default).build(cx))
-                .child(Avatar::icon(&icons::USER).size(AvatarSize::Small).build(cx)),
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Small).build(cx))
+                .child(Avatar::icon(&icons::USER).size(AvatarSize::Custom(14.0)).build(cx)),
         )
         .child(
             row()
                 .gap(16.0)
+                .flex_wrap()
                 .center_y()
                 .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Custom(64.0)).build(cx))
                 .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Large).build(cx))
                 .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Default).build(cx))
-                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Small).build(cx)),
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Small).build(cx))
+                .child(Avatar::icon(&icons::USER).shape(AvatarShape::Square).size(AvatarSize::Custom(14.0)).build(cx)),
         );
 
-    // 2. Type + Fallback (`demo/type.tsx` + `demo/fallback.tsx`)
+    // 2. Type (`demo/type.tsx`)
     let d_type = row()
-        .gap(12.0)
+        .gap(16.0)
         .flex_wrap()
         .center_y()
         .child(Avatar::icon(&icons::USER).build(cx))
         .child(Avatar::text("U").build(cx))
         .child(Avatar::text("USER").size(AvatarSize::Custom(40.0)).build(cx))
         .child(
-            Avatar::text("User")
-                .bg(hex(0xFCE8E0))
+            Avatar::text("U")
+                .bg(hex(0xFDE3CF))
                 .fg(hex(0xF56A00))
                 .build(cx),
         )
-        .child(Avatar::icon(&icons::USER).bg(theme.success.base).build(cx))
-        .child(Avatar::text("A").fallback(true).build(cx))
-        .child(Avatar::text("ABC").fallback(true).build(cx));
+        .child(Avatar::icon(&icons::USER).bg(hex(0x87D068)).build(cx));
 
     // 3. Dynamic (`demo/dynamic.tsx`)
     let users = ["U", "Lucy", "Tom", "Edward"];
@@ -88,7 +90,7 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     ];
     let idx = st.user_idx % users.len();
     let d_dynamic = row()
-        .gap(12.0)
+        .gap(16.0)
         .center_y()
         .child(
             Avatar::text(users[idx])
@@ -109,18 +111,23 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         )
         .child(
-            Button::new("ChangeGap")
+            Button::new("changeGap")
                 .key("av-doc-chg-gap")
                 .size(ComponentSize::Small)
                 .on_press(|gs: &mut GalleryState| {
                     mutate_doc::<AvatarDocState>(gs, "avatar", "state", |d| {
-                        d.gap = if d.gap >= 8.0 { 1.0 } else { d.gap + 2.0 };
+                        d.gap = match d.gap as i32 {
+                            4 => 3.0,
+                            3 => 2.0,
+                            2 => 1.0,
+                            _ => 4.0,
+                        };
                     });
                 })
                 .build(cx),
         );
 
-    // 4. MaxCount + Group (`demo/group.tsx` + `demo/max-count.tsx`)
+    // 4. MaxCount (`demo/max-count.tsx`)
     let total_av = (st.max_count_items.round() as usize).clamp(2, 10);
     let max_avatars: Vec<Avatar> = (0..total_av)
         .map(|i| {
@@ -129,28 +136,34 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         })
         .collect();
     let d_max_count = col()
-        .gap(12.0)
+        .gap(16.0)
         .child(
             row()
-                .gap(12.0)
+                .gap(24.0)
                 .center_y()
-                .child(text("Avatar count:").font(theme.font_base()).color(theme.color_text))
+                .child(text("Avatar count: ").font(theme.font_base()).color(theme.color_text))
                 .child(
                     InputNumber::new("av-doc-cnt", st.max_count_items)
                         .min(2.0)
                         .max(10.0)
                         .step(1.0)
-                        .width(100.0)
+                        .width(120.0)
                         .on_change(|gs: &mut GalleryState, val, _| {
                             mutate_doc::<AvatarDocState>(gs, "avatar", "state", |d| {
                                 d.max_count_items = val;
                             });
                         })
                         .build(cx),
-                )
-                .child(text("overflowInFinal:").font(theme.font_base()).color(theme.color_text))
+                ),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .center_y()
+                .child(text("overflowInFinal: ").font(theme.font_base()).color(theme.color_text))
                 .child(
                     Switch::new("av-doc-oif", st.overflow_in_final)
+                        .label("overflowInFinal")
                         .on_change(|gs: &mut GalleryState| {
                             mutate_doc::<AvatarDocState>(gs, "avatar", "state", |d| {
                                 d.overflow_in_final = !d.overflow_in_final;
@@ -164,28 +177,14 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .key("av-doc-grp-max")
                 .max_count(3)
                 .overflow_in_final(st.overflow_in_final)
-                .max_colors(theme.success.base, Color::WHITE)
+                .max_colors(hex(0x52C41A), Color::WHITE)
                 .max_popover_trigger(PopoverTrigger::Hover)
                 .build(cx),
-        )
-        .child(
-            AvatarGroup::new(vec![
-                Avatar::text("K").bg(hex(0xF56A00)),
-                Avatar::icon(&icons::USER).bg(theme.success.base),
-                Avatar::icon(&icons::ANT_DESIGN).bg(theme.primary.base),
-                Avatar::text("B").bg(theme.preset(PresetColor::Purple).base),
-            ])
-            .key("av-doc-grp-click")
-            .max_count(2)
-            .size(AvatarSize::Large)
-            .max_popover_trigger(PopoverTrigger::Click)
-            .parts(PartModifiers::<AvatarPart>::default())
-            .build(cx),
         );
 
-    // 5. Responsive (`demo/responsive.tsx`), Badge (`demo/badge.tsx`), Group (`demo/group.tsx`)
+    // 5. Badge (`demo/badge.tsx`), Group (`demo/group.tsx`), Responsive (`demo/responsive.tsx`)
     let d_badge_box = row()
-        .gap(20.0)
+        .gap(24.0)
         .center_y()
         .child(
             Badge::count(1, Avatar::icon(&icons::USER).shape(AvatarShape::Square).build(cx))
@@ -198,13 +197,61 @@ pub fn doc_avatar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .build(cx),
         );
 
-    let d_group_box = AvatarGroup::new(vec![
-        Avatar::icon(&icons::USER).bg(theme.primary.base),
-        Avatar::text("K").bg(hex(0xF56A00)),
-        Avatar::icon(&icons::ANT_DESIGN).bg(theme.success.base),
-    ])
-    .key("av-doc-grp-simple")
-    .build(cx);
+    let group_items = || {
+        vec![
+            Avatar::icon(&icons::USER).bg(theme.color_text_placeholder),
+            Avatar::text("K").bg(hex(0xF56A00)),
+            Avatar::icon(&icons::USER).bg(hex(0x87D068)),
+            Avatar::icon(&icons::ANT_DESIGN).bg(hex(0x1677FF)),
+        ]
+    };
+    let d_group_box = col()
+        .w_full()
+        .child(
+            AvatarGroup::new(group_items())
+                .key("av-doc-grp-simple")
+                .build(cx),
+        )
+        .child(Divider::new().build(cx))
+        .child(
+            AvatarGroup::new(group_items())
+                .key("av-doc-grp-m2")
+                .max_count(2)
+                .max_colors(hex(0xFDE3CF), hex(0xF56A00))
+                .build(cx),
+        )
+        .child(Divider::new().build(cx))
+        .child(
+            AvatarGroup::new(group_items())
+                .key("av-doc-grp-m2-lg")
+                .size(AvatarSize::Large)
+                .max_count(2)
+                .max_colors(hex(0xFDE3CF), hex(0xF56A00))
+                .build(cx),
+        )
+        .child(Divider::new().build(cx))
+        .child(
+            AvatarGroup::new(group_items())
+                .key("av-doc-grp-click")
+                .size(AvatarSize::Large)
+                .max_count(2)
+                .max_colors(hex(0xFDE3CF), hex(0xF56A00))
+                .max_popover_trigger(PopoverTrigger::Click)
+                .parts(PartModifiers::<AvatarPart>::default())
+                .build(cx),
+        )
+        .child(Divider::new().build(cx))
+        .child(
+            AvatarGroup::new(vec![
+                Avatar::text("A").bg(hex(0xFDE3CF)).fg(hex(0xF56A00)),
+                Avatar::text("K").bg(hex(0xF56A00)),
+                Avatar::icon(&icons::USER).bg(hex(0x87D068)),
+                Avatar::icon(&icons::ANT_DESIGN).bg(hex(0x1677FF)),
+            ])
+            .key("av-doc-grp-sq")
+            .shape(AvatarShape::Square)
+            .build(cx),
+        );
 
     let d_resp = Avatar::icon(&icons::ANT_DESIGN)
         .size(AvatarSize::Responsive {

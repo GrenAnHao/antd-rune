@@ -1,0 +1,14 @@
+{
+  "component": "calendar",
+  "mapped_demos": 5,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 7,
+  "total_findings": 2774,
+  "findings_by_category": {
+    "layout-major": 1883,
+    "color": 64,
+    "layout-minor": 313,
+    "extra-element": 514
+  }
+}

@@ -120,7 +120,7 @@ fn resolve_breakpoint_usize(
             }
         }
     }
-    xs.or(sm).or(md).or(lg).or(xl).or(xxl)
+    None
 }
 
 /// One key-value item inside `Descriptions` with optional fixed, `'filled'`, or responsive `span`.
@@ -202,10 +202,17 @@ impl Descriptions {
             title: None,
             extra: None,
             column: 3,
-            column_spec: None,
+            column_spec: Some(DescriptionSpan::responsive(
+                Some(1),
+                Some(2),
+                Some(3),
+                Some(3),
+                Some(3),
+                Some(3),
+            )),
             bordered: false,
             layout: DescriptionsLayout::Horizontal,
-            size: ComponentSize::Middle,
+            size: ComponentSize::Large,
             colon: true,
             items,
             parts: PartModifiers::default(),
@@ -273,17 +280,17 @@ impl Descriptions {
             .map(|spec| spec.resolve_cols(theme.viewport_width, self.column))
             .unwrap_or(self.column);
 
-        let (cell_px, cell_py) = match self.size {
-            ComponentSize::Small => (12.0, 8.0),
-            ComponentSize::Middle => (16.0, 12.0),
-            ComponentSize::Large => (24.0, 16.0),
+        let (cell_px, cell_py, borderless_pb) = match self.size {
+            ComponentSize::Small => (16.0, 8.0, 8.0),
+            ComponentSize::Middle => (24.0, 12.0, 12.0),
+            ComponentSize::Large => (24.0, 16.0, 16.0),
         };
-        let mut root = col().w_full().gap(12.0).selection_group(true);
+        let mut root = col().w_full().gap(0.0).selection_group(true);
         if let Some(key) = self.key {
             root = root.key(key);
         }
         if self.title.is_some() || self.extra.is_some() {
-            let mut hdr = row().w_full().justify_between().center_y();
+            let mut hdr = row().w_full().pb(20.0).justify_between().center_y();
             if let Some(t) = self.title {
                 let t_el = text(t)
                     .font(theme.font_lg_strong())
@@ -343,6 +350,7 @@ impl Descriptions {
         let row_total = rows_vec.len();
         for (ri, r_items) in rows_vec.into_iter().enumerate() {
             let has_next = ri + 1 < row_total;
+            let row_len = r_items.len();
             if self.layout == DescriptionsLayout::Vertical && self.bordered {
                 let mut lbl_row = row()
                     .w_full()
@@ -355,31 +363,65 @@ impl Descriptions {
                         .w(0.0)
                         .grow(sp as f32)
                         .min_w(0.0)
-                        .px(cell_px)
-                        .py(cell_py)
+                        .justify_center()
                         .fill(theme.color_fill_alter)
                         .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
                         .child(
-                            text(item.label)
-                                .font(theme.font_base())
-                                .color(theme.color_text_secondary)
-                                .selectable(true)
-                                .selection_color(sel_tint)
-                                .wrap(),
+                            col().w_full().px(cell_px).py(cell_py).child(
+                                text(item.label)
+                                    .font(theme.font_base())
+                                    .color(theme.color_text_secondary)
+                                    .selectable(true)
+                                    .selection_color(sel_tint)
+                                    .wrap(),
+                            ),
                         );
                     let val_cell = col()
                         .w(0.0)
                         .grow(sp as f32)
                         .min_w(0.0)
-                        .px(cell_px)
-                        .py(cell_py)
+                        .justify_center()
                         .border_sides([0.0, 0.0, 0.0, left_b], theme.color_border_secondary)
-                        .child(item.value);
+                        .child(col().w_full().px(cell_px).py(cell_py).child(item.value));
                     lbl_row = lbl_row.child(self.parts.apply_part(DescriptionsPart::Label, lbl_cell, theme));
                     val_row = val_row.child(self.parts.apply_part(DescriptionsPart::Content, val_cell, theme));
                 }
                 if has_next {
                     val_row = val_row.border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
+                }
+                table = table
+                    .child(self.parts.apply_part(DescriptionsPart::Row, lbl_row, theme))
+                    .child(self.parts.apply_part(DescriptionsPart::Row, val_row, theme));
+            } else if self.layout == DescriptionsLayout::Vertical {
+                let mut lbl_row = row().w_full().items_start();
+                let mut val_row = row().w_full().items_start();
+                for (ci, (item, sp)) in r_items.into_iter().enumerate() {
+                    let item_pr = if ci + 1 < row_len { 16.0 } else { 0.0 };
+                    let lbl_txt = if self.colon { format!("{}:", item.label) } else { item.label };
+                    let lbl_cell = col()
+                        .w(0.0)
+                        .grow(sp as f32)
+                        .min_w(0.0)
+                        .clip_x()
+                        .pb(borderless_pb)
+                        .pr(item_pr)
+                        .child(
+                            text(lbl_txt)
+                                .font(theme.font_base())
+                                .color(theme.color_text_tertiary)
+                                .selectable(true)
+                                .selection_color(sel_tint),
+                        );
+                    let val_cell = col()
+                        .w(0.0)
+                        .grow(sp as f32)
+                        .min_w(0.0)
+                        .clip_x()
+                        .pb(if has_next { borderless_pb } else { 0.0 })
+                        .pr(item_pr)
+                        .child(item.value.w_full().min_w(0.0));
+                    lbl_row = lbl_row.child(self.parts.apply_part(DescriptionsPart::Label, lbl_cell, theme));
+                    val_row = val_row.child(self.parts.apply_part(DescriptionsPart::Content, val_cell, theme));
                 }
                 table = table
                     .child(self.parts.apply_part(DescriptionsPart::Row, lbl_row, theme))
@@ -394,26 +436,32 @@ impl Descriptions {
                             .grow(1.0)
                             .min_w(0.0)
                             .clip_x()
-                            .px(cell_px)
-                            .py(cell_py)
+                            .justify_center()
                             .fill(theme.color_fill_alter)
                             .border_sides([0.0, 1.0, 0.0, if ci > 0 { 1.0 } else { 0.0 }], theme.color_border_secondary)
                             .child(
-                                text(item.label)
-                                    .font(theme.font_base())
-                                    .color(theme.color_text_secondary)
-                                    .selectable(true)
-                                    .selection_color(sel_tint)
-                                    .wrap(),
+                                col().w_full().px(cell_px).py(cell_py).child(
+                                    text(item.label)
+                                        .font(theme.font_base())
+                                        .color(theme.color_text_secondary)
+                                        .selectable(true)
+                                        .selection_color(sel_tint)
+                                        .wrap(),
+                                ),
                             );
                         let val = col()
                             .w(0.0)
                             .grow(val_grow)
                             .min_w(0.0)
                             .clip_x()
-                            .px(cell_px)
-                            .py(cell_py)
-                            .child(item.value.w_full().min_w(0.0));
+                            .justify_center()
+                            .child(
+                                col()
+                                    .w_full()
+                                    .px(cell_px)
+                                    .py(cell_py)
+                                    .child(item.value.w_full().min_w(0.0)),
+                            );
                         r = r.child(
                             row()
                                 .w(0.0)
@@ -423,24 +471,6 @@ impl Descriptions {
                                 .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))
                                 .child(self.parts.apply_part(DescriptionsPart::Content, val, theme)),
                         );
-                    } else if self.layout == DescriptionsLayout::Vertical {
-                        let lbl = text(item.label)
-                            .font(theme.font_base())
-                            .color(theme.color_text_tertiary)
-                            .selectable(true)
-                            .selection_color(sel_tint);
-                        r = r.child(
-                            col()
-                                .w(0.0)
-                                .grow(sp as f32)
-                                .min_w(0.0)
-                                .clip_x()
-                                .py(cell_py * 0.65)
-                                .pr(16.0)
-                                .gap(4.0)
-                                .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))
-                                .child(self.parts.apply_part(DescriptionsPart::Content, item.value.w_full().min_w(0.0), theme)),
-                        );
                     } else {
                         let lbl_txt = if self.colon { format!("{}:", item.label) } else { item.label };
                         let lbl = text(lbl_txt)
@@ -448,14 +478,15 @@ impl Descriptions {
                             .color(theme.color_text_tertiary)
                             .selectable(true)
                             .selection_color(sel_tint);
+                        let item_pr = if ci + 1 < row_len { 16.0 } else { 0.0 };
                         r = r.child(
                             row()
                                 .w(0.0)
                                 .grow(sp as f32)
                                 .min_w(0.0)
                                 .clip_x()
-                                .py(cell_py * 0.65)
-                                .pr(16.0)
+                                .pb(if has_next { borderless_pb } else { 0.0 })
+                                .pr(item_pr)
                                 .gap(8.0)
                                 .items_start()
                                 .child(self.parts.apply_part(DescriptionsPart::Label, lbl, theme))

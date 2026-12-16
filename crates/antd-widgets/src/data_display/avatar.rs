@@ -48,7 +48,7 @@ impl AvatarSize {
             Self::Small => 24.0,
             Self::Default => 32.0,
             Self::Large => 40.0,
-            Self::Custom(px) => px.max(16.0),
+            Self::Custom(px) => px.max(8.0),
             Self::Responsive {
                 xs,
                 sm,
@@ -71,18 +71,16 @@ impl AvatarSize {
                 } else {
                     xs
                 }
-                .max(16.0)
+                .max(8.0)
             }
         }
     }
 
-    fn square_radius(self, px: f32, theme: &AntTheme) -> f32 {
+    fn square_radius(self, _px: f32, theme: &AntTheme) -> f32 {
         match self {
             Self::Small => theme.border_radius_sm,
             Self::Default => theme.border_radius,
             Self::Large => theme.border_radius_lg,
-            Self::Custom(_) | Self::Responsive { .. } if px >= 40.0 => theme.border_radius_lg,
-            Self::Custom(_) | Self::Responsive { .. } if px <= 24.0 => theme.border_radius_sm,
             Self::Custom(_) | Self::Responsive { .. } => theme.border_radius,
         }
     }
@@ -92,7 +90,7 @@ impl AvatarSize {
             Self::Small => 14.0,
             Self::Default => 18.0,
             Self::Large => 24.0,
-            Self::Custom(_) | Self::Responsive { .. } => (px * 0.54).clamp(12.0, 36.0),
+            Self::Custom(_) | Self::Responsive { .. } => (px * 0.5).max(7.0),
         }
     }
 }
@@ -214,7 +212,7 @@ impl Avatar {
             AvatarShape::Circle => px * 0.5,
             AvatarShape::Square => self.size.square_radius(px, theme),
         };
-        let bg = self.bg.unwrap_or(theme.color_text_quaternary);
+        let bg = self.bg.unwrap_or(theme.color_text_placeholder);
         let fg = self.fg.unwrap_or(theme.color_text_light_solid);
 
         let mut container = el().w(px).h(px).radius(radius).fill(bg).center();
@@ -249,7 +247,7 @@ impl Avatar {
                 (avail / (chars as f32 * 0.62)).clamp(8.5, base_sz * 0.85)
             };
             text(lbl)
-                .font(rune::TextStyle::new(font_sz, 500.0).lh(px))
+                .font(rune::TextStyle::new(font_sz, 400.0).lh(px))
                 .color(fg)
         };
         let content = self.parts.apply_part(AvatarPart::Content, content, theme);
@@ -359,7 +357,7 @@ impl AvatarGroup {
     ) -> El {
         match shape {
             AvatarShape::Circle => {
-                let outer = px + 3.0;
+                let outer = px + 2.0;
                 el().w(outer)
                     .h(outer)
                     .radius(outer * 0.5)
@@ -368,7 +366,7 @@ impl AvatarGroup {
                     .child(av_el)
             }
             AvatarShape::Square => {
-                let outer = px + 3.0;
+                let outer = px + 2.0;
                 el().w(outer)
                     .h(outer)
                     .radius(size.square_radius(outer, theme))
@@ -423,13 +421,12 @@ impl AvatarGroup {
             let trig_el = Self::wrap_separator_ring(extra.build(cx), px, sh, size, theme)
                 .cursor(Cursor::Pointer)
                 .focusable(true)
-                .keyboard_focus_only()
-                .ml(-8.0);
+                .keyboard_focus_only();
             let trig_el = self
                 .parts
                 .apply_part(AvatarPart::OverflowTrigger, trig_el, theme);
 
-            let mut pop_row = row().gap(8.0).flex_wrap().center_y();
+            let mut pop_row = row().gap(theme.margin_xxs).flex_wrap().center_y();
             for mut hidden in iter {
                 hidden.size = size;
                 if let Some(sh) = shape_override {
@@ -444,7 +441,8 @@ impl AvatarGroup {
             let pop = Popover::new(format!("{grp_key}/pop"), trig_el, pop_content)
                 .trigger_mode(self.max_popover_trigger)
                 .placement(self.max_popover_placement)
-                .build(cx);
+                .build(cx)
+                .ml(-8.0);
             r = r.child(pop);
         }
 

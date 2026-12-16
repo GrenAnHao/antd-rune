@@ -125,6 +125,7 @@ pub struct Collapse {
     bordered: bool,
     ghost: bool,
     accordion: bool,
+    item_gap: f32,
     size: ComponentSize,
     expand_icon_placement: ExpandIconPlacement,
     expand_icon: Option<IconSource>,
@@ -147,6 +148,7 @@ impl Collapse {
             bordered: true,
             ghost: false,
             accordion: false,
+            item_gap: 0.0,
             size: ComponentSize::Middle,
             expand_icon_placement: ExpandIconPlacement::Start,
             expand_icon: None,
@@ -184,6 +186,12 @@ impl Collapse {
 
     pub fn accordion(mut self, accordion: bool) -> Self {
         self.accordion = accordion;
+        self
+    }
+
+    /// Vertical spacing between individual panel items (e.g. `24.0` for custom card-style panels).
+    pub fn item_gap(mut self, gap: f32) -> Self {
+        self.item_gap = gap.max(0.0);
         self
     }
 
@@ -275,11 +283,11 @@ impl Collapse {
                 let (pt, pb) = if self.ghost {
                     (12.0, 12.0)
                 } else if self.bordered {
-                    (16.0, 16.0)
+                    (24.0, 24.0)
                 } else {
                     (4.0, 16.0)
                 };
-                (16.0, 20.0, pt, 20.0, pb, theme.font_lg())
+                (16.0, 24.0, pt, 24.0, pb, theme.font_lg())
             }
         };
 
@@ -302,13 +310,16 @@ impl Collapse {
         };
 
         let mut root = col().key(self.key.clone()).w_full();
+        if self.item_gap > 0.0 {
+            root = root.gap(self.item_gap);
+        }
         if self.bordered && !self.ghost {
             root = root
                 .fill(theme.color_fill_alter)
                 .border(1.0, theme.color_border)
                 .radius(theme.border_radius_lg)
                 .clip_rounded(theme.border_radius_lg);
-        } else if !self.bordered && !self.ghost {
+        } else if !self.bordered && !self.ghost && self.item_gap <= 0.0 {
             root = root
                 .fill(theme.color_fill_alter)
                 .radius(theme.border_radius_lg)
@@ -366,10 +377,17 @@ impl Collapse {
                 }
             };
 
+            let panel_a11y_label = item
+                .label
+                .search_text()
+                .or_else(|| item.label.as_text())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Collapse panel {}", item.key));
+            let hdr_role = if accordion { "tab" } else { "button" };
             let make_press_clickable = |mut target: El, a11y_label: String, cb: ToggleHandler| {
                 let ik = item.key.clone();
                 target = target
-                    .role("button")
+                    .role(hdr_role)
                     .label(a11y_label)
                     .cursor(Cursor::Pointer)
                     .keyboard_focus_only()
@@ -457,7 +475,7 @@ impl Collapse {
                 .w_full()
                 .px(hdr_px)
                 .py(hdr_py)
-                .gap(8.0)
+                .gap(12.0)
                 .center_y();
 
             if self.expand_icon_placement == ExpandIconPlacement::End {
@@ -466,7 +484,7 @@ impl Collapse {
 
             if effective_collapsible == Some(CollapsibleType::Header) {
                 if self.expand_icon_placement == ExpandIconPlacement::Start {
-                    let mut trigger_group = row().w_fit().gap(8.0).center_y();
+                    let mut trigger_group = row().w_fit().gap(12.0).center_y();
                     if let Some(a) = arrow_el {
                         trigger_group = trigger_group.child(a);
                     }
@@ -474,7 +492,7 @@ impl Collapse {
                     if let Some(ref cb) = toggle_cb {
                         trigger_group = make_press_clickable(
                             trigger_group,
-                            format!("Toggle {}", item.key),
+                            panel_a11y_label.clone(),
                             Rc::clone(cb),
                         );
                     }
@@ -487,11 +505,11 @@ impl Collapse {
                     if let Some(ref cb) = toggle_cb {
                         title_trigger = make_press_clickable(
                             title_trigger,
-                            format!("Toggle {}", item.key),
+                            panel_a11y_label.clone(),
                             Rc::clone(cb),
                         );
                     }
-                    let mut tail = row().w_fit().gap(8.0).center_y();
+                    let mut tail = row().w_fit().gap(12.0).center_y();
                     if let Some(ex) = extra_el {
                         tail = tail.child(ex);
                     }
@@ -530,14 +548,15 @@ impl Collapse {
 
             if is_disabled {
                 hdr = hdr
-                    .role("button")
+                    .role(hdr_role)
+                    .label(panel_a11y_label)
                     .disabled(true)
                     .cursor(Cursor::NotAllowed);
             } else if effective_collapsible.is_none() {
                 if let Some(ref cb) = toggle_cb {
                     hdr = make_press_clickable(
                         hdr,
-                        format!("Collapse panel {}", item.key),
+                        panel_a11y_label,
                         Rc::clone(cb),
                     );
                 }
@@ -573,7 +592,7 @@ impl Collapse {
                 .w_full()
                 .child(hdr)
                 .child(disclosure);
-            if !self.ghost && idx + 1 < len {
+            if !self.ghost && self.item_gap <= 0.0 && idx + 1 < len {
                 panel = panel.child(el().w_full().h(1.0).fill(theme.color_border));
             }
             panel = self.parts.apply_part(CollapsePart::Item, panel, theme);

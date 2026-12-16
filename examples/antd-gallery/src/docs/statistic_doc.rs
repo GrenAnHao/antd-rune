@@ -1,6 +1,6 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Statistic 统计数值` documentation page.
 
-use antd_rune::data_display::collapse_desc::{Countdown, Statistic, StatisticPart};
+use antd_rune::data_display::collapse_desc::{Countdown, Statistic};
 use antd_rune::icons;
 use antd_rune::prelude::*;
 use rune::{El, col, row, text};
@@ -19,7 +19,7 @@ struct StatDocState {
 impl Default for StatDocState {
     fn default() -> Self {
         Self {
-            loading: false,
+            loading: true,
             countdown_secs: 172_800 + 3665,
         }
     }
@@ -34,36 +34,49 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let st: StatDocState = read_doc(cx, "state");
 
     // 1. Basic (`demo/basic.tsx`)
-    let d_basic = col()
-        .gap(12.0)
-        .child(
-            row()
-                .flex_wrap()
-                .gap(32.0)
-                .items_start()
-                .child(Statistic::number("Active Users", 112_893.0, 0).key("st-doc-users").loading(st.loading).build(cx))
-                .child(
-                    col()
-                        .gap(10.0)
-                        .child(Statistic::number("Account Balance (CNY)", 112_893.0, 2).key("st-doc-bal").loading(st.loading).build(cx))
-                        .child(
-                            row().child(
-                                Button::new(if st.loading { "Loaded" } else { "Skeleton" })
-                                    .key("st-doc-load")
-                                    .primary()
-                                    .size(ComponentSize::Small)
-                                    .on_press(|gs: &mut GalleryState| {
-                                        mutate_doc::<StatDocState>(gs, "statistic", "state", |d| d.loading = !d.loading);
-                                    })
-                                    .build(cx),
-                            ),
+    let d_basic = Row::new()
+        .gutter(16.0, 16.0)
+        .cols(vec![
+            Col::new(
+                12,
+                Statistic::number("Active Users", 112_893.0, 0)
+                    .key("st-doc-users")
+                    .build(cx),
+            ),
+            Col::new(
+                12,
+                col()
+                    .gap(16.0)
+                    .child(
+                        Statistic::number("Account Balance (CNY)", 112_893.0, 2)
+                            .key("st-doc-bal")
+                            .build(cx),
+                    )
+                    .child(
+                        row().child(
+                            Button::new("Recharge")
+                                .key("st-doc-load")
+                                .primary()
+                                .on_press(|gs: &mut GalleryState| {
+                                    mutate_doc::<StatDocState>(gs, "statistic", "state", |d| {
+                                        d.loading = !d.loading;
+                                    });
+                                })
+                                .build(cx),
                         ),
-                ),
-        );
+                    ),
+            ),
+            Col::new(
+                12,
+                Statistic::number("Active Users", 112_893.0, 0)
+                    .key("st-doc-loading")
+                    .loading(st.loading)
+                    .build(cx),
+            ),
+        ])
+        .build(cx);
 
     // 2. Unit (`demo/unit.tsx`)
-    let mut parts = PartModifiers::default();
-    parts.push_part(StatisticPart::Suffix, |el, t| el.color(t.color_text_tertiary));
     let d_unit = Row::new()
         .gutter(16.0, 16.0)
         .cols(vec![
@@ -79,53 +92,45 @@ pub fn doc_statistic(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 Statistic::number("Unmerged", 93.0, 0)
                     .key("st-doc-unm")
                     .suffix("/ 100")
-                    .parts(parts)
                     .build(cx),
             ),
         ])
         .build(cx);
 
     // 3. In Card (`demo/card.tsx`)
-    let d_card = rune::el()
-        .w_full()
-        .padding(20.0)
-        .radius(theme.border_radius_lg)
-        .fill(theme.color_bg_layout)
-        .child(
-            Row::new()
-                .gutter(16.0, 16.0)
-                .cols(vec![
-                    Col::new(
-                        12,
-                        Card::new()
-                            .key("st-card-up")
-                            .variant(Variant::Borderless)
-                            .child(
-                                Statistic::number("Active", 11.28, 2)
-                                    .prefix(&icons::ARROW_UP)
-                                    .suffix("%")
-                                    .value_color(theme.success.base)
-                                    .build(cx),
-                            )
+    let d_card = Row::new()
+        .gutter(16.0, 16.0)
+        .cols(vec![
+            Col::new(
+                12,
+                Card::new()
+                    .key("st-card-up")
+                    .variant(Variant::Borderless)
+                    .child(
+                        Statistic::number("Active", 11.28, 2)
+                            .prefix(&icons::ARROW_UP)
+                            .suffix("%")
+                            .value_color(hex(0x3F8600))
                             .build(cx),
-                    ),
-                    Col::new(
-                        12,
-                        Card::new()
-                            .key("st-card-dn")
-                            .variant(Variant::Borderless)
-                            .child(
-                                Statistic::number("Idle", 9.3, 2)
-                                    .prefix(&icons::ARROW_DOWN)
-                                    .suffix("%")
-                                    .value_color(theme.error.base)
-                                    .build(cx),
-                            )
+                    )
+                    .build(cx),
+            ),
+            Col::new(
+                12,
+                Card::new()
+                    .key("st-card-dn")
+                    .variant(Variant::Borderless)
+                    .child(
+                        Statistic::number("Idle", 9.3, 2)
+                            .prefix(&icons::ARROW_DOWN)
+                            .suffix("%")
+                            .value_color(hex(0xCF1322))
                             .build(cx),
-                    ),
-                ])
-                .build(cx),
-        );
+                    )
+                    .build(cx),
+            ),
+        ])
+        .build(cx);
 
     // 4. Countdown (`demo/countdown.tsx`)
     let d_countdown = col()

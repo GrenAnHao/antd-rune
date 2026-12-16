@@ -1,0 +1,6 @@
+empty/config-provider:
+  - name: toggle_custom_render_empty
+    steps:
+      - capture: customize_on
+      - click: { web_selector: ".ant-switch", index: 0, rune_key: "emp-cp-sw" }
+      - capture: default_empty

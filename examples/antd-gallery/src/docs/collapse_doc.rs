@@ -28,7 +28,7 @@ impl Default for CollapseDocLocal {
 fn body_text(msg: &str, theme: &AntTheme) -> El {
     text(msg.to_owned())
         .font(theme.font_base())
-        .color(theme.color_text_secondary)
+        .color(theme.color_text)
         .wrap()
 }
 
@@ -43,111 +43,64 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let sample_text = "A dog is a type of domesticated animal. Known for its loyalty and faithfulness, it can be found as a welcome guest in many households across the world.";
     let sample_panels = || {
         vec![
-            CollapsePanel::new("1", "This is panel header 1", body_text(sample_text, theme))
-                .extra(AntIcon::new(&icons::SETTING).size(14.0).color(theme.color_text_tertiary).build(cx)),
-            CollapsePanel::new(
-                "2",
-                "This is panel header 2",
-                body_text("SeedToken -> MapToken -> AliasToken -> ComponentTokens deterministic derivation.", theme),
-            ),
-            CollapsePanel::new(
-                "3",
-                "This is panel header 3 (Disabled)",
-                body_text("Disabled panel body.", theme),
-            )
-            .disabled(true),
+            CollapsePanel::new("1", "This is panel header 1", body_text(sample_text, theme)),
+            CollapsePanel::new("2", "This is panel header 2", body_text(sample_text, theme)),
+            CollapsePanel::new("3", "This is panel header 3", body_text(sample_text, theme)),
         ]
     };
 
-    // 1. Basic (demo/basic.tsx)
+    // 1. Basic (`demo/basic.tsx`)
     let d_basic = Collapse::new("col-doc-bdr", s.collapse_keys.clone(), sample_panels())
         .on_toggle(|g: &mut GalleryState, k, _| Collapse::toggle_key(&mut g.collapse_keys, k, false))
         .build(cx);
 
-    // 2. Accordion (demo/accordion.tsx)
-    let d_accordion = Collapse::new(
-        "col-doc-acc",
-        vec!["a1".into()],
-        vec![
-            CollapsePanel::new(
-                "a1",
-                "Accordion Panel 1",
-                body_text("手风琴模式下每次只展开一个面板，点击其他面板自动收起当前项。", theme),
-            ),
-            CollapsePanel::new(
-                "a2",
-                "Accordion Panel 2",
-                body_text("固定拓扑高度揭露动画 + 零回弹平滑箭头旋转，收敛即 0-FPS 静止。", theme),
-            ),
-            CollapsePanel::new(
-                "a3",
-                "Accordion Panel 3 (No Arrow)",
-                body_text("该项通过 CollapsePanel::show_arrow(false) 隐藏展开箭头。", theme),
-            )
-            .show_arrow(false),
-        ],
-    )
-    .accordion(true)
-    .build(cx);
+    // 2. Accordion (`demo/accordion.tsx`)
+    let d_accordion = Collapse::new("col-doc-acc", vec![], sample_panels())
+        .accordion(true)
+        .build(cx);
 
-    // 3. Size (demo/size.tsx)
-    let sz_key = match local.size {
-        ComponentSize::Small => "small",
-        ComponentSize::Middle => "middle",
-        ComponentSize::Large => "large",
-    };
+    // 3. Size (`demo/size.tsx`)
+    let _ = local.size;
     let d_size = col()
         .w_full()
-        .gap(12.0)
-        .child(
-            Segmented::new(
-                "col-sz-seg",
-                vec![
-                    SegmentedOption::new("small", "Small"),
-                    SegmentedOption::new("middle", "Middle"),
-                    SegmentedOption::new("large", "Large"),
-                ],
-                sz_key,
-            )
-            .on_change(|g: &mut GalleryState, v, _| {
-                mutate_doc::<CollapseDocLocal>(g, "collapse", "state", |d| {
-                    d.size = match v {
-                        "small" => ComponentSize::Small,
-                        "large" => ComponentSize::Large,
-                        _ => ComponentSize::Middle,
-                    };
-                });
-            })
-            .build(cx),
-        )
+        .gap(0.0)
+        .child(Divider::new().text("Medium Size").orientation(DividerOrientation::Left).build(cx))
         .child(
             Collapse::new(
-                "col-doc-sz",
-                vec!["s1".into()],
-                vec![
-                    CollapsePanel::new(
-                        "s1",
-                        "Size-aware Header 1",
-                        body_text("Small (8/12px)、Middle (12/16px)、Large (16/20px) 三档官方尺寸。", theme),
-                    ),
-                    CollapsePanel::new(
-                        "s2",
-                        "Size-aware Header 2",
-                        body_text("点击上方尺寸分段器实时查看内边距与字号变化。", theme),
-                    ),
-                ],
+                "col-doc-sz-md",
+                vec![],
+                vec![CollapsePanel::new("1", "This is medium size panel header", body_text(sample_text, theme))],
             )
-            .size(local.size)
-            .expand_icon_end(true)
+            .size(ComponentSize::Middle)
+            .build(cx),
+        )
+        .child(Divider::new().text("Small Size").orientation(DividerOrientation::Left).build(cx))
+        .child(
+            Collapse::new(
+                "col-doc-sz-sm",
+                vec![],
+                vec![CollapsePanel::new("1", "This is small size panel header", body_text(sample_text, theme))],
+            )
+            .size(ComponentSize::Small)
+            .build(cx),
+        )
+        .child(Divider::new().text("Large Size").orientation(DividerOrientation::Left).build(cx))
+        .child(
+            Collapse::new(
+                "col-doc-sz-lg",
+                vec![],
+                vec![CollapsePanel::new("1", "This is large size panel header", body_text(sample_text, theme))],
+            )
+            .size(ComponentSize::Large)
             .build(cx),
         );
 
-    // 4. Nested Mix (demo/mix.tsx)
+    // 4. Nested Mix (`demo/mix.tsx`)
     let nested_inner = Collapse::new(
         "col-doc-mix-inner",
-        vec![],
+        vec!["1".into()],
         vec![CollapsePanel::new(
-            "mix-in-1",
+            "1",
             "This is panel nest panel",
             body_text(sample_text, theme),
         )],
@@ -155,73 +108,50 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     .build(cx);
     let d_mix = Collapse::new(
         "col-doc-mix",
-        vec!["m1".into()],
+        vec![],
         vec![
-            CollapsePanel::new("m1", "This is panel header 1", nested_inner),
-            CollapsePanel::new("m2", "This is panel header 2", body_text(sample_text, theme)),
-            CollapsePanel::new("m3", "This is panel header 3", body_text(sample_text, theme)),
+            CollapsePanel::new("1", "This is panel header 1", nested_inner),
+            CollapsePanel::new("2", "This is panel header 2", body_text(sample_text, theme)),
+            CollapsePanel::new("3", "This is panel header 3", body_text(sample_text, theme)),
         ],
     )
     .build(cx);
 
-    // 5. Borderless (demo/borderless.tsx)
+    // 5. Borderless (`demo/borderless.tsx`)
+    let borderless_body = || el().pl(24.0).child(body_text(sample_text, theme));
     let d_borderless = Collapse::new(
         "col-doc-nobdr",
-        vec!["nb1".into()],
+        vec!["1".into()],
         vec![
-            CollapsePanel::new(
-                "nb1",
-                "Borderless 简洁风格 1",
-                body_text("bordered(false) 移除外边框，仅保留柔和底色与底部分割线。", theme),
-            ),
-            CollapsePanel::new(
-                "nb2",
-                "Borderless 简洁风格 2",
-                body_text("适合嵌入纯白卡片或侧边信息区域。", theme),
-            ),
-            CollapsePanel::new("nb3", "Borderless 简洁风格 3", body_text(sample_text, theme)),
+            CollapsePanel::new("1", "This is panel header 1", borderless_body()),
+            CollapsePanel::new("2", "This is panel header 2", borderless_body()),
+            CollapsePanel::new("3", "This is panel header 3", borderless_body()),
         ],
     )
     .bordered(false)
     .build(cx);
 
-    // 6. Ghost (demo/ghost.tsx)
-    let d_ghost = Collapse::new(
-        "col-doc-gh",
-        vec!["gh1".into()],
-        vec![
-            CollapsePanel::new(
-                "gh1",
-                "Ghost 幽灵面板 1",
-                body_text("透明背景且无外边框与分隔线，适合嵌入侧栏或轻量手风琴。", theme),
-            ),
-            CollapsePanel::new(
-                "gh2",
-                "Ghost 幽灵面板 2",
-                body_text("点击头部实时平滑展开或收起。", theme),
-            ),
-        ],
-    )
-    .ghost(true)
-    .build(cx);
+    // 6. Ghost (`demo/ghost.tsx`)
+    let d_ghost = Collapse::new("col-doc-gh", vec!["1".into()], sample_panels())
+        .ghost(true)
+        .build(cx);
 
-    // 7. Custom panel icon & PartModifiers (demo/custom.tsx)
+    // 7. Custom panel (`demo/custom.tsx`)
     let cust_parts = PartModifiers::<CollapsePart>::default()
-        .map_part(CollapsePart::Root, |elem, th| elem.fill(th.color_bg_container));
-    let d_custom = Collapse::new(
-        "col-doc-custom",
-        vec!["cu1".into()],
-        vec![
-            CollapsePanel::new("cu1", "This is panel header 1 (CaretRight)", body_text(sample_text, theme)),
-            CollapsePanel::new("cu2", "This is panel header 2 (Slot title)", body_text(sample_text, theme)),
-        ],
-    )
-    .bordered(false)
-    .expand_icon(&icons::CARET_RIGHT)
-    .parts(cust_parts)
-    .build(cx);
+        .map_part(CollapsePart::Root, |elem, th| elem.fill(th.color_bg_container))
+        .map_part(CollapsePart::Item, |elem, th| {
+            elem.fill(th.color_fill_alter)
+                .radius(th.border_radius_lg)
+                .clip_rounded(th.border_radius_lg)
+        });
+    let d_custom = Collapse::new("col-doc-custom", vec!["1".into()], sample_panels())
+        .bordered(false)
+        .item_gap(24.0)
+        .expand_icon(&icons::CARET_RIGHT)
+        .parts(cust_parts)
+        .build(cx);
 
-    // 8. Expand Icon Placement (demo/icon.tsx & extra.tsx)
+    // 8. Extra & Expand Icon Placement (`demo/extra.tsx`)
     let place_key = match local.icon_place {
         ExpandIconPlacement::Start => "start",
         ExpandIconPlacement::End => "end",
@@ -234,24 +164,37 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     };
     let d_icon_extra = col()
         .w_full()
-        .gap(12.0)
+        .gap(16.0)
+        .child(
+            Collapse::new(
+                "col-doc-extra",
+                vec!["1".into()],
+                vec![
+                    CollapsePanel::new("1", "This is panel header 1", body_text(sample_text, theme)).extra(gear()),
+                    CollapsePanel::new("2", "This is panel header 2", body_text(sample_text, theme)).extra(gear()),
+                    CollapsePanel::new("3", "This is panel header 3", body_text(sample_text, theme)).extra(gear()),
+                ],
+            )
+            .expand_icon_placement(local.icon_place)
+            .build(cx),
+        )
         .child(
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(text("箭头位置:").font(theme.font_sm()).color(theme.color_text_secondary))
+                .child(text("Expand Icon Placement: ").font(theme.font_base()).color(theme.color_text))
                 .child(
-                    Segmented::new(
-                        "col-icon-place-seg",
+                    Select::new(
+                        "col-icon-place-sel",
                         vec![
-                            SegmentedOption::new("start", "Start"),
-                            SegmentedOption::new("end", "End"),
+                            SelectOption::new("start", "start"),
+                            SelectOption::new("end", "end"),
                         ],
-                        place_key,
                     )
-                    .size(ComponentSize::Small)
-                    .on_change(|g: &mut GalleryState, v, _| {
+                    .value(Some(place_key))
+                    .width(96.0)
+                    .on_choose(|g: &mut GalleryState, v, _| {
                         mutate_doc::<CollapseDocLocal>(g, "collapse", "state", |d| {
                             d.icon_place = if v == "end" {
                                 ExpandIconPlacement::End
@@ -262,49 +205,31 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     })
                     .build(cx),
                 ),
-        )
-        .child(
-            Collapse::new(
-                "col-doc-extra",
-                vec!["ex1".into()],
-                vec![
-                    CollapsePanel::new("ex1", "Panel Header 1 (Extra)", body_text(sample_text, theme)).extra(gear()),
-                    CollapsePanel::new("ex2", "Panel Header 2 (Extra Slot)", body_text(sample_text, theme))
-                        .extra_slot(Slot::render(|ctx| {
-                            AntIcon::new(&icons::SETTING)
-                                .size(14.0)
-                                .color(ctx.theme().primary.base)
-                                .build(ctx)
-                        })),
-                ],
-            )
-            .expand_icon_placement(local.icon_place)
-            .build(cx),
         );
 
-    // 9. No Arrow (demo/noarrow.tsx)
+    // 9. No Arrow (`demo/noarrow.tsx`)
     let d_noarrow = Collapse::new(
         "col-doc-noarrow",
-        vec!["na1".into()],
+        vec!["1".into()],
         vec![
-            CollapsePanel::new("na1", "This is panel header with arrow icon", body_text(sample_text, theme)),
-            CollapsePanel::new("na2", "This is panel header with no arrow icon", body_text(sample_text, theme))
+            CollapsePanel::new("1", "This is panel header with arrow icon", body_text(sample_text, theme)),
+            CollapsePanel::new("2", "This is panel header with no arrow icon", body_text(sample_text, theme))
                 .show_arrow(false),
         ],
     )
     .build(cx);
 
-    // 10. Collapsible trigger target (demo/collapsible.tsx)
+    // 10. Collapsible trigger target (`demo/collapsible.tsx`)
     let d_collapsible = col()
         .w_full()
-        .gap(10.0)
+        .gap(8.0)
         .child(
             Collapse::new(
                 "col-doc-trig-hdr",
-                vec![],
+                vec!["1".into()],
                 vec![CollapsePanel::new(
-                    "ch1",
-                    "This panel can only be collapsed by clicking text/header",
+                    "1",
+                    "This panel can be collapsed by clicking text or icon",
                     body_text(sample_text, theme),
                 )
                 .collapsible(CollapsibleType::Header)],
@@ -314,9 +239,9 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(
             Collapse::new(
                 "col-doc-trig-icon",
-                vec![],
+                vec!["1".into()],
                 vec![CollapsePanel::new(
-                    "ci1",
+                    "1",
                     "This panel can only be collapsed by clicking icon",
                     body_text(sample_text, theme),
                 )
@@ -329,8 +254,8 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 "col-doc-trig-dis",
                 vec![],
                 vec![CollapsePanel::new(
-                    "cd1",
-                    "This panel can't be collapsed (CollapsibleType::Disabled)",
+                    "1",
+                    "This panel can't be collapsed",
                     body_text(sample_text, theme),
                 )
                 .collapsible(CollapsibleType::Disabled)],
@@ -338,20 +263,40 @@ pub fn doc_collapse(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             .build(cx),
         );
 
-    let d_icon_place_only = el()
-        .w_full()
-        .child(
-            Collapse::new(
-                "col-doc-icon-pos",
-                vec!["ip1".into()],
-                vec![
-                    CollapsePanel::new("ip1", "ExpandIconPlacement::End", body_text(sample_text, theme)),
-                    CollapsePanel::new("ip2", "ExpandIconPlacement::End 2", body_text(sample_text, theme)),
-                ],
-            )
-            .expand_icon_placement(ExpandIconPlacement::End)
-            .build(cx),
-        );
+    // 11. Icon (`demo/icon.tsx`)
+    let d_icon_place_only = el().w_full().child(
+        Collapse::new(
+            "col-doc-icon-pos",
+            vec!["1".into()],
+            vec![
+                CollapsePanel::new(
+                    "1",
+                    Slot::render(|hcx| {
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(AntIcon::new(&icons::SMILE).size(14.0).color(hcx.theme().color_text).build(hcx))
+                            .child(text("Panel with an Ant Design icon").font(hcx.theme().font_base()).color(hcx.theme().color_text))
+                    })
+                    .with_search_text("Panel with an Ant Design icon"),
+                    body_text(sample_text, theme),
+                ),
+                CollapsePanel::new(
+                    "2",
+                    Slot::render(|hcx| {
+                        row()
+                            .gap(6.0)
+                            .center_y()
+                            .child(AntIcon::new(&icons::LINE_CHART).size(14.0).color(hcx.theme().color_text).build(hcx))
+                            .child(text("Panel with a third-party icon").font(hcx.theme().font_base()).color(hcx.theme().color_text))
+                    })
+                    .with_search_text("Panel with a third-party icon"),
+                    body_text(sample_text, theme),
+                ),
+            ],
+        )
+        .build(cx),
+    );
 
     render_doc_page(
         meta,

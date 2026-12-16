@@ -1,0 +1,15 @@
+{
+  "component": "carousel",
+  "mapped_demos": 6,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 14,
+  "total_findings": 308,
+  "findings_by_category": {
+    "layout-major": 87,
+    "color": 78,
+    "extra-element": 116,
+    "layout-minor": 18,
+    "missing-element": 9
+  }
+}

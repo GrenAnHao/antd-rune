@@ -9,7 +9,7 @@ use crate::context::UiCtx;
 use crate::icons::AntIcon;
 use crate::primitives::{IconSource, PartModifiers};
 use crate::theme::AntTheme;
-use crate::types::{PresetColor, relative_luminance};
+use crate::types::{PresetColor, linear_to_srgb, relative_luminance, rgba};
 
 #[path = "tag_group.rs"]
 mod tag_group;
@@ -42,13 +42,54 @@ pub enum TagColor {
     Custom(Color),
 }
 
-/// Ant Design v6 `Tag` surface variant (`Filled`, `Outlined`, `Solid`).
+/// Ant Design v6 `Tag` surface variant (`Filled` default, `Outlined`, `Solid`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TagVariant {
     #[default]
-    Outlined,
     Filled,
+    Outlined,
     Solid,
+}
+
+fn custom_tag_tint(c: Color, dark: bool) -> Color {
+    let r = linear_to_srgb(c.r).clamp(0.0, 1.0);
+    let g = linear_to_srgb(c.g).clamp(0.0, 1.0);
+    let b = linear_to_srgb(c.b).clamp(0.0, 1.0);
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let d = max - min;
+    let l = (max + min) * 0.5;
+    let (h, s) = if d <= 1e-6 {
+        (0.0, 0.0)
+    } else {
+        let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+        let h = if (max - r).abs() <= 1e-6 {
+            ((g - b) / d + if g < b { 6.0 } else { 0.0 }) * 60.0
+        } else if (max - g).abs() <= 1e-6 {
+            ((b - r) / d + 2.0) * 60.0
+        } else {
+            ((r - g) / d + 4.0) * 60.0
+        };
+        (h, s)
+    };
+    let target_l: f32 = if dark { 0.16 } else { 0.95 };
+    let c_ch = (1.0 - (2.0 * target_l - 1.0).abs()) * s;
+    let x = c_ch * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = target_l - c_ch * 0.5;
+    let (r1, g1, b1) = match h {
+        h if h < 60.0 => (c_ch, x, 0.0),
+        h if h < 120.0 => (x, c_ch, 0.0),
+        h if h < 180.0 => (0.0, c_ch, x),
+        h if h < 240.0 => (0.0, x, c_ch),
+        h if h < 300.0 => (x, 0.0, c_ch),
+        _ => (c_ch, 0.0, x),
+    };
+    rgba(
+        ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        1.0,
+    )
 }
 
 /// Ant Design categorical `Tag` supporting 13 presets, semantic statuses, icons, disabled state,
@@ -57,7 +98,7 @@ pub struct Tag {
     key: Option<String>,
     label: String,
     color: TagColor,
-    bordered: bool,
+    bordered: Option<bool>,
     solid: bool,
     variant: Option<TagVariant>,
     disabled: bool,
@@ -81,7 +122,7 @@ impl Tag {
             key: None,
             label: label.into(),
             color: TagColor::Default,
-            bordered: true,
+            bordered: None,
             solid: false,
             variant: None,
             disabled: false,
@@ -116,7 +157,7 @@ impl Tag {
     }
 
     pub fn bordered(mut self, bordered: bool) -> Self {
-        self.bordered = bordered;
+        self.bordered = Some(bordered);
         self
     }
 
@@ -244,7 +285,7 @@ impl Tag {
 
         let effective_variant = self.variant.unwrap_or(if self.solid {
             TagVariant::Solid
-        } else if self.bordered {
+        } else if self.bordered == Some(true) {
             TagVariant::Outlined
         } else {
             TagVariant::Filled
@@ -266,36 +307,40 @@ impl Tag {
         } else {
             match self.color {
                 TagColor::Default => match effective_variant {
-                    TagVariant::Solid => (theme.color_text, theme.color_text, theme.color_bg_container),
-                    TagVariant::Outlined => (theme.color_fill_quaternary, theme.color_border, theme.color_text),
+                    TagVariant::Solid => (
+                        theme.color_text_base,
+                        theme.color_text_base,
+                        theme.color_bg_base,
+                    ),
+                    TagVariant::Outlined => (theme.color_fill_tertiary, theme.color_border, theme.color_text),
                     TagVariant::Filled => (theme.color_fill_tertiary, Color::TRANSPARENT, theme.color_text),
                 },
                 TagColor::Success => {
                     if is_solid {
                         (theme.success.base, theme.success.base, theme.color_text_light_solid)
                     } else {
-                        (theme.success.bg, theme.success.border, ramp_fg(&theme.success))
+                        (theme.success.bg, theme.success.border, theme.success.base)
                     }
                 }
                 TagColor::Processing => {
                     if is_solid {
                         (theme.info.base, theme.info.base, theme.color_text_light_solid)
                     } else {
-                        (theme.info.bg, theme.info.border, ramp_fg(&theme.info))
+                        (theme.info.bg, theme.info.border, theme.info.base)
                     }
                 }
                 TagColor::Warning => {
                     if is_solid {
                         (theme.warning.base, theme.warning.base, theme.color_text_light_solid)
                     } else {
-                        (theme.warning.bg, theme.warning.border, ramp_fg(&theme.warning))
+                        (theme.warning.bg, theme.warning.border, theme.warning.base)
                     }
                 }
                 TagColor::Error => {
                     if is_solid {
                         (theme.error.base, theme.error.base, theme.color_text_light_solid)
                     } else {
-                        (theme.error.bg, theme.error.border, ramp_fg(&theme.error))
+                        (theme.error.bg, theme.error.border, theme.error.base)
                     }
                 }
                 TagColor::Preset(p) => {
@@ -308,10 +353,10 @@ impl Tag {
                 }
                 TagColor::Custom(c) => match effective_variant {
                     TagVariant::Filled => {
-                        (c.alpha(0.14), Color::TRANSPARENT, c)
+                        (custom_tag_tint(c, theme.dark), Color::TRANSPARENT, c)
                     }
                     TagVariant::Outlined => {
-                        (c.alpha(0.08), c.alpha(0.45), c)
+                        (custom_tag_tint(c, theme.dark), c, c)
                     }
                     TagVariant::Solid => {
                         let custom_fg = if relative_luminance(c) > 0.62 {
@@ -370,12 +415,7 @@ impl Tag {
                 .build(cx);
             tag = tag.child(self.parts.apply_part(TagPart::Icon, ic_el, theme));
         }
-        let lbl_c = if self.href_style && !self.disabled {
-            theme.link.base
-        } else {
-            fg
-        };
-        let lbl_el = text(self.label).font(theme.font_sm()).color(lbl_c);
+        let lbl_el = text(self.label).font(theme.font_sm()).color(fg);
         tag = tag.child(self.parts.apply_part(TagPart::Label, lbl_el, theme));
 
         if self.closable {

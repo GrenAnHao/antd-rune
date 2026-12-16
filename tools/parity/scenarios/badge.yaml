@@ -1,9 +1,12 @@
 badge/change:
-  - name: increment_decrement_and_dot_toggle
+  - name: increment_motion
     steps:
       - capture: initial
       - click: { web_selector: ".ant-btn", index: 1, rune_key: "bdg-doc-inc" }
       - capture: { name: incremented, at_ms: [0, 80, 180, 260] }
+  - name: decrement_and_dot_toggle
+    steps:
+      - capture: initial
       - click: { web_selector: ".ant-btn", index: 0, rune_key: "bdg-doc-dec" }
       - capture: decremented
       - click: { web_selector: ".ant-switch", index: 0, rune_key: "bdg-doc-dot-tog" }

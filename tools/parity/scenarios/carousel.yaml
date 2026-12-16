@@ -13,3 +13,17 @@ carousel/arrows:
       - capture: hovered
       - click: { web_selector: ".slick-dots li button", index: 1, rune_key: "car-doc-arrows-h/dot-1" }
       - capture: slide2
+
+carousel/placement:
+  - name: switch_dot_placement
+    steps:
+      - capture: top
+      - click: { web_selector: ".ant-radio-button-wrapper", index: 1, text: "Bottom", rune_key: "car-pos-seg/bottom" }
+      - capture: bottom
+
+carousel/fade:
+  - name: fade_dot_step
+    steps:
+      - capture: slide1
+      - click: { web_selector: ".slick-dots li button", index: 1, rune_key: "car-doc-fade/dot-1" }
+      - capture: slide2

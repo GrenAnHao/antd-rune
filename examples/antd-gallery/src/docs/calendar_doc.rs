@@ -1,6 +1,7 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Calendar 日历` documentation page.
 
 use antd_rune::data_display::calendar::{Calendar, CalendarHeaderCtx, CalendarMode, iso_week_number};
+use antd_rune::data_entry::choice::{ChoiceOption, RadioOptionType};
 use antd_rune::data_entry::picker::CalendarDate;
 use antd_rune::prelude::*;
 use rune::{El, col, el, row, text};
@@ -21,9 +22,9 @@ struct CalendarDocState {
 impl Default for CalendarDocState {
     fn default() -> Self {
         Self {
-            selected: CalendarDate::new(2026, 12, 12),
+            selected: CalendarDate::new(2017, 1, 25),
             week_selected: CalendarDate::new(2026, 12, 16),
-            custom_selected: CalendarDate::new(2026, 12, 20),
+            custom_selected: CalendarDate::new(2026, 12, 16),
             custom_mode: CalendarMode::Month,
         }
     }
@@ -38,13 +39,15 @@ pub fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let st: CalendarDocState = read_doc(cx, "state");
 
     // 1. Basic (`demo/basic.tsx`)
-    let d_basic = Calendar::new("cal-doc-basic", CalendarDate::new(2026, 12, 12))
+    let d_basic = Calendar::new("cal-doc-basic", CalendarDate::new(2026, 12, 16))
+        .today(CalendarDate::new(2026, 12, 16))
         .fullscreen(true)
         .build(cx);
 
     // 2. Card (`demo/card.tsx`)
-    let d_card = el().w(320.0).child(
-        Calendar::new("cal-doc-card", CalendarDate::new(2026, 12, 12))
+    let d_card = el().w(300.0).child(
+        Calendar::new("cal-doc-card", CalendarDate::new(2026, 12, 16))
+            .today(CalendarDate::new(2026, 12, 16))
             .fullscreen(false)
             .build(cx),
     );
@@ -52,18 +55,20 @@ pub fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 3. Select (`demo/select.tsx`)
     let sel_iso = st.selected.format_iso();
     let d_select = col()
+        .w_full()
         .gap(12.0)
         .child(
             el().w_full()
                 .px(12.0)
                 .py(8.0)
-                .radius(theme.border_radius)
+                .radius(theme.border_radius_lg)
                 .fill(theme.info.bg)
                 .border(1.0, theme.info.border)
                 .child(text(format!("You selected date: {sel_iso}")).font(theme.font_base()).color(theme.color_text)),
         )
         .child(
             Calendar::new("cal-doc-select", st.selected)
+                .today(CalendarDate::new(2026, 12, 16))
                 .on_select(|gs: &mut GalleryState, d, _| {
                     mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.selected = d);
                 })
@@ -74,90 +79,113 @@ pub fn doc_calendar(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         );
 
     // 4. Week (`demo/week.tsx`)
-    let wk_num = iso_week_number(st.week_selected);
+    let _wk_num = iso_week_number(st.week_selected);
     let d_week = col()
-        .gap(12.0)
+        .w_full()
+        .gap(16.0)
         .child(
-            Text::new(format!(
-                "Selected date: {} (ISO Week {wk_num})",
-                st.week_selected.format_iso()
-            ))
-            .strong(true)
-            .build(cx),
+            Calendar::new("cal-doc-week-full", st.week_selected)
+                .today(CalendarDate::new(2026, 12, 16))
+                .fullscreen(true)
+                .show_week(true)
+                .on_select(|gs: &mut GalleryState, d, _| {
+                    mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
+                })
+                .on_month_step(|gs: &mut GalleryState, d, _| {
+                    mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
+                })
+                .build(cx),
         )
         .child(
-            el().w(360.0).child(
-                Calendar::new("cal-doc-week", st.week_selected)
-                    .fullscreen(false)
-                    .show_week(true)
-                    .on_select(|gs: &mut GalleryState, d, _| {
-                        mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
-                    })
-                    .on_month_step(|gs: &mut GalleryState, d, _| {
-                        mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
-                    })
-                    .build(cx),
-            ),
+            Calendar::new("cal-doc-week", st.week_selected)
+                .today(CalendarDate::new(2026, 12, 16))
+                .fullscreen(false)
+                .show_week(true)
+                .on_select(|gs: &mut GalleryState, d, _| {
+                    mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
+                })
+                .on_month_step(|gs: &mut GalleryState, d, _| {
+                    mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| c.week_selected = d);
+                })
+                .build(cx),
         );
 
     // 5. Customize Header (`demo/customize-header.tsx`)
     let cur_cust = st.custom_selected;
     let cur_mode = st.custom_mode;
-    let d_cust_header = el().w(360.0).child(
+    let d_cust_header = el().w(300.0).child(
         Calendar::new("cal-doc-cust", cur_cust)
+            .today(CalendarDate::new(2026, 12, 16))
             .fullscreen(false)
             .mode(cur_mode)
             .header_render(|hctx: &CalendarHeaderCtx, hcx: &UiCtx| {
-                let t = hcx.theme();
                 let d = hctx.value;
-                let year_opts: Vec<String> = ((d.year - 2)..=(d.year + 2)).map(|y| y.to_string()).collect();
-                let _ = year_opts;
-                row()
+                let year_opts: Vec<SelectOption> = ((d.year - 10)..(d.year + 10))
+                    .map(|y| SelectOption::new(y.to_string(), y.to_string()))
+                    .collect();
+                let month_opts: Vec<SelectOption> = (1..=12u8)
+                    .map(|m| SelectOption::new(m.to_string(), hcx.locale().calendar.short_month(m)))
+                    .collect();
+                col()
                     .w_full()
-                    .px(12.0)
-                    .py(10.0)
-                    .justify_between()
-                    .center_y()
+                    .padding(8.0)
                     .gap(8.0)
-                    .child(text("Custom header").font(t.font_strong()).color(t.color_text))
+                    .child(Title::new("Custom header", 4).build(hcx))
                     .child(
                         row()
-                            .gap(6.0)
+                            .gap(8.0)
                             .center_y()
                             .child(
-                                Button::new("-1Y")
-                                    .key("cal-ch-py")
-                                    .size(ComponentSize::Small)
-                                    .on_press(|gs: &mut GalleryState| {
-                                        mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| {
-                                            c.custom_selected = c.custom_selected.add_months(-12);
-                                        });
-                                    })
-                                    .build(hcx),
-                            )
-                            .child(
-                                Button::new(format!("{}-{:02}", d.year, d.month))
-                                    .key("cal-ch-nm")
-                                    .size(ComponentSize::Small)
-                                    .on_press(|gs: &mut GalleryState| {
-                                        mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| {
-                                            c.custom_selected = c.custom_selected.add_months(1);
-                                        });
-                                    })
-                                    .build(hcx),
-                            )
-                            .child(
-                                Segmented::new(
-                                    "cal-ch-seg",
-                                    vec![SegmentedOption::new("m", "Month"), SegmentedOption::new("y", "Year")],
-                                    if hctx.mode == CalendarMode::Year { "y" } else { "m" },
+                                RadioGroup::new(
+                                    "cal-ch-mode",
+                                    vec![
+                                        ChoiceOption::new("month", "Month"),
+                                        ChoiceOption::new("year", "Year"),
+                                    ],
+                                    if hctx.mode == CalendarMode::Year { "year" } else { "month" },
                                 )
+                                .option_type(RadioOptionType::Button)
+                                .size(ComponentSize::Small)
                                 .on_change(|gs: &mut GalleryState, val, _| {
                                     mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| {
-                                        c.custom_mode = if val == "y" { CalendarMode::Year } else { CalendarMode::Month };
+                                        c.custom_mode = if val == "year" {
+                                            CalendarMode::Year
+                                        } else {
+                                            CalendarMode::Month
+                                        };
                                     });
                                 })
                                 .build(hcx),
+                            )
+                            .child(
+                                Select::new("cal-ch-year", year_opts)
+                                    .value(Some(&d.year.to_string()))
+                                    .size(ComponentSize::Small)
+                                    .width(76.0)
+                                    .on_choose(|gs: &mut GalleryState, val, _| {
+                                        if let Ok(ny) = val.parse::<i32>() {
+                                            mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| {
+                                                let max_d = CalendarDate::days_in_month(ny, c.custom_selected.month);
+                                                c.custom_selected = CalendarDate::new(ny, c.custom_selected.month, c.custom_selected.day.min(max_d));
+                                            });
+                                        }
+                                    })
+                                    .build(hcx),
+                            )
+                            .child(
+                                Select::new("cal-ch-month", month_opts)
+                                    .value(Some(&d.month.to_string()))
+                                    .size(ComponentSize::Small)
+                                    .width(68.0)
+                                    .on_choose(|gs: &mut GalleryState, val, _| {
+                                        if let Ok(nm) = val.parse::<u8>() {
+                                            mutate_doc::<CalendarDocState>(gs, "calendar", "state", |c| {
+                                                let max_d = CalendarDate::days_in_month(c.custom_selected.year, nm);
+                                                c.custom_selected = CalendarDate::new(c.custom_selected.year, nm, c.custom_selected.day.min(max_d));
+                                            });
+                                        }
+                                    })
+                                    .build(hcx),
                             ),
                     )
             })

@@ -1,9 +1,9 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Empty 空状态` documentation page.
 
-use antd_rune::data_display::collapse_desc::{Empty, EmptyPart};
+use antd_rune::data_display::collapse_desc::Empty;
 use antd_rune::icons;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{El, col, el, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -36,19 +36,28 @@ pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let d_simple = Empty::new().key("emp-doc-simple").simple(true).build(cx);
 
     // 3. Customize (`demo/customize.tsx`)
-    let mut parts = PartModifiers::default();
-    parts.push_part(EmptyPart::Description, |el, t| el.color(t.primary.base));
     let d_custom = Empty::new()
         .key("emp-doc-custom")
-        .icon(&icons::INBOX)
-        .description("Customize Description")
-        .parts(parts)
+        .image(
+            el().h(60.0)
+                .center()
+                .child(AntIcon::new(&icons::INBOX).size(56.0).color(theme.primary.base).build(cx)),
+        )
+        .description_el(
+            row()
+                .gap(4.0)
+                .center_y()
+                .child(text("Customize").font(theme.font_base()).color(theme.color_text))
+                .child(text("Description").font(theme.font_base()).color(theme.primary.base)),
+        )
         .footer(
             Button::new("Create Now")
                 .key("emp-custom-btn")
                 .primary()
                 .on_press_tx(|gs: &mut GalleryState, tx| {
-                    gs.feedback.message.push_timed(NoticeKind::Success, "Created new empty resource", tx);
+                    gs.feedback
+                        .message
+                        .push_timed(NoticeKind::Success, "Created new empty resource", tx);
                 })
                 .build(cx),
         )
@@ -56,46 +65,102 @@ pub fn doc_empty(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 4. ConfigProvider (`demo/config-provider.tsx`)
     let cp = if st.customize_cp {
-        ConfigProvider::from_ctx(cx).render_empty(|comp, hcx| {
+        ConfigProvider::from_ctx(cx).render_empty(|_comp, hcx| {
             let t = hcx.theme();
             col()
                 .w_full()
-                .py(20.0)
+                .py(12.0)
                 .center()
                 .gap(6.0)
-                .child(AntIcon::new(&icons::SMILE).size(24.0).color(t.color_text_tertiary).build(hcx))
-                .child(text(format!("{comp}: Data Not Found")).font(t.font_base()).color(t.color_text_secondary))
+                .child(AntIcon::new(&icons::SMILE).size(20.0).color(t.color_text_tertiary).build(hcx))
+                .child(text("Data Not Found").font(t.font_base()).color(t.color_text_secondary))
         })
     } else {
         ConfigProvider::from_ctx(cx).clear_render_empty()
     };
     let d_cp = col()
-        .gap(12.0)
+        .w_full()
+        .gap(0.0)
         .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Switch::new("emp-cp-sw", st.customize_cp)
-                        .on_change(|gs: &mut GalleryState| {
-                            mutate_doc::<EmptyDocState>(gs, "empty", "state", |e| e.customize_cp = !e.customize_cp);
-                        })
-                        .build(cx),
-                )
-                .child(Text::new(if st.customize_cp { "customize renderEmpty" } else { "default Empty" }).build(cx)),
+            row().child(
+                Switch::new("emp-cp-sw", st.customize_cp)
+                    .checked_children("customize")
+                    .unchecked_children("default")
+                    .on_change(|gs: &mut GalleryState| {
+                        mutate_doc::<EmptyDocState>(gs, "empty", "state", |e| {
+                            e.customize_cp = !e.customize_cp;
+                        });
+                    })
+                    .build(cx),
+            ),
         )
+        .child(Divider::new().build(cx))
         .child(cp.render_ctx(cx, |scx| {
+            let stheme = scx.theme();
+            let heading = |title: &str| {
+                text(title)
+                    .font(stheme.font_strong())
+                    .color(stheme.color_text)
+            };
             col()
-                .gap(12.0)
-                .child(Text::new("Select").strong(true).build(scx))
-                .child(Empty::for_component("Select").key("emp-cp-sel").build(scx))
-                .child(Divider::new().build(scx))
-                .child(Text::new("Table").strong(true).build(scx))
-                .child(Empty::for_component("Table").key("emp-cp-tbl").build(scx))
+                .w_full()
+                .gap(16.0)
+                .child(col().gap(8.0).child(heading("Select")).child(Select::new("emp-cp-sel", vec![]).width(200.0).build(scx)))
+                .child(col().gap(8.0).child(heading("TreeSelect")).child(el().w(200.0).child(TreeSelect::new("emp-cp-ts", vec![]).build(scx))))
+                .child(col().gap(8.0).child(heading("Cascader")).child(el().w(200.0).child(Cascader::new("emp-cp-cas", vec![], vec![]).build(scx))))
+                .child(
+                    col()
+                        .gap(8.0)
+                        .child(heading("Transfer"))
+                        .child(
+                            row()
+                                .gap(16.0)
+                                .child(
+                                    col()
+                                        .w(180.0)
+                                        .radius(stheme.border_radius_lg)
+                                        .border(1.0, stheme.color_border)
+                                        .border_layout()
+                                        .padding(12.0)
+                                        .child(Empty::for_component("Transfer").key("emp-cp-tr-l").simple(true).build(scx)),
+                                )
+                                .child(
+                                    col()
+                                        .w(180.0)
+                                        .radius(stheme.border_radius_lg)
+                                        .border(1.0, stheme.color_border)
+                                        .border_layout()
+                                        .padding(12.0)
+                                        .child(Empty::for_component("Transfer").key("emp-cp-tr-r").simple(true).build(scx)),
+                                ),
+                        ),
+                )
+                .child(
+                    col()
+                        .gap(8.0)
+                        .child(heading("Table"))
+                        .child(
+                            col()
+                                .w_full()
+                                .radius(stheme.border_radius_lg)
+                                .border(1.0, stheme.color_border_secondary)
+                                .border_layout()
+                                .child(
+                                    row()
+                                        .w_full()
+                                        .px(16.0)
+                                        .py(12.0)
+                                        .fill(stheme.color_fill_alter)
+                                        .border_sides([0.0, 0.0, 1.0, 0.0], stheme.color_border_secondary)
+                                        .child(el().w(0.0).grow(1.0).child(text("Name").font(stheme.font_strong()).color(stheme.color_text)))
+                                        .child(el().w(0.0).grow(1.0).child(text("Age").font(stheme.font_strong()).color(stheme.color_text))),
+                                )
+                                .child(Empty::for_component("Table").key("emp-cp-tbl").simple(true).build(scx)),
+                        ),
+                )
         }));
 
     // 5. No Description (`demo/description.tsx`)
-    let _ = theme;
     let d_desc = Empty::new().key("emp-doc-nodesc").no_description().build(cx);
 
     let demos = vec![

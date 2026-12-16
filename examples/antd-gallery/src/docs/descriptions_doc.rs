@@ -1,10 +1,10 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `Descriptions 描述列表` documentation page.
 
 use antd_rune::data_display::collapse_desc::{
-    DescriptionItem, DescriptionSpan, Descriptions, DescriptionsLayout, DescriptionsPart,
+    DescriptionItem, DescriptionSpan, Descriptions, DescriptionsLayout,
 };
 use antd_rune::prelude::*;
-use rune::{El, col, row};
+use rune::{El, col, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -24,6 +24,18 @@ impl Default for DescDocState {
     }
 }
 
+fn multiline_desc(lines: &[&str], theme: &AntTheme) -> El {
+    let sel_tint = theme.primary.base.alpha(0.22);
+    col().w_full().children(lines.iter().map(|line| {
+        text(*line)
+            .font(theme.font_base())
+            .color(theme.color_text)
+            .selectable(true)
+            .selection_color(sel_tint)
+            .wrap()
+    }))
+}
+
 pub fn render(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     doc_descriptions(meta, s, cx)
 }
@@ -32,13 +44,31 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
     let theme = cx.theme();
     let st: DescDocState = read_doc(cx, "state");
 
+    let config_info = || {
+        multiline_desc(
+            &[
+                "Data disk type: MongoDB",
+                "Database version: 3.4",
+                "Package: dds.mongo.mid",
+                "Storage space: 10 GB",
+                "Replication factor: 3",
+                "Region: East China 1",
+            ],
+            theme,
+        )
+    };
+
     // 1. Basic (`demo/basic.tsx`)
     let d_basic = Descriptions::new(vec![
         DescriptionItem::text("UserName", "Zhou Maomao", theme),
         DescriptionItem::text("Telephone", "1810000000", theme),
         DescriptionItem::text("Live", "Hangzhou, Zhejiang", theme),
         DescriptionItem::text("Remark", "empty", theme),
-        DescriptionItem::text("Address", "No. 18, Wantang Road, Xihu District, Hangzhou, Zhejiang, China", theme).span(2),
+        DescriptionItem::text(
+            "Address",
+            "No. 18, Wantang Road, Xihu District, Hangzhou, Zhejiang, China",
+            theme,
+        ),
     ])
     .key("desc-doc-basic")
     .title("User Info")
@@ -49,12 +79,17 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
         DescriptionItem::text("Product", "Cloud Database", theme),
         DescriptionItem::text("Billing Mode", "Prepaid", theme),
         DescriptionItem::text("Automatic Renewal", "YES", theme),
-        DescriptionItem::text("Order time", "2026-04-24 18:00:00", theme),
-        DescriptionItem::text("Usage Time", "2026-04-24 18:00:00", theme).span(2),
-        DescriptionItem::custom("Status", Badge::status(BadgeStatus::Processing, "Running").build(cx)).span(3),
+        DescriptionItem::text("Order time", "2018-04-24 18:00:00", theme),
+        DescriptionItem::text("Usage Time", "2019-04-24 18:00:00", theme).span(2),
+        DescriptionItem::custom(
+            "Status",
+            Badge::status(BadgeStatus::Processing, "Running").build(cx),
+        )
+        .span(3),
         DescriptionItem::text("Negotiated Amount", "$80.00", theme),
         DescriptionItem::text("Discount", "$20.00", theme),
         DescriptionItem::text("Official Receipts", "$60.00", theme),
+        DescriptionItem::custom("Config Info", config_info()),
     ])
     .key("desc-doc-bordered")
     .title("User Info")
@@ -63,18 +98,18 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
 
     // 3. Size (`demo/size.tsx`)
     let d_size = col()
-        .gap(16.0)
+        .gap(24.0)
         .child(
-            Segmented::new(
-                "desc-size-seg",
+            RadioGroup::new(
+                "desc-size-radio",
                 vec![
-                    SegmentedOption::new("large", "Large"),
-                    SegmentedOption::new("middle", "Middle"),
-                    SegmentedOption::new("small", "Small"),
+                    ChoiceOption::new("large", "large"),
+                    ChoiceOption::new("medium", "medium"),
+                    ChoiceOption::new("small", "small"),
                 ],
                 match st.size {
                     ComponentSize::Large => "large",
-                    ComponentSize::Middle => "middle",
+                    ComponentSize::Middle => "medium",
                     ComponentSize::Small => "small",
                 },
             )
@@ -82,7 +117,7 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
                 mutate_doc::<DescDocState>(gs, "descriptions", "state", |d| {
                     d.size = match val {
                         "small" => ComponentSize::Small,
-                        "middle" => ComponentSize::Middle,
+                        "medium" => ComponentSize::Middle,
                         _ => ComponentSize::Large,
                     };
                 });
@@ -97,25 +132,67 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
                 DescriptionItem::text("Amount", "$80.00", theme),
                 DescriptionItem::text("Discount", "$20.00", theme),
                 DescriptionItem::text("Official", "$60.00", theme),
+                DescriptionItem::custom("Config Info", config_info()),
             ])
             .key("desc-doc-size")
             .title("Custom Size")
             .size(st.size)
             .bordered(true)
-            .extra(Button::new("Edit").key("desc-size-edit").primary().size(ComponentSize::Small).build(cx))
+            .extra(Button::new("Edit").key("desc-size-edit").primary().build(cx))
+            .build(cx),
+        )
+        .child(
+            Descriptions::new(vec![
+                DescriptionItem::text("Product", "Cloud Database", theme),
+                DescriptionItem::text("Billing", "Prepaid", theme),
+                DescriptionItem::text("Time", "18:00:00", theme),
+                DescriptionItem::text("Amount", "$80.00", theme),
+                DescriptionItem::text("Discount", "$20.00", theme),
+                DescriptionItem::text("Official", "$60.00", theme),
+            ])
+            .key("desc-doc-size-plain")
+            .title("Custom Size")
+            .size(st.size)
+            .extra(Button::new("Edit").key("desc-size-edit-2").primary().build(cx))
             .build(cx),
         );
 
     // 4. Responsive (`demo/responsive.tsx`)
     let resp_cols = DescriptionSpan::responsive(Some(1), Some(2), Some(3), Some(3), Some(4), Some(4));
-    let resp_span = DescriptionSpan::responsive(Some(1), Some(2), Some(3), Some(3), Some(2), Some(2));
+    let xl_two = DescriptionSpan::responsive(None, None, None, None, Some(2), Some(2));
+    let info_span = DescriptionSpan::responsive(Some(1), Some(2), Some(3), Some(3), Some(2), Some(2));
     let d_responsive = Descriptions::new(vec![
         DescriptionItem::text("Product", "Cloud Database", theme),
         DescriptionItem::text("Billing", "Prepaid", theme),
         DescriptionItem::text("Time", "18:00:00", theme),
         DescriptionItem::text("Amount", "$80.00", theme),
-        DescriptionItem::text("Discount", "$20.00", theme).span_spec(resp_span),
-        DescriptionItem::text("Official", "$60.00", theme).span_spec(resp_span),
+        DescriptionItem::text("Discount", "$20.00", theme).span_spec(xl_two),
+        DescriptionItem::text("Official", "$60.00", theme).span_spec(xl_two),
+        DescriptionItem::custom(
+            "Config Info",
+            multiline_desc(
+                &[
+                    "Data disk type: MongoDB",
+                    "Database version: 3.4",
+                    "Package: dds.mongo.mid",
+                ],
+                theme,
+            ),
+        )
+        .span_spec(info_span),
+        DescriptionItem::custom(
+            "Hardware Info",
+            multiline_desc(
+                &[
+                    "CPU: 6 Core 3.5 GHz",
+                    "Storage space: 10 GB",
+                    "Replication factor: 3",
+                    "Region: East China 1",
+                ],
+                theme,
+            ),
+        )
+        .span_spec(info_span),
     ])
     .key("desc-doc-resp")
     .title("Responsive Descriptions")
@@ -127,44 +204,64 @@ pub fn doc_descriptions(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
     let d_block = Descriptions::new(vec![
         DescriptionItem::text("UserName", "Zhou Maomao", theme),
         DescriptionItem::text("Live", "Hangzhou, Zhejiang", theme).span_filled(),
-        DescriptionItem::text("Remark", "empty", theme),
-        DescriptionItem::text("Address", "No. 18, Wantang Road, Xihu District, Hangzhou, Zhejiang, China", theme).span_filled(),
+        DescriptionItem::text("Remark", "empty", theme).span_filled(),
+        DescriptionItem::text(
+            "Address",
+            "No. 18, Wantang Road, Xihu District, Hangzhou, Zhejiang, China",
+            theme,
+        )
+        .span(1),
     ])
     .key("desc-doc-block")
-    .title("User Info (Filled Row Span)")
+    .title("User Info")
     .bordered(true)
     .build(cx);
 
     // 6. Vertical & Vertical Border (`demo/vertical.tsx`, `demo/vertical-border.tsx`)
-    let mut parts = PartModifiers::default();
-    parts.push_part(DescriptionsPart::Title, |el, t| el.color(t.primary.base));
     let d_vertical = col()
-        .gap(16.0)
+        .gap(24.0)
         .child(
             Descriptions::new(vec![
                 DescriptionItem::text("UserName", "Zhou Maomao", theme),
                 DescriptionItem::text("Telephone", "1810000000", theme),
                 DescriptionItem::text("Live", "Hangzhou, Zhejiang", theme),
+                DescriptionItem::text(
+                    "Address",
+                    "No. 18, Wantang Road, Xihu District, Hangzhou, Zhejiang, China",
+                    theme,
+                )
+                .span(2),
+                DescriptionItem::text("Remark", "empty", theme),
             ])
             .key("desc-doc-vert")
-            .title("Vertical Info")
+            .title("User Info")
             .layout(DescriptionsLayout::Vertical)
-            .parts(parts)
             .build(cx),
         )
         .child(
             Descriptions::new(vec![
                 DescriptionItem::text("Product", "Cloud Database", theme),
                 DescriptionItem::text("Billing Mode", "Prepaid", theme),
-                DescriptionItem::text("Status", "Running", theme),
+                DescriptionItem::text("Automatic Renewal", "YES", theme),
+                DescriptionItem::text("Order time", "2018-04-24 18:00:00", theme),
+                DescriptionItem::text("Usage Time", "2019-04-24 18:00:00", theme).span(2),
+                DescriptionItem::custom(
+                    "Status",
+                    Badge::status(BadgeStatus::Processing, "Running").build(cx),
+                )
+                .span(3),
+                DescriptionItem::text("Negotiated Amount", "$80.00", theme),
+                DescriptionItem::text("Discount", "$20.00", theme),
+                DescriptionItem::text("Official Receipts", "$60.00", theme),
+                DescriptionItem::custom("Config Info", config_info()),
             ])
             .key("desc-doc-vert-b")
+            .title("User Info")
             .layout(DescriptionsLayout::Vertical)
             .bordered(true)
             .build(cx),
         );
 
-    let _ = row();
     let demos = vec![
         CodeBoxSpec::new("desc-basic", "基本 (basic)", "简单的展示多列字段信息。", "Descriptions::new(items).title(\"User Info\").build(cx)", d_basic),
         CodeBoxSpec::new("desc-bordered", "带边框的 (border)", "带边框和背景颜色列表，支持自定义跨列与徽标元素。", "Descriptions::new(items).bordered(true).build(cx)", d_bordered),

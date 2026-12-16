@@ -57,6 +57,7 @@ pub struct Carousel {
     dot_position: DotPosition,
     autoplay: bool,
     autoplay_speed: f32,
+    autoplay_badge: bool,
     dot_duration: bool,
     pause_on_hover: bool,
     fade: bool,
@@ -77,6 +78,7 @@ impl Carousel {
             dot_position: DotPosition::Bottom,
             autoplay: false,
             autoplay_speed: 3000.0,
+            autoplay_badge: true,
             dot_duration: false,
             pause_on_hover: true,
             fade: false,
@@ -160,6 +162,12 @@ impl Carousel {
     /// Autoplay slide interval in milliseconds (default `3000.0`).
     pub fn autoplay_speed(mut self, ms: f32) -> Self {
         self.autoplay_speed = ms.max(100.0);
+        self
+    }
+
+    /// Controls visibility of the top-right `Auto` / `Paused` status badge when `autoplay` is enabled.
+    pub fn autoplay_badge(mut self, show: bool) -> Self {
+        self.autoplay_badge = show;
         self
     }
 
@@ -319,7 +327,6 @@ impl Carousel {
             .key(self.key.clone())
             .w_full()
             .h(self.height)
-            .radius(theme.border_radius_lg)
             .clip_soft(0.0)
             .on_layout_any(move |rect, tx| {
                 let mut changed = false;
@@ -381,33 +388,22 @@ impl Carousel {
                     .key(format!("{}/{sub}", self.key))
                     .role("button")
                     .label(sub.to_owned())
-                    .w(28.0)
-                    .h(28.0)
-                    .radius(14.0)
+                    .w(20.0)
+                    .h(20.0)
                     .center()
-                    .fill(if disabled {
-                        rgba(0, 0, 0, 0.12)
-                    } else {
-                        rgba(0, 0, 0, 0.25)
-                    })
+                    .fill(Color::TRANSPARENT)
+                    .opacity(if disabled { 0.0 } else { 1.0 })
                     .child(
                         AntIcon::new(glyph)
-                            .size(13.0)
-                            .color(if disabled {
-                                Color::WHITE.alpha(0.32)
-                            } else {
-                                Color::WHITE.alpha(0.78)
-                            })
+                            .size(16.0)
+                            .color(Color::WHITE.alpha(0.4))
                             .group_color(Color::WHITE)
                             .build(cx),
                     );
                 if disabled {
-                    btn = btn.disabled(true).cursor(Cursor::NotAllowed);
+                    btn = btn.disabled(true).inert();
                 } else {
-                    let h_anim = crate::motion::picker_hover_anim(theme);
                     btn = btn
-                        .hover_fill(rgba(0, 0, 0, 0.50))
-                        .hover_motion_within(h_anim.clone(), h_anim)
                         .hover_group_pointer()
                         .cursor(Cursor::Pointer)
                         .focusable(true)
@@ -417,18 +413,32 @@ impl Carousel {
                 self.parts.apply_part(part, btn, theme)
             };
 
-            root = root
-                .child(
-                    nav_arrow("prev", prev_icon, prev_idx, prev_disabled, CarouselPart::PrevArrow)
-                        .pin(Some(10.0), Some(self.height * 0.5 - 14.0), None, None),
-                )
-                .child(
-                    nav_arrow("next", next_icon, next_idx, next_disabled, CarouselPart::NextArrow)
-                        .pin(None, Some(self.height * 0.5 - 14.0), Some(10.0), None),
-                );
+            let prev_btn = nav_arrow("prev", prev_icon, prev_idx, prev_disabled, CarouselPart::PrevArrow);
+            let next_btn = nav_arrow("next", next_icon, next_idx, next_disabled, CarouselPart::NextArrow);
+            if vertical {
+                root = root
+                    .child(
+                        row()
+                            .w_full()
+                            .justify_center()
+                            .pin(Some(0.0), Some(theme.margin_xs), Some(0.0), None)
+                            .child(prev_btn),
+                    )
+                    .child(
+                        row()
+                            .w_full()
+                            .justify_center()
+                            .pin(Some(0.0), None, Some(0.0), Some(theme.margin_xs))
+                            .child(next_btn),
+                    );
+            } else {
+                root = root
+                    .child(prev_btn.pin(Some(theme.margin_xs), Some(self.height * 0.5 - 10.0), None, None))
+                    .child(next_btn.pin(None, Some(self.height * 0.5 - 10.0), Some(theme.margin_xs), None));
+            }
         }
 
-        if self.autoplay {
+        if self.autoplay && self.autoplay_badge {
             let mut pulse = el()
                 .w(6.0)
                 .h(6.0)
@@ -474,16 +484,16 @@ impl Carousel {
                 };
                 let show_progress = is_cur && self.dot_duration;
                 let track_fill = if show_progress {
-                    Color::WHITE.alpha(0.35)
+                    Color::WHITE.alpha(0.20)
                 } else if is_cur {
                     theme.color_text_light_solid
                 } else {
-                    Color::WHITE.alpha(0.35)
+                    Color::WHITE.alpha(0.20)
                 };
                 let mut dot = el()
                     .key(format!("{}/dot-{i}", self.key))
                     .role("button")
-                    .label(format!("Slide {}", i + 1))
+                    .label(format!("{}", i + 1))
                     .w(dw)
                     .h(dh)
                     .radius(1.5)

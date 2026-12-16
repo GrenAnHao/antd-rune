@@ -1,0 +1,15 @@
+{
+  "component": "collapse",
+  "mapped_demos": 11,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 30,
+  "total_findings": 1101,
+  "findings_by_category": {
+    "layout-major": 559,
+    "color": 99,
+    "layout-minor": 242,
+    "extra-element": 191,
+    "missing-element": 10
+  }
+}

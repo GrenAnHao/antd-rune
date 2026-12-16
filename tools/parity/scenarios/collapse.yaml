@@ -1,17 +1,22 @@
 collapse/basic:
+  - name: expand_panel_motion
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-collapse-header", index: 1, text: "This is panel header 2", rune_key: "col-doc-bdr/hdr-2" }
+      - capture: { name: panel2_expanded, at_ms: [0, 80, 180, 260] }
   - name: expand_and_collapse_panel
     steps:
       - capture: initial
-      - click: "This is panel header 2"
-      - capture: { name: panel2_expanded, at_ms: [0, 80, 180, 260] }
-      - click: "This is panel header 2"
+      - click: { web_selector: ".ant-collapse-header", index: 1, text: "This is panel header 2", rune_key: "col-doc-bdr/hdr-2" }
+      - capture: panel2_expanded
+      - click: { web_selector: ".ant-collapse-header", index: 1, text: "This is panel header 2", rune_key: "col-doc-bdr/hdr-2" }
       - capture: panel2_collapsed
 
 collapse/accordion:
   - name: switch_accordion_panel
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-collapse-header", index: 1, text: "Accordion Panel 2" }
+      - click: { web_selector: ".ant-collapse-header", index: 1, text: "This is panel header 2", rune_key: "col-doc-acc/hdr-2" }
       - capture: panel2_active
-      - click: { web_selector: ".ant-collapse-header", index: 2, text: "Accordion Panel 3" }
+      - click: { web_selector: ".ant-collapse-header", index: 2, text: "This is panel header 3", rune_key: "col-doc-acc/hdr-3" }
       - capture: panel3_active

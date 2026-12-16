@@ -17,10 +17,10 @@ struct TagDocState {
     control_tags: Vec<String>,
     control_adding: bool,
     control_edit: TextEdit,
-    anim_tags: Vec<String>,
-    anim_adding: bool,
-    anim_edit: TextEdit,
-    checkable: [bool; 4],
+    checkable_yes: bool,
+    checkable_single: Option<usize>,
+    checkable_multi: [bool; 4],
+    icon_checked: [bool; 4],
     draggable_order: Vec<String>,
     last_closed_msg: Option<String>,
 }
@@ -31,10 +31,10 @@ impl Default for TagDocState {
             control_tags: vec!["Unremovable".into(), "Tag 2".into(), "Tag 3".into()],
             control_adding: false,
             control_edit: TextEdit::default(),
-            anim_tags: vec!["Tag 1".into(), "Tag 2".into(), "Tag 3".into()],
-            anim_adding: false,
-            anim_edit: TextEdit::default(),
-            checkable: [true, false, false, false],
+            checkable_yes: true,
+            checkable_single: Some(1),
+            checkable_multi: [true, false, true, false],
+            icon_checked: [true, false, false, false],
             draggable_order: vec!["Tag 1".into(), "Tag 2".into(), "Tag 3".into()],
             last_closed_msg: None,
         }
@@ -49,9 +49,9 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
     let st: TagDocState = read_doc(cx, "state");
 
-    // 1. Basic & Customize & Disabled (`demo/basic.tsx`, `demo/customize.tsx`, `demo/disabled.tsx`)
+    // 1. Basic (`demo/basic.tsx`)
     let d_basic = col()
-        .gap(10.0)
+        .gap(8.0)
         .child(
             row()
                 .gap(8.0)
@@ -80,9 +80,7 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         .key("tag-doc-c2")
                         .close_icon(&icons::DELETE)
                         .build(cx),
-                )
-                .child(Tag::new("Close Text").key("tag-doc-ctext").close_label("Close").build(cx))
-                .child(Tag::new("Disabled").disabled(true).closable(true).build(cx)),
+                ),
         )
         .children(st.last_closed_msg.clone().map(|m| {
             text(m).font(theme.font_sm()).color(theme.color_text_secondary)
@@ -108,12 +106,13 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         ("#87d068", hex(0x87D068)),
         ("#108ee9", hex(0x108EE9)),
     ];
-    let mut d_colorful = col().gap(8.0);
-    for (var, name) in [
+    let variants = [
         (TagVariant::Filled, "filled"),
         (TagVariant::Solid, "solid"),
         (TagVariant::Outlined, "outlined"),
-    ] {
+    ];
+    let mut d_colorful = col().w_full().gap(0.0);
+    for (var, name) in variants {
         d_colorful = d_colorful
             .child(
                 Divider::new()
@@ -123,17 +122,26 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             )
             .child(row().gap(8.0).flex_wrap().children(presets.into_iter().map(|(p, lbl)| {
                 Tag::new(lbl).preset(p).variant(var).build(cx)
-            })))
+            })));
+    }
+    for (var, name) in variants {
+        d_colorful = d_colorful
+            .child(
+                Divider::new()
+                    .text(format!("Custom ({name})"))
+                    .orientation(DividerOrientation::Left)
+                    .build(cx),
+            )
             .child(row().gap(8.0).flex_wrap().children(customs.into_iter().map(|(lbl, c)| {
                 Tag::new(lbl).color(TagColor::Custom(c)).variant(var).build(cx)
             })));
     }
 
-    // 3. Control (`demo/control.tsx`) + Animation (`demo/animation.tsx`)
-    let control_input = |in_key: &str, ed: &TextEdit, anim_mode: bool| {
+    // 3. Control (`demo/control.tsx`)
+    let control_input = |in_key: &str, ed: &TextEdit| {
         row()
             .key(format!("{in_key}-wrap"))
-            .w(88.0)
+            .w(64.0)
             .h(22.0)
             .px(6.0)
             .center_y()
@@ -152,32 +160,27 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         let gs = s.downcast::<GalleryState>();
                         let mut handled = false;
                         mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                            let (list, adding, edit) = if anim_mode {
-                                (&mut d.anim_tags, &mut d.anim_adding, &mut d.anim_edit)
-                            } else {
-                                (&mut d.control_tags, &mut d.control_adding, &mut d.control_edit)
-                            };
                             match &ev.key {
                                 Key::Enter => {
-                                    let trimmed = edit.text.trim().to_owned();
-                                    if !trimmed.is_empty() && !list.contains(&trimmed) {
-                                        list.push(trimmed);
+                                    let trimmed = d.control_edit.text.trim().to_owned();
+                                    if !trimmed.is_empty() && !d.control_tags.contains(&trimmed) {
+                                        d.control_tags.push(trimmed);
                                     }
-                                    edit.text.clear();
-                                    *adding = false;
+                                    d.control_edit.text.clear();
+                                    d.control_adding = false;
                                     handled = true;
                                 }
                                 Key::Escape => {
-                                    edit.text.clear();
-                                    *adding = false;
+                                    d.control_edit.text.clear();
+                                    d.control_adding = false;
                                     handled = true;
                                 }
                                 Key::Text(ch) => {
-                                    edit.text.push_str(ch);
+                                    d.control_edit.text.push_str(ch);
                                     handled = true;
                                 }
-                                Key::Backspace if !edit.text.is_empty() => {
-                                    edit.text.pop();
+                                Key::Backspace if !d.control_edit.text.is_empty() => {
+                                    d.control_edit.text.pop();
                                     handled = true;
                                 }
                                 _ => {}
@@ -188,159 +191,178 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             )
     };
 
-    let d_control = col()
-        .gap(12.0)
-        .child(
-            row()
-                .gap(8.0)
-                .flex_wrap()
-                .center_y()
-                .children(st.control_tags.iter().enumerate().map(|(i, t)| {
-                    let t_name = t.clone();
-                    Tag::new(t.clone())
-                        .key(format!("tag-ctrl-{t}"))
-                        .closable(i != 0)
-                        .on_close(move |gs: &mut GalleryState, _| {
-                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                                d.control_tags.retain(|x| x != &t_name);
-                            });
-                        })
-                        .build(cx)
-                }))
-                .child(if st.control_adding {
-                    control_input("tag-ctrl-in", &st.control_edit, false)
-                } else {
-                    Tag::new("New Tag")
-                        .key("tag-ctrl-add")
-                        .icon(&icons::PLUS)
-                        .dashed(true)
-                        .on_press(|gs: &mut GalleryState, tx| {
-                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                                d.control_adding = true;
-                            });
-                            tx.focus("tag-ctrl-in", false);
-                        })
-                        .build(cx)
-                }),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .flex_wrap()
-                .center_y()
-                .child(
-                    TagGroup::new(
-                        "tag-anim-grp",
-                        st.anim_tags
-                            .iter()
-                            .map(|t| TagGroupItem::new(t.clone(), t.clone()).closable(true))
-                            .collect(),
-                    )
-                    .animated(true)
-                    .on_close(|gs: &mut GalleryState, id, _| {
-                        mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                            d.anim_tags.retain(|x| x != id);
-                        });
-                    })
-                    .build(cx),
-                )
-                .child(if st.anim_adding {
-                    control_input("tag-anim-in", &st.anim_edit, true)
-                } else {
-                    Tag::new("New Tag")
-                        .key("tag-anim-add")
-                        .icon(&icons::PLUS)
-                        .dashed(true)
-                        .on_press(|gs: &mut GalleryState, tx| {
-                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                                d.anim_adding = true;
-                            });
-                            tx.focus("tag-anim-in", false);
-                        })
-                        .build(cx)
-                }),
-        );
+    let d_control = row()
+        .gap(8.0)
+        .flex_wrap()
+        .center_y()
+        .children(st.control_tags.iter().enumerate().map(|(i, t)| {
+            let t_name = t.clone();
+            let mut tag = Tag::new(t.clone()).key(format!("tag-ctrl-{t}"));
+            if i != 0 {
+                tag = tag.on_close(move |gs: &mut GalleryState, _| {
+                    mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
+                        d.control_tags.retain(|x| x != &t_name);
+                    });
+                });
+            }
+            tag.build(cx)
+        }))
+        .child(if st.control_adding {
+            control_input("tag-ctrl-in", &st.control_edit)
+        } else {
+            Tag::new("New Tag")
+                .key("tag-ctrl-add")
+                .icon(&icons::PLUS)
+                .dashed(true)
+                .on_press(|gs: &mut GalleryState, tx| {
+                    mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
+                        d.control_adding = true;
+                    });
+                    tx.focus("tag-ctrl-in", false);
+                })
+                .build(cx)
+        });
 
-    // 4. Icon + Checkable + Status (`demo/icon.tsx`, `demo/checkable.tsx`, `demo/status.tsx`)
+    // 4. Icon (`demo/icon.tsx`)
     let social = [
-        ("Twitter", &icons::GLOBAL),
-        ("Github", &icons::GITHUB),
-        ("Rocket", &icons::ROCKET),
-        ("Smile", &icons::SMILE),
+        ("Twitter", &icons::GLOBAL, hex(0x55ACEE)),
+        ("Youtube", &icons::PLAY_CIRCLE, hex(0xCD201F)),
+        ("Facebook", &icons::SHARE_ALT, hex(0x3B5999)),
+        ("LinkedIn", &icons::LINK_ICON, hex(0x55ACEE)),
     ];
-    let d_icon_status = col()
-        .gap(10.0)
+    let d_icon = col()
+        .w_full()
+        .gap(0.0)
+        .child(Divider::new().text("Tag with icon").orientation(DividerOrientation::Left).build(cx))
         .child(
             row()
                 .gap(8.0)
                 .flex_wrap()
-                .child(Tag::new("success").color(TagColor::Success).icon(&icons::CHECK_CIRCLE).build(cx))
-                .child(Tag::new("processing").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).build(cx))
-                .child(Tag::new("warning").color(TagColor::Warning).icon(&icons::EXCLAMATION_CIRCLE).build(cx))
-                .child(Tag::new("error").color(TagColor::Error).icon(&icons::CLOSE_CIRCLE).build(cx)),
+                .center_y()
+                .children(social.into_iter().map(|(lbl, ic, col_c)| {
+                    Tag::new(lbl).icon(ic).color(TagColor::Custom(col_c)).build(cx)
+                })),
         )
+        .child(Divider::new().text("CheckableTag with icon").orientation(DividerOrientation::Left).build(cx))
         .child(
             row()
                 .gap(8.0)
                 .flex_wrap()
-                .children(social.into_iter().enumerate().map(|(idx, (lbl, ic))| {
-                    CheckableTag::new(format!("tag-chk-{idx}"), lbl, st.checkable[idx])
+                .center_y()
+                .children(social.into_iter().enumerate().map(|(idx, (lbl, ic, _))| {
+                    CheckableTag::new(format!("tag-chk-ic-{idx}"), lbl, st.icon_checked[idx])
                         .icon(ic)
                         .parts(PartModifiers::<TagPart>::default())
                         .on_change(move |gs: &mut GalleryState| {
                             mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                                d.checkable[idx] = !d.checkable[idx];
+                                d.icon_checked[idx] = !d.icon_checked[idx];
                             });
                         })
                         .build(cx)
                 })),
+        )
+        .child(Divider::new().text("Tag with third-party icon").orientation(DividerOrientation::Left).build(cx))
+        .child(
+            row()
+                .gap(8.0)
+                .flex_wrap()
+                .center_y()
+                .child(Tag::new("Star (em)").icon(&icons::STAR_FILLED).color(TagColor::Custom(hex(0xFF5500))).build(cx))
+                .child(Tag::new("Heart (px)").icon(&icons::HEART_FILLED).color(TagColor::Custom(hex(0xEB2F96))).build(cx))
+                .child(Tag::new("Closable").key("tag-ic-close").icon(&icons::HEART_FILLED).closable(true).build(cx)),
         );
 
     // 5. Draggable (`demo/draggable.tsx`)
-    let d_draggable = col()
-        .gap(8.0)
-        .child(
-            TagGroup::new(
-                "tag-drag-grp",
-                st.draggable_order
-                    .iter()
-                    .map(|t| TagGroupItem::new(t.clone(), t.clone()))
-                    .collect(),
+    let d_draggable = TagGroup::new(
+        "tag-drag-grp",
+        st.draggable_order
+            .iter()
+            .map(|t| TagGroupItem::new(t.clone(), t.clone()))
+            .collect(),
+    )
+    .draggable(true)
+    .on_reorder(|gs: &mut GalleryState, next, _| {
+        mutate_doc::<TagDocState>(gs, "tag", "state", |d| d.draggable_order = next);
+    })
+    .build(cx);
+
+    // 6. Status (`demo/status.tsx`)
+    let mut d_status_only = col().w_full().gap(0.0);
+    for (var, name) in variants {
+        d_status_only = d_status_only
+            .child(
+                Divider::new()
+                    .text(format!("Status ({name})"))
+                    .orientation(DividerOrientation::Left)
+                    .build(cx),
             )
-            .draggable(true)
-            .on_reorder(|gs: &mut GalleryState, next, _| {
-                mutate_doc::<TagDocState>(gs, "tag", "state", |d| d.draggable_order = next);
-            })
-            .build(cx),
+            .child(
+                row()
+                    .gap(8.0)
+                    .flex_wrap()
+                    .center_y()
+                    .child(Tag::new("success").color(TagColor::Success).icon(&icons::CHECK_CIRCLE).variant(var).build(cx))
+                    .child(Tag::new("processing").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).variant(var).build(cx))
+                    .child(Tag::new("warning").color(TagColor::Warning).icon(&icons::EXCLAMATION_CIRCLE).variant(var).build(cx))
+                    .child(Tag::new("error").color(TagColor::Error).icon(&icons::CLOSE_CIRCLE).variant(var).build(cx))
+                    .child(Tag::new("default").color(TagColor::Default).icon(&icons::CLOCK_CIRCLE).variant(var).build(cx)),
+            );
+    }
+
+    // 7. Checkable (`demo/checkable.tsx`)
+    let cats = ["Movies", "Books", "Music", "Sports"];
+    let lbl_col = |t_lbl: &str| {
+        rune::el()
+            .w(110.0)
+            .justify_end()
+            .pr(8.0)
+            .child(text(format!("{t_lbl} :")).font(theme.font_base()).color(theme.color_text))
+    };
+    let d_checkable_only = col()
+        .w_full()
+        .gap(16.0)
+        .child(
+            row()
+                .center_y()
+                .child(lbl_col("Checkable"))
+                .child(
+                    CheckableTag::new("tag-chk-yes", "Yes", st.checkable_yes)
+                        .on_change(|gs: &mut GalleryState| {
+                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
+                                d.checkable_yes = !d.checkable_yes;
+                            });
+                        })
+                        .build(cx),
+                ),
         )
         .child(
-            text(format!("Order: {} (drag tags to reorder, Escape cancels)", st.draggable_order.join(" -> ")))
-                .font(theme.font_sm())
-                .color(theme.color_text_secondary),
+            row()
+                .center_y()
+                .child(lbl_col("Single"))
+                .child(row().gap(8.0).flex_wrap().children(cats.into_iter().enumerate().map(|(idx, lbl)| {
+                    CheckableTag::new(format!("tag-chk-single-{idx}"), lbl, st.checkable_single == Some(idx))
+                        .on_change(move |gs: &mut GalleryState| {
+                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
+                                d.checkable_single = if d.checkable_single == Some(idx) { None } else { Some(idx) };
+                            });
+                        })
+                        .build(cx)
+                }))),
+        )
+        .child(
+            row()
+                .center_y()
+                .child(lbl_col("Multiple"))
+                .child(row().gap(8.0).flex_wrap().children(cats.into_iter().enumerate().map(|(idx, lbl)| {
+                    CheckableTag::new(format!("tag-chk-multi-{idx}"), lbl, st.checkable_multi[idx])
+                        .on_change(move |gs: &mut GalleryState| {
+                            mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
+                                d.checkable_multi[idx] = !d.checkable_multi[idx];
+                            });
+                        })
+                        .build(cx)
+                }))),
         );
-
-    let d_status_only = row()
-        .gap(8.0)
-        .flex_wrap()
-        .child(Tag::new("success").color(TagColor::Success).icon(&icons::CHECK_CIRCLE).build(cx))
-        .child(Tag::new("processing").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).build(cx))
-        .child(Tag::new("warning").color(TagColor::Warning).icon(&icons::EXCLAMATION_CIRCLE).build(cx))
-        .child(Tag::new("error").color(TagColor::Error).icon(&icons::CLOSE_CIRCLE).build(cx));
-
-    let d_checkable_only = row()
-        .gap(8.0)
-        .flex_wrap()
-        .children(social.into_iter().enumerate().map(|(idx, (lbl, ic))| {
-            CheckableTag::new(format!("tag-chk-solo-{idx}"), lbl, st.checkable[idx])
-                .icon(ic)
-                .parts(PartModifiers::<TagPart>::default())
-                .on_change(move |gs: &mut GalleryState| {
-                    mutate_doc::<TagDocState>(gs, "tag", "state", |d| {
-                        d.checkable[idx] = !d.checkable[idx];
-                    });
-                })
-                .build(cx)
-        }));
 
     render_doc_page(
         meta,
@@ -353,7 +375,7 @@ pub fn doc_tag(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             CodeBoxSpec::new("tag-control", "动态添加、删除与动画过渡 (control & animation)", "支持点击 New Tag 展开输入框并回车追加，以及 TagGroup 缩放淡入退场动画。", "TagGroup::new(\"anim\", items).animated(true).on_close(...).build(cx)", d_control),
             CodeBoxSpec::new("tag-status", "预设语义状态标签 (status)", "成功、处理中（GPU 旋转 Sync）、警告及错误预设。", "Tag::new(\"processing\").color(TagColor::Processing).icon(&icons::SYNC).icon_spin(true).build(cx)", d_status_only),
             CodeBoxSpec::new("tag-checkable", "可选择标签 (checkable)", "点击切换选中态的可选标签。", "CheckableTag::new(\"k\", \"Github\", checked).icon(&icons::GITHUB).build(cx)", d_checkable_only),
-            CodeBoxSpec::new("tag-icon", "带图标的可选择标签与状态组合", "CheckableTag 支持图标前缀并与图标状态联动。", "CheckableTag::new(\"k\", \"Github\", checked).icon(&icons::GITHUB).build(cx)", d_icon_status),
+            CodeBoxSpec::new("tag-icon", "带图标的标签与可选标签 (icon)", "支持预设/第三方图标及带图标的可选择标签。", "CheckableTag::new(\"k\", \"Twitter\", checked).icon(&icons::GLOBAL).build(cx)", d_icon),
             CodeBoxSpec::new("tag-draggable", "拖拽排序标签组 (draggable + Escape 回滚)", "拖拽标签实时重排顺序，按 Escape 自动回滚到拖拽起始顺序。", "TagGroup::new(\"drag\", items).draggable(true).on_reorder(...).build(cx)", d_draggable),
         ],
         vec![

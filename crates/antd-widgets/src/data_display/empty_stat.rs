@@ -21,6 +21,7 @@ pub enum EmptyPart {
 pub struct Empty {
     key: Option<String>,
     description: Option<String>,
+    description_el: Option<El>,
     hide_description: bool,
     simple: bool,
     icon: Option<IconSource>,
@@ -35,6 +36,7 @@ impl Empty {
         Self {
             key: None,
             description: None,
+            description_el: None,
             hide_description: false,
             simple: false,
             icon: None,
@@ -59,12 +61,22 @@ impl Empty {
 
     pub fn description(mut self, desc: impl Into<String>) -> Self {
         self.description = Some(desc.into());
+        self.description_el = None;
+        self.hide_description = false;
+        self
+    }
+
+    /// Sets a custom element as the description (`empty/demo/customize.tsx`).
+    pub fn description_el(mut self, el: El) -> Self {
+        self.description_el = Some(el);
+        self.description = None;
         self.hide_description = false;
         self
     }
 
     /// Hides the description line completely (official `Empty description={false}`).
     pub fn no_description(mut self) -> Self {
+        self.description_el = None;
         self.hide_description = true;
         self
     }
@@ -128,27 +140,25 @@ impl Empty {
         };
         let illustration = self.parts.apply_part(EmptyPart::Image, illustration, theme);
 
-        let desc_text = if self.hide_description {
-            None
-        } else {
-            Some(
-                self.description
-                    .unwrap_or_else(|| cx.locale().empty.description.clone()),
-            )
-        };
-
         let mut c = col()
             .w_full()
-            .py(if self.simple { 16.0 } else { 32.0 })
+            .py(if self.simple { 32.0 } else { 0.0 })
             .center()
             .gap(8.0)
             .child(illustration);
-        if let Some(desc) = desc_text {
-            let d_el = text(desc)
-                .font(theme.font_base())
-                .color(theme.color_text_tertiary)
-                .selectable(true)
-                .selection_color(theme.primary.base.alpha(0.22));
+        if !self.hide_description {
+            let d_el = if let Some(custom_desc) = self.description_el {
+                custom_desc
+            } else {
+                let desc = self
+                    .description
+                    .unwrap_or_else(|| cx.locale().empty.description.clone());
+                text(desc)
+                    .font(theme.font_base())
+                    .color(theme.color_text_tertiary)
+                    .selectable(true)
+                    .selection_color(theme.primary.base.alpha(0.22))
+            };
             c = c.child(self.parts.apply_part(EmptyPart::Description, d_el, theme));
         }
         if let Some(f) = self.footer {
@@ -294,8 +304,9 @@ impl Statistic {
         let theme = cx.theme();
         let fg = self.value_color.unwrap_or(theme.color_text);
         let sel_tint = theme.primary.base.alpha(0.22);
+        let content_font = theme.font_tabular(theme.font_size_heading_3).lh(32.0);
         let val_node = if self.loading {
-            el().w(96.0).h(26.0).mt(3.0).radius(theme.border_radius_sm).fill(theme.color_fill_secondary)
+            el().w_full().h(16.0).mt(16.0).radius(theme.border_radius_sm).fill(theme.color_fill_secondary)
         } else {
             let mut val_row = row().center_y().gap(4.0);
             if let Some(pel) = self.prefix_el {
@@ -303,7 +314,7 @@ impl Statistic {
             } else if let Some(ic) = self.prefix {
                 val_row = val_row.child(self.parts.apply_part(
                     StatisticPart::Prefix,
-                    AntIcon::new(ic).size(20.0).color(fg).build(cx),
+                    AntIcon::new(ic).size(theme.font_size_heading_3).color(fg).build(cx),
                     theme,
                 ));
             }
@@ -311,7 +322,7 @@ impl Statistic {
                 val_row = val_row.child(self.parts.apply_part(
                     StatisticPart::Prefix,
                     text(pt)
-                        .font(theme.font_lg())
+                        .font(content_font.clone())
                         .color(fg)
                         .selectable(true)
                         .selection_color(sel_tint),
@@ -320,7 +331,7 @@ impl Statistic {
             }
             val_row = val_row.child(
                 text(self.value)
-                    .font(rune::TextStyle::new(theme.font_size_heading_3, 600.0).lh(32.0))
+                    .font(content_font.clone())
                     .color(fg)
                     .selectable(true)
                     .selection_color(sel_tint),
@@ -331,7 +342,7 @@ impl Statistic {
                 val_row = val_row.child(self.parts.apply_part(
                     StatisticPart::Suffix,
                     text(suf)
-                        .font(theme.font_lg())
+                        .font(content_font)
                         .color(fg)
                         .selectable(true)
                         .selection_color(sel_tint),

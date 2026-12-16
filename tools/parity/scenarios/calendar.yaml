@@ -2,10 +2,12 @@ calendar/customize-header:
   - name: render_custom_header_calendar
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-radio-button-wrapper", index: 1, text: "Year" }
+      - click: { web_selector: ".ant-radio-button-wrapper", index: 1, text: "Year", rune_key: "cal-ch-mode/year" }
       - capture: year_mode
 
 calendar/select:
-  - name: render_selectable_calendar
+  - name: select_calendar_date
     steps:
       - capture: initial
+      - click: { web_selector: ".ant-picker-cell-in-view[title='2017-01-15']", rune_key: "cal-doc-select/d-15" }
+      - capture: selected_15

@@ -9,5 +9,5 @@ avatar/max-count:
   - name: hover_overflow_counter
     steps:
       - capture: initial
-      - hover: { web_selector: ".ant-avatar", index: 2, rune_key: "av-doc-grp-max" }
+      - hover: { web_selector: ".ant-avatar", index: 2, rune_key: "av-doc-grp-max/overflow" }
       - capture: hovered

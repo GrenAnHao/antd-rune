@@ -2,7 +2,7 @@ tag/checkable:
   - name: toggle_checkable_tag
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-tag-checkable", index: 1, rune_key: "tag-chk-solo-1" }
+      - click: { web_selector: ".ant-tag-checkable", index: 1, rune_key: "tag-chk-single-0" }
       - capture: toggled
 
 tag/control:
@@ -16,5 +16,5 @@ tag/draggable:
   - name: drag_reorder_tags
     steps:
       - capture: initial
-      - drag: { target: "Tag 1", dx: 110, dy: 0, dur_ms: 200 }
+      - drag: { target: { web_selector: ".ant-tag", index: 0, text: "Tag 1", rune_key: "tag-drag-grp/item/Tag 1" }, dx: 130, dy: 0, dur_ms: 200 }
       - capture: reordered

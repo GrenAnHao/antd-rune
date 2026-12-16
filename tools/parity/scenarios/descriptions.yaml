@@ -2,5 +2,5 @@ descriptions/size:
   - name: switch_descriptions_size
     steps:
       - capture: default_size
-      - click: { web_selector: ".ant-radio-wrapper, .ant-radio-button-wrapper", text: "Small", rune_key: "desc-size-seg/small" }
+      - click: { web_selector: ".ant-radio-wrapper", index: 2, text: "small", rune_key: "desc-size-radio/small" }
       - capture: small_size

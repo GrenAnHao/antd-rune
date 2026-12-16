@@ -41,8 +41,8 @@ impl BadgeStatus {
     fn color(self, theme: &AntTheme) -> Color {
         match self {
             Self::Success => theme.success.base,
-            Self::Processing => theme.primary.base,
-            Self::Default => theme.color_text_quaternary,
+            Self::Processing => theme.info.base,
+            Self::Default => theme.color_text_placeholder,
             Self::Error => theme.error.base,
             Self::Warning => theme.warning.base,
         }
@@ -223,6 +223,7 @@ impl Badge {
     }
 
     pub fn status(status: BadgeStatus, label: impl Into<String>) -> Self {
+        let lbl = label.into();
         Self {
             key: None,
             count: None,
@@ -234,11 +235,16 @@ impl Badge {
             offset: (0.0, 0.0),
             color: None,
             status: Some(status),
-            status_text: Some(label.into()),
+            status_text: (!lbl.is_empty()).then_some(lbl),
             title: None,
             child: None,
             parts: PartModifiers::new(),
         }
+    }
+
+    /// Standalone status indicator dot with no trailing text label (`badge/demo/status.tsx`).
+    pub fn status_dot(status: BadgeStatus) -> Self {
+        Self::status(status, "")
     }
 
     /// Colorful preset status dot + label (`badge/demo/colorful.tsx`).
@@ -360,7 +366,7 @@ impl Badge {
             let glyph_key = format!("{k_base}/d/{place}/{ch}");
             let mut txt = text(ch.to_string())
                 .key(glyph_key)
-                .font(rune::TextStyle::new(pill_font, 400.0).lh(pill_h))
+                .font(theme.font_tabular(pill_font).lh(pill_h))
                 .color(fg);
             let mut slot = el()
                 .key(format!("{k_base}/slot/{place}"))
@@ -435,7 +441,8 @@ impl Badge {
         let theme = cx.theme();
         if let Some(status) = self.status {
             let dot_c = self.color.unwrap_or_else(|| status.color(theme));
-            let mut r = row().w_fit().center_y().gap(8.0);
+            let has_lbl = self.status_text.as_deref().is_some_and(|s| !s.is_empty());
+            let mut r = row().w_fit().center_y().gap(if has_lbl { 8.0 } else { 0.0 });
             if let Some(ref key) = self.key {
                 r = r.key(key.clone());
             }
@@ -445,17 +452,22 @@ impl Badge {
                     .w(12.0)
                     .h(12.0)
                     .radius(6.0)
-                    .fill(dot_c.alpha(0.28))
-                    .pin(Some(-3.0), Some(-3.0), None, None);
+                    .fill(dot_c.alpha(0.28));
                 if theme.motion {
                     ring = ring.looping(LoopSpec::opacity(1.2, 0.0, 0.05, 0.8));
                 }
-                el().w(6.0).h(6.0).center().child(ring).child(core)
+                let ring_anchor = el()
+                    .w(0.0)
+                    .h(0.0)
+                    .center()
+                    .pin(Some(3.0), Some(3.0), None, None)
+                    .child(ring);
+                el().w(6.0).h(6.0).center().child(ring_anchor).child(core)
             } else {
                 el().w(6.0).h(6.0).radius(3.0).fill(dot_c)
             };
             r = r.child(self.parts.apply_part(BadgePart::Indicator, dot, theme));
-            if let Some(lbl) = self.status_text {
+            if let Some(lbl) = self.status_text.filter(|s| !s.is_empty()) {
                 let txt = text(lbl)
                     .font(theme.font_base())
                     .color(theme.color_text)
@@ -473,6 +485,18 @@ impl Badge {
         };
 
         if self.child.is_none() {
+            if let Some(ic) = self.count_icon {
+                let ic_sz = match self.size {
+                    BadgeSize::Default => 16.0,
+                    BadgeSize::Small => 12.0,
+                };
+                let mut badge_ic = AntIcon::new(ic).size(ic_sz).color(badge_bg).build(cx);
+                if let Some(ref key) = self.key {
+                    badge_ic = badge_ic.key(key.clone());
+                }
+                let badge_ic = self.parts.apply_part(BadgePart::Indicator, badge_ic, theme);
+                return self.parts.apply_root(badge_ic, theme);
+            }
             let Some(cnt) = self.count else {
                 return self.parts.apply_root(el().w_fit().h_fit(), theme);
             };
@@ -496,19 +520,26 @@ impl Badge {
         }
 
         let (dx, dy) = self.offset;
+        let corner_anchor = |indicator: El| {
+            let shifted = if dx.abs() > 1e-4 || dy.abs() > 1e-4 {
+                indicator.offset(dx, dy)
+            } else {
+                indicator
+            };
+            el().w(0.0)
+                .h(0.0)
+                .center()
+                .pin(None, Some(0.0), Some(0.0), None)
+                .child(shifted)
+        };
         if let Some(ic) = self.count_icon.clone() {
             let ic_sz = match self.size {
                 BadgeSize::Default => 16.0,
                 BadgeSize::Small => 12.0,
             };
-            let pin_off = -(ic_sz * 0.45);
-            let badge_ic = AntIcon::new(ic)
-                .size(ic_sz)
-                .color(badge_bg)
-                .build(cx)
-                .pin(None, Some(pin_off + dy), Some(pin_off - dx), None);
+            let badge_ic = AntIcon::new(ic).size(ic_sz).color(badge_bg).build(cx);
             let badge_ic = self.parts.apply_part(BadgePart::Indicator, badge_ic, theme);
-            return self.parts.apply_root(wrap.child(badge_ic), theme);
+            return self.parts.apply_root(wrap.child(corner_anchor(badge_ic)), theme);
         }
 
         if self.dot {
@@ -519,18 +550,14 @@ impl Badge {
                 .radius(4.0)
                 .fill(theme.color_bg_container)
                 .center()
-                .pin(None, Some(-4.0 + dy), Some(-4.0 - dx), None)
                 .child(inner_dot);
             let dot_el = self.parts.apply_part(BadgePart::Indicator, outer_dot, theme);
-            wrap = wrap.child(dot_el);
+            wrap = wrap.child(corner_anchor(dot_el));
         } else if let Some(cnt) = self.count {
             if cnt > 0 || self.show_zero {
-                let pin_off = -(pill_h * 0.42);
-                let pill = self
-                    .build_pill(cx, cnt, badge_bg, pill_h, pill_font, pill_px, true)
-                    .pin(None, Some(pin_off + dy), Some(pin_off - dx), None);
+                let pill = self.build_pill(cx, cnt, badge_bg, pill_h, pill_font, pill_px, true);
                 let pill = self.parts.apply_part(BadgePart::Indicator, pill, theme);
-                wrap = wrap.child(pill);
+                wrap = wrap.child(corner_anchor(pill));
             }
         }
 
@@ -649,7 +676,6 @@ impl BadgeRibbon {
         let ribbon_h = theme.line_height_base;
         let corner_w = offset;
         let corner_h = offset * 0.75;
-        let corner_top = top + ribbon_h;
         let r = theme.border_radius_sm;
         let is_start = matches!(self.placement, RibbonPlacement::Start);
 
@@ -662,6 +688,7 @@ impl BadgeRibbon {
             .inert()
             .shader(ElementShader::new(ribbon_corner_shader()).uniforms(uniforms));
         let mut ribbon = el()
+            .w_fit()
             .px(theme.padding_xs)
             .h(ribbon_h)
             .center()
@@ -672,24 +699,29 @@ impl BadgeRibbon {
                     .color(theme.color_text_light_solid),
             );
 
-        if is_start {
-            corner = corner.pin(Some(-offset), Some(corner_top), None, None);
+        let anchor = if is_start {
+            corner = corner.pin(Some(-offset), Some(ribbon_h), None, None);
             ribbon = ribbon
                 .corners([r, r, r, 0.0])
-                .pin(Some(-offset), Some(top), None, None);
+                .pin(Some(-offset), Some(0.0), None, None);
+            el().w(0.0).h(0.0).pin(Some(0.0), Some(top), None, None)
         } else {
-            corner = corner.pin(None, Some(corner_top), Some(-offset), None);
+            corner = corner.pin(None, Some(ribbon_h), Some(-offset), None);
             ribbon = ribbon
                 .corners([r, r, 0.0, r])
-                .pin(None, Some(top), Some(-offset), None);
-        }
+                .pin(None, Some(0.0), Some(-offset), None);
+            el().w(0.0).h(0.0).pin(None, Some(top), Some(0.0), None)
+        };
 
         if let Some(ref k) = self.key {
             corner = corner.key(format!("{k}/corner"));
             ribbon = ribbon.key(format!("{k}/indicator"));
         }
 
-        let mut root = el().w_full().child(self.child).child(corner).child(ribbon);
+        let mut root = el()
+            .w_full()
+            .child(self.child)
+            .child(anchor.child(corner).child(ribbon));
         if let Some(k) = self.key {
             root = root.key(k);
         }
