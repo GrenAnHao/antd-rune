@@ -1,105 +1,25 @@
-//! Ant Design `Card`, `CardMeta`, `CardGrid`, `CardPart`, `CardType` (`Default` / `Inner`), and interactive `CardTab` bar (`Data Display`).
+//! Ant Design `Card`, `CardMeta`, `CardGrid`, `CardPart`, `CardType` (`Default` / `Inner`),
+//! loading `Skeleton` body, and interactive `CardTab` bar (`Data Display`).
+
+#[path = "card_parts.rs"]
+mod card_parts;
+
+pub use card_parts::{CardGrid, CardPart, CardTab, CardType};
 
 use std::rc::Rc;
 
 use rune::{Color, Cursor, El, Tx, col, el, row, spacer, text};
 use rune_headless::StrHandler;
 
+use card_parts::{
+    CardHoverState, CardTabBarCfg, CardTabState, build_card_actions, build_card_grid_body,
+    build_card_tab_bar,
+};
 use crate::context::UiCtx;
+use crate::feedback::Skeleton;
+use crate::primitives::PartModifiers;
 use crate::theme::AntThemeExt;
-use crate::icons::AntIcon;
-use crate::primitives::{IconSource, PartModifiers};
 use crate::types::{ComponentSize, Variant};
-
-/// Semantic sub-parts of [`Card`] customisable via [`PartModifiers<CardPart>`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CardPart {
-    Root,
-    Header,
-    Title,
-    Extra,
-    Cover,
-    Body,
-    Actions,
-    Tabs,
-}
-
-/// Grid cell entry inside a grid [`Card`] (`card/demo/grid-card.tsx`).
-#[derive(Clone)]
-pub struct CardGrid {
-    pub key: Option<String>,
-    pub width_pct: f32,
-    pub hoverable: bool,
-    pub child: El,
-}
-
-impl CardGrid {
-    pub fn new(child: El) -> Self {
-        Self {
-            key: None,
-            width_pct: 25.0,
-            hoverable: true,
-            child,
-        }
-    }
-
-    pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
-        self
-    }
-
-    /// Width percentage within a 100%-wide grid row (default `25.0` = 4 columns).
-    pub fn width_pct(mut self, pct: f32) -> Self {
-        self.width_pct = pct.clamp(5.0, 100.0);
-        self
-    }
-
-    pub fn hoverable(mut self, hoverable: bool) -> Self {
-        self.hoverable = hoverable;
-        self
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct CardTabState(String);
-
-/// Surface nesting style of `Card` (`Default` or `Inner` matching Ant Design `type="inner"`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum CardType {
-    #[default]
-    Default,
-    Inner,
-}
-
-/// One tab entry in a tabbed `Card` (`tabList`).
-#[derive(Clone)]
-pub struct CardTab {
-    pub key: String,
-    pub label: String,
-    pub icon: Option<IconSource>,
-    pub disabled: bool,
-}
-
-impl CardTab {
-    pub fn new(key: impl Into<String>, label: impl Into<String>) -> Self {
-        Self {
-            key: key.into(),
-            label: label.into(),
-            icon: None,
-            disabled: false,
-        }
-    }
-
-    pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
-        self.icon = Some(icon.into());
-        self
-    }
-
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-}
 
 /// Ant Design `Card` container with title, extra, cover, actions, inner type, tabs, loading, and hover elevation.
 pub struct Card {
@@ -111,6 +31,7 @@ pub struct Card {
     body: Vec<El>,
     tab_list: Vec<CardTab>,
     active_tab_key: Option<String>,
+    tab_size: Option<ComponentSize>,
     tab_extra: Option<El>,
     on_tab_change: Option<StrHandler>,
     size: ComponentSize,
@@ -134,6 +55,7 @@ impl Card {
             body: Vec::new(),
             tab_list: Vec::new(),
             active_tab_key: None,
+            tab_size: None,
             tab_extra: None,
             on_tab_change: None,
             size: ComponentSize::Middle,
@@ -218,6 +140,12 @@ impl Card {
         self
     }
 
+    /// Overrides the header tab bar size (`tabProps={{ size }}`); defaults to `Large` (or `Small` on small cards).
+    pub fn tab_size(mut self, size: ComponentSize) -> Self {
+        self.tab_size = Some(size);
+        self
+    }
+
     pub fn tab_extra(mut self, extra: El) -> Self {
         self.tab_extra = Some(extra);
         self
@@ -262,48 +190,75 @@ impl Card {
         let is_inner = self.card_type == CardType::Inner;
         let pad = if is_sm { 12.0 } else { theme.components.card_padding_lg };
         let body_py = if is_sm { 12.0 } else if is_inner { 16.0 } else { pad };
-        let hdr_h = if is_sm { 38.0 } else if is_inner { 46.0 } else { 56.0 };
+        let hdr_h = if is_sm { 38.0 } else { 56.0 };
         let sel_tint = theme.primary.base.alpha(0.22);
+        let r = theme.border_radius_lg;
         let card_key_str = self.key.clone().unwrap_or_else(|| "card".into());
+        let has_title_row = self.title.is_some() || self.extra.is_some();
+        let has_tabs = !self.tab_list.is_empty();
+        let has_header = has_title_row || has_tabs;
+        let has_grids = !self.grids.is_empty();
 
-        let mut card = col()
-            .w_full()
-            .radius(theme.border_radius_lg)
-            .clip_rounded(theme.border_radius_lg)
-            .fill(theme.color_bg_container);
+        let hover_store_key = format!("{card_key_str}/card-hover");
+        let card_hovered = self.hoverable
+            && store
+                .get::<CardHoverState>(scope, &hover_store_key)
+                .unwrap_or_default()
+                .0;
+
+        let mut card = col().w_full().fill(theme.color_bg_container);
+        card = if has_grids {
+            if has_header {
+                card.corners([r, r, 0.0, 0.0])
+            } else {
+                card.radius(0.0)
+            }
+        } else {
+            card.radius(r)
+        };
         if let Some(key) = self.key {
             card = card.key(key);
         }
         if self.variant != Variant::Borderless {
-            card = card.border(1.0, theme.color_border_secondary).border_layout();
-        } else if !self.hoverable {
+            let bc = if card_hovered { Color::TRANSPARENT } else { theme.color_border_secondary };
+            card = card.border(1.0, bc).border_layout();
+            if card_hovered {
+                card = theme.apply_shadow(card, &theme.box_shadow_card);
+            }
+        } else if card_hovered {
+            card = theme.apply_shadow(card, &theme.box_shadow_card);
+        } else {
             card = theme.apply_shadow(card, &theme.box_shadow_tertiary);
         }
         if self.hoverable {
-            card = theme
-                .apply_shadow(card, &theme.box_shadow_tertiary)
-                .hover_border(Color::TRANSPARENT)
-                .cursor(Cursor::Pointer);
+            let st_h = store.clone();
+            let sc_h = scope.to_owned();
+            let hk_h = hover_store_key;
+            card = card.cursor(Cursor::Pointer).on_hover_change_any(move |inside, tx| {
+                st_h.set(&sc_h, &hk_h, CardHoverState(inside));
+                tx.instant();
+            });
         }
 
-        let has_title_row = self.title.is_some() || self.extra.is_some();
-        let has_tabs = !self.tab_list.is_empty();
-
-        if has_title_row || has_tabs {
+        if has_header {
             let mut hdr_wrap = col()
                 .w_full()
+                .corners([r, r, 0.0, 0.0])
                 .fill(if is_inner { theme.color_fill_alter } else { Color::TRANSPARENT })
                 .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
 
             if has_title_row {
-                let mut hdr = row()
-                    .w_full()
-                    .min_h(if has_tabs { 46.0 } else { hdr_h })
-                    .px(pad)
-                    .center_y()
-                    .justify_between();
+                let mut hdr = row().w_full().px(pad).gap(12.0).center_y().justify_between();
+                hdr = if has_tabs {
+                    hdr.pt(if is_sm { 8.0 } else { 16.0 })
+                } else {
+                    hdr.min_h(hdr_h)
+                };
                 if let Some(t) = self.title {
                     let t_el = text(t)
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .truncate()
                         .font(if is_sm || is_inner { theme.font_strong() } else { theme.font_lg_strong() })
                         .color(theme.color_text)
                         .selectable(true)
@@ -313,15 +268,21 @@ impl Card {
                     hdr = hdr.child(spacer());
                 }
                 if let Some(ex) = self.extra {
-                    hdr = hdr.child(self.parts.apply_part(CardPart::Extra, ex, theme));
+                    let wrapped = el().color(theme.color_text).child(ex);
+                    hdr = hdr.child(self.parts.apply_part(CardPart::Extra, wrapped, theme));
                 }
                 hdr_wrap = hdr_wrap.child(self.parts.apply_part(CardPart::Header, hdr, theme));
             }
 
             if has_tabs {
                 let default_tab = self.tab_list.first().map(|t| t.key.clone()).unwrap_or_default();
-                let active_tab = if self.on_tab_change.is_some() {
-                    self.active_tab_key.clone().unwrap_or(default_tab)
+                let controlled_active = self
+                    .on_tab_change
+                    .is_some()
+                    .then(|| self.active_tab_key.clone())
+                    .flatten();
+                let active_tab = if let Some(ctrl) = controlled_active {
+                    ctrl
                 } else {
                     store
                         .get::<CardTabState>(scope, &card_key_str)
@@ -329,159 +290,64 @@ impl Card {
                         .or_else(|| self.active_tab_key.clone())
                         .unwrap_or(default_tab)
                 };
-
-                let mut tab_bar = row().w_full().px(pad).gap(24.0).center_y().justify_between();
-                let mut tabs_row = row().gap(24.0).center_y();
-                for tab in self.tab_list {
-                    let is_act = tab.key == active_tab;
-                    let fg = if tab.disabled {
-                        theme.color_text_disabled
-                    } else if is_act {
-                        theme.primary.base
-                    } else {
-                        theme.color_text
-                    };
-                    let mut btn = row()
-                        .key(format!("{card_key_str}/tab-{}", tab.key))
-                        .role("tab")
-                        .label(tab.label.clone())
-                        .a11y_selected(is_act)
-                        .gap(6.0)
-                        .center_y()
-                        .py(if is_sm { 8.0 } else { 12.0 })
-                        .border_sides(
-                            [0.0, 0.0, 2.0, 0.0],
-                            if is_act { theme.primary.base } else { Color::TRANSPARENT },
-                        )
-                        .focusable(!tab.disabled)
-                        .keyboard_focus_only();
-                    if let Some(ic) = tab.icon {
-                        let mut ic_b = AntIcon::new(ic).size(if is_sm { 13.0 } else { 14.0 }).color(fg);
-                        if !tab.disabled && !is_act {
-                            ic_b = ic_b.group_color(theme.primary.hover);
-                        }
-                        btn = btn.child(ic_b.build(cx));
-                    }
-                    let mut lbl = text(tab.label)
-                        .font(if is_sm { theme.font_base() } else { theme.font_lg() })
-                        .color(fg);
-                    if tab.disabled {
-                        btn = btn.disabled(true).cursor(Cursor::NotAllowed);
-                    } else {
-                        btn = btn.hover_group_pointer().cursor(Cursor::Pointer);
-                        if !is_act {
-                            lbl = lbl.group_color(theme.primary.hover);
-                        }
-                        let tk = tab.key.clone();
-                        if let Some(cb) = self.on_tab_change.clone() {
-                            btn = btn.on_press(rune::TxHandler::from_erased(move |s, tx| cb(s, &tk, tx)));
-                        } else {
-                            let st = store.clone();
-                            let sc = scope.to_owned();
-                            let ck = card_key_str.clone();
-                            btn = btn.on_press(rune::TxHandler::from_erased(move |_, _| {
-                                st.set(&sc, &ck, CardTabState(tk.clone()));
-                            }));
-                        }
-                    }
-                    tabs_row = tabs_row.child(btn.child(lbl));
-                }
-                tab_bar = tab_bar.child(tabs_row);
-                if let Some(tex) = self.tab_extra {
-                    tab_bar = tab_bar.child(tex);
-                }
-                hdr_wrap = hdr_wrap.child(self.parts.apply_part(CardPart::Tabs, tab_bar, theme));
+                let tab_sz = self.tab_size.unwrap_or(if is_sm {
+                    ComponentSize::Small
+                } else {
+                    ComponentSize::Large
+                });
+                let tab_bar = build_card_tab_bar(
+                    cx,
+                    CardTabBarCfg {
+                        card_key: &card_key_str,
+                        active_tab: &active_tab,
+                        tab_list: self.tab_list,
+                        tab_size: tab_sz,
+                        pad,
+                        tab_extra: self.tab_extra,
+                        on_tab_change: self.on_tab_change,
+                        parts: &self.parts,
+                    },
+                );
+                hdr_wrap = hdr_wrap.child(tab_bar);
             }
             card = card.child(hdr_wrap);
         }
 
         if let Some(cover) = self.cover {
-            card = card.child(self.parts.apply_part(CardPart::Cover, cover, theme));
+            let cover_r = if has_header {
+                0.0
+            } else if self.variant != Variant::Borderless {
+                (r - 1.0).max(0.0)
+            } else {
+                r
+            };
+            let cover_wrap = el().w_full().clip_corners([cover_r, cover_r, 0.0, 0.0]).child(cover);
+            card = card.child(self.parts.apply_part(CardPart::Cover, cover_wrap, theme));
         }
 
-        let eff_pad = self.body_padding.unwrap_or(pad);
-        let eff_py = self.body_padding.unwrap_or(body_py);
-        let body_el = if self.loading {
-            col()
-                .w_full()
-                .px(eff_pad)
-                .py(eff_py)
-                .gap(10.0)
-                .child(el().w(140.0).h(16.0).radius(4.0).fill(theme.color_fill_secondary))
-                .child(el().w_full().h(14.0).radius(4.0).fill(theme.color_fill_secondary))
-                .child(el().w(200.0).h(14.0).radius(4.0).fill(theme.color_fill_secondary))
-        } else if !self.grids.is_empty() {
-            let mut grid_rows: Vec<Vec<CardGrid>> = Vec::new();
-            let mut cur_row: Vec<CardGrid> = Vec::new();
-            let mut used_pct = 0.0f32;
-            for g in self.grids {
-                if !cur_row.is_empty() && used_pct + g.width_pct > 100.01 {
-                    grid_rows.push(std::mem::take(&mut cur_row));
-                    used_pct = 0.0;
-                }
-                used_pct += g.width_pct;
-                cur_row.push(g);
-            }
-            if !cur_row.is_empty() {
-                grid_rows.push(cur_row);
-            }
-            let total_rows = grid_rows.len();
-            let mut grid_col = col().w_full();
-            for (ri, r_cells) in grid_rows.into_iter().enumerate() {
-                let mut row_el = row().w_full().items_stretch();
-                let mut sum_pct = 0.0f32;
-                let row_len = r_cells.len();
-                for (ci, g) in r_cells.into_iter().enumerate() {
-                    sum_pct += g.width_pct;
-                    let right_b = if ci + 1 < row_len || sum_pct < 99.5 { 1.0 } else { 0.0 };
-                    let bot_b = if ri + 1 < total_rows { 1.0 } else { 0.0 };
-                    let mut cell = el()
-                        .w(0.0)
-                        .grow(g.width_pct)
-                        .min_w(0.0)
-                        .padding(24.0)
-                        .center()
-                        .fill(theme.color_bg_container)
-                        .border_sides([0.0, right_b, bot_b, 0.0], theme.color_border_secondary)
-                        .child(g.child);
-                    if let Some(gk) = g.key {
-                        cell = cell.key(gk);
-                    }
-                    if g.hoverable {
-                        cell = cell
-                            .hover_fill(theme.color_fill_quaternary)
-                            .hover_border(theme.primary.border_hover)
-                            .cursor(Cursor::Pointer);
-                    }
-                    row_el = row_el.child(cell);
-                }
-                if sum_pct < 99.5 {
-                    row_el = row_el.child(el().w(0.0).grow(100.0 - sum_pct).min_w(0.0));
-                }
-                grid_col = grid_col.child(row_el);
-            }
-            grid_col
-        } else {
-            col().w_full().px(eff_pad).py(eff_py).gap(8.0).children(self.body)
-        };
-        card = card.child(self.parts.apply_part(CardPart::Body, body_el, theme));
+        let eff_pad = self.body_padding.unwrap_or(if has_grids && !self.loading { 0.0 } else { pad });
+        let eff_py = self.body_padding.unwrap_or(if has_grids && !self.loading { 0.0 } else { body_py });
+        if self.loading || has_grids || !self.body.is_empty() {
+            let body_el = if self.loading {
+                col()
+                    .w_full()
+                    .px(eff_pad)
+                    .py(eff_py)
+                    .child(
+                        el().w_full().py(14.0).child(
+                            Skeleton::new().loading(true).active(true).title(false).rows(4).build(cx),
+                        ),
+                    )
+            } else if has_grids {
+                build_card_grid_body(cx, &card_key_str, self.grids)
+            } else {
+                col().w_full().px(eff_pad).py(eff_py).gap(8.0).children(self.body)
+            };
+            card = card.child(self.parts.apply_part(CardPart::Body, body_el, theme));
+        }
 
         if !self.actions.is_empty() {
-            let len = self.actions.len();
-            let mut act_row = row()
-                .w_full()
-                .h(46.0)
-                .py(12.0)
-                .fill(theme.color_bg_container)
-                .border_sides([1.0, 0.0, 0.0, 0.0], theme.color_border_secondary);
-            for (idx, act) in self.actions.into_iter().enumerate() {
-                let mut cell = el().w(0.0).grow(1.0).min_w(0.0).h_full().center().child(act);
-                if idx + 1 < len {
-                    cell = cell.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
-                }
-                act_row = act_row.child(cell);
-            }
-            card = card.child(self.parts.apply_part(CardPart::Actions, act_row, theme));
+            card = card.child(build_card_actions(cx, self.actions, &self.parts));
         }
         let card = self.parts.apply_part(CardPart::Root, card, theme);
         self.parts.apply_root(card, theme)
@@ -499,6 +365,7 @@ pub struct CardMeta {
     avatar: Option<El>,
     title: String,
     description: Option<String>,
+    description_el: Option<El>,
 }
 
 impl CardMeta {
@@ -507,6 +374,7 @@ impl CardMeta {
             avatar: None,
             title: title.into(),
             description: None,
+            description_el: None,
         }
     }
 
@@ -517,20 +385,32 @@ impl CardMeta {
 
     pub fn description(mut self, desc: impl Into<String>) -> Self {
         self.description = Some(desc.into());
+        self.description_el = None;
+        self
+    }
+
+    /// Supplies a custom rich description element (`Card.Meta` multi-paragraph or JSX content).
+    pub fn description_el(mut self, el: El) -> Self {
+        self.description_el = Some(el);
+        self.description = None;
         self
     }
 
     pub fn build(self, cx: &UiCtx) -> El {
         let theme = cx.theme();
         let sel_tint = theme.primary.base.alpha(0.22);
-        let mut info = col().grow(1.0).min_w(0.0).gap(6.0).selection_group(true).child(
+        let mut info = col().grow(1.0).min_w(0.0).gap(8.0).selection_group(true).child(
             text(self.title)
+                .w_full()
+                .truncate()
                 .font(theme.font_lg_strong())
                 .color(theme.color_text)
                 .selectable(true)
                 .selection_color(sel_tint),
         );
-        if let Some(d) = self.description {
+        if let Some(d_el) = self.description_el {
+            info = info.child(el().w_full().color(theme.color_text_tertiary).child(d_el));
+        } else if let Some(d) = self.description {
             info = info.child(
                 text(d)
                     .font(theme.font_base())

@@ -1,0 +1,15 @@
+{
+  "component": "card",
+  "mapped_demos": 10,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 16,
+  "total_findings": 470,
+  "findings_by_category": {
+    "layout-major": 238,
+    "layout-minor": 115,
+    "extra-element": 85,
+    "color": 31,
+    "motion": 1
+  }
+}

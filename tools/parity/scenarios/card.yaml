@@ -2,7 +2,7 @@ card/tabs:
   - name: switch_card_tab
     steps:
       - capture: tab1
-      - click: "tab2"
+      - click: { role: tab, text: "tab2" }
       - capture: { name: tab2_active, at_ms: [0, 80, 180] }
 
 card/loading:
