@@ -338,6 +338,7 @@ pub fn build_app() -> rune::App<GalleryState> {
                 | st.fps.tick(now, st.isolate_demo.is_some(), tx)
         }),
         on_key: Some(|st, ev, tx| st.knobs.on_key(ev, tx)),
+        setup: Some(|st, waker| st.host_handle.set_waker(waker)),
         ..AppSpec::new(
             concat!("Ant Design Rune v", env!("CARGO_PKG_VERSION"), " — 设计规范与组件总览"),
             (1280.0, 820.0),

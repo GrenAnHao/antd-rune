@@ -6,7 +6,7 @@ license.workspace = true
 description = "Ant Design Kitchen Sink Explorer for antd-rune"
 
 [dependencies]
-antd-rune.workspace = true
+antd-rune = { workspace = true, features = ["native-host"] }
 rune.workspace = true
 rune-headless.workspace = true
 rune-knobs = { workspace = true, optional = true }

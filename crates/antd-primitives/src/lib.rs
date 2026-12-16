@@ -236,8 +236,9 @@ pub use app_root::{AntApp, configure_cx, default_font_families, default_font_smo
 pub use context::{FieldScope, UiCtx};
 pub use drawer::DrawerPlacement;
 pub use host::{
-    ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
-    HeadlessHost, NoopHost, WindowAction, WindowControlProvider,
+    ClipboardData, ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider,
+    FileDropHooks, FileFilter, HeadlessHost, HostState, NoopHost, WindowAction,
+    WindowControlProvider,
 };
 pub use icons::AntIcon;
 pub use motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};

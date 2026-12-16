@@ -8,14 +8,16 @@ use std::fmt;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use rune::{El, IntoMemoKey};
+use rune::{El, IntoMemoKey, Tx};
 
-use crate::host::{DesktopHost, NoopHost};
+use crate::host::{ClipboardData, DesktopHost, HostState, NoopHost};
 use antd_tokens::locale::{AntLocale, CustomLocale};
 use crate::overlay::{CaptureFrame, OverlayCollector, OverlayLayer, OverlaySink, OverlaySlice, OverlayTier};
 use crate::store::WidgetStore;
 use antd_tokens::theme::{AntTheme, CustomToken};
 use antd_tokens::types::{ComponentSize, ValidateStatus};
+
+pub type PasteTargetFn = Rc<dyn Fn(HostState<'_>, &ClipboardData, &mut Tx)>;
 
 /// Form / Space / Field-group inherited control defaults carried across [`UiCtx`] boundaries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,6 +110,7 @@ pub struct UiCtx {
     theme: Rc<AntTheme>,
     locale: Rc<AntLocale>,
     overlays: Rc<RefCell<OverlayCollector>>,
+    paste_handlers: Rc<RefCell<Vec<PasteTargetFn>>>,
     store: WidgetStore,
     host: Rc<dyn DesktopHost>,
     scope: Rc<str>,
@@ -146,6 +149,7 @@ impl UiCtx {
             theme: Rc::new(theme),
             locale: Rc::new(locale),
             overlays: Rc::new(RefCell::new(OverlayCollector::new())),
+            paste_handlers: Rc::new(RefCell::new(Vec::new())),
             store,
             host,
             scope: Rc::from(""),
@@ -166,6 +170,7 @@ impl UiCtx {
             theme,
             locale,
             overlays,
+            paste_handlers: Rc::new(RefCell::new(Vec::new())),
             store,
             host,
             scope: scope.into(),
@@ -266,6 +271,7 @@ impl UiCtx {
             theme,
             locale: Rc::clone(&self.locale),
             overlays: Rc::clone(&self.overlays),
+            paste_handlers: Rc::clone(&self.paste_handlers),
             store: self.store.clone(),
             host: Rc::clone(&self.host),
             scope: Rc::clone(&self.scope),
@@ -284,6 +290,7 @@ impl UiCtx {
             theme: Rc::clone(&self.theme),
             locale,
             overlays: Rc::clone(&self.overlays),
+            paste_handlers: Rc::clone(&self.paste_handlers),
             store: self.store.clone(),
             host: Rc::clone(&self.host),
             scope: Rc::clone(&self.scope),
@@ -297,6 +304,7 @@ impl UiCtx {
             theme: Rc::clone(&self.theme),
             locale: Rc::clone(&self.locale),
             overlays: Rc::clone(&self.overlays),
+            paste_handlers: Rc::clone(&self.paste_handlers),
             store: self.store.clone(),
             host,
             scope: Rc::clone(&self.scope),
@@ -320,6 +328,7 @@ impl UiCtx {
             theme: Rc::clone(&self.theme),
             locale: Rc::clone(&self.locale),
             overlays: Rc::clone(&self.overlays),
+            paste_handlers: Rc::clone(&self.paste_handlers),
             store: self.store.clone(),
             host: Rc::clone(&self.host),
             scope: next_scope,
@@ -334,6 +343,7 @@ impl UiCtx {
             theme: Rc::clone(&self.theme),
             locale: Rc::clone(&self.locale),
             overlays: Rc::clone(&self.overlays),
+            paste_handlers: Rc::clone(&self.paste_handlers),
             store: self.store.clone(),
             host: Rc::clone(&self.host),
             scope: Rc::clone(&self.scope),
@@ -399,6 +409,19 @@ impl UiCtx {
     /// Snapshots the currently collected root overlays without draining them.
     pub fn snapshot_overlays(&self) -> OverlayLayer {
         self.overlays.borrow().snapshot_layer()
+    }
+
+    /// Registers a frame-scoped root paste observer invoked when no text input is focused.
+    pub fn register_paste_handler(
+        &self,
+        f: impl Fn(HostState<'_>, &ClipboardData, &mut Tx) + 'static,
+    ) {
+        self.paste_handlers.borrow_mut().push(Rc::new(f));
+    }
+
+    /// Drains all registered root paste handlers for the current frame.
+    pub fn drain_paste_handlers(&self) -> Vec<PasteTargetFn> {
+        std::mem::take(&mut *self.paste_handlers.borrow_mut())
     }
 
     /// Advances the [`WidgetStore`] frame epoch and sweeps expired unmounted entries.

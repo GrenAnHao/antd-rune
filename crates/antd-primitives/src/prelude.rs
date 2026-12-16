@@ -6,8 +6,8 @@ pub use crate::app_root::{AntApp, configure_cx, default_font_families, default_f
 pub use crate::context::{FieldScope, UiCtx};
 pub use crate::drawer::DrawerPlacement;
 pub use crate::host::{
-    ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
-    HeadlessHost, WindowAction, WindowControlProvider,
+    ClipboardData, ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider,
+    FileDropHooks, FileFilter, HeadlessHost, HostState, WindowAction, WindowControlProvider,
 };
 pub use crate::icons::{self, AntIcon};
 pub use crate::motion::{SLIDE_DURATION, SLIDE_EASING, slide_anim};

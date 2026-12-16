@@ -7,12 +7,12 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use rune::{
-    Align, BoolHandler, EditLens, El, Key, KeyHandler, StateAccess, TextEdit, Tx, TxHandler, col,
-    el, row, text, text_input,
+    Align, BoolHandler, EditLens, El, Key, KeyHandler, TextEdit, Tx, TxHandler, col, el, row, text,
+    text_input,
 };
 
 use antd_primitives::context::UiCtx;
-use antd_primitives::host::{FileDialogOptions, FileFilter};
+use antd_primitives::host::{FileDialogOptions, FileFilter, HostState};
 use antd_primitives::icons::{AntIcon, CLOSE_CIRCLE_FILLED, FOLDER_OPEN, INBOX, PAPER_CLIP, UPLOAD};
 use antd_primitives::primitives::FieldChrome;
 use antd_primitives::store::WidgetStore;
@@ -21,10 +21,10 @@ use antd_tokens::types::{ComponentSize, ValidateStatus, Variant};
 use crate::action_button::DesktopActionButton;
 use crate::locale::{DesktopLocale, FilePickerLocale};
 
-type PathListCallback = Rc<dyn Fn(StateAccess<'_>, &[PathBuf], &mut Tx) + 'static>;
-type DirChangeCallback = Rc<dyn Fn(StateAccess<'_>, Option<&Path>, &mut Tx) + 'static>;
-type PathTextCallback = Rc<dyn Fn(StateAccess<'_>, &str, &mut Tx) + 'static>;
-type ErrorCallback = Rc<dyn Fn(StateAccess<'_>, &str, &mut Tx) + 'static>;
+type PathListCallback = Rc<dyn Fn(HostState<'_>, &[PathBuf], &mut Tx) + 'static>;
+type DirChangeCallback = Rc<dyn Fn(HostState<'_>, Option<&Path>, &mut Tx) + 'static>;
+type PathTextCallback = Rc<dyn Fn(HostState<'_>, &str, &mut Tx) + 'static>;
+type ErrorCallback = Rc<dyn Fn(HostState<'_>, &str, &mut Tx) + 'static>;
 type DropWireFn = Rc<dyn Fn(El, &DropWireCtx) -> El>;
 
 /// Lexically normalizes `.` and `..` path segments without touching the host filesystem.
@@ -124,7 +124,7 @@ fn render_clear_icon_btn(cx: &UiCtx, key: String, radius: f32, on_press: TxHandl
 
 #[allow(clippy::too_many_arguments)]
 fn apply_picked_paths(
-    mut state: StateAccess<'_>, tx: &mut Tx, store: &WidgetStore, scope: &str, key: &str, picked: &[PathBuf],
+    mut state: HostState<'_>, tx: &mut Tx, store: &WidgetStore, scope: &str, key: &str, picked: &[PathBuf],
     allowed: &[String], max_count: Option<usize>, controlled: bool, fl: &FilePickerLocale,
     on_change: Option<&PathListCallback>, on_error: Option<&ErrorCallback>,
 ) {
@@ -236,8 +236,10 @@ impl FilePicker {
         let (s_p, sc_p, k_p, al_p, fl_p, oc_p, oe_p) = (store.clone(), scope.clone(), self.key.clone(), self.allowed_extensions.clone(), fl.clone(), self.on_change.clone(), self.on_error.clone());
         let trigger = DesktopActionButton::new(btn_label).key(format!("{}-button", self.key)).icon(&UPLOAD).size(self.size).disabled(self.disabled)
             .on_press_handler(TxHandler::from_erased(move |state, tx| {
-                let picked = host.pick_files(&opts);
-                apply_picked_paths(state, tx, &s_p, &sc_p, &k_p, &picked, &al_p, eff_max, controlled, &fl_p, oc_p.as_ref(), oe_p.as_ref());
+                let (s, sc, k, al, fl, oc, oe) = (s_p.clone(), sc_p.clone(), k_p.clone(), al_p.clone(), fl_p.clone(), oc_p.clone(), oe_p.clone());
+                host.request_files(HostState::Access(state), &opts, tx, Box::new(move |st, picked, tx| {
+                    apply_picked_paths(st, tx, &s, &sc, &k, &picked, &al, eff_max, controlled, &fl, oc.as_ref(), oe.as_ref());
+                }));
             })).build(cx);
 
         let mut bar = row().items_center().gap(8.0).child(trigger);
@@ -252,7 +254,7 @@ impl FilePicker {
             bar = bar.child(DesktopActionButton::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
                 if !controlled { s_c.set(&sc_c, &files_store_key(&k_c), Vec::<PathBuf>::new()); }
                 s_c.update(&sc_c, &k_c, PickerExtraState::default, |ex| ex.error = None);
-                if let Some(cb) = &oc_c { cb(state, &[], tx); }
+                if let Some(cb) = &oc_c { cb(HostState::Access(state), &[], tx); }
             })).build(cx));
         }
         let mut root = col().key(self.key.clone()).gap(4.0).child(bar);
@@ -319,10 +321,13 @@ impl DirectoryPicker {
         let (s_p, sc_p, k_p, oc_p) = (store.clone(), scope.clone(), self.key.clone(), self.on_change.clone());
         let trigger = DesktopActionButton::new(btn_label).key(format!("{}-button", self.key)).icon(&FOLDER_OPEN).size(self.size).disabled(self.disabled)
             .on_press_handler(TxHandler::from_erased(move |state, tx| {
-                let Some(picked) = host.pick_folder(&opts) else { return; };
-                let norm = normalize_path(&picked);
-                if !controlled { s_p.set(&sc_p, &k_p, Some(norm.clone())); }
-                if let Some(cb) = &oc_p { cb(state, Some(&norm), tx); }
+                let (s, sc, k, oc) = (s_p.clone(), sc_p.clone(), k_p.clone(), oc_p.clone());
+                host.request_folder(HostState::Access(state), &opts, tx, Box::new(move |st, opt_dir, tx| {
+                    let Some(picked) = opt_dir else { return; };
+                    let norm = normalize_path(&picked);
+                    if !controlled { s.set(&sc, &k, Some(norm.clone())); }
+                    if let Some(cb) = &oc { cb(st, Some(&norm), tx); }
+                }));
             })).build(cx);
 
         let mut bar = row().key(self.key.clone()).items_center().gap(8.0).child(trigger);
@@ -333,7 +338,7 @@ impl DirectoryPicker {
             let oc_c = self.on_change.clone();
             bar = bar.child(DesktopActionButton::new(clear_label).key(format!("{}-clear", self.key)).size(self.size).on_press_handler(TxHandler::from_erased(move |state, tx| {
                 if !controlled { store.set(&scope, &self.key, Option::<PathBuf>::None); }
-                if let Some(cb) = &oc_c { cb(state, None, tx); }
+                if let Some(cb) = &oc_c { cb(HostState::Access(state), None, tx); }
             })).build(cx));
         }
         bar
@@ -459,7 +464,7 @@ impl PathInput {
                             handled = true;
                         }
                     });
-                    if let (Some(txt), Some(cb)) = (next_text.as_deref(), &oc_k) { cb(state, txt, tx); }
+                    if let (Some(txt), Some(cb)) = (next_text.as_deref(), &oc_k) { cb(HostState::Access(state), txt, tx); }
                     handled
                 }));
         }
@@ -470,7 +475,7 @@ impl PathInput {
             inner = inner.child(render_clear_icon_btn(cx, format!("{}-clear", self.key), theme.border_radius_xs, TxHandler::from_erased(move |mut state, tx| {
                 s_c.update(&sc_c, &k_c, PathInputState::default, |ps| { if !controlled { ps.edit = TextEdit::default(); } ps.error = None; });
                 if let Some(lens) = &l_c && let Some(ed) = lens.try_call(state.reborrow()) { *ed = TextEdit::default(); }
-                if let Some(cb) = &oc_c { cb(state, "", tx); }
+                if let Some(cb) = &oc_c { cb(HostState::Access(state), "", tx); }
             })));
         }
 
@@ -481,22 +486,28 @@ impl PathInput {
         let browse_icon = match self.mode { PathPickerMode::Directory => &FOLDER_OPEN, PathPickerMode::File => &PAPER_CLIP };
 
         let (s_b, sc_b, k_b, mode, al_b, fl_b, l_b, oc_b, oe_b) = (store, scope, self.key.clone(), self.mode, self.allowed_extensions, fl.clone(), self.edit_lens, self.on_change, self.on_error);
+        let finish_path = Rc::new(move |mut state: HostState<'_>, picked: PathBuf, tx: &mut Tx| {
+            let check = if mode == PathPickerMode::File { validate_paths(&[picked], &al_b, Some(1)).map(|mut v| v.remove(0)) } else { Ok(normalize_path(&picked)) };
+            match check {
+                Ok(norm_path) => {
+                    let norm_str = norm_path.to_string_lossy().into_owned();
+                    s_b.update(&sc_b, &k_b, PathInputState::default, |ps| { if !controlled { ps.edit = TextEdit::new(&norm_str); } ps.error = None; });
+                    if let Some(lens) = &l_b && let HostState::Access(sa) = state.reborrow() && let Some(ed) = lens.try_call(sa) { *ed = TextEdit::new(&norm_str); }
+                    if let Some(cb) = &oc_b { cb(state, &norm_str, tx); }
+                }
+                Err(err) => {
+                    let msg = err.localize(&fl_b);
+                    s_b.update(&sc_b, &k_b, PathInputState::default, |ps| ps.error = Some(err.clone()));
+                    if let Some(cb) = &oe_b { cb(state, &msg, tx); }
+                }
+            }
+        });
         let browse_btn = DesktopActionButton::new(browse_label).key(format!("{}-browse", self.key)).icon(browse_icon).size(self.size).disabled(self.disabled)
-            .on_press_handler(TxHandler::from_erased(move |mut state, tx| {
-                let Some(picked) = (match mode { PathPickerMode::Directory => host.pick_folder(&opts), PathPickerMode::File => host.pick_files(&opts).into_iter().next() }) else { return; };
-                let check = if mode == PathPickerMode::File { validate_paths(&[picked], &al_b, Some(1)).map(|mut v| v.remove(0)) } else { Ok(normalize_path(&picked)) };
-                match check {
-                    Ok(norm_path) => {
-                        let norm_str = norm_path.to_string_lossy().into_owned();
-                        s_b.update(&sc_b, &k_b, PathInputState::default, |ps| { if !controlled { ps.edit = TextEdit::new(&norm_str); } ps.error = None; });
-                        if let Some(lens) = &l_b && let Some(ed) = lens.try_call(state.reborrow()) { *ed = TextEdit::new(&norm_str); }
-                        if let Some(cb) = &oc_b { cb(state, &norm_str, tx); }
-                    }
-                    Err(err) => {
-                        let msg = err.localize(&fl_b);
-                        s_b.update(&sc_b, &k_b, PathInputState::default, |ps| ps.error = Some(err.clone()));
-                        if let Some(cb) = &oe_b { cb(state, &msg, tx); }
-                    }
+            .on_press_handler(TxHandler::from_erased(move |state, tx| {
+                let fp = Rc::clone(&finish_path);
+                match mode {
+                    PathPickerMode::Directory => host.request_folder(HostState::Access(state), &opts, tx, Box::new(move |st, d, tx| { if let Some(p) = d { fp(st, p, tx); } })),
+                    PathPickerMode::File => host.request_files(HostState::Access(state), &opts, tx, Box::new(move |st, ps, tx| { if let Some(p) = ps.into_iter().next() { fp(st, p, tx); } })),
                 }
             })).build(cx);
 
@@ -680,8 +691,10 @@ impl FileDropZone {
         {
             let (s_c, sc_c, k_c, al_c, fl_c, oc_c, oe_c) = (store.clone(), scope.clone(), self.key.clone(), self.allowed_extensions.clone(), fl.clone(), self.on_change.clone(), self.on_error.clone());
             zone = zone.keyboard_focus_only().hover_border(theme.primary.hover).on_press(TxHandler::from_erased(move |state, tx| {
-                let picked = host.pick_files(&opts);
-                apply_picked_paths(state, tx, &s_c, &sc_c, &k_c, &picked, &al_c, eff_max, controlled, &fl_c, oc_c.as_ref(), oe_c.as_ref());
+                let (s, sc, k, al, fl, oc, oe) = (s_c.clone(), sc_c.clone(), k_c.clone(), al_c.clone(), fl_c.clone(), oc_c.clone(), oe_c.clone());
+                host.request_files(HostState::Access(state), &opts, tx, Box::new(move |st, picked, tx| {
+                    apply_picked_paths(st, tx, &s, &sc, &k, &picked, &al, eff_max, controlled, &fl, oc.as_ref(), oe.as_ref());
+                }));
             }));
         }
 
@@ -766,21 +779,17 @@ mod tests {
         };
         let mut h = RuneTestHarness::new(PickerState::default(), view, (800.0, 600.0));
         let center = Some(h.find("dz").expect("drop zone rendered"));
-
         h.runtime_mut().drag_files(vec![PathBuf::from("photo.png")], center);
         h.runtime_mut().frame(1.0 / 60.0);
         assert_eq!(h.runtime().drop_hovered().as_deref(), Some("dz"));
-
         h.runtime_mut().drag_files(vec![PathBuf::from("malware.exe")], center);
         h.runtime_mut().frame(1.0 / 60.0);
         assert_eq!(h.runtime().drop_rejected_hovered().as_deref(), Some("dz"));
-
         h.runtime_mut().drop_files(vec![PathBuf::from("malware.exe")], center);
         h.runtime_mut().frame(1.0 / 60.0);
         assert!(h.state().files.is_empty());
         assert_eq!(h.state().rejected, vec![PathBuf::from("malware.exe")]);
         assert!(h.state().errors.last().is_some_and(|e| e.contains("exe")));
-
         h.set_locale(AntLocale::zh_cn());
         let status = h.elements().into_iter().find(|e| e.key.as_deref() == Some("dz-status")).and_then(|e| e.text).unwrap_or_default();
         assert!(status.contains("不支持") || status.contains("exe"));

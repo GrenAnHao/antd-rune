@@ -1,8 +1,9 @@
 //! Text & picture file-list renderer for [`super::upload::Upload`] (`Data Entry`).
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Cursor, El, Tx, TxHandler, col, el, row, text};
+use rune::{Cursor, El, Pixels, SurfaceFit, Tx, TxHandler, col, el, row, text};
 
 use super::upload_parts::{
     UploadFile, UploadListType, UploadPart, UploadProgressConfig, UploadShowListConfig,
@@ -19,6 +20,7 @@ pub(crate) struct ListUploadCfg<'a> {
     pub(crate) show_list_config: &'a UploadShowListConfig,
     pub(crate) progress_config: Option<&'a UploadProgressConfig>,
     pub(crate) files: &'a [UploadFile],
+    pub(crate) thumbs: &'a HashMap<String, Pixels>,
     pub(crate) remove_h: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
     pub(crate) preview_h: Rc<dyn Fn(rune::StateAccess<'_>, &str, &str, &str, &mut Tx)>,
     pub(crate) on_download: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
@@ -46,37 +48,61 @@ pub(crate) fn render_upload_file_list(cx: &UiCtx, cfg: ListUploadCfg<'_>) -> El 
 
         if is_picture {
             let is_up = matches!(file.status, UploadStatus::Uploading(_));
-            let thumb = el()
-                .w(48.0)
-                .h(48.0)
-                .radius(theme.border_radius_sm)
-                .center()
-                .fill(if is_err {
-                    theme.error.bg
-                } else {
-                    theme.primary.bg
-                })
-                .child(
-                    AntIcon::new(if is_up {
-                        &crate::icons::LOADING
+            let name_key = format!("{}/name-{}", cfg.key, file.uid);
+            let mut thumb = if !is_up && !is_err && let Some(px) = cfg.thumbs.get(&file.uid) {
+                el().w(48.0)
+                    .h(48.0)
+                    .radius(theme.border_radius_sm)
+                    .clip_rounded(theme.border_radius_sm)
+                    .pixels_fit(px, SurfaceFit::Fill)
+            } else {
+                el().w(48.0)
+                    .h(48.0)
+                    .radius(theme.border_radius_sm)
+                    .center()
+                    .fill(if is_err {
+                        theme.error.bg
                     } else {
-                        &crate::icons::PICTURE
+                        theme.primary.bg
                     })
-                    .size(22.0)
-                    .color(if is_err {
-                        theme.error.base
-                    } else {
-                        theme.primary.base
-                    })
-                    .spin(is_up)
-                    .build(cx),
-                );
-            let mut mid = col().grow(1.0).min_w(0.0).gap(4.0).child(
-                text(file.name.clone())
-                    .truncate()
-                    .font(theme.font_base())
-                    .color(fg),
-            );
+                    .child(
+                        AntIcon::new(if is_up {
+                            &crate::icons::LOADING
+                        } else {
+                            &crate::icons::PICTURE
+                        })
+                        .size(22.0)
+                        .color(if is_err {
+                            theme.error.base
+                        } else {
+                            theme.primary.base
+                        })
+                        .spin(is_up)
+                        .build(cx),
+                    )
+            };
+            let mut name_el = text(file.name.clone())
+                .key(name_key.clone())
+                .truncate()
+                .font(theme.font_base())
+                .color(fg);
+            if !is_err && file.status == UploadStatus::Done {
+                let pv1 = cfg.preview_h.clone();
+                let (uid1, fname1, nk1) = (file.uid.clone(), file.name.clone(), name_key.clone());
+                thumb = thumb
+                    .cursor(Cursor::Pointer)
+                    .on_press(TxHandler::from_erased(move |s, tx| {
+                        pv1(s, &uid1, &fname1, &nk1, tx);
+                    }));
+                let pv2 = cfg.preview_h.clone();
+                let (uid2, fname2, nk2) = (file.uid.clone(), file.name.clone(), name_key);
+                name_el = name_el
+                    .cursor(Cursor::Pointer)
+                    .on_press(TxHandler::from_erased(move |s, tx| {
+                        pv2(s, &uid2, &fname2, &nk2, tx);
+                    }));
+            }
+            let mut mid = col().grow(1.0).min_w(0.0).gap(4.0).child(name_el);
             if let UploadStatus::Uploading(pct) = file.status {
                 mid = mid.child(build_progress_track(pct, cfg.progress_config, theme));
             }

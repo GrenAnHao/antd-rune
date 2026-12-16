@@ -123,6 +123,7 @@ pub struct GalleryState {
     pub locale: AntLocale,
     pub store: WidgetStore,
     pub host: Rc<dyn DesktopHost>,
+    pub host_handle: Rc<antd_rune::RuneNativeHost<GalleryState>>,
     pub preset: PresetColor,
     pub size: ComponentSize,
     pub border_radius: f32,
@@ -369,13 +370,15 @@ impl GalleryState {
 }
 
 pub fn base_state() -> GalleryState {
+    let host_handle = Rc::new(antd_rune::RuneNativeHost::<GalleryState>::new());
     GalleryState {
         dark: false,
         compact: false,
         density: DensityProfile::Standard,
         locale: AntLocale::zh_cn(),
         store: WidgetStore::new(),
-        host: Rc::new(antd_rune::NoopHost),
+        host: Rc::clone(&host_handle) as Rc<dyn DesktopHost>,
+        host_handle,
         preset: PresetColor::Blue,
         size: ComponentSize::Middle,
         border_radius: 6.0,

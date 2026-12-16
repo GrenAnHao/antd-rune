@@ -51,16 +51,14 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 1. Existing up-click
     let d_click = Upload::new("up-doc-click", s.upload_files.clone())
-        .on_trigger(|st: &mut GalleryState, _| {
-            let next_id = st.upload_files.len() + 1;
-            st.upload_files.push(UploadFile {
-                uid: format!("up-{next_id}"),
-                name: format!("artifact-{next_id}.png"),
-                status: UploadStatus::Done,
-            });
-        })
-        .on_remove(|st: &mut GalleryState, uid, _| {
-            st.upload_files.retain(|f| f.uid != uid);
+        .on_change(|st: &mut GalleryState, files, _| {
+            let prev = st.upload_files.len();
+            st.upload_files = files.to_vec();
+            if files.len() > prev
+                && let Some(last) = files.last()
+            {
+                st.feedback.message.success(format!("已上传 {}", last.name));
+            }
         })
         .build(cx);
 
@@ -79,13 +77,10 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let mut avatar_up = Upload::new("up-doc-avatar", loc.avatar_files.clone())
         .show_upload_list(false)
         .max_count(1)
-        .on_trigger(|st: &mut GalleryState, _| {
+        .accept("image/*")
+        .on_change(|st: &mut GalleryState, files, _| {
             mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                l.avatar_files = vec![UploadFile {
-                    uid: "av-1".into(),
-                    name: "avatar.png".into(),
-                    status: UploadStatus::Done,
-                }];
+                l.avatar_files = files.to_vec();
             });
         });
     avatar_up = if loc.avatar_circle {
@@ -165,19 +160,9 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .gap(8.0)
         .child(
             Upload::new("up-doc-filelist", loc.controlled_files.clone())
-                .on_trigger(|st: &mut GalleryState, _| {
+                .on_change(|st: &mut GalleryState, files, _| {
                     mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                        let idx = l.controlled_files.len() + 1;
-                        l.controlled_files.push(UploadFile {
-                            uid: format!("cf-{idx}"),
-                            name: format!("controlled-{idx}.txt"),
-                            status: UploadStatus::Done,
-                        });
-                    });
-                })
-                .on_remove(|st: &mut GalleryState, uid, _| {
-                    mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                        l.controlled_files.retain(|f| f.uid != uid);
+                        l.controlled_files = files.to_vec();
                     });
                 })
                 .build(cx),
@@ -199,14 +184,9 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let d_manual = Upload::new("up-doc-manual", loc.manual_files.clone())
         .manual(true)
         .button_text("Select File")
-        .on_trigger(|st: &mut GalleryState, _| {
+        .on_change(|st: &mut GalleryState, files, _| {
             mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                let idx = l.manual_files.len() + 1;
-                l.manual_files.push(UploadFile {
-                    uid: format!("m-{idx}"),
-                    name: format!("bundle-{idx}.tar.gz"),
-                    status: UploadStatus::Uploading(0),
-                });
+                l.manual_files = files.to_vec();
             });
         })
         .on_start_upload(|st: &mut GalleryState, _| {
@@ -215,11 +195,7 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     f.status = UploadStatus::Done;
                 }
             });
-        })
-        .on_remove(|st: &mut GalleryState, uid, _| {
-            mutate_doc::<UploadDocLocal>(st, "upload", "upload", |l| {
-                l.manual_files.retain(|f| f.uid != uid);
-            });
+            st.feedback.message.success("上传成功");
         })
         .build(cx);
 
@@ -328,6 +304,9 @@ pub fn doc_upload(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         ],
     )
     .show_upload_list_config(custom_cfg)
+    .on_download(|st: &mut GalleryState, uid, _| {
+        st.feedback.message.info(format!("下载文件 {uid}"));
+    })
     .build(cx);
 
     // 17. up-crop-image

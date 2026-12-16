@@ -66,9 +66,12 @@ pub use desktop::*;
 pub use feedback::*;
 #[cfg(feature = "general")]
 pub use general::*;
+#[cfg(feature = "native-host")]
+pub use host::native::{NativeHost, RuneNativeHost};
 pub use host::{
-    ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
-    HeadlessHost, NoopHost, WindowAction, WindowControlProvider,
+    ClipboardData, ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider,
+    FileDropHooks, FileFilter, HeadlessHost, HostState, NoopHost, WindowAction,
+    WindowControlProvider,
 };
 pub use icons::AntIcon;
 #[cfg(feature = "layout")]
@@ -122,9 +125,11 @@ pub mod prelude {
     pub use crate::feedback::*;
     #[cfg(feature = "general")]
     pub use crate::general::*;
+    #[cfg(feature = "native-host")]
+    pub use crate::host::native::{NativeHost, RuneNativeHost};
     pub use crate::host::{
-        ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider, FileFilter,
-        HeadlessHost, WindowAction, WindowControlProvider,
+        ClipboardData, ClipboardProvider, DesktopHost, FileDialogOptions, FileDialogProvider,
+        FileDropHooks, FileFilter, HeadlessHost, HostState, WindowAction, WindowControlProvider,
     };
     pub use crate::icons::{self, AntIcon};
     #[cfg(feature = "layout")]

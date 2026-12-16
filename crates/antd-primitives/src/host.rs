@@ -4,11 +4,68 @@
 //! components so widgets remain 100% deterministic and popup-free under headless tests, while
 //! allowing real OS integrations to plug in cleanly behind the optional `native-host` feature.
 
+use std::any::Any;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+
+use rune::{El, Pixels, StateAccess, Tx};
+
+/// Type-erased mutable access to the active Rune host/application state across sync & async
+/// [`DesktopHost`] callbacks.
+pub enum HostState<'a> {
+    Access(StateAccess<'a>),
+    Any(&'a mut dyn Any),
+    None,
+}
+
+impl<'a> HostState<'a> {
+    #[inline]
+    pub fn cast<S: 'static>(self) -> Option<&'a mut S> {
+        match self {
+            Self::Access(sa) => sa.cast::<S>(),
+            Self::Any(any) => any.downcast_mut::<S>(),
+            Self::None => None,
+        }
+    }
+
+    #[inline]
+    #[track_caller]
+    pub fn downcast<S: 'static>(self) -> &'a mut S {
+        self.cast::<S>()
+            .expect("host callback invoked with incompatible state type")
+    }
+
+    #[inline]
+    pub fn reborrow(&mut self) -> HostState<'_> {
+        match self {
+            Self::Access(sa) => HostState::Access(sa.reborrow()),
+            Self::Any(any) => HostState::Any(*any),
+            Self::None => HostState::None,
+        }
+    }
+}
+
+/// Clipboard payload delivered by [`ClipboardProvider::request_clipboard`] or
+/// [`ClipboardProvider::attach_root_paste`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClipboardData {
+    pub text: Option<String>,
+    pub files: Vec<PathBuf>,
+    pub image_png: Option<Vec<u8>>,
+}
+
+/// Callback bundle passed to [`FileDialogProvider::attach_file_drop`].
+#[derive(Clone)]
+pub struct FileDropHooks {
+    pub accept_extensions: Vec<String>,
+    pub on_drop: Rc<dyn Fn(HostState<'_>, &[PathBuf], &mut Tx)>,
+    pub on_rejected: Option<Rc<dyn Fn(HostState<'_>, &[PathBuf], &mut Tx)>>,
+    pub on_hover: Option<Rc<dyn Fn(HostState<'_>, bool, &mut Tx)>>,
+    pub on_rejected_hover: Option<Rc<dyn Fn(HostState<'_>, bool, &mut Tx)>>,
+}
 
 /// Extension filter entry passed to [`FileDialogOptions`] (e.g. `("Images", ["png", "jpg"])`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,20 +138,91 @@ impl FileDialogOptions {
 
 /// Pure-Rust capability for picking local files or folders without hard-coding OS dialogs.
 pub trait FileDialogProvider {
-    /// Prompts for one or more local files. Returns an empty `Vec` when cancelled or unavailable.
+    /// Prompts for one or more local files synchronously (testing/custom hosts). Returns empty when cancelled or async.
     fn pick_files(&self, options: &FileDialogOptions) -> Vec<PathBuf>;
 
-    /// Prompts for a local directory. Returns `None` when cancelled or unavailable.
+    /// Prompts for a local directory synchronously (testing/custom hosts). Returns `None` when cancelled or async.
     fn pick_folder(&self, options: &FileDialogOptions) -> Option<PathBuf>;
+
+    /// Non-blocking file selection request routed through Rune's async native dialogs when supported.
+    fn request_files(
+        &self,
+        state: HostState<'_>,
+        options: &FileDialogOptions,
+        tx: &mut Tx,
+        on_result: Box<dyn FnOnce(HostState<'_>, Vec<PathBuf>, &mut Tx)>,
+    ) {
+        let picked = self.pick_files(options);
+        on_result(state, picked, tx);
+    }
+
+    /// Non-blocking folder selection request routed through Rune's async native dialogs when supported.
+    fn request_folder(
+        &self,
+        state: HostState<'_>,
+        options: &FileDialogOptions,
+        tx: &mut Tx,
+        on_result: Box<dyn FnOnce(HostState<'_>, Option<PathBuf>, &mut Tx)>,
+    ) {
+        let picked = self.pick_folder(options);
+        on_result(state, picked, tx);
+    }
+
+    /// Attaches native OS file drag-and-drop listeners to `el`. No-op by default on headless hosts.
+    fn attach_file_drop(&self, el: El, _hooks: FileDropHooks) -> El {
+        el
+    }
+
+    /// Loads a GPU pixel preview from a local image file path when supported by the host.
+    fn load_image_file(&self, _path: &Path) -> Option<Pixels> {
+        None
+    }
+
+    /// Decodes a GPU pixel preview from raw image bytes when supported by the host.
+    fn load_image_bytes(&self, _bytes: &[u8]) -> Option<Pixels> {
+        None
+    }
 }
 
-/// Pure-Rust capability for reading and writing plain-text clipboard content.
+/// Pure-Rust capability for reading and writing clipboard content.
 pub trait ClipboardProvider {
-    /// Reads plain text from the host clipboard, if available.
+    /// Reads plain text synchronously from the host clipboard, if available.
     fn read_clipboard_text(&self) -> Option<String>;
 
-    /// Writes plain text to the host clipboard, returning `true` on success.
+    /// Writes plain text synchronously to the host clipboard, returning `true` on success.
     fn write_clipboard_text(&self, text: &str) -> bool;
+
+    /// Non-blocking clipboard read delivering text, files, and/or image bytes.
+    fn request_clipboard(
+        &self,
+        state: HostState<'_>,
+        tx: &mut Tx,
+        on_result: Box<dyn FnOnce(HostState<'_>, ClipboardData, &mut Tx)>,
+    ) {
+        on_result(
+            state,
+            ClipboardData {
+                text: self.read_clipboard_text(),
+                files: Vec::new(),
+                image_png: None,
+            },
+            tx,
+        );
+    }
+
+    /// Writes plain text via Rune's async clipboard transaction when supported.
+    fn request_write_clipboard(&self, text: &str, _tx: &mut Tx) -> bool {
+        self.write_clipboard_text(text)
+    }
+
+    /// Attaches a root-level paste observer onto the `AntApp` element when supported.
+    fn attach_root_paste(
+        &self,
+        el: El,
+        _on_paste: Rc<dyn Fn(HostState<'_>, ClipboardData, &mut Tx)>,
+    ) -> El {
+        el
+    }
 }
 
 /// Structured window management requests emitted by custom titlebars or chrome controls.
@@ -153,6 +281,8 @@ struct HeadlessHostInner {
     folder_queue: VecDeque<PathBuf>,
     dialog_requests: Vec<FileDialogOptions>,
     clipboard: Option<String>,
+    clipboard_files: Vec<PathBuf>,
+    clipboard_image_png: Option<Vec<u8>>,
     window_actions: Vec<WindowAction>,
 }
 
@@ -241,9 +371,34 @@ impl HeadlessHost {
         self
     }
 
-    /// Clears the in-memory clipboard.
+    /// Clears the in-memory clipboard (text, files, and image).
     pub fn clear_clipboard(&self) {
-        self.inner.borrow_mut().clipboard = None;
+        let mut inner = self.inner.borrow_mut();
+        inner.clipboard = None;
+        inner.clipboard_files.clear();
+        inner.clipboard_image_png = None;
+    }
+
+    /// Replaces the in-memory clipboard file paths (for `pastable` tests).
+    pub fn set_clipboard_files(&self, paths: impl IntoIterator<Item = impl Into<PathBuf>>) {
+        self.inner.borrow_mut().clipboard_files = paths.into_iter().map(Into::into).collect();
+    }
+
+    /// Builder variant of [`Self::set_clipboard_files`].
+    pub fn with_clipboard_files(self, paths: impl IntoIterator<Item = impl Into<PathBuf>>) -> Self {
+        self.set_clipboard_files(paths);
+        self
+    }
+
+    /// Replaces the in-memory clipboard PNG bytes (for `pastable` image tests).
+    pub fn set_clipboard_image_png(&self, bytes: impl Into<Vec<u8>>) {
+        self.inner.borrow_mut().clipboard_image_png = Some(bytes.into());
+    }
+
+    /// Builder variant of [`Self::set_clipboard_image_png`].
+    pub fn with_clipboard_image_png(self, bytes: impl Into<Vec<u8>>) -> Self {
+        self.set_clipboard_image_png(bytes);
+        self
     }
 
     /// Returns all [`WindowAction`] values dispatched to this host in order.
@@ -280,6 +435,23 @@ impl ClipboardProvider for HeadlessHost {
         self.inner.borrow_mut().clipboard = Some(text.to_owned());
         true
     }
+
+    fn request_clipboard(
+        &self,
+        state: HostState<'_>,
+        tx: &mut Tx,
+        on_result: Box<dyn FnOnce(HostState<'_>, ClipboardData, &mut Tx)>,
+    ) {
+        let data = {
+            let inner = self.inner.borrow();
+            ClipboardData {
+                text: inner.clipboard.clone(),
+                files: inner.clipboard_files.clone(),
+                image_png: inner.clipboard_image_png.clone(),
+            }
+        };
+        on_result(state, data, tx);
+    }
 }
 
 impl WindowControlProvider for HeadlessHost {
@@ -288,121 +460,11 @@ impl WindowControlProvider for HeadlessHost {
     }
 }
 
-/// Optional `native-host` integration boundary for attaching OS file dialogs, clipboard
-/// bridges, and native window controls without forcing external OS dependencies into default builds.
+/// Feature-gated (`native-host`) desktop host implementations backed by Rune async dialogs,
+/// OS drag-and-drop, clipboard reads, and GPU image decoding.
 #[cfg(feature = "native-host")]
-pub mod native {
-    use super::*;
-
-    type PickFilesHook = Rc<dyn Fn(&FileDialogOptions) -> Vec<PathBuf>>;
-    type PickFolderHook = Rc<dyn Fn(&FileDialogOptions) -> Option<PathBuf>>;
-    type ReadClipboardHook = Rc<dyn Fn() -> Option<String>>;
-    type WriteClipboardHook = Rc<dyn Fn(&str) -> bool>;
-    type WindowActionHook = Rc<dyn Fn(WindowAction)>;
-
-    /// Feature-gated adapter boundary for real desktop host integrations.
-    ///
-    /// Obeys `#![forbid(unsafe_code)]` and requires zero OS dependencies by default; callers
-    /// can plug in native backend closures via builder hooks while keeping unconfigured slots
-    /// safely non-blocking.
-    #[derive(Clone, Default)]
-    pub struct NativeHost {
-        on_pick_files: Option<PickFilesHook>,
-        on_pick_folder: Option<PickFolderHook>,
-        on_read_clipboard: Option<ReadClipboardHook>,
-        on_write_clipboard: Option<WriteClipboardHook>,
-        on_window_action: Option<WindowActionHook>,
-    }
-
-    impl fmt::Debug for NativeHost {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.debug_struct("NativeHost")
-                .field("has_pick_files", &self.on_pick_files.is_some())
-                .field("has_pick_folder", &self.on_pick_folder.is_some())
-                .field("has_read_clipboard", &self.on_read_clipboard.is_some())
-                .field("has_write_clipboard", &self.on_write_clipboard.is_some())
-                .field("has_window_action", &self.on_window_action.is_some())
-                .finish()
-        }
-    }
-
-    impl NativeHost {
-        /// Creates a [`NativeHost`] with no native hooks attached (safe non-blocking fallback).
-        pub fn new() -> Self {
-            Self::default()
-        }
-
-        /// Attaches a native file-picker hook.
-        pub fn with_pick_files(
-            mut self,
-            f: impl Fn(&FileDialogOptions) -> Vec<PathBuf> + 'static,
-        ) -> Self {
-            self.on_pick_files = Some(Rc::new(f));
-            self
-        }
-
-        /// Attaches a native folder-picker hook.
-        pub fn with_pick_folder(
-            mut self,
-            f: impl Fn(&FileDialogOptions) -> Option<PathBuf> + 'static,
-        ) -> Self {
-            self.on_pick_folder = Some(Rc::new(f));
-            self
-        }
-
-        /// Attaches a native clipboard reader hook.
-        pub fn with_read_clipboard(mut self, f: impl Fn() -> Option<String> + 'static) -> Self {
-            self.on_read_clipboard = Some(Rc::new(f));
-            self
-        }
-
-        /// Attaches a native clipboard writer hook.
-        pub fn with_write_clipboard(mut self, f: impl Fn(&str) -> bool + 'static) -> Self {
-            self.on_write_clipboard = Some(Rc::new(f));
-            self
-        }
-
-        /// Attaches a native window-control dispatcher hook.
-        pub fn with_window_action(mut self, f: impl Fn(WindowAction) + 'static) -> Self {
-            self.on_window_action = Some(Rc::new(f));
-            self
-        }
-    }
-
-    impl FileDialogProvider for NativeHost {
-        fn pick_files(&self, options: &FileDialogOptions) -> Vec<PathBuf> {
-            self.on_pick_files
-                .as_ref()
-                .map_or_else(Vec::new, |hook| hook(options))
-        }
-
-        fn pick_folder(&self, options: &FileDialogOptions) -> Option<PathBuf> {
-            self.on_pick_folder
-                .as_ref()
-                .and_then(|hook| hook(options))
-        }
-    }
-
-    impl ClipboardProvider for NativeHost {
-        fn read_clipboard_text(&self) -> Option<String> {
-            self.on_read_clipboard.as_ref().and_then(|hook| hook())
-        }
-
-        fn write_clipboard_text(&self, text: &str) -> bool {
-            self.on_write_clipboard
-                .as_ref()
-                .is_some_and(|hook| hook(text))
-        }
-    }
-
-    impl WindowControlProvider for NativeHost {
-        fn window_action(&self, action: WindowAction) {
-            if let Some(hook) = &self.on_window_action {
-                hook(action);
-            }
-        }
-    }
-}
+#[path = "host_native.rs"]
+pub mod native;
 
 #[cfg(test)]
 mod tests {

@@ -1,14 +1,16 @@
 //! Shared `Upload` state, `UploadPart` / `UploadShowListConfig` / `UploadProgressConfig`
 //! types, filename helpers, gradient progress bar, and interactive preview/crop `Modal` (`Data Entry`).
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use rune::{Color, El, TxHandler, col, el, row, text};
+use rune::{Color, El, Pixels, SurfaceFit, TxHandler, col, el, row, text};
 
 use crate::context::UiCtx;
 use crate::feedback::Modal;
 use crate::general::Button;
+use crate::host::{FileDropHooks, FileFilter, HostState};
 use crate::icons::AntIcon;
 use crate::primitives::IconSource;
 use crate::store::WidgetStore;
@@ -156,14 +158,22 @@ impl UploadProgressConfig {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DragHoverKind {
+    #[default]
+    None,
+    Accepted,
+    Rejected,
+}
+
+#[derive(Clone, Debug)]
 pub(crate) struct UploadPreviewState {
-    pub(crate) uid: String,
     pub(crate) name: String,
     pub(crate) trigger_key: String,
     pub(crate) zoom: f32,
     pub(crate) rotation_deg: f32,
     pub(crate) aspect: String,
+    pub(crate) pixels: Option<Pixels>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -171,8 +181,17 @@ pub(crate) struct UploadUiState {
     pub(crate) files: Option<Vec<UploadFile>>,
     pub(crate) next_seq: usize,
     pub(crate) notice: Option<String>,
-    pub(crate) drag_over: bool,
+    pub(crate) drag_hover: DragHoverKind,
+    pub(crate) thumbs: HashMap<String, Pixels>,
+    pub(crate) paths: HashMap<String, PathBuf>,
     pub(crate) preview: Option<UploadPreviewState>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct IngestItem {
+    pub(crate) name: String,
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) png_bytes: Option<Vec<u8>>,
 }
 
 pub(crate) fn path_display_name(path: &Path) -> String {
@@ -180,6 +199,102 @@ pub(crate) fn path_display_name(path: &Path) -> String {
         .and_then(|n| n.to_str())
         .map(str::to_owned)
         .unwrap_or_else(|| path.display().to_string())
+}
+
+pub(crate) fn collect_folder_entries(folder: &Path) -> Vec<IngestItem> {
+    let base = path_display_name(folder);
+    if folder.is_dir()
+        && let Ok(entries) = std::fs::read_dir(folder)
+    {
+        let mut items = Vec::new();
+        for ent in entries.flatten().take(40) {
+            let p: PathBuf = ent.path();
+            if p.is_file() {
+                items.push(IngestItem {
+                    name: format!("{base}/{}", path_display_name(&p)),
+                    path: Some(p),
+                    png_bytes: None,
+                });
+            }
+        }
+        if !items.is_empty() {
+            return items;
+        }
+    }
+    vec![IngestItem {
+        name: base,
+        path: Some(folder.to_path_buf()),
+        png_bytes: None,
+    }]
+}
+
+pub(crate) fn accept_to_extensions(accept: &str) -> Vec<String> {
+    let mut exts = Vec::new();
+    let mut push_ext = |ext: &str| {
+        let norm = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        if !norm.is_empty() && !exts.iter().any(|e| e == &norm) {
+            exts.push(norm);
+        }
+    };
+    for token in accept.split(',') {
+        let tok = token.trim().to_ascii_lowercase();
+        match tok.as_str() {
+            "" | "*/*" => {}
+            "image/*" => {
+                for e in ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg"] {
+                    push_ext(e);
+                }
+            }
+            "image/png" => push_ext("png"),
+            "image/jpeg" | "image/jpg" => {
+                push_ext("jpg");
+                push_ext("jpeg");
+            }
+            "image/gif" => push_ext("gif"),
+            "image/webp" => push_ext("webp"),
+            "image/bmp" => push_ext("bmp"),
+            "image/svg+xml" => push_ext("svg"),
+            "application/pdf" => push_ext("pdf"),
+            _ if tok.starts_with('.') => push_ext(&tok),
+            _ if !tok.contains('/') => push_ext(&tok),
+            _ => {}
+        }
+    }
+    exts
+}
+
+pub(crate) fn build_file_filter(accept: &str) -> Option<FileFilter> {
+    let exts = accept_to_extensions(accept);
+    if exts.is_empty() {
+        None
+    } else {
+        Some(FileFilter::new(accept.trim(), exts))
+    }
+}
+
+pub(crate) fn make_upload_drop_wire<S: 'static>() -> Rc<dyn Fn(El, FileDropHooks) -> El> {
+    Rc::new(|mut zone: El, hooks: FileDropHooks| {
+        if !hooks.accept_extensions.is_empty() {
+            let exts: Vec<&str> = hooks.accept_extensions.iter().map(String::as_str).collect();
+            zone = zone.accepts_extensions(&exts);
+        }
+        let on_drop = hooks.on_drop;
+        zone = zone.on_drop_files::<S>(move |s, paths, tx| on_drop(HostState::Any(s), paths, tx));
+        if let Some(rej) = hooks.on_rejected {
+            zone = zone.on_drop_rejected::<S>(move |s, paths, tx| rej(HostState::Any(s), paths, tx));
+        }
+        if let Some(hov) = hooks.on_hover {
+            zone = zone.on_drop_hover_handler(rune::BoolHandler::from_erased(move |sa, over, tx| {
+                hov(HostState::Access(sa), over, tx);
+            }));
+        }
+        if let Some(rhov) = hooks.on_rejected_hover {
+            zone = zone.on_drop_rejected_hover_handler(rune::BoolHandler::from_erased(
+                move |sa, over, tx| rhov(HostState::Access(sa), over, tx),
+            ));
+        }
+        zone
+    })
 }
 
 pub(crate) fn next_unique_uid(next_seq: &mut usize, existing: &[UploadFile]) -> String {
@@ -198,25 +313,16 @@ pub(crate) fn matches_accept(name: &str, accept: &str) -> bool {
         return true;
     }
     let lower = name.to_ascii_lowercase();
+    if trimmed.split(',').any(|t| t.trim() == "*/*") {
+        return true;
+    }
+    let exts = accept_to_extensions(trimmed);
+    if !exts.is_empty() {
+        return exts.iter().any(|ext| lower.ends_with(&format!(".{ext}")));
+    }
     trimmed.split(',').any(|token| {
         let tok = token.trim().to_ascii_lowercase();
-        if tok.is_empty() || tok == "*/*" {
-            return true;
-        }
-        if tok == "image/*" {
-            return lower.ends_with(".png")
-                || lower.ends_with(".jpg")
-                || lower.ends_with(".jpeg")
-                || lower.ends_with(".gif")
-                || lower.ends_with(".webp");
-        }
-        if tok == "image/png" {
-            return lower.ends_with(".png");
-        }
-        if let Some(ext) = tok.strip_prefix('.') {
-            return lower.ends_with(&format!(".{ext}"));
-        }
-        lower.ends_with(&tok)
+        !tok.is_empty() && lower.ends_with(&tok)
     })
 }
 
@@ -335,51 +441,69 @@ pub(crate) fn push_preview_modal(
                 .build(cx),
         );
 
+    let meta_str = format!(
+        "{:.0}% · {:.0}°{}",
+        preview.zoom * 100.0,
+        preview.rotation_deg,
+        if crop_mode {
+            format!(" · {}", preview.aspect)
+        } else {
+            String::new()
+        }
+    );
+    let stage_child = if let Some(ref px) = preview.pixels {
+        el().w(canvas_w)
+            .h(canvas_h)
+            .radius(theme.border_radius)
+            .clip_rounded(theme.border_radius)
+            .pixels_fit(px, SurfaceFit::Fit)
+            .rotate(preview.rotation_deg.to_radians())
+    } else {
+        col()
+            .w(canvas_w)
+            .h(canvas_h)
+            .radius(theme.border_radius)
+            .fill(theme.primary.bg)
+            .border(1.5, theme.primary.base)
+            .center()
+            .gap(6.0)
+            .child(
+                AntIcon::new(&crate::icons::PICTURE)
+                    .size(36.0)
+                    .color(theme.primary.base)
+                    .build(cx),
+            )
+            .child(
+                text(preview.name.clone())
+                    .font(theme.font_strong())
+                    .color(theme.color_text)
+                    .truncate(),
+            )
+            .child(
+                text(meta_str.clone())
+                    .font(theme.font_sm())
+                    .color(theme.color_text_secondary),
+            )
+    };
     let stage = col()
         .w_full()
         .h(268.0)
         .radius(theme.border_radius_lg)
         .fill(theme.color_fill_alter)
         .border(1.0, theme.color_border_secondary)
+        .clip_rounded(theme.border_radius_lg)
         .center()
-        .child(
-            col()
-                .w(canvas_w)
-                .h(canvas_h)
-                .radius(theme.border_radius)
-                .fill(theme.primary.bg)
-                .border(1.5, theme.primary.base)
-                .center()
-                .gap(6.0)
-                .child(
-                    AntIcon::new(&crate::icons::PICTURE)
-                        .size(36.0)
-                        .color(theme.primary.base)
-                        .build(cx),
-                )
-                .child(
-                    text(preview.name.clone())
-                        .font(theme.font_strong())
-                        .color(theme.color_text)
-                        .truncate(),
-                )
-                .child(
-                    text(format!(
-                        "{:.0}% · {:.0}°{}",
-                        preview.zoom * 100.0,
-                        preview.rotation_deg,
-                        if crop_mode {
-                            format!(" · {}", preview.aspect)
-                        } else {
-                            String::new()
-                        }
-                    ))
-                    .font(theme.font_sm())
-                    .color(theme.color_text_secondary),
-                ),
-        );
+        .child(stage_child);
 
-    let mut body = col().w_full().gap(12.0).center().child(stage).child(toolbar);
+    let mut body = col().w_full().gap(12.0).center().child(stage);
+    if preview.pixels.is_some() {
+        body = body.child(
+            text(meta_str)
+                .font(theme.font_sm())
+                .color(theme.color_text_secondary),
+        );
+    }
+    body = body.child(toolbar);
     if crop_mode {
         let mut aspect_row = row().gap(6.0).center_y();
         for aspect in ["1:1", "4:3", "16:9"] {

@@ -2,6 +2,8 @@
 //! plus window typography and interaction defaults (`configure_cx`, `default_font_families`,
 //! `default_font_smoothing`).
 
+use std::rc::Rc;
+
 use antd_tokens::theme::AntTheme;
 use rune::{Cursor, Cx, El, HelpLook, Side, el};
 
@@ -130,6 +132,19 @@ impl AntApp {
         let built = root
             .child(self.body.w_full().h_full().min_h(0.0).instant_changes())
             .children(overlays.into_elements());
+        let paste_handlers = cx.drain_paste_handlers();
+        let built = if paste_handlers.is_empty() {
+            built
+        } else {
+            cx.host().attach_root_paste(
+                built,
+                Rc::new(move |mut state, data, tx| {
+                    for h in &paste_handlers {
+                        h(state.reborrow(), &data, tx);
+                    }
+                }),
+            )
+        };
         let _ = cx.finish_frame();
         built
     }

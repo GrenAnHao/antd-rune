@@ -6,6 +6,8 @@
 
 #[path = "upload_card.rs"]
 pub mod upload_card;
+#[path = "upload_ingest.rs"]
+mod upload_ingest;
 #[path = "upload_list.rs"]
 pub mod upload_list;
 #[path = "upload_parts.rs"]
@@ -16,29 +18,32 @@ pub use upload_parts::{
     UploadShowListConfig, UploadStatus,
 };
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
-use rune::{
-    Cursor, El, InputPasteHandler, Key, KeyEvent, KeyHandler, Tx, TxHandler, col, el, row, text,
-};
+use rune::{Cursor, El, Tx, TxHandler, col, el, row, text};
 
 use upload_card::{CardUploadCfg, render_picture_card_upload};
+use upload_ingest::{
+    AcceptFilterFn, DropAttachCfg, DropWireFn, IngestCfg, OnChangeFn, TransformNameFn,
+    attach_upload_drop, attach_upload_paste, build_ingest_fn, clipboard_to_items,
+};
 use upload_list::{ListUploadCfg, render_upload_file_list};
 use upload_parts::{
-    UploadPreviewState, UploadUiState, matches_accept, next_unique_uid, path_display_name,
+    DragHoverKind, IngestItem, UploadPreviewState, UploadUiState, accept_to_extensions,
+    build_file_filter, collect_folder_entries, make_upload_drop_wire, path_display_name,
     push_preview_modal,
 };
 
 use crate::context::UiCtx;
 use crate::general::Button;
-use crate::host::{DesktopHost, FileDialogOptions};
+use crate::host::{ClipboardData, DesktopHost, FileDialogOptions, HostState};
 use crate::icons::AntIcon;
 use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
 
 /// Ant Design `Upload` supporting button, `Dragger`, `directory`, `pastable`, `avatar` mode,
-/// `accept` / `before_upload`, preview/crop `Modal`, custom icons/progress, and uncontrolled fallback.
+/// real OS file/folder dialogs, drag-and-drop, clipboard paste, `accept` / `before_upload`,
+/// GPU image thumbnails, preview/crop `Modal`, custom icons/progress, and uncontrolled fallback.
 pub struct Upload {
     key: String,
     dragger: bool,
@@ -58,9 +63,11 @@ pub struct Upload {
     title: Option<String>,
     hint: Option<String>,
     files: Vec<UploadFile>,
-    before_upload: Option<Rc<dyn Fn(&str) -> Result<(), String>>>,
-    transform_name: Option<Rc<dyn Fn(&str) -> String>>,
+    before_upload: Option<AcceptFilterFn>,
+    transform_name: Option<TransformNameFn>,
     on_trigger: Option<TxHandler>,
+    on_change: Option<OnChangeFn>,
+    drop_wire: Option<DropWireFn>,
     on_remove: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
     on_preview: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
     on_download: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
@@ -92,6 +99,8 @@ impl Upload {
             before_upload: None,
             transform_name: None,
             on_trigger: None,
+            on_change: None,
+            drop_wire: None,
             on_remove: None,
             on_preview: None,
             on_download: None,
@@ -146,6 +155,22 @@ impl Upload {
         self.on_trigger = Some(TxHandler::new(f));
         self
     }
+    /// Controlled callback invoked with the updated file list after file pick, drop, paste,
+    /// removal, or manual start.
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &[UploadFile], &mut Tx) + 'static) -> Self {
+        self.on_change = Some(Rc::new(move |state, files, tx| {
+            if let Some(s) = state.cast::<S>() {
+                f(s, files, tx);
+            }
+        }));
+        self
+    }
+    /// Binds typed Rune file-drop listeners directly onto this `Upload` element (useful in
+    /// headless drop tests without `RuneNativeHost`).
+    pub fn for_state<S: 'static>(mut self) -> Self {
+        self.drop_wire = Some(make_upload_drop_wire::<S>());
+        self
+    }
     pub fn on_remove<S: 'static>(mut self, f: impl Fn(&mut S, &str, &mut Tx) + 'static) -> Self {
         self.on_remove = Some(Rc::new(move |s: rune::StateAccess<'_>, uid, tx| {
             f(s.downcast::<S>(), uid, tx);
@@ -196,7 +221,7 @@ impl Upload {
             push_preview_modal(cx, &self.key, self.crop_image, preview);
         }
 
-        let controlled = self.on_trigger.is_some() || self.on_remove.is_some();
+        let controlled = self.on_trigger.is_some() || self.on_change.is_some();
         let files = if controlled {
             self.files
         } else {
@@ -223,79 +248,23 @@ impl Upload {
                 }
             });
 
-        let accept_opt = self.accept.clone();
-        let before_fn = self.before_upload.clone();
-        let transform_fn = self.transform_name.clone();
-        let manual_mode = self.manual;
-        let add_names_to_store = {
-            let st_a = store.clone();
-            let sc_a = scope.to_owned();
-            let k_a = self.key.clone();
-            let init_a = init_files.clone();
-            let crop_on = self.crop_image;
-            Rc::new(move |raw_names: Vec<String>, trigger_key: &str, tx: &mut Tx| {
-                if raw_names.is_empty() {
-                    return;
-                }
-                let trig_k = trigger_key.to_owned();
-                let _ = st_a.update::<UploadUiState>(&sc_a, &k_a, UploadUiState::default, |st| {
-                    st.notice = None;
-                    let next_seq = &mut st.next_seq;
-                    let list = st.files.get_or_insert_with(|| init_a.clone());
-                    let mut last_added: Option<(String, String)> = None;
-                    for raw_name in raw_names {
-                        if let Some(ref acc) = accept_opt
-                            && !matches_accept(&raw_name, acc)
-                        {
-                            st.notice =
-                                Some(format!("{raw_name} does not match accepted type ({acc})"));
-                            continue;
-                        }
-                        if let Some(ref bf) = before_fn
-                            && let Err(msg) = bf(&raw_name)
-                        {
-                            st.notice = Some(msg);
-                            continue;
-                        }
-                        let final_name = transform_fn
-                            .as_ref()
-                            .map_or_else(|| raw_name.clone(), |tf| tf(&raw_name));
-                        let status = if manual_mode {
-                            UploadStatus::Uploading(0)
-                        } else {
-                            UploadStatus::Done
-                        };
-                        let uid = next_unique_uid(next_seq, list);
-                        let item = UploadFile {
-                            uid: uid.clone(),
-                            name: final_name.clone(),
-                            status,
-                        };
-                        if max_c == Some(1) {
-                            *list = vec![item];
-                            last_added = Some((uid, final_name));
-                            break;
-                        }
-                        if max_c.is_some_and(|mc| list.len() >= mc) {
-                            break;
-                        }
-                        list.push(item);
-                        last_added = Some((uid, final_name));
-                    }
-                    if crop_on && let Some((uid, name)) = last_added {
-                        st.preview = Some(UploadPreviewState {
-                            uid,
-                            name,
-                            trigger_key: trig_k.clone(),
-                            zoom: 1.0,
-                            rotation_deg: 0.0,
-                            aspect: "1:1".to_owned(),
-                        });
-                    }
-                });
-                tx.instant();
-            })
-        };
+        let host_rc: Rc<dyn DesktopHost> = Rc::clone(cx.host());
+        let on_chg_cb = self.on_change.clone();
+        let ingest_items = build_ingest_fn(IngestCfg {
+            store: store.clone(),
+            scope: scope.to_owned(),
+            key: self.key.clone(),
+            init_files,
+            controlled,
+            crop_image: self.crop_image,
+            manual: self.manual,
+            max_count: max_c,
+            accept: self.accept.clone(),
+            before_upload: self.before_upload.clone(),
+            transform_name: self.transform_name.clone(),
+            on_change: on_chg_cb.clone(),
+            host: Rc::clone(&host_rc),
+        });
 
         let trigger_btn_key = if is_card {
             format!("{}/card-trigger", self.key)
@@ -307,53 +276,88 @@ impl Upload {
 
         let trigger_h = if let Some(h) = self.on_trigger {
             Some(h)
-        } else if !controlled {
-            let host: Rc<dyn DesktopHost> = Rc::clone(cx.host());
-            let opts = FileDialogOptions::new()
+        } else {
+            let mut opts = FileDialogOptions::new()
                 .title(dialog_title)
                 .multiple(max_c != Some(1));
+            if !self.directory
+                && let Some(filter) = self.accept.as_deref().and_then(build_file_filter)
+            {
+                opts = opts.filter(filter);
+            }
+            let host_t = Rc::clone(&host_rc);
             let is_dir = self.directory;
-            let adder = add_names_to_store.clone();
+            let adder = ingest_items.clone();
             let tk = trigger_btn_key.clone();
-            Some(TxHandler::from_erased(move |_, tx| {
-                let names: Vec<String> = if is_dir {
-                    match host.pick_folder(&opts) {
-                        Some(folder) => collect_folder_names(&folder),
-                        None => Vec::new(),
-                    }
+            Some(TxHandler::from_erased(move |state, tx| {
+                let adder_c = adder.clone();
+                let tk_c = tk.clone();
+                if is_dir {
+                    host_t.request_folder(
+                        HostState::Access(state),
+                        &opts,
+                        tx,
+                        Box::new(move |st, opt_dir, tx| {
+                            if let Some(folder) = opt_dir {
+                                adder_c(st, collect_folder_entries(&folder), &tk_c, tx);
+                            }
+                        }),
+                    );
                 } else {
-                    host.pick_files(&opts)
-                        .into_iter()
-                        .map(|p| path_display_name(&p))
-                        .collect()
-                };
-                adder(names, &tk, tx);
+                    host_t.request_files(
+                        HostState::Access(state),
+                        &opts,
+                        tx,
+                        Box::new(move |st, paths, tx| {
+                            let items = paths
+                                .into_iter()
+                                .map(|p| IngestItem {
+                                    name: path_display_name(&p),
+                                    path: Some(p),
+                                    png_bytes: None,
+                                })
+                                .collect();
+                            adder_c(st, items, &tk_c, tx);
+                        }),
+                    );
+                }
             }))
-        } else {
-            None
         };
 
         let init_rem = files.clone();
         let k_rem = self.key.clone();
         let remove_h: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>> =
-            if let Some(h) = self.on_remove {
-                Some(h)
-            } else if !controlled {
+            if controlled && self.on_change.is_none() && self.on_remove.is_none() {
+                None
+            } else {
                 let st_rem = store.clone();
                 let sc_rem = scope.to_owned();
-                Some(Rc::new(move |_, uid: &str, _| {
+                let oc_rem = self.on_change.clone();
+                let or_rem = self.on_remove;
+                Some(Rc::new(move |mut s: rune::StateAccess<'_>, uid: &str, tx| {
+                    let next: Vec<UploadFile> =
+                        init_rem.iter().filter(|f| f.uid != uid).cloned().collect();
                     let _ = st_rem.update::<UploadUiState>(
                         &sc_rem,
                         &k_rem,
                         UploadUiState::default,
                         |st| {
-                            let list = st.files.get_or_insert_with(|| init_rem.clone());
-                            list.retain(|f| f.uid != uid);
+                            st.thumbs.remove(uid);
+                            st.paths.remove(uid);
+                            if !controlled {
+                                let list = st.files.get_or_insert_with(|| init_rem.clone());
+                                list.retain(|f| f.uid != uid);
+                            }
                         },
                     );
+                    if let Some(oc) = &oc_rem {
+                        oc(HostState::Access(s.reborrow()), &next, tx);
+                    }
+                    if let Some(or) = &or_rem {
+                        or(s, uid, tx);
+                    }
+                    tx.instant();
                 }))
-            } else {
-                None
             };
 
         let preview_h: Rc<dyn Fn(rune::StateAccess<'_>, &str, &str, &str, &mut Tx)> =
@@ -369,13 +373,14 @@ impl Upload {
                         &k_pv,
                         UploadUiState::default,
                         |st| {
+                            let pixels = st.thumbs.get(uid).cloned();
                             st.preview = Some(UploadPreviewState {
-                                uid: uid.to_owned(),
                                 name: name.to_owned(),
                                 trigger_key: trig_k.to_owned(),
                                 zoom: 1.0,
                                 rotation_deg: 0.0,
                                 aspect: "1:1".to_owned(),
+                                pixels,
                             });
                         },
                     );
@@ -383,44 +388,68 @@ impl Upload {
                 })
             };
 
-        let paste_adder = add_names_to_store;
-        let paste_host = Rc::clone(cx.host());
-        let paste_tk = trigger_btn_key.clone();
+        let ingest_clipboard = {
+            let ing = ingest_items.clone();
+            let tk = trigger_btn_key.clone();
+            Rc::new(move |state: HostState<'_>, data: ClipboardData, tx: &mut Tx| {
+                let items = clipboard_to_items(&data);
+                ing(state, items, &tk, tx);
+            })
+        };
+
+        if self.pastable && !self.disabled {
+            let ic = ingest_clipboard.clone();
+            cx.register_paste_handler(move |state, data, tx| {
+                ic(state, data.clone(), tx);
+            });
+        }
+
         let attach_paste = |el_in: El| -> El {
             if !self.pastable || self.disabled {
                 return el_in;
             }
-            let a1 = paste_adder.clone();
-            let tk1 = paste_tk.clone();
-            let a2 = paste_adder.clone();
-            let h2 = paste_host.clone();
-            let tk2 = paste_tk.clone();
-            el_in
-                .focus_on_press()
-                .on_input_paste_handler(InputPasteHandler::from_erased(move |_, content, tx| {
-                    let raw = content.text().trim();
-                    let name = if raw.is_empty() {
-                        "pasted-image.png".to_owned()
-                    } else {
-                        raw.lines().next().unwrap_or("pasted-image.png").to_owned()
-                    };
-                    a1(vec![name], &tk1, tx);
-                    true
-                }))
-                .on_key_handler(KeyHandler::from_erased(move |_, ev: &KeyEvent, tx| {
-                    if (ev.mods.ctrl || ev.mods.cmd)
-                        && matches!(&ev.key, Key::Text(t) if t.eq_ignore_ascii_case("v"))
-                        && let Some(clip) = h2.read_clipboard_text()
-                    {
-                        let trimmed = clip.trim();
-                        if !trimmed.is_empty() {
-                            let name = trimmed.lines().next().unwrap_or("pasted-file.png").to_owned();
-                            a2(vec![name], &tk2, tx);
-                            return true;
-                        }
-                    }
-                    false
-                }))
+            attach_upload_paste(
+                el_in,
+                trigger_btn_key.clone(),
+                ingest_items.clone(),
+                ingest_clipboard.clone(),
+                Rc::clone(&host_rc),
+            )
+        };
+
+        let drop_wire = self.drop_wire;
+        let accept_opt_drop = self.accept.clone();
+        let accept_exts = accept_opt_drop
+            .as_deref()
+            .map(accept_to_extensions)
+            .unwrap_or_default();
+        let attach_drop = |el_in: El| -> El {
+            if self.disabled {
+                return el_in;
+            }
+            attach_upload_drop(
+                el_in,
+                DropAttachCfg {
+                    store: store.clone(),
+                    scope: scope.to_owned(),
+                    key: self.key.clone(),
+                    trigger_btn_key: trigger_btn_key.clone(),
+                    directory: self.directory,
+                    accept: accept_opt_drop.clone(),
+                    accept_exts: accept_exts.clone(),
+                    drop_wire: drop_wire.clone(),
+                    ingest: ingest_items.clone(),
+                    host: Rc::clone(&host_rc),
+                },
+            )
+        };
+
+        let drag_hover = if self.disabled {
+            DragHoverKind::None
+        } else if self.drag_over {
+            DragHoverKind::Accepted
+        } else {
+            ui_state.drag_hover
         };
 
         if is_card {
@@ -437,12 +466,16 @@ impl Upload {
                     max_count: max_c,
                     button_text: self.button_text.as_deref(),
                     files: &files,
+                    thumbs: &ui_state.thumbs,
+                    drag_hover,
+                    notice: ui_state.notice.as_deref(),
                     trigger_h,
                     remove_h,
                     preview_h,
                     parts: &self.parts,
                 },
                 attach_paste,
+                attach_drop,
             );
         }
 
@@ -458,12 +491,13 @@ impl Upload {
             } else {
                 (theme.primary.base, theme.color_text, theme.color_text_tertiary)
             };
-            let is_active = !self.disabled && (self.drag_over || ui_state.drag_over);
-            let st_hv = store.clone();
-            let sc_hv = scope.to_owned();
-            let k_hv = self.key.clone();
+            let (bw, bc, fill_c) = match drag_hover {
+                DragHoverKind::Accepted => (1.5, theme.primary.base, theme.primary.bg),
+                DragHoverKind::Rejected => (1.5, theme.error.base, theme.error.bg),
+                DragHoverKind::None => (1.0, theme.color_border, theme.color_fill_alter),
+            };
             let mut zone = col()
-                .key(trigger_btn_key)
+                .key(trigger_btn_key.clone())
                 .role("button")
                 .label(drag_title.clone())
                 .w_full()
@@ -472,15 +506,8 @@ impl Upload {
                 .center()
                 .gap(4.0)
                 .radius(theme.border_radius_lg)
-                .fill(if is_active {
-                    theme.primary.bg
-                } else {
-                    theme.color_fill_alter
-                })
-                .border(
-                    if is_active { 1.5 } else { 1.0 },
-                    if is_active { theme.primary.base } else { theme.color_border },
-                )
+                .fill(fill_c)
+                .border(bw, bc)
                 .border_dash(5.0, 4.0)
                 .border_layout()
                 .focusable(!self.disabled)
@@ -496,23 +523,11 @@ impl Upload {
                 .child(text(drag_title).font(theme.font_lg()).color(title_c))
                 .child(text(drag_hint).font(theme.font_base()).color(hint_c).wrap());
             if !self.disabled {
-                zone = zone
-                    .hover_border(theme.primary.hover)
-                    .cursor(Cursor::Pointer)
-                    .on_hover_change_any(move |hovered, tx| {
-                        let _ = st_hv.update::<UploadUiState>(
-                            &sc_hv,
-                            &k_hv,
-                            UploadUiState::default,
-                            |s| {
-                                s.drag_over = hovered;
-                            },
-                        );
-                        tx.instant();
-                    });
+                zone = zone.hover_border(theme.primary.hover).cursor(Cursor::Pointer);
                 if let Some(h) = trigger_h {
                     zone = zone.on_press(h);
                 }
+                zone = attach_drop(zone);
             } else {
                 zone = zone.disabled(true).cursor(Cursor::NotAllowed);
             }
@@ -523,7 +538,7 @@ impl Upload {
                 .button_text
                 .unwrap_or_else(|| locale.upload.click_to_upload.clone());
             let mut btn = Button::new(btn_lbl)
-                .key(trigger_btn_key)
+                .key(trigger_btn_key.clone())
                 .icon(if self.directory {
                     &crate::icons::FOLDER_OPEN
                 } else {
@@ -535,7 +550,10 @@ impl Upload {
             {
                 btn = btn.on_press_handler(h);
             }
-            let btn_el = attach_paste(btn.build(cx));
+            let mut btn_el = attach_paste(btn.build(cx));
+            if !self.disabled {
+                btn_el = attach_drop(btn_el);
+            }
             self.parts.apply_part(UploadPart::Trigger, btn_el, theme)
         };
 
@@ -546,7 +564,7 @@ impl Upload {
             .gap(8.0)
             .center_y()
             .child(trigger);
-        if self.manual && !files.is_empty() {
+        if self.manual {
             let has_pending = files
                 .iter()
                 .any(|f| matches!(f.status, UploadStatus::Uploading(0)));
@@ -556,18 +574,29 @@ impl Upload {
                 .disabled(self.disabled || !has_pending);
             if let Some(sh) = self.on_start_upload {
                 start_btn = start_btn.on_press_handler(sh);
-            } else if !controlled {
+            } else {
                 let (st_u, sc_u, k_u) = (store.clone(), scope.to_owned(), self.key.clone());
                 let init_u = files.clone();
-                start_btn = start_btn.on_press_handler(TxHandler::from_erased(move |_, tx| {
-                    let _ = st_u.update::<UploadUiState>(&sc_u, &k_u, UploadUiState::default, |s| {
-                        let list = s.files.get_or_insert_with(|| init_u.clone());
+                let oc_u = on_chg_cb;
+                start_btn = start_btn.on_press_handler(TxHandler::from_erased(move |s, tx| {
+                    let mut ctrl_done: Option<Vec<UploadFile>> = None;
+                    let _ = st_u.update::<UploadUiState>(&sc_u, &k_u, UploadUiState::default, |st| {
+                        let mut buf = controlled.then(|| init_u.clone());
+                        let list: &mut Vec<UploadFile> = if let Some(ref mut b) = buf {
+                            b
+                        } else {
+                            st.files.get_or_insert_with(|| init_u.clone())
+                        };
                         for f in list.iter_mut() {
                             if matches!(f.status, UploadStatus::Uploading(_)) {
                                 f.status = UploadStatus::Done;
                             }
                         }
+                        ctrl_done = buf;
                     });
+                    if let (Some(oc), Some(next)) = (&oc_u, ctrl_done.as_deref()) {
+                        oc(HostState::Access(s), next, tx);
+                    }
                     tx.instant();
                 }));
             }
@@ -584,6 +613,7 @@ impl Upload {
                 show_list_config: &self.show_list_config,
                 progress_config: self.progress_config.as_ref(),
                 files: &files,
+                thumbs: &ui_state.thumbs,
                 remove_h,
                 preview_h,
                 on_download: self.on_download,
@@ -613,23 +643,4 @@ impl Upload {
         let root = self.parts.apply_part(UploadPart::Root, root, theme);
         self.parts.apply_root(root, theme)
     }
-}
-
-fn collect_folder_names(folder: &std::path::Path) -> Vec<String> {
-    let base = path_display_name(folder);
-    if folder.is_dir()
-        && let Ok(entries) = std::fs::read_dir(folder)
-    {
-        let mut names = Vec::new();
-        for ent in entries.flatten().take(40) {
-            let p: PathBuf = ent.path();
-            if p.is_file() {
-                names.push(format!("{base}/{}", path_display_name(&p)));
-            }
-        }
-        if !names.is_empty() {
-            return names;
-        }
-    }
-    vec![base]
 }

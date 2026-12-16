@@ -1,13 +1,14 @@
 //! Picture-card / picture-circle / avatar tile renderer for [`super::upload::Upload`]
 //! (`Data Entry`).
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use rune::{Color, Cursor, El, Tx, TxHandler, col, el, row, text};
+use rune::{Color, Cursor, El, Pixels, SurfaceFit, Tx, TxHandler, col, el, row, text};
 
 use super::upload_parts::{
-    UploadFile, UploadListType, UploadPart, UploadProgressConfig, UploadShowListConfig,
-    UploadStatus, build_progress_track,
+    DragHoverKind, UploadFile, UploadListType, UploadPart, UploadProgressConfig,
+    UploadShowListConfig, UploadStatus, build_progress_track,
 };
 use crate::context::UiCtx;
 use crate::icons::AntIcon;
@@ -25,6 +26,9 @@ pub(crate) struct CardUploadCfg<'a> {
     pub(crate) max_count: Option<usize>,
     pub(crate) button_text: Option<&'a str>,
     pub(crate) files: &'a [UploadFile],
+    pub(crate) thumbs: &'a HashMap<String, Pixels>,
+    pub(crate) drag_hover: DragHoverKind,
+    pub(crate) notice: Option<&'a str>,
     pub(crate) trigger_h: Option<TxHandler>,
     pub(crate) remove_h: Option<Rc<dyn Fn(rune::StateAccess<'_>, &str, &mut Tx)>>,
     pub(crate) preview_h: Rc<dyn Fn(rune::StateAccess<'_>, &str, &str, &str, &mut Tx)>,
@@ -35,6 +39,7 @@ pub(crate) fn render_picture_card_upload(
     cx: &UiCtx,
     cfg: CardUploadCfg<'_>,
     attach_paste: impl Fn(El) -> El,
+    attach_drop: impl Fn(El) -> El,
 ) -> El {
     let theme = cx.theme();
     let locale = cx.locale();
@@ -78,27 +83,37 @@ pub(crate) fn render_picture_card_upload(
                             .font(theme.font_sm())
                             .color(fg),
                     ),
-                _ => col()
-                    .w_full()
-                    .h_full()
-                    .radius(card_r)
-                    .fill(theme.primary.bg)
-                    .center()
-                    .gap(4.0)
-                    .px(6.0)
-                    .child(
-                        AntIcon::new(&crate::icons::PICTURE)
-                            .size(26.0)
-                            .color(theme.primary.base)
-                            .build(cx),
-                    )
-                    .child(
-                        text(file.name.clone())
+                _ => {
+                    if let Some(px) = cfg.thumbs.get(&file.uid) {
+                        el().w_full()
+                            .h_full()
+                            .radius(card_r)
+                            .clip_rounded(card_r)
+                            .pixels_fit(px, SurfaceFit::Fill)
+                    } else {
+                        col()
                             .w_full()
-                            .truncate()
-                            .font(theme.font_sm())
-                            .color(theme.color_text_secondary),
-                    ),
+                            .h_full()
+                            .radius(card_r)
+                            .fill(theme.primary.bg)
+                            .center()
+                            .gap(4.0)
+                            .px(6.0)
+                            .child(
+                                AntIcon::new(&crate::icons::PICTURE)
+                                    .size(26.0)
+                                    .color(theme.primary.base)
+                                    .build(cx),
+                            )
+                            .child(
+                                text(file.name.clone())
+                                    .w_full()
+                                    .truncate()
+                                    .font(theme.font_sm())
+                                    .color(theme.color_text_secondary),
+                            )
+                    }
+                }
             }
         } else {
             col()
@@ -106,6 +121,11 @@ pub(crate) fn render_picture_card_upload(
                 .gap(6.0)
                 .child(AntIcon::new(&crate::icons::PLUS).size(16.0).color(fg).build(cx))
                 .child(text(lbl.clone()).font(theme.font_base()).color(fg))
+        };
+        let (av_bw, av_bc, av_fill) = match cfg.drag_hover {
+            DragHoverKind::Accepted if !cfg.disabled => (1.5, theme.primary.base, theme.primary.bg),
+            DragHoverKind::Rejected if !cfg.disabled => (1.5, theme.error.base, theme.error.bg),
+            _ => (1.0, theme.color_border, theme.color_fill_alter),
         };
         let mut avatar_tile = col()
             .key(cfg.trigger_btn_key.to_owned())
@@ -115,8 +135,8 @@ pub(crate) fn render_picture_card_upload(
             .h(card_sz)
             .padding(if first.is_some() { 6.0 } else { 0.0 })
             .radius(card_r)
-            .fill(theme.color_fill_alter)
-            .border(1.0, theme.color_border)
+            .fill(av_fill)
+            .border(av_bw, av_bc)
             .border_dash(4.0, 3.0)
             .border_layout()
             .clip_rounded(card_r)
@@ -131,12 +151,21 @@ pub(crate) fn render_picture_card_upload(
             if let Some(h) = cfg.trigger_h {
                 avatar_tile = avatar_tile.on_press(h);
             }
+            avatar_tile = attach_drop(avatar_tile);
         } else {
             avatar_tile = avatar_tile.disabled(true).cursor(Cursor::NotAllowed);
         }
         avatar_tile = attach_paste(avatar_tile);
         let avatar_tile = cfg.parts.apply_part(UploadPart::Trigger, avatar_tile, theme);
-        let out = grid.child(avatar_tile);
+        let mut out = grid.child(avatar_tile);
+        if let Some(notice) = cfg.notice {
+            out = col().w_full().gap(6.0).child(out).child(
+                text(notice.to_owned())
+                    .key(format!("{}/notice", cfg.key))
+                    .font(theme.font_sm())
+                    .color(theme.error.base),
+            );
+        }
         let out = cfg.parts.apply_part(UploadPart::Root, out, theme);
         return cfg.parts.apply_root(out, theme);
     }
@@ -193,31 +222,39 @@ pub(crate) fn render_picture_card_upload(
             } else {
                 theme.border_radius
             };
-            let inner = col()
-                .w_full()
-                .h_full()
-                .radius(inner_r)
-                .fill(thumb_bg)
-                .center()
-                .gap(4.0)
-                .px(4.0)
-                .child(
-                    AntIcon::new(&crate::icons::PICTURE)
-                        .size(24.0)
-                        .color(thumb_ic)
-                        .build(cx),
-                )
-                .child(
-                    text(file.name.clone())
-                        .w_full()
-                        .truncate()
-                        .font(theme.font_sm())
-                        .color(if is_err {
-                            theme.error.base
-                        } else {
-                            theme.color_text_secondary
-                        }),
-                );
+            let inner = if !is_err && let Some(px) = cfg.thumbs.get(&file.uid) {
+                el().w_full()
+                    .h_full()
+                    .radius(inner_r)
+                    .clip_rounded(inner_r)
+                    .pixels_fit(px, SurfaceFit::Fill)
+            } else {
+                col()
+                    .w_full()
+                    .h_full()
+                    .radius(inner_r)
+                    .fill(thumb_bg)
+                    .center()
+                    .gap(4.0)
+                    .px(4.0)
+                    .child(
+                        AntIcon::new(&crate::icons::PICTURE)
+                            .size(24.0)
+                            .color(thumb_ic)
+                            .build(cx),
+                    )
+                    .child(
+                        text(file.name.clone())
+                            .w_full()
+                            .truncate()
+                            .font(theme.font_sm())
+                            .color(if is_err {
+                                theme.error.base
+                            } else {
+                                theme.color_text_secondary
+                            }),
+                    )
+            };
             tile = tile.hover_group_pointer().child(inner);
 
             let mut actions = row()
@@ -301,6 +338,11 @@ pub(crate) fn render_picture_card_upload(
         } else {
             theme.color_text
         };
+        let (add_bw, add_bc, add_fill) = match cfg.drag_hover {
+            DragHoverKind::Accepted if !cfg.disabled => (1.5, theme.primary.base, theme.primary.bg),
+            DragHoverKind::Rejected if !cfg.disabled => (1.5, theme.error.base, theme.error.bg),
+            _ => (1.0, theme.color_border, theme.color_fill_alter),
+        };
         let mut add_tile = col()
             .key(cfg.trigger_btn_key.to_owned())
             .role("button")
@@ -308,8 +350,8 @@ pub(crate) fn render_picture_card_upload(
             .w(card_sz)
             .h(card_sz)
             .radius(card_r)
-            .fill(theme.color_fill_alter)
-            .border(1.0, theme.color_border)
+            .fill(add_fill)
+            .border(add_bw, add_bc)
             .border_dash(4.0, 3.0)
             .border_layout()
             .center()
@@ -325,12 +367,23 @@ pub(crate) fn render_picture_card_upload(
             if let Some(h) = cfg.trigger_h {
                 add_tile = add_tile.on_press(h);
             }
+            add_tile = attach_drop(add_tile);
         } else {
             add_tile = add_tile.disabled(true).cursor(Cursor::NotAllowed);
         }
         add_tile = attach_paste(add_tile);
         grid = grid.child(cfg.parts.apply_part(UploadPart::Trigger, add_tile, theme));
     }
-    let grid = cfg.parts.apply_part(UploadPart::Root, grid, theme);
-    cfg.parts.apply_root(grid, theme)
+    let out = if let Some(notice) = cfg.notice {
+        col().w_full().gap(6.0).child(grid).child(
+            text(notice.to_owned())
+                .key(format!("{}/notice", cfg.key))
+                .font(theme.font_sm())
+                .color(theme.error.base),
+        )
+    } else {
+        grid
+    };
+    let out = cfg.parts.apply_part(UploadPart::Root, out, theme);
+    cfg.parts.apply_root(out, theme)
 }
