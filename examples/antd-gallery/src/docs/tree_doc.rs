@@ -57,7 +57,7 @@ impl Default for TreeDocLocal {
             TreeNode::new("dyn-2", "Tree Node (leaf)").is_leaf(true),
         ];
         Self {
-            ctrl_expanded: vec!["0-0-0".into(), "0-0-1".into()],
+            ctrl_expanded: vec!["0-0".into(), "0-0-0".into(), "0-0-1".into()],
             ctrl_checked: vec!["0-0-0".into()],
             ctrl_selected: Vec::new(),
             drag_nodes,
@@ -65,10 +65,10 @@ impl Default for TreeDocLocal {
             dynamic_nodes,
             dynamic_expanded: Vec::new(),
             search_query: String::new(),
-            search_expanded: vec!["s-0".into()],
+            search_expanded: vec!["0-0".into()],
             show_line: true,
             show_leaf_icon: true,
-            show_icon: true,
+            show_icon: false,
             block_node: true,
             scroll_target: ("v-0".into(), 0),
         }
@@ -202,16 +202,29 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .build(cx);
 
     // 5. search
-    let search_nodes = vec![TreeNode::new("s-0", "Workspace").children(vec![
-        TreeNode::new("s-0-0", "Tokens").children(vec![
-            TreeNode::new("s-0-0-0", "SeedToken"),
-            TreeNode::new("s-0-0-1", "MapToken"),
+    let search_nodes = vec![
+        TreeNode::new("0-0", "0-0").children(vec![
+            TreeNode::new("0-0-0", "0-0-0").children(vec![
+                TreeNode::new("0-0-0-0", "0-0-0-0"),
+                TreeNode::new("0-0-0-1", "0-0-0-1"),
+                TreeNode::new("0-0-0-2", "0-0-0-2"),
+            ]),
+            TreeNode::new("0-0-1", "0-0-1").children(vec![
+                TreeNode::new("0-0-1-0", "0-0-1-0"),
+                TreeNode::new("0-0-1-1", "0-0-1-1"),
+                TreeNode::new("0-0-1-2", "0-0-1-2"),
+            ]),
+            TreeNode::new("0-0-2", "0-0-2"),
         ]),
-        TreeNode::new("s-0-1", "Components").children(vec![
-            TreeNode::new("s-0-1-0", "TreeTable"),
-            TreeNode::new("s-0-1-1", "AliasToken"),
+        TreeNode::new("0-1", "0-1").children(vec![
+            TreeNode::new("0-1-0", "0-1-0").children(vec![
+                TreeNode::new("0-1-0-0", "0-1-0-0"),
+                TreeNode::new("0-1-0-1", "0-1-0-1"),
+            ]),
+            TreeNode::new("0-1-1", "0-1-1"),
         ]),
-    ])];
+        TreeNode::new("0-2", "0-2"),
+    ];
     let q_now = st.search_query.clone();
     let d_search = col()
         .gap(10.0)
@@ -274,12 +287,12 @@ pub fn doc_tree(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         })),
                 )
                 .child(
-                    Button::new("Token")
+                    Button::new("0-0")
                         .key("tree-doc-search-preset")
                         .size(ComponentSize::Small)
                         .on_press(|g: &mut GalleryState| {
                             mutate_doc::<TreeDocLocal>(g, "tree", "state", |d| {
-                                d.search_query = "Token".into();
+                                d.search_query = "0-0".into();
                             });
                         })
                         .build(cx),

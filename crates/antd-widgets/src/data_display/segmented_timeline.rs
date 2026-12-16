@@ -229,9 +229,9 @@ impl Segmented {
             .role("radiogroup")
             .label("Segmented options")
             .padding(2.0)
-            .gap(2.0)
+            .gap(0.0)
             .radius(track_r)
-            .fill(theme.color_fill_tertiary)
+            .fill(theme.color_bg_layout)
             .on_layout_any(move |rect, tx| {
                 let mut changed = false;
                 let mut had_origin = false;

@@ -4,7 +4,7 @@
 //! grid-drag-sorting-handler, virtual-list).
 
 use antd_rune::data_display::list_listy::{
-    List, ListGrid, ListItem, ListLayout, array_move,
+    List, ListGrid, ListItem, ListLayout, ListPaginationAlign, ListPaginationPosition, array_move,
 };
 use antd_rune::prelude::*;
 use rune::{Cursor, El, col, el, row, text};
@@ -20,6 +20,8 @@ struct ListDocLocal {
     simple_loading: bool,
     likes: [u32; 3],
     page_pos: usize,
+    pg_position: ListPaginationPosition,
+    pg_align: ListPaginationAlign,
     infinite_count: usize,
     drag_items: Vec<String>,
     drag_h_items: Vec<String>,
@@ -30,10 +32,12 @@ struct ListDocLocal {
 impl Default for ListDocLocal {
     fn default() -> Self {
         Self {
-            simple_size: ComponentSize::Small,
+            simple_size: ComponentSize::Middle,
             simple_loading: false,
             likes: [156, 89, 214],
             page_pos: 1,
+            pg_position: ListPaginationPosition::Bottom,
+            pg_align: ListPaginationAlign::Center,
             infinite_count: 10,
             drag_items: (1..=5).map(|i| format!("Racing news item #{i}")).collect(),
             drag_h_items: (1..=5).map(|i| format!("Handle item #{i}")).collect(),
@@ -53,7 +57,21 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         ListItem::new("Racing car sprays burning fuel into crowd."),
         ListItem::new("Japanese princess to wed commoner."),
         ListItem::new("Australian walks 100km after outback crash."),
+        ListItem::new("Man charged over missing wedding girl."),
+        ListItem::new("Los Angeles battles huge wildfires."),
     ];
+    let size_btn = |key: &str, lbl: &str, sz: ComponentSize| {
+        let mut b = Button::new(lbl).key(key).size(ComponentSize::Small);
+        if loc.simple_size == sz {
+            b = b.primary();
+        }
+        b.on_press(move |st: &mut GalleryState| {
+            mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
+                l.simple_size = sz;
+            });
+        })
+        .build(cx)
+    };
     let d_simple = col()
         .w_full()
         .gap(12.0)
@@ -62,40 +80,9 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .flex_wrap()
                 .gap(8.0)
                 .center_y()
-                .child(
-                    Button::new("Small")
-                        .key("list-sz-sm")
-                        .size(ComponentSize::Small)
-                        .primary()
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
-                                l.simple_size = ComponentSize::Small;
-                            });
-                        })
-                        .build(cx),
-                )
-                .child(
-                    Button::new("Middle")
-                        .key("list-sz-md")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
-                                l.simple_size = ComponentSize::Middle;
-                            });
-                        })
-                        .build(cx),
-                )
-                .child(
-                    Button::new("Large")
-                        .key("list-sz-lg")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
-                                l.simple_size = ComponentSize::Large;
-                            });
-                        })
-                        .build(cx),
-                )
+                .child(size_btn("list-sz-sm", "Small", ComponentSize::Small))
+                .child(size_btn("list-sz-md", "Middle", ComponentSize::Middle))
+                .child(size_btn("list-sz-lg", "Large", ComponentSize::Large))
                 .child(
                     Switch::new("list-load-sw", loc.simple_loading)
                         .on_change(|st: &mut GalleryState| {
@@ -183,57 +170,111 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .build(cx);
 
     // 4. list-basic
-    let d_basic = List::new(vec![
-        ListItem::new("Ant Design Title 1")
-            .avatar(Avatar::text("A").bg(hex(0xF56A00)).build(cx))
-            .description("Ant Design, a design language for background applications."),
-        ListItem::new("Ant Design Title 2")
-            .avatar(Avatar::text("B").bg(hex(0x7265E6)).build(cx))
-            .description("Refined desktop UX with token parity."),
-        ListItem::new("Ant Design Title 3")
-            .avatar(Avatar::text("C").bg(hex(0x00A2AE)).build(cx))
-            .description("Zero frame jitter on scroll and focus transitions."),
-    ])
+    let d_basic = List::new(
+        [
+            ("Ant Design Title 1", "A", hex(0xF56A00)),
+            ("Ant Design Title 2", "B", hex(0x7265E6)),
+            ("Ant Design Title 3", "C", hex(0x00A2AE)),
+            ("Ant Design Title 4", "D", hex(0x1677FF)),
+        ]
+        .into_iter()
+        .map(|(title, ch, bg)| {
+            ListItem::new(title)
+                .avatar(Avatar::text(ch).bg(bg).build(cx))
+                .description("Ant Design, a design language for background applications, is refined by Ant UED Team")
+        })
+        .collect(),
+    )
     .key("list-doc-basic")
     .build(cx);
 
-    // 5. list-pagination
-    let pg_items: Vec<ListItem> = (1..=12)
+    // 5. list-pagination (`demo/pagination.tsx`)
+    let pg_items: Vec<ListItem> = (1..=4)
         .map(|i| {
-            ListItem::new(format!("Release Artifact v6.{i}.0"))
-                .avatar(Avatar::text("R").bg(theme.primary.base).build(cx))
-                .description(format!("Build #{i} verified across Light/Dark & Compact matrices"))
+            ListItem::new(format!("Ant Design Title {i}"))
+                .avatar(Avatar::text(format!("{i}")).bg(theme.primary.base).build(cx))
+                .description("Ant Design, a design language for background applications, is refined by Ant UED Team")
         })
         .collect();
+    let pos_val = match loc.pg_position {
+        ListPaginationPosition::Top => "top",
+        ListPaginationPosition::Bottom => "bottom",
+        ListPaginationPosition::Both => "both",
+    };
+    let align_val = match loc.pg_align {
+        ListPaginationAlign::Start => "start",
+        ListPaginationAlign::Center => "center",
+        ListPaginationAlign::End => "end",
+    };
     let d_pagination = col()
         .w_full()
-        .gap(8.0)
+        .gap(16.0)
         .child(
-            row()
-                .gap(8.0)
-                .center_y()
+            col()
+                .gap(12.0)
                 .child(
-                    Button::new("Page 1")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<ListDocLocal>(st, "list", "list", |l| l.page_pos = 1);
-                        })
-                        .build(cx),
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("Pagination Position:").font(theme.font_base()).color(theme.color_text))
+                        .child(
+                            RadioGroup::new(
+                                "list-doc-pg-pos",
+                                vec![
+                                    ChoiceOption::new("top", "top"),
+                                    ChoiceOption::new("bottom", "bottom"),
+                                    ChoiceOption::new("both", "both"),
+                                ],
+                                pos_val,
+                            )
+                            .option_type(RadioOptionType::Button)
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
+                                    l.pg_position = match v {
+                                        "top" => ListPaginationPosition::Top,
+                                        "both" => ListPaginationPosition::Both,
+                                        _ => ListPaginationPosition::Bottom,
+                                    };
+                                });
+                            })
+                            .build(cx),
+                        ),
                 )
                 .child(
-                    Button::new("Page 2")
-                        .size(ComponentSize::Small)
-                        .on_press(|st: &mut GalleryState| {
-                            mutate_doc::<ListDocLocal>(st, "list", "list", |l| l.page_pos = 2);
-                        })
-                        .build(cx),
+                    row()
+                        .gap(8.0)
+                        .center_y()
+                        .child(text("Pagination Align:").font(theme.font_base()).color(theme.color_text))
+                        .child(
+                            RadioGroup::new(
+                                "list-doc-pg-align",
+                                vec![
+                                    ChoiceOption::new("start", "start"),
+                                    ChoiceOption::new("center", "center"),
+                                    ChoiceOption::new("end", "end"),
+                                ],
+                                align_val,
+                            )
+                            .option_type(RadioOptionType::Button)
+                            .on_change(|st: &mut GalleryState, v, _| {
+                                mutate_doc::<ListDocLocal>(st, "list", "list", |l| {
+                                    l.pg_align = match v {
+                                        "start" => ListPaginationAlign::Start,
+                                        "end" => ListPaginationAlign::End,
+                                        _ => ListPaginationAlign::Center,
+                                    };
+                                });
+                            })
+                            .build(cx),
+                        ),
                 ),
         )
         .child(
             List::new(pg_items)
                 .key("list-doc-pagination")
-                .bordered(true)
-                .pagination(loc.page_pos, 4, 12)
+                .pagination(loc.page_pos, 10, 4)
+                .pagination_position(loc.pg_position)
+                .pagination_align(loc.pg_align)
                 .on_page_change(|st: &mut GalleryState, p, _| {
                     mutate_doc::<ListDocLocal>(st, "list", "list", |l| l.page_pos = p);
                 })
@@ -244,7 +285,7 @@ pub fn doc_list(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let grid_items: Vec<ListItem> = (1..=4)
         .map(|i| {
             ListItem::new(format!("Title {i}"))
-                .content(text("Card content").font(theme.font_base()).color(theme.color_text_secondary))
+                .content(text("Card content").font(theme.font_base()).color(theme.color_text))
         })
         .collect();
     let d_grid = List::new(grid_items)

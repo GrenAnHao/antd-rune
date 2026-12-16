@@ -46,6 +46,24 @@ pub enum ListLayout {
     Vertical,
 }
 
+/// Placement of inline `List` pagination bar (`Top`, `Bottom`, or `Both`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ListPaginationPosition {
+    Top,
+    #[default]
+    Bottom,
+    Both,
+}
+
+/// Horizontal alignment of inline `List` pagination bar (`Start`, `Center`, or `End`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ListPaginationAlign {
+    Start,
+    Center,
+    #[default]
+    End,
+}
+
 /// Responsive grid card configuration matching Ant Design `List.grid` (`gutter`, `column`, `xs..xxl`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListGrid {
@@ -440,4 +458,18 @@ pub(crate) fn render_drop_bar(key: String, theme: &AntTheme) -> El {
             .radius(1.0)
             .fill(theme.primary.base),
     )
+}
+
+pub(crate) fn align_pager_row(pager_el: El, align: ListPaginationAlign, pad_top: bool) -> El {
+    let base = if pad_top {
+        row().w_full().pt(20.0).center_y()
+    } else {
+        row().w_full().pb(20.0).center_y()
+    };
+    let fitted = pager_el.w_fit();
+    match align {
+        ListPaginationAlign::Start => base.child(fitted),
+        ListPaginationAlign::Center => base.child(rune::spacer()).child(fitted).child(rune::spacer()),
+        ListPaginationAlign::End => base.child(rune::spacer()).child(fitted),
+    }
 }

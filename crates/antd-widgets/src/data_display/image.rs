@@ -511,21 +511,26 @@ impl AntImage {
 
         if self.preview_enabled {
             if self.mask_enabled || self.cover.is_some() {
-                let mut mask = col()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .radius(theme.border_radius_lg)
-                    .group_opacity(0.0, 1.0);
+                let mut mask = match self.cover_placement {
+                    ImageCoverPlacement::Center => col()
+                        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                        .center(),
+                    ImageCoverPlacement::Top => col()
+                        .pin(Some(0.0), Some(0.0), Some(0.0), None)
+                        .py(8.0)
+                        .center(),
+                    ImageCoverPlacement::Bottom => col()
+                        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+                        .py(8.0)
+                        .center(),
+                }
+                .group_opacity(0.0, 1.0);
                 if self.mask_enabled {
-                    mask = mask.fill(rgba(0, 0, 0, if self.mask_blur { 0.36 } else { 0.5 }));
+                    mask = mask.fill(rgba(0, 0, 0, if self.mask_blur { 0.36 } else { 0.30 }));
                     if self.mask_blur {
                         mask = mask.backdrop_blur(8.0);
                     }
                 }
-                mask = match self.cover_placement {
-                    ImageCoverPlacement::Center => mask.center(),
-                    ImageCoverPlacement::Top => mask.justify_start().items_center().pt(10.0),
-                    ImageCoverPlacement::Bottom => mask.justify_end().items_center().pb(10.0),
-                };
                 let cover_el = match self.cover.clone() {
                     Some(slot) => slot.render_styled(cx, theme.font_base(), Color::WHITE),
                     None => row()
@@ -676,7 +681,7 @@ impl AntImage {
                     .child(
                         el().size(52.0, 52.0)
                             .center()
-                            .child(ring)
+                            .child(ring.pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)))
                             .child(
                                 text(format!("{:.0}%", p))
                                     .font(theme.font_sm())

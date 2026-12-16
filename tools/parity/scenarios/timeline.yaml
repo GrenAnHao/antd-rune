@@ -1,0 +1,11 @@
+timeline/pending:
+  - name: toggle_reverse_timeline
+    steps:
+      - capture: initial
+      - click: { web_selector: "button", text: "Toggle Reverse", rune_key: "tl-doc-rev-btn" }
+      - capture: reversed
+
+timeline/variant:
+  - name: render_filled_timeline
+    steps:
+      - capture: initial

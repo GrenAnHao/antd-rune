@@ -116,6 +116,21 @@ pub(crate) fn render_tree_row(
     if env.block_node {
         content_row = content_row.grow(1.0).min_w(0.0);
     }
+    if !env.directory {
+        let content_bg = if is_selected && !node.disabled {
+            theme.primary.bg
+        } else {
+            Color::TRANSPARENT
+        };
+        content_row = content_row.fill(content_bg);
+        if !node.disabled {
+            content_row = content_row.hover_fill(if is_selected {
+                theme.primary.bg
+            } else {
+                theme.color_fill_tertiary
+            });
+        }
+    }
     if let Some(ic) = render_node_icon(node, is_leaf, is_expanded, is_selected, fg_muted, cx, env) {
         content_row = content_row.child(ic);
     }
@@ -124,8 +139,6 @@ pub(crate) fn render_tree_row(
 
     let bg = if is_dir_sel {
         theme.primary.base
-    } else if is_selected && !node.disabled {
-        theme.primary.bg
     } else {
         Color::TRANSPARENT
     };
@@ -144,7 +157,7 @@ pub(crate) fn render_tree_row(
         .focusable(!node.disabled)
         .keyboard_focus_only();
 
-    if !node.disabled {
+    if env.directory && !node.disabled {
         node_box = node_box.hover_fill(if is_dir_sel {
             theme.primary.hover
         } else {

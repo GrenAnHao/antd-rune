@@ -116,7 +116,7 @@ impl<'a, T: 'static> Table<'a, T> {
             columns,
             rows,
             row_key: Rc::new(row_key),
-            size: ComponentSize::Middle,
+            size: ComponentSize::Large,
             bordered: false,
             loading: false,
             show_header: true,

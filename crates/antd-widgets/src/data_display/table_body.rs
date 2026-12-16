@@ -314,8 +314,17 @@ fn render_cell_content<T: 'static>(
             } else {
                 cell = cell.child(content);
             }
+            let is_sorted_col = env.multi_sorts.iter().any(|s| s.column_key == col_def.key);
+            let cell_bg = if is_sorted_col && !is_sel {
+                theme.color_fill_alter
+            } else {
+                row_bg
+            };
+            if is_sorted_col && !is_sel {
+                cell = cell.fill(cell_bg);
+            }
             let _ = table_loc;
-            cell = apply_sticky_cell_chrome(cell, slot, row_bg, theme);
+            cell = apply_sticky_cell_chrome(cell, slot, cell_bg, theme);
             return env.parts.apply_part(TablePart::Cell, cell, theme);
         }
     }

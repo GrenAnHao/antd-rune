@@ -1,0 +1,9 @@
+listy/basic:
+  - name: render_basic_virtual_list
+    steps:
+      - capture: initial
+
+listy/group:
+  - name: render_grouped_listy
+    steps:
+      - capture: initial

@@ -495,6 +495,7 @@ impl Timeline {
         let theme = cx.theme();
         let mut h_row = row().w_full().items_stretch().selection_group(true);
         let len = items.len();
+        let dashed_flags: Vec<bool> = items.iter().map(|it| it.dashed_rail).collect();
 
         for (i, mut item) in items.into_iter().enumerate() {
             let dot_el = self.parts.apply_part(
@@ -526,19 +527,23 @@ impl Timeline {
                 self.parts.apply_part(TimelinePart::Rail, seg, theme)
             };
 
+            let prev_dashed = i > 0 && dashed_flags[i - 1];
             let rail_row = row()
                 .w_full()
                 .h(16.0)
                 .center_y()
+                .child(make_h_rail(prev_dashed, i > 0))
+                .child(el().w(4.0).h(1.0))
                 .child(dot_el)
-                .child(el().w(6.0).h(1.0))
+                .child(el().w(4.0).h(1.0))
                 .child(make_h_rail(item.dashed_rail, i + 1 < len));
 
             let cell = match self.mode {
                 TimelineMode::Left => {
                     let content_col = col()
                         .w_full()
-                        .pr(12.0)
+                        .px(6.0)
+                        .items_center()
                         .gap(2.0)
                         .children(title_node)
                         .child(body_node);
@@ -546,6 +551,7 @@ impl Timeline {
                         .w(0.0)
                         .grow(1.0)
                         .min_w(0.0)
+                        .items_center()
                         .gap(8.0)
                         .child(rail_row)
                         .child(content_col)
@@ -553,7 +559,8 @@ impl Timeline {
                 TimelineMode::Right => {
                     let content_col = col()
                         .w_full()
-                        .pr(12.0)
+                        .px(6.0)
+                        .items_center()
                         .gap(2.0)
                         .children(title_node)
                         .child(body_node);
@@ -562,18 +569,20 @@ impl Timeline {
                         .grow(1.0)
                         .min_w(0.0)
                         .justify_end()
+                        .items_center()
                         .gap(8.0)
                         .child(content_col)
                         .child(rail_row)
                 }
                 TimelineMode::Alternate => {
-                    let top_slot = col().w_full().min_h(44.0).justify_end().pr(12.0).gap(2.0);
-                    let bot_slot = col().w_full().min_h(44.0).pr(12.0).gap(2.0);
+                    let top_slot = col().w_full().min_h(40.0).justify_end().items_center().px(6.0).gap(2.0);
+                    let bot_slot = col().w_full().min_h(40.0).items_center().px(6.0).gap(2.0);
                     if i % 2 == 0 {
                         col()
                             .w(0.0)
                             .grow(1.0)
                             .min_w(0.0)
+                            .items_center()
                             .gap(8.0)
                             .child(top_slot.children(title_node))
                             .child(rail_row)
@@ -583,6 +592,7 @@ impl Timeline {
                             .w(0.0)
                             .grow(1.0)
                             .min_w(0.0)
+                            .items_center()
                             .gap(8.0)
                             .child(top_slot.child(body_node))
                             .child(rail_row)

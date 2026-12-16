@@ -56,7 +56,7 @@ pub fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     };
     let base_input = row()
         .key("qr-doc-base-wrap")
-        .w(240.0)
+        .w(184.0)
         .h(theme.control_height)
         .px(11.0)
         .center_y()
@@ -93,7 +93,7 @@ pub fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         );
     let d_base = col()
         .gap(12.0)
-        .items_start()
+        .items_center()
         .child(QrCode::new("qr-doc-base", val_or_dash).build(cx))
         .child(base_input);
 
@@ -333,7 +333,7 @@ pub fn doc_qrcode(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         QrErrorLevel::H => "H",
     };
     let d_error = col()
-        .gap(12.0)
+        .gap(16.0)
         .items_start()
         .child(
             QrCode::new(

@@ -14,5 +14,7 @@ table/expand:
   - name: inspect_expandable_rows
     steps:
       - capture: collapsed
-      - hover: { web_selector: ".ant-table-row-expand-icon", index: 0, rune_key: "tbl-doc-expand" }
+      - hover: { web_selector: ".ant-table-row-expand-icon", index: 0, rune_key: "tbl-doc-expand/exp-btn-1" }
       - capture: hovered
+      - click: { web_selector: ".ant-table-row-expand-icon", index: 0, rune_key: "tbl-doc-expand/exp-btn-1" }
+      - capture: expanded

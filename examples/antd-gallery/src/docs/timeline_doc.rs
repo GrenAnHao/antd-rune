@@ -26,7 +26,7 @@ impl Default for TimelineDocState {
     fn default() -> Self {
         Self {
             reverse: false,
-            variant: TimelineVariant::Outlined,
+            variant: TimelineVariant::Filled,
             horiz_mode: TimelineMode::Left,
             alt_mode: TimelineMode::Alternate,
             span_mode: "px".into(),
@@ -42,14 +42,12 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
     let st: TimelineDocState = read_doc(cx, "state");
 
-    // 1. Basic & Color (`demo/basic.tsx`, `demo/color.tsx`)
+    // 1. Basic (`demo/basic.tsx`)
     let d_basic = Timeline::new(vec![
-        TimelineItem::new("Create a services site 2026-09-01").color(TimelineColor::Green),
-        TimelineItem::new("Solve initial network problems 2026-09-01").color(TimelineColor::Green),
-        TimelineItem::new("Network anomaly testing & alert recovery").color(TimelineColor::Red),
-        TimelineItem::new("Technical verification & rollout").color(TimelineColor::Blue),
-        TimelineItem::new("Archived baseline snapshot").color(TimelineColor::Gray),
-        TimelineItem::new("Custom brand milestone").color(TimelineColor::Custom(PresetColor::Purple.seed())),
+        TimelineItem::new("Create a services site 2015-09-01"),
+        TimelineItem::new("Solve initial network problems 2015-09-01"),
+        TimelineItem::new("Technical testing 2015-09-01"),
+        TimelineItem::new("Network problems being solved 2015-09-01"),
     ])
     .key("tl-doc-basic")
     .build(cx);
@@ -127,12 +125,12 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 4. Pending & Reverse (`demo/pending.tsx`)
     let d_pending = col()
-        .gap(12.0)
+        .gap(16.0)
         .child(
             Timeline::new(vec![
-                TimelineItem::new("Create a services site 2026-09-01").color(TimelineColor::Green),
-                TimelineItem::new("Solve initial network problems 2026-09-01").color(TimelineColor::Blue),
-                TimelineItem::new("Technical testing 2026-09-01").color(TimelineColor::Blue),
+                TimelineItem::new("Create a services site 2015-09-01"),
+                TimelineItem::new("Solve initial network problems 2015-09-01"),
+                TimelineItem::new("Technical testing 2015-09-01"),
             ])
             .key("tl-doc-pending")
             .pending("Recording...")
@@ -144,7 +142,6 @@ pub fn doc_timeline(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 Button::new("Toggle Reverse")
                     .key("tl-doc-rev-btn")
                     .primary()
-                    .size(ComponentSize::Small)
                     .on_press(|gs: &mut GalleryState| {
                         mutate_doc::<TimelineDocState>(gs, "timeline", "state", |t| t.reverse = !t.reverse);
                     })

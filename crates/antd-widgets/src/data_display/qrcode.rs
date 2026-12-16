@@ -294,7 +294,7 @@ impl QrCode {
         }
 
         if self.bordered {
-            card = card.border(1.0, theme.color_border_secondary);
+            card = card.border(1.0, theme.color_split);
         }
 
         if effective_status != QrStatus::Active {
@@ -384,20 +384,9 @@ impl QrCode {
                     }
                     QrStatus::Scanned => {
                         mask = mask.child(
-                            row()
-                                .gap(6.0)
-                                .center_y()
-                                .child(
-                                    crate::icons::AntIcon::new(&crate::icons::CHECK_CIRCLE_FILLED)
-                                        .size(16.0)
-                                        .color(theme.success.base)
-                                        .build(cx),
-                                )
-                                .child(
-                                    text(scanned_lbl)
-                                        .font(theme.font_base())
-                                        .color(theme.color_text),
-                                ),
+                            text(scanned_lbl)
+                                .font(theme.font_base())
+                                .color(theme.color_text),
                         );
                     }
                     QrStatus::Active => {}

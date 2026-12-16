@@ -1,10 +1,9 @@
-# Note: antd-gallery routes `--demo qrcode/...` whereas mapping.toml uses `qr-code`.
-# Interactive Q/H error-level switching is verified directly on `qrcode/qr-error-level`
-# via `--script` / `--strip` DX12 captures; keep these steps capture-safe on `--component qr-code`.
 qr-code/errorlevel:
-  - name: render_error_levels
+  - name: switch_error_levels
     steps:
-      - capture: initial
+      - capture: initial_L
+      - click: { web_selector: ".ant-segmented-item", index: 3, rune_key: "qr-doc-err-seg/H" }
+      - capture: { name: switched_H, at_ms: [0, 300] }
 
 qr-code/type:
   - name: render_canvas_and_svg

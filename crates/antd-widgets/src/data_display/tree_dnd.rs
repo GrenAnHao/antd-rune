@@ -95,7 +95,25 @@ pub(crate) fn resolve_tree_state(
             .unwrap_or_else(|| nodes_prop.to_vec());
 
         if env.on_expand.is_some() || !st.seeded_expanded {
+            let first_seed = !st.seeded_expanded;
             st.expanded_keys = expanded_prop.to_vec();
+            if first_seed && auto_expand_parent && !expanded_prop.is_empty() {
+                fn collect_ancestors(nodes: &[TreeNode], targets: &[String], out: &mut Vec<String>) -> bool {
+                    let mut any = false;
+                    for n in nodes {
+                        let self_hit = targets.iter().any(|t| t == &n.key);
+                        let child_hit = collect_ancestors(&n.children, targets, out);
+                        if child_hit && !out.iter().any(|k| k == &n.key) {
+                            out.push(n.key.clone());
+                        }
+                        if self_hit || child_hit {
+                            any = true;
+                        }
+                    }
+                    any
+                }
+                collect_ancestors(&nodes, expanded_prop, &mut st.expanded_keys);
+            }
             st.seeded_expanded = true;
         }
 

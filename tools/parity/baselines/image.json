@@ -1,0 +1,15 @@
+{
+  "component": "image",
+  "mapped_demos": 10,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 14,
+  "total_findings": 205,
+  "findings_by_category": {
+    "missing-element": 19,
+    "extra-element": 133,
+    "layout-major": 31,
+    "layout-minor": 17,
+    "color": 5
+  }
+}

@@ -48,12 +48,11 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let local: TourDocLocal = read_doc(cx, "state");
 
     // 1. Basic (`tour-basic` preserved with Tour::bind_target spotlight)
-    let d_basic = row()
-        .flex_wrap()
-        .gap(12.0)
-        .center_y()
+    let d_basic = col()
+        .w_full()
+        .items_start()
         .child(
-            Button::new("Begin Tour 开始漫游引导")
+            Button::new("Begin Tour")
                 .key("tour-doc-start")
                 .primary()
                 .on_press(|g: &mut GalleryState| {
@@ -63,21 +62,28 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 })
                 .build(cx),
         )
-        .child(Tour::bind_target(
-            cx,
-            "tour-doc-up",
-            Button::new("Upload").key("tour-doc-up").icon(&icons::UPLOAD).build(cx),
-        ))
-        .child(Tour::bind_target(
-            cx,
-            "tour-doc-save",
-            Button::new("Save").key("tour-doc-save").build(cx),
-        ))
-        .child(Tour::bind_target(
-            cx,
-            "tour-doc-more",
-            Button::icon_only(&icons::ELLIPSIS).key("tour-doc-more").build(cx),
-        ));
+        .child(Divider::new().build(cx))
+        .child(
+            row()
+                .flex_wrap()
+                .gap(8.0)
+                .center_y()
+                .child(Tour::bind_target(
+                    cx,
+                    "tour-doc-up",
+                    Button::new("Upload").key("tour-doc-up").build(cx),
+                ))
+                .child(Tour::bind_target(
+                    cx,
+                    "tour-doc-save",
+                    Button::new("Save").key("tour-doc-save").primary().build(cx),
+                ))
+                .child(Tour::bind_target(
+                    cx,
+                    "tour-doc-more",
+                    Button::icon_only(&icons::ELLIPSIS).key("tour-doc-more").build(cx),
+                )),
+        );
 
     let tour_cover = col()
         .w_full()
@@ -93,14 +99,14 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         s.tour_open,
         s.tour_step,
         vec![
-            TourStep::new("1. 上传资源文件", "聚光灯高亮目标并在切换步骤时平滑滑动。")
+            TourStep::new("Upload File", "Put your files here.")
                 .target("tour-doc-up")
                 .placement(Placement::BottomLeft)
                 .cover(tour_cover),
-            TourStep::new("2. 保存更改", "保存所有修改并支持 Previous / Next 与 Escape 退出。")
+            TourStep::new("Save", "Save your changes.")
                 .target("tour-doc-save")
                 .placement(Placement::Top),
-            TourStep::new("3. 更多操作", "随时展开更多操作或按 Escape 结束引导并归还焦点。")
+            TourStep::new("Other Actions", "Click to see other actions.")
                 .target("tour-doc-more")
                 .placement(Placement::Right),
         ],
@@ -185,10 +191,9 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 3. Standalone `tour-non-modal`, `tour-placement`, `tour-mask`, `tour-indicator`, `tour-actions-render`, `tour-gap`
     let mk_target_bar = |prefix: &'static str, mode: u8, btn_txt: &'static str| {
-        row()
-            .flex_wrap()
-            .gap(10.0)
-            .center_y()
+        col()
+            .w_full()
+            .items_start()
             .child(
                 Button::new(btn_txt)
                     .key(format!("{prefix}-start"))
@@ -196,23 +201,35 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     .on_press(move |g: &mut GalleryState| open_local_tour(g, mode, 0))
                     .build(cx),
             )
-            .child(Tour::bind_target(
-                cx,
-                format!("{prefix}-t1"),
-                Button::new("Step Target A").key(format!("{prefix}-t1")).build(cx),
-            ))
-            .child(Tour::bind_target(
-                cx,
-                format!("{prefix}-t2"),
-                Button::new("Step Target B").key(format!("{prefix}-t2")).build(cx),
-            ))
+            .child(Divider::new().build(cx))
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(8.0)
+                    .center_y()
+                    .child(Tour::bind_target(
+                        cx,
+                        format!("{prefix}-t1"),
+                        Button::new("Upload").key(format!("{prefix}-t1")).build(cx),
+                    ))
+                    .child(Tour::bind_target(
+                        cx,
+                        format!("{prefix}-t2"),
+                        Button::new("Save").key(format!("{prefix}-t2")).primary().build(cx),
+                    ))
+                    .child(Tour::bind_target(
+                        cx,
+                        format!("{prefix}-t3"),
+                        Button::icon_only(&icons::ELLIPSIS).key(format!("{prefix}-t3")).build(cx),
+                    )),
+            )
     };
 
-    let d_non_modal = mk_target_bar("tour-nm", 2, "Start Non-Modal Tour");
-    let d_placement = mk_target_bar("tour-pl", 3, "Start Placement Tour");
-    let d_mask = mk_target_bar("tour-mk", 4, "Start Custom Mask Tour");
-    let d_indicator = mk_target_bar("tour-ind", 5, "Start Custom Indicator Tour");
-    let d_actions = mk_target_bar("tour-act", 6, "Start ActionsRender Tour");
+    let d_non_modal = mk_target_bar("tour-nm", 2, "Begin non-modal Tour");
+    let d_placement = mk_target_bar("tour-pl", 3, "Begin Tour");
+    let d_mask = mk_target_bar("tour-mk", 4, "Begin Tour");
+    let d_indicator = mk_target_bar("tour-ind", 5, "Begin Tour");
+    let d_actions = mk_target_bar("tour-act", 6, "Begin Tour");
 
     let cur_offset = local.gap_offset_or_default();
     let cur_radius = local.gap_radius_val();
@@ -284,11 +301,13 @@ pub fn doc_tour(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 true,
                 local.step,
                 vec![
-                    TourStep::new("非模态第一步", "无暗色遮罩，点击背后元素与弹出卡片同时响应。").target("tour-nm-t1").placement(Placement::Top),
-                    TourStep::new("非模态第二步", "聚光灯仍会追踪目标切换位置。").target("tour-nm-t2").placement(Placement::Bottom),
+                    TourStep::new("Upload File", "Put your files here.").target("tour-nm-t1").placement(Placement::BottomLeft),
+                    TourStep::new("Save", "Save your changes.").target("tour-nm-t2").placement(Placement::BottomLeft),
+                    TourStep::new("Other Actions", "Click to see other actions.").target("tour-nm-t3").placement(Placement::BottomLeft),
                 ],
             )
             .mask(false)
+            .tour_type(TourType::Primary)
             .on_step(|g: &mut GalleryState, st, _| mutate_doc::<TourDocLocal>(g, "tour", "state", |d| d.step = st))
             .on_close(|g: &mut GalleryState, _| mutate_doc::<TourDocLocal>(g, "tour", "state", |d| d.active_demo = 0))
             .build(cx);

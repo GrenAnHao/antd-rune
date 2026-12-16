@@ -2,10 +2,10 @@ segmented/basic:
   - name: slide_thumb_between_options
     steps:
       - capture: initial_daily
-      - click: "Weekly"
+      - click: { web_selector: ".ant-segmented-item", index: 1, rune_key: "seg-doc-1/Weekly" }
       - capture: { name: slide_to_weekly, at_ms: [0, 60, 140, 220] }
-      - click: "Monthly"
-      - capture: settled_monthly
+      - click: { web_selector: ".ant-segmented-item", index: 2, rune_key: "seg-doc-1/Monthly" }
+      - capture: { name: settled_monthly, at_ms: [0, 260] }
 
 segmented/dynamic:
   - name: load_more_options

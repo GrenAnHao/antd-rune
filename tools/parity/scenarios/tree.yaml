@@ -2,7 +2,7 @@ tree/basic:
   - name: select_and_toggle_node
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-tree-node-content-wrapper", text: "parent 1-0" }
+      - click: { web_selector: ".ant-tree-node-content-wrapper", index: 0, rune_key: "tree-doc-basic/node-0-0" }
       - capture: selected
 
 tree/basic-controlled:

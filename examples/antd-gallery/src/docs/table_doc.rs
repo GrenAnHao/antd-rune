@@ -28,15 +28,14 @@ struct PersonRow {
     math: u32,
     english: u32,
     address: &'static str,
-    tag: &'static str,
 }
 
 fn sample_rows() -> Vec<PersonRow> {
     vec![
-        PersonRow { key: "1", name: "John Brown", age: 32, chinese: 98, math: 60, english: 70, address: "New York No. 1 Lake Park", tag: "nice" },
-        PersonRow { key: "2", name: "Jim Green", age: 42, chinese: 98, math: 66, english: 89, address: "London No. 1 Lake Park", tag: "cool" },
-        PersonRow { key: "3", name: "Joe Black", age: 32, chinese: 98, math: 90, english: 70, address: "Sydney No. 1 Lake Park", tag: "loser" },
-        PersonRow { key: "4", name: "Jim Red", age: 32, chinese: 88, math: 99, english: 89, address: "London No. 2 Lake Park", tag: "cool" },
+        PersonRow { key: "1", name: "John Brown", age: 32, chinese: 98, math: 60, english: 70, address: "New York No. 1 Lake Park" },
+        PersonRow { key: "2", name: "Jim Green", age: 42, chinese: 98, math: 66, english: 89, address: "London No. 1 Lake Park" },
+        PersonRow { key: "3", name: "Joe Black", age: 32, chinese: 98, math: 90, english: 70, address: "Sydney No. 1 Lake Park" },
+        PersonRow { key: "4", name: "Jim Red", age: 32, chinese: 88, math: 99, english: 89, address: "London No. 2 Lake Park" },
     ]
 }
 
@@ -61,11 +60,11 @@ impl Default for TableCoreLocal {
     fn default() -> Self {
         Self {
             sel_type: TableSelectionType::Checkbox,
-            sel_keys: vec!["1".into()],
+            sel_keys: Vec::new(),
             op_sel_keys: Vec::new(),
             custom_sel_keys: Vec::new(),
             loading: false,
-            size: ComponentSize::Middle,
+            size: ComponentSize::Large,
             bordered: false,
             reset_filters: HashMap::new(),
             reset_sort: None,
@@ -96,7 +95,7 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 "tbl-doc-sel-ty",
                 vec![
                     ChoiceOption::new("checkbox", "Checkbox"),
-                    ChoiceOption::new("radio", "Radio"),
+                    ChoiceOption::new("radio", "radio"),
                 ],
                 if st.sel_type == TableSelectionType::Checkbox {
                     "checkbox"
@@ -104,7 +103,6 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                     "radio"
                 },
             )
-            .option_type(RadioOptionType::Button)
             .on_change(|g: &mut GalleryState, v, _| {
                 mutate_doc::<TableCoreLocal>(g, "table", "state", |d| {
                     d.sel_type = if v == "radio" {
@@ -450,21 +448,50 @@ pub fn doc_table(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     )
     .build(cx);
 
-    // 8. basic + size-empty (size / bordered / loading / empty slot)
+    // 8. basic (`demo/basic.tsx`) + size-empty (size / bordered / loading / empty slot)
     let empty_rows: Vec<PersonRow> = Vec::new();
     let d_basic = Table::new(
         "tbl-doc-basic",
         vec![
-            TableColumn::text("name", "Name", ColumnWidth::Flex(1.0), |r: &PersonRow| r.name.into()),
-            TableColumn::text("age", "Age", ColumnWidth::Fixed(80.0), |r: &PersonRow| r.age.to_string()),
-            TableColumn::text("address", "Address", ColumnWidth::Flex(1.4), |r: &PersonRow| r.address.into()),
-            TableColumn::custom("tag", "Tags", ColumnWidth::Fixed(100.0), |r: &PersonRow, _, c| {
-                Tag::new(r.tag).preset(PresetColor::Geekblue).build(c)
+            TableColumn::custom("name", "Name", ColumnWidth::Flex(0.9), |r: &PersonRow, _, c| {
+                text(r.name).wrap().font(c.theme().font_base()).color(c.theme().primary.base)
+            }),
+            TableColumn::text("age", "Age", ColumnWidth::Fixed(64.0), |r: &PersonRow| r.age.to_string()),
+            TableColumn::text("address", "Address", ColumnWidth::Flex(1.3), |r: &PersonRow| r.address.into()),
+            TableColumn::custom("tag", "Tags", ColumnWidth::Flex(1.05), |r: &PersonRow, _, c| {
+                let mut tags = row().w_full().min_w(0.0).gap(6.0).flex_wrap().center_y();
+                match r.key {
+                    "1" => {
+                        tags = tags
+                            .child(Tag::new("NICE").preset(PresetColor::Green).build(c))
+                            .child(Tag::new("DEVELOPER").preset(PresetColor::Geekblue).build(c));
+                    }
+                    "2" => {
+                        tags = tags.child(Tag::new("KAWAII").preset(PresetColor::Volcano).build(c));
+                    }
+                    _ => {
+                        tags = tags
+                            .child(Tag::new("COOL").preset(PresetColor::Green).build(c))
+                            .child(Tag::new("TEACHER").preset(PresetColor::Geekblue).build(c));
+                    }
+                }
+                tags
+            }),
+            TableColumn::custom("action", "Action", ColumnWidth::Flex(1.25), |r: &PersonRow, _, c| {
+                row()
+                    .w_full()
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .flex_wrap()
+                    .center_y()
+                    .child(text(format!("Invite {}", r.name)).wrap().font(c.theme().font_base()).color(c.theme().primary.base))
+                    .child(text("Delete").font(c.theme().font_base()).color(c.theme().primary.base))
             }),
         ],
-        &rows,
+        &rows[..3],
         |r| r.key.into(),
     )
+    .pagination(1, 10, 3)
     .build(cx);
 
     let d_size_empty = col()

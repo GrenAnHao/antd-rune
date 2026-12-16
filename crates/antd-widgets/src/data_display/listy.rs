@@ -32,6 +32,7 @@ pub struct Listy<S: 'static> {
     viewport_height: f32,
     scroll_width: Option<f32>,
     bordered: bool,
+    split: bool,
     row_hoverable: bool,
     sticky: bool,
     draggable: bool,
@@ -61,7 +62,8 @@ impl<S: 'static> Listy<S> {
             row_height: row_height.max(16.0),
             viewport_height: viewport_height.max(40.0),
             scroll_width: None,
-            bordered: true,
+            bordered: false,
+            split: true,
             row_hoverable: true,
             sticky: false,
             draggable: false,
@@ -79,6 +81,12 @@ impl<S: 'static> Listy<S> {
 
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
+        self
+    }
+
+    /// Toggles 1px `colorSplit` bottom dividers between virtualized items (default `true`).
+    pub fn split(mut self, split: bool) -> Self {
+        self.split = split;
         self
     }
 
@@ -247,10 +255,12 @@ impl<S: 'static> Listy<S> {
                     }
                 });
 
-            let group_fill = theme.color_fill_alter;
-            let group_border = theme.color_border_secondary;
-            let group_text_color = theme.color_text_secondary;
+            let group_fill = crate::types::alpha_over(theme.color_fill_alter, theme.color_bg_container);
+            let group_border = theme.color_split;
+            let group_text_color = theme.color_text_tertiary;
             let group_font = theme.font_strong();
+            let split_rows = self.split;
+            let split_col = theme.color_split;
             let primary_tint = theme.primary.bg;
             let primary_color = theme.primary.base;
             let theme_snap = theme.clone();
@@ -282,6 +292,9 @@ impl<S: 'static> Listy<S> {
                     }
                     if row_hoverable {
                         row_el = row_el.hover_fill(hover_bg);
+                    }
+                    if split_rows {
+                        row_el = row_el.border_sides([0.0, 0.0, 1.0, 0.0], split_col);
                     }
                     if draggable {
                         let is_dragging = drag_preview.dragging == Some(i);
@@ -346,7 +359,7 @@ impl<S: 'static> Listy<S> {
                             let mut gh = row()
                                 .key(format!("{lkey}/grp-{i}"))
                                 .w_full()
-                                .h(28.0)
+                                .h(38.0)
                                 .px(16.0)
                                 .center_y()
                                 .fill(group_fill)
@@ -380,7 +393,7 @@ impl<S: 'static> Listy<S> {
                         let prev = order_h.get(i - 1).copied().unwrap_or(i - 1);
                         (grp_c.key_fn)(s, prev) != gkey
                     };
-                    if boundary { row_height + 28.0 } else { row_height }
+                    if boundary { row_height + 38.0 } else { row_height }
                 });
                 if self.sticky {
                     let grp_v = grp.clone();
@@ -432,20 +445,21 @@ impl<S: 'static> Listy<S> {
                     .get::<ListScrollState>(scope, &scroll_key)
                     .is_some_and(|ss| ss.scroll_y > 1.0)
             {
+                let sticky_bg = crate::types::alpha_over(theme.color_fill_alter, theme.color_bg_container);
                 let pinned = self.parts.apply_part(
                     ListyPart::GroupHeader,
                     row()
                         .key(format!("{}/sticky-hdr", self.key))
                         .pin(Some(0.0), Some(0.0), None, Some(0.0))
-                        .h(28.0)
+                        .h(38.0)
                         .px(16.0)
                         .center_y()
-                        .fill(theme.color_fill_alter)
-                        .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary)
+                        .fill(sticky_bg)
+                        .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_split)
                         .child(
                             text(sticky_st.title)
                                 .font(theme.font_strong())
-                                .color(theme.color_text_secondary),
+                                .color(theme.color_text_tertiary),
                         ),
                     theme,
                 );

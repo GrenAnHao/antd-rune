@@ -1,0 +1,15 @@
+{
+  "component": "qr-code",
+  "mapped_demos": 10,
+  "missing_demos": 0,
+  "passed_scenarios": 1,
+  "total_scenarios": 22,
+  "total_findings": 292,
+  "findings_by_category": {
+    "missing-element": 51,
+    "extra-element": 19,
+    "layout-minor": 78,
+    "layout-major": 126,
+    "color": 18
+  }
+}

@@ -9,8 +9,8 @@ pub mod list_sortable;
 pub mod listy;
 
 pub use list_sortable::{
-    ListGrid, ListItem, ListLayout, ListPart, ListReorderHandler, ListyGroupSpec, ListyPart,
-    array_move,
+    ListGrid, ListItem, ListLayout, ListPaginationAlign, ListPaginationPosition, ListPart,
+    ListReorderHandler, ListyGroupSpec, ListyPart, array_move,
 };
 pub use listy::Listy;
 
@@ -19,8 +19,8 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, Live, ScrollSpec, StateAccess, Tx, col, el, row, text};
 
 use list_sortable::{
-    ListDragState, ListOrderState, attach_drag_sort_gesture, build_drag_handle, render_actions_row,
-    render_drop_bar,
+    ListDragState, ListOrderState, align_pager_row, attach_drag_sort_gesture, build_drag_handle,
+    render_actions_row, render_drop_bar,
 };
 
 use crate::context::UiCtx;
@@ -71,6 +71,8 @@ pub struct List {
     load_more_node: Option<El>,
     on_load_more: Option<ListLoadMoreAttacher>,
     pagination: Option<(usize, usize, usize)>,
+    pagination_pos: ListPaginationPosition,
+    pagination_align: ListPaginationAlign,
     on_page_change: Option<PageChangeHandler>,
     items: Vec<ListItem>,
     parts: PartModifiers<ListPart>,
@@ -101,6 +103,8 @@ impl List {
             load_more_node: None,
             on_load_more: None,
             pagination: None,
+            pagination_pos: ListPaginationPosition::Bottom,
+            pagination_align: ListPaginationAlign::End,
             on_page_change: None,
             items,
             parts: PartModifiers::new(),
@@ -247,6 +251,16 @@ impl List {
         self
     }
 
+    pub fn pagination_position(mut self, pos: ListPaginationPosition) -> Self {
+        self.pagination_pos = pos;
+        self
+    }
+
+    pub fn pagination_align(mut self, align: ListPaginationAlign) -> Self {
+        self.pagination_align = align;
+        self
+    }
+
     pub fn on_page_change<S: 'static>(mut self, f: impl Fn(&mut S, usize, &mut Tx) + 'static) -> Self {
         self.on_page_change = Some(Rc::new(move |s: StateAccess<'_>, p, tx| {
             f(s.downcast::<S>(), p, tx);
@@ -274,10 +288,11 @@ impl List {
         let store = cx.store();
         let scope = cx.scope();
 
-        let (px, py) = match self.size {
-            ComponentSize::Small => (16.0, 8.0),
-            ComponentSize::Middle => (24.0, 12.0),
-            ComponentSize::Large => (24.0, 16.0),
+        let (px, py) = match (self.bordered, self.size) {
+            (_, ComponentSize::Small) => (16.0, 8.0),
+            (false, ComponentSize::Middle) => (0.0, 12.0),
+            (true, ComponentSize::Middle) => (24.0, 12.0),
+            (_, ComponentSize::Large) => (24.0, 16.0),
         };
         let sel_tint = theme.primary.base.alpha(0.22);
         let list_key = self.key.clone().unwrap_or_else(|| "list".into());
@@ -461,8 +476,8 @@ impl List {
                 if show_hdr {
                     let mut hdr = row()
                         .w_full()
-                        .px(16.0)
-                        .py(12.0)
+                        .px(24.0)
+                        .py(16.0)
                         .gap(8.0)
                         .center_y()
                         .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
@@ -471,7 +486,7 @@ impl List {
                     }
                     let title_el = match item.title {
                         Slot::Text(s) => text(s)
-                            .font(theme.font_strong())
+                            .font(theme.font_lg_strong())
                             .color(theme.color_text)
                             .selectable(true)
                             .selection_color(sel_tint)
@@ -485,7 +500,7 @@ impl List {
                     card = card.child(hdr);
                 }
 
-                let mut body_col = col().w_full().padding(16.0).gap(8.0);
+                let mut body_col = col().w_full().padding(24.0).gap(8.0);
                 if let Some(av) = item.avatar {
                     body_col = body_col.child(av);
                 }
@@ -746,26 +761,32 @@ impl List {
             return self.parts.apply_root(root, theme);
         };
 
-        let mut pager = Pagination::new(format!("{list_key}/pager"), cur, total)
-            .page_size(ps)
-            .size(self.size);
-        if let Some(ph) = self.on_page_change {
-            pager = pager.on_change_raw(ph);
-        } else {
-            let st = store.clone();
-            let sc = scope.to_owned();
-            let lk = list_key.clone();
-            pager = pager.on_change_raw(Rc::new(move |_, p, _| {
-                st.set(&sc, &lk, ListPageState(p));
-            }));
+        let make_pager = |suffix: &str, pad_top: bool| {
+            let mut pager = Pagination::new(format!("{list_key}/pager{suffix}"), cur, total)
+                .page_size(ps)
+                .size(self.size);
+            if let Some(ref ph) = self.on_page_change {
+                pager = pager.on_change_raw(ph.clone());
+            } else {
+                let (st, sc, lk) = (store.clone(), scope.to_owned(), list_key.clone());
+                pager = pager.on_change_raw(Rc::new(move |_, p, _| {
+                    st.set(&sc, &lk, ListPageState(p));
+                }));
+            }
+            self.parts.apply_part(
+                ListPart::Pagination,
+                align_pager_row(pager.build(cx), self.pagination_align, pad_top),
+                theme,
+            )
+        };
+        let mut wrap = col().w_full();
+        if matches!(self.pagination_pos, ListPaginationPosition::Top | ListPaginationPosition::Both) {
+            wrap = wrap.child(make_pager("-top", false));
         }
-
-        let pager_row = self.parts.apply_part(
-            ListPart::Pagination,
-            row().w_full().pt(16.0).justify_end().child(pager.build(cx)),
-            theme,
-        );
-        let mut wrap = col().w_full().child(root).child(pager_row);
+        wrap = wrap.child(root);
+        if matches!(self.pagination_pos, ListPaginationPosition::Bottom | ListPaginationPosition::Both) {
+            wrap = wrap.child(make_pager("", true));
+        }
         if let Some(key) = self.key {
             wrap = wrap.key(key);
         }

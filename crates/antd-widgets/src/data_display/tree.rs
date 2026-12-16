@@ -89,7 +89,7 @@ impl Tree {
             show_line: false,
             show_leaf_icon: true,
             show_icon: true,
-            block_node: true,
+            block_node: false,
             auto_expand_parent: true,
             search_query: String::new(),
             filter_search: false,

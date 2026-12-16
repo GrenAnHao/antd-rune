@@ -147,11 +147,20 @@ fn render_leaf_header_cell<T: 'static>(
     slot: &ResolvedColumnSlot<T>,
     span_slots: &[ResolvedColumnSlot<T>],
     col_span_count: usize,
+    show_right_split: bool,
     env: &TableBodyEnv<T>,
 ) -> El {
     let theme = cx.theme();
     let table_loc = &cx.locale().table;
-    let hdr_bg = theme.color_fill_alter;
+    let is_sorted_col = match &slot.kind {
+        TableSlotKind::Data(c) => env.multi_sorts.iter().any(|s| s.column_key == c.key),
+        _ => false,
+    };
+    let hdr_bg = if is_sorted_col {
+        theme.color_fill_secondary
+    } else {
+        theme.color_fill_alter
+    };
 
     let mut cell = slot_sized_el(slot, span_slots, env.has_flex_without_scroll)
         .px(env.cell_pad_x)
@@ -165,6 +174,14 @@ fn render_leaf_header_cell<T: 'static>(
     }
     if env.bordered {
         cell = cell.border_sides([0.0, 1.0, 0.0, 0.0], theme.color_border_secondary);
+    } else if show_right_split && col_span_count == 1 && matches!(slot.kind, TableSlotKind::Data(_)) {
+        cell = cell.child(
+            el().w(1.0)
+                .h(20.0)
+                .fill(theme.color_border_secondary)
+                .pin(None, None, Some(0.0), None)
+                .inert(),
+        );
     }
 
     match &slot.kind {
@@ -582,10 +599,16 @@ pub(crate) fn render_table_header<T: 'static>(
                 continue;
             }
             let end = (i + span_cnt).min(slots.len());
-            let cell = render_leaf_header_cell(cx, &slots[i], &slots[i..end], span_cnt, env);
+            let show_split = end < slots.len();
+            let cell = render_leaf_header_cell(cx, &slots[i], &slots[i..end], span_cnt, show_split, env);
             hdr = hdr.child(cell);
             i = end;
         }
+        let hdr = if !env.bordered {
+            hdr.radius(theme.border_radius_lg).clip_rounded(theme.border_radius_lg)
+        } else {
+            hdr
+        };
         return env.parts.apply_part(TablePart::Header, hdr, theme);
     }
 
@@ -620,7 +643,7 @@ fn render_grouped_header_level<T: 'static>(
     {
         let i = *leaf_cursor;
         *leaf_cursor += 1;
-        strip = strip.child(render_leaf_header_cell(cx, &slots[i], &slots[i..=i], 1, env));
+        strip = strip.child(render_leaf_header_cell(cx, &slots[i], &slots[i..=i], 1, false, env));
     }
 
     for col_def in cols {
@@ -632,7 +655,7 @@ fn render_grouped_header_level<T: 'static>(
             if let Some(slot) = slots.get(*leaf_cursor) {
                 let idx = *leaf_cursor;
                 *leaf_cursor += 1;
-                let cell = render_leaf_header_cell(cx, slot, &slots[idx..=idx], 1, env).h_full();
+                let cell = render_leaf_header_cell(cx, slot, &slots[idx..=idx], 1, idx + 1 < slots.len(), env).h_full();
                 strip = strip.child(cell);
             }
         } else {

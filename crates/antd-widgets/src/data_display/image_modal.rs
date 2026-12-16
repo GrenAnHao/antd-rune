@@ -218,20 +218,20 @@ pub(crate) fn build_preview_modal(
     let op_btn = |id: &str, lbl: &'static str, glyph: IconSource, rot: f32, disabled: bool, h: Option<rune::TxHandler>| {
         let mut ic = AntIcon::new(glyph)
             .size(18.0)
-            .color(rgba(255, 255, 255, if disabled { 0.25 } else { 0.78 }));
+            .color(rgba(255, 255, 255, if disabled { 0.25 } else { 0.65 }));
         if rot.abs() > 0.1 {
             ic = ic.rotate(rot);
         }
         if !disabled {
-            ic = ic.group_color(Color::WHITE);
+            ic = ic.group_color(rgba(255, 255, 255, 0.85));
         }
         let mut b = el()
             .key(format!("{key}/{id}"))
             .role("button")
             .label(lbl)
-            .w(36.0)
-            .h(36.0)
-            .radius(18.0)
+            .w(42.0)
+            .h(42.0)
+            .radius(21.0)
             .center()
             .focusable(!disabled)
             .keyboard_focus_only()
@@ -241,7 +241,7 @@ pub(crate) fn build_preview_modal(
         } else {
             b = b
                 .hover_group_pointer()
-                .hover_fill(rgba(255, 255, 255, 0.14))
+                .hover_fill(rgba(255, 255, 255, 0.12))
                 .cursor(Cursor::Pointer);
             if let Some(cb) = h {
                 b = b.on_press(cb);
@@ -254,13 +254,13 @@ pub(crate) fn build_preview_modal(
         .key(format!("{key}/close"))
         .role("button")
         .label(locale.common.close.clone())
-        .pin(None, Some(16.0), Some(16.0), None)
-        .w(40.0)
-        .h(40.0)
-        .radius(20.0)
-        .fill(rgba(0, 0, 0, 0.28))
+        .pin(None, Some(12.0), Some(12.0), None)
+        .w(42.0)
+        .h(42.0)
+        .radius(21.0)
+        .fill(rgba(0, 0, 0, 0.10))
         .hover_group_pointer()
-        .hover_fill(rgba(0, 0, 0, 0.48))
+        .hover_fill(rgba(0, 0, 0, 0.20))
         .center()
         .cursor(Cursor::Pointer)
         .focusable(true)
@@ -268,9 +268,8 @@ pub(crate) fn build_preview_modal(
         .on_press(close_h.clone())
         .child(
             AntIcon::new(&crate::icons::CLOSE)
-                .size(16.0)
-                .color(rgba(255, 255, 255, 0.85))
-                .group_color(Color::WHITE)
+                .size(18.0)
+                .color(Color::WHITE)
                 .build(cx),
         );
 
@@ -283,9 +282,8 @@ pub(crate) fn build_preview_modal(
         .role("dialog")
         .label(format!("{} preview", item.title))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(rgba(0, 0, 0, 0.65))
+        .fill(theme.color_bg_mask)
         .center()
-        .gap(20.0)
         .focus_return(focus_return_key.to_owned())
         .on_wheel_any(move |ev, tx| {
             let delta = if ev.dy > 0.0 {
@@ -334,9 +332,11 @@ pub(crate) fn build_preview_modal(
             .fill(rgba(0, 0, 0, 0.28))
             .child(text(count_txt).font(theme.font_base()).color(Color::WHITE));
         let prev_btn = op_btn("prev", "Previous image", (&crate::icons::LEFT).into(), 0.0, !can_prev, prev_h)
-            .pin(Some(24.0), None, None, None);
+            .fill(if can_prev { rgba(0, 0, 0, 0.10) } else { Color::TRANSPARENT })
+            .pin(Some(12.0), None, None, None);
         let next_btn = op_btn("next", "Next image", (&crate::icons::RIGHT).into(), 0.0, !can_next, next_h)
-            .pin(None, None, Some(24.0), None);
+            .fill(if can_next { rgba(0, 0, 0, 0.10) } else { Color::TRANSPARENT })
+            .pin(None, None, Some(12.0), None);
         modal = modal
             .child(parts.apply_part(ImagePart::Counter, counter, theme))
             .child(prev_btn)
@@ -351,12 +351,12 @@ pub(crate) fn build_preview_modal(
         } else {
             row()
                 .key(format!("{key}/toolbar"))
-                .px(20.0)
-                .py(6.0)
+                .px(24.0)
+                .py(2.0)
                 .gap(8.0)
                 .center_y()
                 .radius(100.0)
-                .fill(rgba(0, 0, 0, 0.45))
+                .fill(rgba(0, 0, 0, 0.12))
                 .child(op_btn("flipy", "Flip vertical", (&crate::icons::SWAP).into(), 90.0, false, Some(flip_y_h)))
                 .child(op_btn("flipx", "Flip horizontal", (&crate::icons::SWAP).into(), 0.0, false, Some(flip_x_h)))
                 .child(op_btn("rotl", "Rotate left", (&crate::icons::ROTATE_LEFT).into(), 0.0, false, Some(rot_l_h)))
@@ -365,7 +365,11 @@ pub(crate) fn build_preview_modal(
                 .child(op_btn("zin", "Zoom in", (&crate::icons::ZOOM_IN).into(), 0.0, transform.scale >= max_scale - 0.001, Some(z_in_h)))
                 .child(op_btn("reset", "Reset", (&crate::icons::UNDO).into(), 0.0, false, Some(reset_h)))
         };
-        modal = modal.child(parts.apply_part(ImagePart::Toolbar, toolbar, theme));
+        let footer = row()
+            .pin(Some(0.0), None, Some(0.0), Some(32.0))
+            .center()
+            .child(parts.apply_part(ImagePart::Toolbar, toolbar, theme));
+        modal = modal.child(footer);
     }
 
     modal = modal.child(close_btn);

@@ -2,7 +2,7 @@ list/pagination:
   - name: paginate_list_items
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-radio-button-wrapper", text: "top", rune_key: "list-doc-pagination/pager/page-2" }
+      - click: { web_selector: ".ant-radio-button-wrapper", text: "top", rune_key: "list-doc-pg-pos/top" }
       - capture: after_interaction
 
 list/simple:

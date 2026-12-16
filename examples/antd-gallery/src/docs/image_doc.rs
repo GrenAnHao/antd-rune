@@ -43,29 +43,11 @@ pub fn doc_image(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let theme = cx.theme();
     let st: ImageDocState = read_doc(cx, "state");
 
-    // 1. Basic (`demo/basic.tsx` + `demo/fallback.tsx` + `demo/previewSrc.tsx`)
-    let d_basic = row()
-        .gap(16.0)
-        .flex_wrap()
-        .child(
-            AntImage::new("img-doc-basic", "Ant Design Banner")
-                .size(200.0, 140.0)
-                .src("https://zos.alipayobjects.com/rmsportal/jkjgkEfvpUPVyRjUImniVslZfWPnJuuZ.png")
-                .build(cx),
-        )
-        .child(
-            AntImage::new("img-doc-fallback", "Broken")
-                .size(200.0, 140.0)
-                .fallback(true)
-                .build(cx),
-        )
-        .child(
-            AntImage::new("img-doc-prevsrc", "Blur Thumb -> HD")
-                .size(200.0, 140.0)
-                .gradient(theme.preset(PresetColor::Cyan).base, theme.preset(PresetColor::Purple).base)
-                .preview_src("HD Lightbox Source")
-                .build(cx),
-        );
+    // 1. Basic (`demo/basic.tsx`)
+    let d_basic = AntImage::new("img-doc-basic", "Ant Design Banner")
+        .size(200.0, 200.0)
+        .src("https://zos.alipayobjects.com/rmsportal/jkjgkEfvpUPVyRjUImniVslZfWPnJuuZ.png")
+        .build(cx);
 
     // 2. PreviewGroup (`preview-group`, `preview-group-visible`, `preview-group-top-progress`)
     let group_items = vec![

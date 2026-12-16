@@ -348,7 +348,7 @@ pub(crate) fn build_table<'a, T: 'static>(t: Table<'a, T>, cx: &UiCtx) -> El {
 
         let (pad_y, pad_x) = match t.size {
             ComponentSize::Small => (8.0, 8.0),
-            ComponentSize::Middle => (12.0, 12.0),
+            ComponentSize::Middle => (12.0, 8.0),
             ComponentSize::Large => (16.0, 16.0),
         };
         let row_min_h = (theme.density.base_control_height() + pad_y).max(36.0);
@@ -545,10 +545,13 @@ pub(crate) fn build_table<'a, T: 'static>(t: Table<'a, T>, cx: &UiCtx) -> El {
         let mut table_card = col()
             .w_full()
             .selection_group(!t.draggable_rows)
-            .fill(theme.color_bg_container)
-            .radius(theme.border_radius_lg)
-            .border(1.0, theme.color_border_secondary)
-            .clip_rounded(theme.border_radius_lg);
+            .fill(theme.color_bg_container);
+        if t.bordered {
+            table_card = table_card
+                .radius(theme.border_radius_lg)
+                .border(1.0, theme.color_border_secondary)
+                .clip_rounded(theme.border_radius_lg);
+        }
 
         if let Some(t) = t.title {
             table_card = table_card.child(
@@ -590,9 +593,13 @@ pub(crate) fn build_table<'a, T: 'static>(t: Table<'a, T>, cx: &UiCtx) -> El {
             && !(cfg.hide_on_single_page && cfg.total <= cfg.page_size.max(1))
         {
             let build_pager = |pos: TablePaginationPosition| {
+                let pager_size = match t.size {
+                    ComponentSize::Small => ComponentSize::Small,
+                    _ => ComponentSize::Middle,
+                };
                 let mut pager = Pagination::new(format!("{}/pager", t.key), cfg.current, cfg.total)
                     .page_size(cfg.page_size)
-                    .size(t.size);
+                    .size(pager_size);
                 if cfg.show_size_changer {
                     pager = pager.show_size_changer(true);
                 }
@@ -612,14 +619,17 @@ pub(crate) fn build_table<'a, T: 'static>(t: Table<'a, T>, cx: &UiCtx) -> El {
                         });
                     }));
                 }
-                let p_el = env.parts.apply_part(TablePart::Pagination, pager.build(cx), theme);
+                let p_el = env
+                    .parts
+                    .apply_part(TablePart::Pagination, pager.build(cx), theme)
+                    .w_fit();
                 let bar = row().w_full().center_y();
                 match pos {
                     TablePaginationPosition::TopLeft | TablePaginationPosition::BottomLeft => {
                         bar.child(p_el)
                     }
                     TablePaginationPosition::TopCenter | TablePaginationPosition::BottomCenter => {
-                        bar.center().child(p_el)
+                        bar.child(spacer()).child(p_el).child(spacer())
                     }
                     TablePaginationPosition::TopRight | TablePaginationPosition::BottomRight => {
                         bar.child(spacer()).child(p_el)

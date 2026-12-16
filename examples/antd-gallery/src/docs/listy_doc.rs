@@ -93,47 +93,45 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 2. listy-basic
     let d_basic = Listy::<GalleryState>::new(
         "listy-doc-basic",
-        24,
-        36.0,
-        200.0,
+        20,
+        46.0,
+        360.0,
         |_, i| format!("lb-{i}").into(),
         |_, i| {
             row()
                 .w_full()
-                .h(36.0)
+                .h(46.0)
                 .px(16.0)
                 .center_y()
                 .child(text(format!("Item {i}")))
         },
     )
-    .bordered(true)
     .build(cx);
 
     // 3. listy-virtual (10k clean)
     let d_virtual = Listy::<GalleryState>::new(
         "listy-doc-virt",
         10_000,
-        34.0,
-        220.0,
+        46.0,
+        360.0,
         |_, i| format!("lv-{i}").into(),
         |_, i| {
             row()
                 .w_full()
-                .h(34.0)
+                .h(46.0)
                 .px(16.0)
                 .center_y()
                 .child(text(format!("Item {i}")))
         },
     )
-    .bordered(true)
     .build(cx);
 
     // 4. listy-horizontal + sticky groups (`listy/demo/horizontal.tsx`)
     let d_horizontal = Listy::<GalleryState>::new(
         "listy-doc-horiz",
         200,
-        38.0,
-        240.0,
+        46.0,
+        360.0,
         |_, i| format!("lh-{i}").into(),
         |_, i| {
             let status_txt = if i % 2 == 1 { "Active" } else { "Inactive" };
@@ -148,7 +146,7 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 hex(0x595959)
             };
             row()
-                .h(38.0)
+                .h(46.0)
                 .px(16.0)
                 .gap(16.0)
                 .center_y()
@@ -189,11 +187,15 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         "starred the report you shared yesterday",
         "requested changes on the cache layer",
     ];
+    let rich_strong = theme.font_strong();
+    let rich_base = theme.font_base();
+    let rich_text = theme.color_text;
+    let rich_muted = theme.color_text_tertiary;
     let d_rich = Listy::<GalleryState>::new(
         "listy-doc-rich",
         12,
-        64.0,
-        240.0,
+        72.0,
+        360.0,
         |_, i| format!("lrich-{i}").into(),
         move |_, i| {
             let u = users[i % users.len()];
@@ -201,7 +203,7 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             let c = avatar_palette[i % avatar_palette.len()];
             row()
                 .w_full()
-                .h(64.0)
+                .h(72.0)
                 .px(16.0)
                 .gap(12.0)
                 .center_y()
@@ -211,7 +213,7 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                         .radius(16.0)
                         .fill(c)
                         .center()
-                        .child(text(&u[..1]).color(rune::Color::WHITE)),
+                        .child(text(&u[..1]).font(rich_base).color(rune::Color::WHITE)),
                 )
                 .child(
                     col()
@@ -222,14 +224,17 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                             row()
                                 .w_full()
                                 .justify_between()
-                                .child(text(u))
-                                .child(text(format!("{:02}:{:02}", (8 + i) % 24, (i * 17) % 60))),
+                                .child(text(u).font(rich_strong).color(rich_text))
+                                .child(
+                                    text(format!("{:02}:{:02}", (8 + i) % 24, (i * 17) % 60))
+                                        .font(rich_base)
+                                        .color(rich_muted),
+                                ),
                         )
-                        .child(text(m).truncate()),
+                        .child(text(m).font(rich_base).color(rich_muted).truncate()),
                 )
         },
     )
-    .bordered(true)
     .build(cx);
 
     // 6. listy-group (existing + sticky upgrade)
@@ -246,22 +251,23 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let d_group = Listy::<GalleryState>::new(
         "listy-doc-grp",
         names.len(),
-        38.0,
-        220.0,
+        46.0,
+        360.0,
         |_, i| format!("lg-{i}").into(),
         move |_, i| {
             let nm = names[i];
+            let grp_idx = (nm.as_bytes()[0].saturating_sub(b'A')) as usize;
             row()
                 .w_full()
-                .h(38.0)
+                .h(46.0)
                 .px(16.0)
-                .gap(10.0)
+                .gap(12.0)
                 .center_y()
                 .child(
                     el().w(24.0)
                         .h(24.0)
                         .radius(12.0)
-                        .fill(avatar_palette[i % avatar_palette.len()])
+                        .fill(avatar_palette[grp_idx % avatar_palette.len()])
                         .center()
                         .child(text(&nm[..1]).color(rune::Color::WHITE)),
                 )
@@ -271,7 +277,7 @@ pub fn doc_listy(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     .sticky(true)
     .group(
         move |_, i| names[i][..1].to_owned(),
-        |letter| format!("Group {letter}"),
+        |letter| letter.to_owned(),
     )
     .build(cx);
 

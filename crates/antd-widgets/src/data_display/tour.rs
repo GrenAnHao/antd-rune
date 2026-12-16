@@ -426,11 +426,7 @@ impl Tour {
                 };
                 dots = dots.child(el().w(6.0).h(6.0).radius(3.0).fill(dot_c));
             }
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(dots)
-                .child(text(format!("{} / {}", idx + 1, total)).font(theme.font_sm()).color(muted_fg))
+            dots
         };
         let indicator = self
             .parts
@@ -522,12 +518,11 @@ impl Tour {
         let header = self.parts.apply_part(
             TourPart::Header,
             row()
+                .key(format!("{}/header", self.key))
                 .w(inner_w)
-                .justify_between()
+                .pr(if step.cover.is_none() { 26.0 } else { 0.0 })
                 .items_start()
-                .gap(8.0)
-                .child(title_el)
-                .child(close_icon),
+                .child(title_el),
             theme,
         );
 
@@ -540,11 +535,14 @@ impl Tour {
                 .selection_color(sel_tint)
                 .wrap()
         });
-        let desc_el = self.parts.apply_part(TourPart::Description, desc_el, theme);
+        let desc_el = self
+            .parts
+            .apply_part(TourPart::Description, desc_el.key(format!("{}/desc", self.key)), theme);
 
         let footer = self.parts.apply_part(
             TourPart::Footer,
             row()
+                .key(format!("{}/footer", self.key))
                 .w(inner_w)
                 .justify_between()
                 .center_y()
@@ -568,15 +566,24 @@ impl Tour {
         if let Some(cov) = step.cover {
             let cov_box = self.parts.apply_part(
                 TourPart::Cover,
-                el().w(inner_w)
-                    .radius(theme.border_radius)
-                    .clip_rounded(theme.border_radius)
-                    .child(cov),
+                el().key(format!("{}/cover", self.key))
+                    .w(inner_w)
+                    .pt(26.0)
+                    .child(
+                        el().w_full()
+                            .radius(theme.border_radius)
+                            .clip_rounded(theme.border_radius)
+                            .child(cov),
+                    ),
                 theme,
             );
             card = card.child(cov_box);
         }
-        card = card.child(header).child(desc_el).child(footer);
+        card = card
+            .child(header)
+            .child(desc_el)
+            .child(footer)
+            .child(close_icon.pin(None, Some(14.0), Some(14.0), None));
         if theme.dark && !is_primary {
             card = card.border(1.0, theme.color_border_secondary);
         }

@@ -247,46 +247,28 @@ pub fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         );
 
     // 6. Sizes (`demo/size.tsx`)
+    let sz_opts = || {
+        vec![
+            SegmentedOption::new("Daily", "Daily"),
+            SegmentedOption::new("Weekly", "Weekly"),
+            SegmentedOption::new("Monthly", "Monthly"),
+            SegmentedOption::new("Quarterly", "Quarterly"),
+            SegmentedOption::new("Yearly", "Yearly"),
+        ]
+    };
     let d_size = col()
         .w_full()
         .gap(12.0)
         .child(
-            Segmented::new(
-                "seg-doc-lg",
-                vec![
-                    SegmentedOption::new("Daily", "Daily"),
-                    SegmentedOption::new("Weekly", "Weekly"),
-                    SegmentedOption::new("Monthly", "Monthly"),
-                ],
-                "Daily",
-            )
-            .size(ComponentSize::Large)
-            .build(cx),
+            Segmented::new("seg-doc-lg", sz_opts(), "Daily")
+                .size(ComponentSize::Large)
+                .build(cx),
         )
+        .child(Segmented::new("seg-doc-md", sz_opts(), "Daily").build(cx))
         .child(
-            Segmented::new(
-                "seg-doc-md",
-                vec![
-                    SegmentedOption::new("Daily", "Daily"),
-                    SegmentedOption::new("Weekly", "Weekly"),
-                    SegmentedOption::new("Monthly", "Monthly"),
-                ],
-                "Daily",
-            )
-            .build(cx),
-        )
-        .child(
-            Segmented::new(
-                "seg-doc-sm",
-                vec![
-                    SegmentedOption::new("Daily", "Daily"),
-                    SegmentedOption::new("Weekly", "Weekly"),
-                    SegmentedOption::new("Monthly", "Monthly"),
-                ],
-                "Daily",
-            )
-            .size(ComponentSize::Small)
-            .build(cx),
+            Segmented::new("seg-doc-sm", sz_opts(), "Daily")
+                .size(ComponentSize::Small)
+                .build(cx),
         );
 
     // 7. Block & Icons (`seg-block-icon` preserved + `seg-with-icon`, `seg-icon-only`, `seg-shape`)
@@ -328,10 +310,31 @@ pub fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     )
     .build(cx);
 
-    let d_shape = row()
-        .flex_wrap()
+    let d_shape = col()
+        .w_full()
         .gap(12.0)
-        .center_y()
+        .items_start()
+        .child(
+            Segmented::new(
+                "seg-round-sz",
+                vec![
+                    SegmentedOption::new("small", "small"),
+                    SegmentedOption::new("middle", "medium"),
+                    SegmentedOption::new("large", "large"),
+                ],
+                sz_key,
+            )
+            .on_change(|g: &mut GalleryState, v, _| {
+                mutate_doc::<SegmentedDocLocal>(g, "segmented", "state", |d| {
+                    d.shape_size = match v {
+                        "small" => ComponentSize::Small,
+                        "large" => ComponentSize::Large,
+                        _ => ComponentSize::Middle,
+                    };
+                });
+            })
+            .build(cx),
+        )
         .child(
             Segmented::new(
                 "seg-doc-round",
@@ -343,28 +346,6 @@ pub fn doc_segmented(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
             )
             .shape(SegmentedShape::Round)
             .size(local.shape_size)
-            .build(cx),
-        )
-        .child(
-            Segmented::new(
-                "seg-round-sz",
-                vec![
-                    SegmentedOption::new("small", "Small"),
-                    SegmentedOption::new("middle", "Middle"),
-                    SegmentedOption::new("large", "Large"),
-                ],
-                sz_key,
-            )
-            .size(ComponentSize::Small)
-            .on_change(|g: &mut GalleryState, v, _| {
-                mutate_doc::<SegmentedDocLocal>(g, "segmented", "state", |d| {
-                    d.shape_size = match v {
-                        "small" => ComponentSize::Small,
-                        "large" => ComponentSize::Large,
-                        _ => ComponentSize::Middle,
-                    };
-                });
-            })
             .build(cx),
         );
 
