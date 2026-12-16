@@ -129,7 +129,7 @@ impl Skeleton {
         }
         if self.paragraph {
             for i in 0..self.rows {
-                let bar = if self.rows > 1 && i + 1 == self.rows {
+                let bar = if self.rows > 2 && i + 1 == self.rows {
                     shimmer_block(el().w_frac(0.61).h(16.0).radius(bar_r), self.active, theme)
                 } else {
                     shimmer_block(el().w_full().h(16.0).radius(bar_r), self.active, theme)
@@ -142,8 +142,8 @@ impl Skeleton {
         if self.avatar {
             let av_sz = match self.avatar_size {
                 ComponentSize::Small => 24.0,
-                ComponentSize::Middle => 40.0,
-                ComponentSize::Large => 48.0,
+                ComponentSize::Middle => 32.0,
+                ComponentSize::Large => 40.0,
             };
             let av_r = match self.avatar_shape {
                 SkeletonShape::Square => theme.border_radius_sm,

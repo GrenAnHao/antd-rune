@@ -90,9 +90,9 @@ pub(super) fn alert_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
         );
 
     let d_smooth = col()
-        .gap(10.0)
+        .gap(12.0)
         .child(
-            Alert::new("Alert Message Text · 平滑收起")
+            Alert::new("Alert Message Text")
                 .key("al-smooth-demo")
                 .success()
                 .open(smooth_vis)
@@ -102,19 +102,17 @@ pub(super) fn alert_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
                 })
                 .build(cx),
         )
+        .child(text("click the close button to see the effect").font(theme.font_base()).color(theme.color_text))
         .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    Switch::new("al-smooth-sw", smooth_vis)
-                        .label("Alert visibility")
-                        .on_change(|g: &mut GalleryState| {
-                            mutate_doc::<Part5State>(g, "alert", "p5", |d| d.smooth_open = !d.smooth_open);
-                        })
-                        .build(cx),
-                )
-                .child(text("关闭后点击开关平滑展开").font(theme.font_sm()).color(theme.color_text_secondary)),
+            row().child(
+                Switch::new("al-smooth-sw", smooth_vis)
+                    .label("Alert visibility")
+                    .disabled(smooth_vis)
+                    .on_change(|g: &mut GalleryState| {
+                        mutate_doc::<Part5State>(g, "alert", "p5", |d| d.smooth_open = !d.smooth_open);
+                    })
+                    .build(cx),
+            ),
         );
 
     let d_err_boundary = AlertErrorBoundary::new(
@@ -172,11 +170,13 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
     let theme = cx.theme();
     let st = Part5State::read(cx);
 
-    let d_basic = Button::new("Open Basic Right Drawer")
-        .key("drw-basic-btn")
-        .primary()
-        .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_basic_open = true))
-        .build(cx);
+    let d_basic = row().child(
+        Button::new("Open")
+            .key("drw-basic-btn")
+            .primary()
+            .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_basic_open = true))
+            .build(cx),
+    );
 
     let d_extra_box = row()
         .gap(8.0)
@@ -194,7 +194,8 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
         st.drw_basic_open,
         "Basic Drawer",
         col()
-            .gap(8.0)
+            .gap(12.0)
+            .child(text("Some contents...").font(theme.font_base()).color(theme.color_text))
             .child(text("Some contents...").font(theme.font_base()).color(theme.color_text))
             .child(text("Some contents...").font(theme.font_base()).color(theme.color_text)),
     )
@@ -207,51 +208,55 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
         DrawerPlacement::Bottom => "bottom",
         DrawerPlacement::Right => "right",
     };
-    let d_resize = row()
-        .flex_wrap()
+    let d_resize = col()
         .gap(12.0)
-        .center_y()
         .child(
-            RadioGroup::new(
-                "drw-rs-rg",
-                vec![
-                    ChoiceOption::new("top", "top"),
-                    ChoiceOption::new("right", "right"),
-                    ChoiceOption::new("bottom", "bottom"),
-                    ChoiceOption::new("left", "left"),
-                ],
-                pl_key,
-            )
-            .option_type(RadioOptionType::Button)
-            .on_change(|g: &mut GalleryState, v, _| {
-                mutate_doc::<Part5State>(g, "drawer", "p5", |d| {
-                    d.drw_resize_px = 256.0;
-                    d.drw_resize_place = match v {
-                        "top" => DrawerPlacement::Top,
-                        "left" => DrawerPlacement::Left,
-                        "bottom" => DrawerPlacement::Bottom,
-                        _ => DrawerPlacement::Right,
-                    };
-                });
-            })
-            .build(cx),
+            row()
+                .flex_wrap()
+                .gap(12.0)
+                .center_y()
+                .child(
+                    RadioGroup::new(
+                        "drw-rs-rg",
+                        vec![
+                            ChoiceOption::new("top", "top"),
+                            ChoiceOption::new("right", "right"),
+                            ChoiceOption::new("bottom", "bottom"),
+                            ChoiceOption::new("left", "left"),
+                        ],
+                        pl_key,
+                    )
+                    .on_change(|g: &mut GalleryState, v, _| {
+                        mutate_doc::<Part5State>(g, "drawer", "p5", |d| {
+                            d.drw_resize_px = 256.0;
+                            d.drw_resize_place = match v {
+                                "top" => DrawerPlacement::Top,
+                                "left" => DrawerPlacement::Left,
+                                "bottom" => DrawerPlacement::Bottom,
+                                _ => DrawerPlacement::Right,
+                            };
+                        });
+                    })
+                    .build(cx),
+                )
+                .child(
+                    Button::new("Open Drawer")
+                        .key("drw-rs-open")
+                        .primary()
+                        .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_resize_open = true))
+                        .build(cx),
+                ),
         )
-        .child(
-            Button::new(format!("Open Resizable ({:.0}px)", st.drw_resize_px))
-                .key("drw-rs-open")
-                .primary()
-                .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_resize_open = true))
-                .build(cx),
-        );
+        .child(text(format!("Current size: {:.0}px", st.drw_resize_px)).font(theme.font_base()).color(theme.color_text));
 
     Drawer::new(
         "drw-rs-panel",
         st.drw_resize_open,
         "Resizable Drawer",
         col()
-            .gap(8.0)
-            .child(text("Drag the highlighted edge handle to resize 1:1 (Escape rolls back drag).").font(theme.font_base()).color(theme.color_text).wrap())
-            .child(text(format!("Current size: {:.0}px", st.drw_resize_px)).font(theme.font_strong()).color(theme.primary.base)),
+            .gap(12.0)
+            .child(text("Drag the edge to resize the drawer").font(theme.font_base()).color(theme.color_text).wrap())
+            .child(text(format!("Current size: {:.0}px", st.drw_resize_px)).font(theme.font_base()).color(theme.color_text)),
     )
     .placement(st.drw_resize_place)
     .size(st.drw_resize_px)
@@ -295,11 +300,13 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
             .build(cx),
         );
 
-    let d_form = Button::new("+ New account (Form in Drawer)")
-        .key("drw-form-btn")
-        .primary()
-        .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_form_open = true))
-        .build(cx);
+    let d_form = row().child(
+        Button::new("+ New account (Form in Drawer)")
+            .key("drw-form-btn")
+            .primary()
+            .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_form_open = true))
+            .build(cx),
+    );
 
     Drawer::new(
         "drw-form-panel",
@@ -330,28 +337,28 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
     .on_close(|g: &mut GalleryState, _| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_form_open = false))
     .build(cx);
 
-    let d_multi = Button::new("Open Multi-level Drawer")
-        .key("drw-ml-open")
-        .primary()
-        .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_parent_open = true))
-        .build(cx);
+    let d_multi = row().child(
+        Button::new("Open drawer")
+            .key("drw-ml-open")
+            .primary()
+            .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_parent_open = true))
+            .build(cx),
+    );
 
     Drawer::new(
         "drw-ml-parent",
         st.drw_parent_open,
         "Multi-level drawer",
-        col()
-            .gap(12.0)
-            .child(
-                Button::new("Two-level drawer")
-                    .key("drw-ml-child-btn")
-                    .primary()
-                    .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_child_open = true))
-                    .build(cx),
-            )
-            .child(text("Opening the child drawer smoothly pushes this parent drawer 180px.").font(theme.font_base()).color(theme.color_text_secondary).wrap()),
+        row().child(
+            Button::new("Two-level drawer")
+                .key("drw-ml-child-btn")
+                .primary()
+                .on_press(|g: &mut GalleryState| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_child_open = true))
+                .build(cx),
+        ),
     )
     .size(520.0)
+    .closable(false)
     .pushed(st.drw_child_open)
     .on_close(|g: &mut GalleryState, _| mutate_doc::<Part5State>(g, "drawer", "p5", |d| { d.drw_parent_open = false; d.drw_child_open = false; }))
     .build(cx);
@@ -363,6 +370,7 @@ pub(super) fn drawer_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
         text("This is two-level drawer").font(theme.font_base()).color(theme.color_text),
     )
     .size(320.0)
+    .closable(false)
     .parent_key("drw-ml-parent")
     .on_close(|g: &mut GalleryState, _| mutate_doc::<Part5State>(g, "drawer", "p5", |d| d.drw_child_open = false))
     .build(cx);
@@ -707,25 +715,27 @@ pub(super) fn notification_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
                 .child(text(format!("Threshold: {}", st.ntf_stack_threshold)).font(theme.font_sm()).color(theme.color_text_secondary)),
         )
         .child(
-            Button::new("Open Stacked Notification")
-                .key("ntf-stk-open")
-                .primary()
-                .on_press_tx(|g: &mut GalleryState, tx| {
-                    let mut thresh = 3;
-                    mutate_doc::<Part5State>(g, "notification", "p5", |d| {
-                        thresh = d.ntf_stack_threshold.max(3);
-                    });
-                    g.feedback.notification.set_stack(true, thresh);
-                    g.feedback.notification.open_placed(
-                        NoticeKind::Info,
-                        NotificationPlacement::TopRight,
-                        "Notification Title",
-                        "Hover notification stack to expand cards.",
-                        0.0,
-                        tx,
-                    );
-                })
-                .build(cx),
+            row().child(
+                Button::new("Open the notification box")
+                    .key("ntf-stk-open")
+                    .primary()
+                    .on_press_tx(|g: &mut GalleryState, tx| {
+                        let mut thresh = 3;
+                        mutate_doc::<Part5State>(g, "notification", "p5", |d| {
+                            thresh = d.ntf_stack_threshold.max(3);
+                        });
+                        g.feedback.notification.set_stack(true, thresh);
+                        g.feedback.notification.open_placed(
+                            NoticeKind::Info,
+                            NotificationPlacement::TopRight,
+                            "Notification Title",
+                            "Hover notification stack to expand cards.",
+                            0.0,
+                            tx,
+                        );
+                    })
+                    .build(cx),
+            ),
         );
 
     vec![

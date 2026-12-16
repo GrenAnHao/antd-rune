@@ -590,7 +590,7 @@ impl NotificationState {
                 let title_el = parts.apply_part(
                     NotificationPart::Title,
                     text(item.title.clone())
-                        .font(theme.font_lg_strong())
+                        .font(theme.font_lg())
                         .color(theme.color_text)
                         .selectable(true)
                         .selection_color(sel_tint)
@@ -603,7 +603,7 @@ impl NotificationState {
                         NotificationPart::Description,
                         text(item.description.clone())
                             .font(theme.font_base())
-                            .color(theme.color_text_secondary)
+                            .color(theme.color_text)
                             .selectable(true)
                             .selection_color(sel_tint)
                             .wrap(),
@@ -686,19 +686,29 @@ impl NotificationState {
                             None => 1.0,
                         }
                     };
-                    let bar_c = notice_color(item.kind, theme);
                     let bar_el = parts.apply_part(
                         NotificationPart::ProgressBar,
-                        el().w_frac(frac).h(3.0).radius(1.5).fill(bar_c),
+                        el().w_frac(frac).h(2.0).radius(1.0).linear_gradient(
+                            std::f32::consts::FRAC_PI_2,
+                            &[
+                                (0.0, theme.primary.border_hover),
+                                (1.0, theme.primary.base),
+                            ],
+                        ),
                         theme,
                     );
                     let track = parts.apply_part(
                         NotificationPart::ProgressTrack,
                         el().key(format!("antd-notif-prog-{id}"))
-                            .w_full()
-                            .h(3.0)
-                            .radius(1.5)
-                            .fill(theme.color_fill_secondary)
+                            .pin(
+                                Some(theme.border_radius_lg),
+                                None,
+                                Some(theme.border_radius_lg),
+                                Some(0.0),
+                            )
+                            .h(2.0)
+                            .radius(1.0)
+                            .fill(theme.color_fill_tertiary)
                             .clip_soft(0.0)
                             .child(bar_el),
                         theme,

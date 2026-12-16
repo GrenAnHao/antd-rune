@@ -2,7 +2,7 @@ steps/clickable:
   - name: click_steps_forward
     steps:
       - capture: step1
-      - click: "Step 2"
+      - click: { web_selector: ".ant-steps-item:nth-child(2)", role: "button", text: "Step 2", rune_key: "steps-click-h/step-1" }
       - capture: { name: step2, at_ms: [0, 80, 180] }
-      - click: "Step 3"
+      - click: { web_selector: ".ant-steps-item:nth-child(3)", role: "button", text: "Step 3", rune_key: "steps-click-h/step-2" }
       - capture: step3

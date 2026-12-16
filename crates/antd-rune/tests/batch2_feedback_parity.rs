@@ -736,7 +736,7 @@ fn task23_alert_spin_delay_progress_result_skeleton_watermark_parity() {
                 .child(alert).child(loop_b).child(eb).child(sp).child(prog)
                 .child(skel).child(res_404).child(res_custom).child(wm)
         },
-        (800.0, 960.0),
+        (800.0, 1200.0),
     );
     h.pump_rendered_frames(2, 0.016);
 

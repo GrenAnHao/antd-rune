@@ -1,7 +1,7 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 Documentation for `Pagination`.
 
 use antd_rune::prelude::*;
-use rune::{El, col, el};
+use rune::{El, col};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -178,23 +178,22 @@ pub fn doc_pagination(
         .build(cx);
 
     // 12. Components (components.tsx, v6.6.0 — custom sizeChanger using InputNumber)
-    let custom_sc = el().w(100.0).child(
-        InputNumber::new("pg-comp-sz", comp_size as f64)
-            .min(1.0)
-            .precision(0)
-            .label("Page Size")
-            .on_change(|st: &mut GalleryState, val, _| {
-                let next_sz = (val.round() as usize).max(1);
-                mutate_doc::<PaginationLocal>(st, "pagination", "state", |l| {
-                    l.comp_size = next_sz;
-                    let max_p = 500_usize.div_ceil(next_sz).max(1);
-                    if l.comp_page > max_p {
-                        l.comp_page = max_p;
-                    }
-                });
-            })
-            .build(cx),
-    );
+    let custom_sc = InputNumber::new("pg-comp-sz", comp_size as f64)
+        .width(100.0)
+        .min(1.0)
+        .precision(0)
+        .label("Page Size")
+        .on_change(|st: &mut GalleryState, val, _| {
+            let next_sz = (val.round() as usize).max(1);
+            mutate_doc::<PaginationLocal>(st, "pagination", "state", |l| {
+                l.comp_size = next_sz;
+                let max_p = 500_usize.div_ceil(next_sz).max(1);
+                if l.comp_page > max_p {
+                    l.comp_page = max_p;
+                }
+            });
+        })
+        .build(cx);
     let d_components = Pagination::new("pg-comp", comp_page, 500)
         .page_size(comp_size)
         .show_size_changer(true)

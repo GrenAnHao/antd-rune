@@ -340,7 +340,7 @@ impl MessageState {
             .iter()
             .filter_map(|m| m.style.top_offset)
             .last()
-            .unwrap_or(16.0);
+            .unwrap_or(8.0);
 
         let is_stacked = self.stack.enabled && self.items.len() > self.stack.threshold;
         let expanded = !is_stacked

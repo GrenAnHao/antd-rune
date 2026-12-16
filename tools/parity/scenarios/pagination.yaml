@@ -2,12 +2,12 @@ pagination/basic:
   - name: switch_page
     steps:
       - capture: page1
-      - click: { web_selector: ".ant-pagination-item-2", text: "2" }
+      - click: { web_selector: ".ant-pagination-item-2", role: "button", text: "2", rune_key: "pg-basic/page-2" }
       - capture: page2
 
 pagination/controlled:
   - name: switch_controlled_page
     steps:
       - capture: initial
-      - click: { web_selector: ".ant-pagination-item-3", text: "3" }
-      - capture: page3
+      - click: { web_selector: ".ant-pagination-item-2", role: "button", text: "2", rune_key: "pg-ctrl/page-2" }
+      - capture: page2

@@ -2,7 +2,7 @@ alert/smooth-closed:
   - name: toggle_smooth_close
     steps:
       - capture: initial_open
-      - click: { web_selector: ".ant-alert-close-icon, .ant-switch", index: 0, rune_key: "al-smooth-sw" }
+      - click: { web_selector: ".ant-alert-close-icon", index: 0, rune_key: "al-smooth-demo-close" }
       - capture: { name: closing, at_ms: [0, 80, 180, 280] }
 
 alert/error-boundary:

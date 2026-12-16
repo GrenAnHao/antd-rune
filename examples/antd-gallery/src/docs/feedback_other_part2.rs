@@ -221,7 +221,7 @@ pub(super) fn doc_notification(meta: &ComponentMeta, s: &GalleryState, cx: &UiCt
     let d1 = row()
         .flex_wrap()
         .gap(10.0)
-        .child(Button::new("Success").key("ntf-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Success, "发布成功", "集群灰度节点已全部切换至 v6.7.3 正式流量。", tx)).build(cx))
+        .child(Button::new("Success").key("ntf-ok").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Success, "发布成功", "集群灰度节点已全部切换至 Ant Design Rune 正式流量。", tx)).build(cx))
         .child(Button::new("Info").key("ntf-info").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Info, "系统提示", "Design Token 色彩空间已同步为线性 sRGB。", tx)).build(cx))
         .child(Button::new("Warning").key("ntf-warn").on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Warning, "配额预警", "GPU 渲染缓冲池已使用 82%。", tx)).build(cx))
         .child(Button::new("Error").key("ntf-err").danger(true).on_press_tx(|st: &mut GalleryState, tx| st.feedback.notification.open_timed(NoticeKind::Error, "连接超时", "上游遥测网关响应超过 500ms 阈值。", tx)).build(cx));
@@ -325,16 +325,18 @@ pub(super) fn doc_popconfirm(
     let d1 = Popconfirm::new(
         "popc-doc-main",
         s.popconfirm_open,
-        "Delete the task?",
-        Button::new("Delete 删除任务")
+        "Delete the task",
+        Button::new("Delete")
             .key("popc-doc-trig")
             .danger(true)
             .on_press(|st: &mut GalleryState| st.popconfirm_open = !st.popconfirm_open)
             .build(cx),
     )
     .description("Are you sure to delete this task?")
-    .on_confirm(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Success, "Click on Yes · 删除已确认", tx); })
-    .on_cancel(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Info, "Click on No · 已取消", tx); })
+    .ok_text("Yes")
+    .cancel_text("No")
+    .on_confirm(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Success, "Click on Yes", tx); })
+    .on_cancel(|st: &mut GalleryState, tx| { st.popconfirm_open = false; st.feedback.message.push_timed(NoticeKind::Error, "Click on No", tx); })
     .build(cx);
 
     let make_pl = |code: &'static str, pl: Placement| {

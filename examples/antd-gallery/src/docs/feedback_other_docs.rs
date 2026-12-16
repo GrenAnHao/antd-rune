@@ -96,11 +96,11 @@ impl Default for FeedbackDemoState {
             popc_cond_direct: false,
             popc_async_open: false,
             popc_async_loading: false,
-            prog_dash_gap: 75.0,
+            prog_dash_gap: 50.0,
             prog_dash_place: ProgressGapPlacement::Bottom,
             skel_round: false,
-            skel_active: true,
-            skel_el_active: true,
+            skel_active: false,
+            skel_el_active: false,
             skel_el_block: false,
             skel_el_size: ComponentSize::Middle,
             skel_el_btn_shape: SkeletonShape::Default,
@@ -109,8 +109,8 @@ impl Default for FeedbackDemoState {
             spin_percent: 65.0,
             wm_rotate: -22.0,
             wm_opacity: 0.15,
-            wm_font_size: 15.0,
-            wm_gap: 96.0,
+            wm_font_size: 16.0,
+            wm_gap: 100.0,
         }
     }
 }
@@ -153,25 +153,20 @@ fn doc_alert(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let (custom_closed, banner_closed) = (d.alert_custom_closed, d.alert_banner_closed);
 
     let d1 = col()
-        .gap(12.0)
-        .child(Alert::new("Success Tips").success().show_icon(true).build(cx))
-        .child(Alert::new("Informational Notes").info().show_icon(true).build(cx))
-        .child(Alert::new("Warning").warning().show_icon(true).build(cx))
-        .child(Alert::new("Error").error().show_icon(true).build(cx));
+        .gap(16.0)
+        .child(Alert::new("Success Text").success().build(cx))
+        .child(Alert::new("Info Text").info().build(cx))
+        .child(Alert::new("Warning Text").warning().build(cx))
+        .child(Alert::new("Error Text").error().build(cx));
 
-    let d2 = col()
-        .gap(12.0)
-        .child(Alert::new("Success Text · 无边框 Filled 变体").success().filled().show_icon(true).build(cx))
-        .child(Alert::new("Info Text · 无边框 Filled 变体").info().filled().show_icon(true).build(cx))
-        .child(Alert::new("Warning Text · 无边框 Filled 变体").warning().filled().show_icon(true).build(cx))
-        .child(Alert::new("Error Text · 无边框 Filled 变体").error().filled().show_icon(true).build(cx));
+    let d2 = Alert::new("Info Text").info().filled().build(cx);
 
     let d3 = col()
-        .gap(12.0)
-        .child(Alert::new("Success Tips").success().show_icon(true).description("Detailed description and advice about successful copywriting.").build(cx))
-        .child(Alert::new("Informational Notes").info().show_icon(true).description("Additional description and information about copywriting.").build(cx))
-        .child(Alert::new("Warning").warning().show_icon(true).description("This is a warning notice about copywriting.").build(cx))
-        .child(Alert::new("Error").error().show_icon(true).description("This is an error message about copywriting.").build(cx));
+        .gap(16.0)
+        .child(Alert::new("Success Text").success().description("Success Description Success Description Success Description").build(cx))
+        .child(Alert::new("Info Text").info().description("Info Description Info Description Info Description Info Description").build(cx))
+        .child(Alert::new("Warning Text").warning().description("Warning Description Warning Description Warning Description Warning Description").build(cx))
+        .child(Alert::new("Error Text").error().description("Error Description Error Description Error Description Error Description").build(cx));
 
     let d4 = col()
         .gap(12.0)

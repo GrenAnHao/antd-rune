@@ -1,0 +1,15 @@
+{
+  "component": "notification",
+  "mapped_demos": 10,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 17,
+  "total_findings": 413,
+  "findings_by_category": {
+    "missing-element": 23,
+    "extra-element": 104,
+    "layout-minor": 57,
+    "color": 112,
+    "layout-major": 117
+  }
+}

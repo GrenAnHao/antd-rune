@@ -20,5 +20,5 @@ popconfirm/dynamic-trigger:
   - name: toggle_or_open
     steps:
       - capture: initial
-      - hover: { web_selector: ".ant-btn", index: 0, rune_key: "popc-cond-trig" }
-      - capture: hovered
+      - click: { web_selector: ".ant-btn", index: 0, role: "button", rune_key: "popc-cond-trig" }
+      - capture: clicked

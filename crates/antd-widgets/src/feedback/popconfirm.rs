@@ -38,6 +38,12 @@ struct PopconfirmAsyncState {
     seq: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct PopconfirmPlaceState {
+    trigger_rect: Option<[f32; 4]>,
+    placed_side: Option<Side>,
+}
+
 /// Anchored confirmation popover (`Popconfirm`) mounted into `UiCtx` popup overlay tier.
 pub struct Popconfirm {
     key: String,
@@ -188,6 +194,7 @@ impl Popconfirm {
 
         let trigger_key = format!("{}/trigger", self.key);
         let async_key = format!("{}/async", self.key);
+        let place_key = format!("{}/place", self.key);
         let controlled = self.open.is_some();
 
         let mut ctrl = PopupTriggerController::new(self.key.clone())
@@ -203,6 +210,9 @@ impl Popconfirm {
         let async_st = store
             .get::<PopconfirmAsyncState>(scope, &async_key)
             .unwrap_or_default();
+        let place_st = store
+            .get::<PopconfirmPlaceState>(scope, &place_key)
+            .unwrap_or_default();
         let eff_loading = self.ok_loading || async_st.pending;
 
         // Wire trigger directly on `self.trigger` when uncontrolled or `on_open_change` is provided,
@@ -212,9 +222,21 @@ impl Popconfirm {
         } else {
             self.trigger
         };
+        let st_trig = store.clone();
+        let sc_trig = scope.to_owned();
+        let pk_trig = place_key.clone();
         let trigger = self.parts.apply_part(
             PopconfirmPart::Trigger,
-            el().key(trigger_key.clone()).w_fit().h_fit().child(inner_trigger),
+            el().key(trigger_key.clone())
+                .w_fit()
+                .h_fit()
+                .on_layout_any(move |rect, tx| {
+                    st_trig.update(&sc_trig, &pk_trig, PopconfirmPlaceState::default, |st| {
+                        st.trigger_rect = Some(rect);
+                    });
+                    tx.live_only();
+                })
+                .child(inner_trigger),
             theme,
         );
 
@@ -360,7 +382,7 @@ impl Popconfirm {
                     Slot::Text(desc) => text(desc)
                         .w_full()
                         .font(theme.font_base())
-                        .color(theme.color_text_secondary)
+                        .color(theme.color_text)
                         .selectable(true)
                         .selection_color(sel_tint)
                         .wrap(),
@@ -390,6 +412,21 @@ impl Popconfirm {
             );
 
             let (side, align) = self.placement.to_side_align();
+            let arrow_side = if self.auto_adjust_overflow {
+                if let Some(ps) = place_st.placed_side {
+                    ps
+                } else if let Some(tr) = place_st.trigger_rect {
+                    match side {
+                        Side::Top if tr[1] < 115.0 => Side::Bottom,
+                        Side::Left if tr[0] < card_w + 16.0 => Side::Right,
+                        _ => side,
+                    }
+                } else {
+                    side
+                }
+            } else {
+                side
+            };
             let mut card = col()
                 .key(format!("{}/card", self.key))
                 .role("dialog")
@@ -409,12 +446,51 @@ impl Popconfirm {
                     align
                 };
                 let arrow = popup_arrow_aligned(
-                    side,
+                    arrow_side,
                     arrow_align,
                     theme.color_bg_elevated,
                     theme.dark.then_some(theme.color_border_secondary),
                 );
                 card = card.child(self.parts.apply_part(PopconfirmPart::Arrow, arrow, theme));
+            }
+            if self.auto_adjust_overflow && self.arrow {
+                let st_card = store.clone();
+                let sc_card = scope.to_owned();
+                let pk_card = place_key;
+                card = card.on_layout_any(move |rect, tx| {
+                    let mut changed = false;
+                    st_card.update(&sc_card, &pk_card, PopconfirmPlaceState::default, |st| {
+                        if let Some(tr) = st.trigger_rect {
+                            let resolved = match side {
+                                Side::Top | Side::Bottom => {
+                                    if rect[1] >= tr[3] - 4.0 {
+                                        Side::Bottom
+                                    } else if rect[3] <= tr[1] + 4.0 {
+                                        Side::Top
+                                    } else {
+                                        side
+                                    }
+                                }
+                                Side::Left | Side::Right => {
+                                    if rect[0] >= tr[2] - 4.0 {
+                                        Side::Right
+                                    } else if rect[2] <= tr[0] + 4.0 {
+                                        Side::Left
+                                    } else {
+                                        side
+                                    }
+                                }
+                            };
+                            if st.placed_side != Some(resolved) {
+                                st.placed_side = Some(resolved);
+                                changed = true;
+                            }
+                        }
+                    });
+                    if !changed {
+                        tx.live_only();
+                    }
+                });
             }
             card = card
                 .child(

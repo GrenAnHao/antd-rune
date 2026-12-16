@@ -1,0 +1,6 @@
+result/success:
+  - name: click_primary_action
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-result-extra .ant-btn-primary", index: 0, role: "button", text: "Go Console", rune_key: "res-succ-go" }
+      - capture: clicked

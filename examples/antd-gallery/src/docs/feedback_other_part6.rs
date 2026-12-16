@@ -155,7 +155,11 @@ pub(super) fn result_preset_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
             "Success 成功结果",
             "用于展示一系列操作任务已成功完成。",
             "ResultView::new(ResultStatus::Success, \"Successfully Purchased...\").build(cx)",
-            mk(ResultStatus::Success, "Successfully Purchased Cloud Server ECS!", "Order number: 2017182818828182881 Cloud server configuration takes 1-5 minutes.", "Go Console"),
+            ResultView::new(ResultStatus::Success, "Successfully Purchased Cloud Server ECS!")
+                .sub_title("Order number: 2017182818828182881 Cloud server configuration takes 1-5 minutes, please wait.")
+                .extra(Button::new("Go Console").key("res-succ-go").primary().on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Info, "Go Console", tx)).build(cx))
+                .extra(Button::new("Buy Again").key("res-succ-buy").on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "Buy Again", tx)).build(cx))
+                .build(cx),
         ),
         CodeBoxSpec::new(
             "res-info",
@@ -316,11 +320,10 @@ pub(super) fn watermark_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
 
     let placeholder = || {
         el().w_full()
-            .h(140.0)
+            .h(300.0)
             .center()
-            .radius(theme.border_radius)
-            .fill(theme.color_fill_alter)
-            .child(text("A mock height").font(theme.font_base()).color(theme.color_text_secondary))
+            .fill(theme.color_fill_secondary)
+            .child(text("A mock height").font(theme.font_base()).color(theme.color_text))
     };
 
     let d_portal = col()
@@ -328,24 +331,24 @@ pub(super) fn watermark_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
         .child(
             row()
                 .flex_wrap()
-                .gap(8.0)
-                .child(Button::new("Show in Modal (inherit=true)").key("wm-portal-mod").primary().on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_modal_open = true)).build(cx))
-                .child(Button::new("Show in Drawer (inherit=true)").key("wm-portal-drw").primary().on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_drawer_open = true)).build(cx))
-                .child(Button::new("Drawer (inherit=false)").key("wm-portal-nodrw").on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_noinherit_drawer = true)).build(cx)),
+                .gap(16.0)
+                .child(Button::new("Show in Modal").key("wm-portal-mod").primary().on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_modal_open = true)).build(cx))
+                .child(Button::new("Show in Drawer").key("wm-portal-drw").primary().on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_drawer_open = true)).build(cx))
+                .child(Button::new("Not Show in Drawer").key("wm-portal-nodrw").primary().on_press(|g: &mut GalleryState| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_noinherit_drawer = true)).build(cx)),
         )
         .child(
             Watermark::new("Ant Design", el())
                 .key("wm-p-inh")
                 .inherit(true)
                 .build_scoped(cx, |wcx| {
-                    Modal::new("wm-p-dlg", st.wm_modal_open, "Watermark Modal", placeholder())
+                    Modal::new("wm-p-dlg", st.wm_modal_open, "Modal", placeholder())
                         .on_ok(|g: &mut GalleryState, _| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_modal_open = false))
                         .on_cancel(|g: &mut GalleryState, _| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_modal_open = false))
                         .build(wcx);
-                    Drawer::new("wm-p-drw", st.wm_drawer_open, "Watermark Drawer", placeholder())
+                    Drawer::new("wm-p-drw", st.wm_drawer_open, "Drawer", placeholder())
                         .on_close(|g: &mut GalleryState, _| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_drawer_open = false))
                         .build(wcx);
-                    el().w_full().h(64.0).padding(12.0).radius(theme.border_radius).border(1.0, theme.color_border_secondary).child(text("Scoped area with inherit=true").font(theme.font_sm()).color(theme.color_text_secondary))
+                    el().w_full().h(0.0)
                 }),
         )
         .child(
@@ -353,10 +356,10 @@ pub(super) fn watermark_extra_boxes(cx: &UiCtx) -> Vec<CodeBoxSpec> {
                 .key("wm-p-noinh")
                 .inherit(false)
                 .build_scoped(cx, |wcx| {
-                    Drawer::new("wm-p-nodrw", st.wm_noinherit_drawer, "No-Inherit Drawer", placeholder())
+                    Drawer::new("wm-p-nodrw", st.wm_noinherit_drawer, "Drawer", placeholder())
                         .on_close(|g: &mut GalleryState, _| mutate_doc::<Part6State>(g, "watermark", "p6", |d| d.wm_noinherit_drawer = false))
                         .build(wcx);
-                    el().w_full().h(48.0).padding(12.0).radius(theme.border_radius).border(1.0, theme.color_border_secondary).child(text("Scoped area with inherit=false").font(theme.font_sm()).color(theme.color_text_secondary))
+                    el().w_full().h(0.0)
                 }),
         );
 

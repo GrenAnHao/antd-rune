@@ -119,6 +119,8 @@ pub(super) fn append_step_item(
             .color(title_c);
         if env.ellipsis || env.is_inline {
             t = t.truncate();
+        } else if env.has_max_count {
+            t = t.wrap().min_w(0.0).shrink();
         }
         if let Some(hc) = hover_text_c {
             t = t.group_color(hc);
@@ -147,6 +149,7 @@ pub(super) fn append_step_item(
     } else {
         let has_sub = ds.item.sub_title_slot.is_some() || ds.item.sub_title.is_some();
         let mut trow = row()
+            .min_w(0.0)
             .center_y()
             .gap(if has_title || has_sub { 8.0 } else { 0.0 });
         if has_title {
@@ -170,7 +173,7 @@ pub(super) fn append_step_item(
                 sub_txt = if env.ellipsis {
                     sub_txt.truncate()
                 } else if env.is_nav {
-                    sub_txt.wrap()
+                    sub_txt.wrap().min_w(0.0).shrink()
                 } else {
                     sub_txt
                 };
@@ -178,7 +181,7 @@ pub(super) fn append_step_item(
             };
             trow = trow.child(env.parts.apply_part(StepsPart::SubTitle, sub_el, theme));
         }
-        if env.horizontal && !is_last && !env.is_nav && !env.vert_label {
+        if env.horizontal && !is_last && !env.is_nav && !env.vert_label && !env.has_max_count {
             let mut rail_el = build_step_rail_h(
                 format!("{step_key}/rail"),
                 status,

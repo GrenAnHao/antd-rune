@@ -19,47 +19,22 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
     let (dash_gap, dash_place) = (d.prog_dash_gap, d.prog_dash_place);
 
     let d1 = col()
-        .gap(12.0)
-        .child(Progress::new(s.progress_pct).build(cx))
+        .gap(8.0)
+        .child(Progress::new(30.0).build(cx))
         .child(Progress::new(50.0).status(ProgressStatus::Active).build(cx))
         .child(Progress::new(70.0).status(ProgressStatus::Exception).build(cx))
         .child(Progress::new(100.0).build(cx))
-        .child(Progress::new(50.0).show_info(false).build(cx))
-        .child(
-            row()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    ButtonGroup::new()
-                        .child(Button::new("-10%").key("prog-dec").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct - 10.0).max(0.0)).build(cx))
-                        .child(Button::new("+10%").key("prog-inc").size(ComponentSize::Small).on_press(|st: &mut GalleryState| st.progress_pct = (st.progress_pct + 10.0).min(100.0)).build(cx))
-                        .build(cx),
-                )
-                .child(text(format!("当前动态进度：{:.0}%", s.progress_pct)).font(theme.font_sm()).color(theme.color_text_secondary)),
-        );
+        .child(Progress::new(50.0).show_info(false).build(cx));
 
-    let d2 = col()
-        .gap(14.0)
-        .child(
-            row()
-                .flex_wrap()
-                .gap(18.0)
-                .center_y()
-                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Circle).size(96.0).build(cx))
-                .child(Progress::new(70.0).progress_type(ProgressType::Circle).status(ProgressStatus::Exception).size(96.0).build(cx))
-                .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(96.0).build(cx))
-                .child(Progress::new(75.0).progress_type(ProgressType::Circle).size(68.0).build(cx)),
-        )
-        .child(
-            col()
-                .gap(8.0)
-                .child(Progress::new(30.0).small(true).build(cx))
-                .child(Progress::new(50.0).small(true).status(ProgressStatus::Active).build(cx))
-                .child(Progress::new(70.0).small(true).status(ProgressStatus::Exception).build(cx))
-                .child(Progress::new(100.0).small(true).build(cx)),
-        );
+    let d2 = row()
+        .flex_wrap()
+        .gap(8.0)
+        .center_y()
+        .child(Progress::new(75.0).key("prog-circle-1").progress_type(ProgressType::Circle).size(120.0).build(cx))
+        .child(Progress::new(70.0).progress_type(ProgressType::Circle).status(ProgressStatus::Exception).size(120.0).build(cx))
+        .child(Progress::new(100.0).progress_type(ProgressType::Circle).size(120.0).build(cx));
 
-    let gap_key = if (dash_gap - 50.0).abs() < 1.0 { "50" } else if (dash_gap - 100.0).abs() < 1.0 { "100" } else { "75" };
+    let gap_key = if (dash_gap - 100.0).abs() < 1.0 { "100" } else { "50" };
     let place_key = match dash_place {
         ProgressGapPlacement::Bottom => "bottom",
         ProgressGapPlacement::Top => "top",
@@ -67,42 +42,40 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
         ProgressGapPlacement::End => "end",
     };
     let d3 = col()
-        .gap(12.0)
+        .gap(20.0)
         .child(
             row()
                 .flex_wrap()
-                .gap(12.0)
+                .gap(8.0)
                 .center_y()
-                .child(text("gapDegree:").font(theme.font_sm()).color(theme.color_text_secondary))
+                .child(text("gapDegree:").font(theme.font_base()).color(theme.color_text))
                 .child(
                     Segmented::new(
                         "prog-dash-gap-seg",
-                        vec![SegmentedOption::new("50", "50°"), SegmentedOption::new("75", "75°"), SegmentedOption::new("100", "100°")],
+                        vec![SegmentedOption::new("50", "50"), SegmentedOption::new("100", "100")],
                         gap_key,
                     )
-                    .size(ComponentSize::Small)
-                    .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "progress", |d| d.prog_dash_gap = match v { "50" => 50.0, "100" => 100.0, _ => 75.0 }))
+                    .on_change(|st: &mut GalleryState, v, _| mutate_demo(st, "progress", |d| d.prog_dash_gap = if v == "100" { 100.0 } else { 50.0 }))
                     .build(cx),
                 ),
         )
         .child(
             row()
                 .flex_wrap()
-                .gap(12.0)
+                .gap(8.0)
                 .center_y()
-                .child(text("gapPlacement:").font(theme.font_sm()).color(theme.color_text_secondary))
+                .child(text("gapPlacement:").font(theme.font_base()).color(theme.color_text))
                 .child(
                     Segmented::new(
                         "prog-dash-pl-seg",
                         vec![
-                            SegmentedOption::new("bottom", "bottom"),
-                            SegmentedOption::new("top", "top"),
                             SegmentedOption::new("start", "start"),
                             SegmentedOption::new("end", "end"),
+                            SegmentedOption::new("top", "top"),
+                            SegmentedOption::new("bottom", "bottom"),
                         ],
                         place_key,
                     )
-                    .size(ComponentSize::Small)
                     .on_change(|st: &mut GalleryState, v, _| {
                         mutate_demo(st, "progress", |d| {
                             d.prog_dash_place = match v {
@@ -117,12 +90,12 @@ pub(super) fn doc_progress(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
                 ),
         )
         .child(
-            row()
-                .flex_wrap()
-                .gap(20.0)
-                .center_y()
-                .child(Progress::new(s.progress_pct).progress_type(ProgressType::Dashboard).gap_degree(dash_gap).gap_placement(dash_place).size(104.0).build(cx))
-                .child(Progress::new(75.0).progress_type(ProgressType::Dashboard).gap_degree(30.0).size(104.0).build(cx)),
+            Progress::new(30.0)
+                .progress_type(ProgressType::Dashboard)
+                .gap_degree(dash_gap)
+                .gap_placement(dash_place)
+                .size(120.0)
+                .build(cx),
         );
 
     let (c_blue, c_green, c_gold, c_coral) = (hex(0x108EE9), hex(0x87D068), hex(0xFFE58F), hex(0xFFCCC7));
@@ -306,15 +279,15 @@ pub(super) fn doc_skeleton(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
     let sel = theme.primary.base.alpha(0.22);
 
     let d1 = col()
-        .gap(14.0)
+        .gap(16.0)
+        .child(Skeleton::new().active(skel_active).round(skel_round).avatar(true).rows(4).build(cx))
         .child(
             row()
                 .flex_wrap()
                 .gap(16.0)
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-act", skel_active).label("Active 扫光动画").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_active = !d.skel_active)).build(cx)).child(text("Active 扫光").font(theme.font_sm()).color(theme.color_text_secondary)))
-                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-rnd", skel_round).label("Round 圆角段落").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_round = !d.skel_round)).build(cx)).child(text("Round 圆角").font(theme.font_sm()).color(theme.color_text_secondary))),
-        )
-        .child(Skeleton::new().active(skel_active).round(skel_round).avatar(true).rows(4).build(cx));
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-act", skel_active).label("Active 扫光动画").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_active = !d.skel_active)).build(cx)).child(text("Active").font(theme.font_sm()).color(theme.color_text_secondary)))
+                .child(row().gap(6.0).center_y().child(Switch::new("skel-sw-rnd", skel_round).label("Round 圆角段落").on_change(|st: &mut GalleryState| mutate_demo(st, "skeleton", |d| d.skel_round = !d.skel_round)).build(cx)).child(text("Round").font(theme.font_sm()).color(theme.color_text_secondary))),
+        );
 
     let d2 = col()
         .gap(16.0)

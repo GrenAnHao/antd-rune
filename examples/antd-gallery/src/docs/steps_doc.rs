@@ -222,21 +222,21 @@ pub fn doc_steps(
                         .build(cx),
                 )
                 .child(
-                    el().w(120.0).child(
-                        InputNumber::new("steps-mc-num", mc_count as f64)
-                            .min(3.0)
-                            .max(7.0)
-                            .precision(0)
-                            .label("Number of Steps")
-                            .on_change(|st: &mut GalleryState, v, _| {
-                                let next_cnt = (v.round() as usize).clamp(3, 7);
-                                mutate_doc::<StepsLocal>(st, "steps", "state", |l| {
-                                    l.mc_count = next_cnt;
-                                    l.mc_cur = (next_cnt - 1) / 2;
-                                });
-                            })
-                            .build(cx),
-                    ),
+                    InputNumber::new("steps-mc-num", mc_count as f64)
+                        .mode(InputNumberMode::Spinner)
+                        .width(120.0)
+                        .min(3.0)
+                        .max(7.0)
+                        .precision(0)
+                        .label("Number of Steps")
+                        .on_change(|st: &mut GalleryState, v, _| {
+                            let next_cnt = (v.round() as usize).clamp(3, 7);
+                            mutate_doc::<StepsLocal>(st, "steps", "state", |l| {
+                                l.mc_count = next_cnt;
+                                l.mc_cur = (next_cnt - 1) / 2;
+                            });
+                        })
+                        .build(cx),
                 )
                 .child(
                     Button::new("")

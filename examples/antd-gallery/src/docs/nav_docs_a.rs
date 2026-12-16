@@ -437,7 +437,7 @@ pub fn doc_breadcrumb(
     // 1. Basic (demo/basic.tsx)
     let d_basic = Breadcrumb::new()
         .key("bc-doc-basic")
-        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Home")))
+        .item(BreadcrumbItem::new("Home"))
         .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Application Center")))
         .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 Application List")))
         .item(BreadcrumbItem::new("An Application"))
@@ -448,6 +448,7 @@ pub fn doc_breadcrumb(
         .key("bc-doc-icon")
         .item(BreadcrumbItem::new("").icon(&icons::HOME).on_press(|st: &mut GalleryState| st.feedback.message.info("返回首页")))
         .item(BreadcrumbItem::new("Application List").icon(&icons::USER).on_press(|st: &mut GalleryState| st.feedback.message.info("打开 Application List")))
+        .item(BreadcrumbItem::new("Dashboard").icon(&icons::LINE_CHART).on_press(|st: &mut GalleryState| st.feedback.message.info("打开 Dashboard")))
         .item(BreadcrumbItem::new("Application"))
         .build(cx);
 
@@ -455,7 +456,7 @@ pub fn doc_breadcrumb(
     let d_sep = Breadcrumb::new()
         .key("bc-doc-sep")
         .separator(">")
-        .item(BreadcrumbItem::new("Home").on_press(|st: &mut GalleryState| st.feedback.message.info("Home")))
+        .item(BreadcrumbItem::new("Home"))
         .item(BreadcrumbItem::new("Application Center").on_press(|st: &mut GalleryState| st.feedback.message.info("Application Center")))
         .item(BreadcrumbItem::new("Application List").on_press(|st: &mut GalleryState| st.feedback.message.info("Application List")))
         .item(BreadcrumbItem::new("An Application"))
@@ -464,19 +465,20 @@ pub fn doc_breadcrumb(
     // 4. With Dropdown overlay menu (demo/overlay.tsx)
     let d_overlay = Breadcrumb::new()
         .key("bc-doc-overlay")
-        .item(BreadcrumbItem::new("Ant Design").on_press(|st: &mut GalleryState| st.open_doc("overview")))
+        .item(BreadcrumbItem::new("Ant Design"))
+        .item(BreadcrumbItem::new("Component").on_press(|st: &mut GalleryState| st.open_doc("overview")))
         .item(
-            BreadcrumbItem::new("Component")
+            BreadcrumbItem::new("General")
+                .key("bc-doc-overlay-dd")
                 .menu(vec![
-                    DropdownItem::new("general", "General 通用"),
-                    DropdownItem::new("layout", "Layout 布局"),
-                    DropdownItem::new("navigation", "Navigation 导航"),
+                    DropdownItem::new("general", "General"),
+                    DropdownItem::new("layout", "Layout"),
+                    DropdownItem::new("navigation", "Navigation"),
                 ])
                 .on_menu_select(|st: &mut GalleryState, k, _| {
                     st.feedback.message.info(format!("面包屑下拉选择: {k}"));
                 }),
         )
-        .item(BreadcrumbItem::new("General"))
         .item(BreadcrumbItem::new("Button"))
         .build(cx);
 
@@ -492,33 +494,24 @@ pub fn doc_breadcrumb(
     // 6. Routing parameters (demo/withParams.tsx)
     let bc_extra: AnchorExtraState = read_doc(cx, "extra");
     let pid = bc_extra.bc_param_id;
-    let d_params = col()
-        .w_full()
-        .gap(10.0)
-        .child(
-            Segmented::new(
-                "bc-params-seg",
-                vec![
-                    SegmentedOption::new("1", "id = 1"),
-                    SegmentedOption::new("42", "id = 42"),
-                    SegmentedOption::new("me", "id = me"),
-                ],
-                pid.clone(),
-            )
-            .size(ComponentSize::Small)
-            .on_change(|st: &mut GalleryState, v, _| {
-                mutate_doc::<AnchorExtraState>(st, "breadcrumb", "extra", |e| e.bc_param_id = v.to_owned());
-            })
-            .build(cx),
+    let d_params = Breadcrumb::new()
+        .key("bc-doc-params")
+        .param("id", pid)
+        .item(BreadcrumbItem::new("Users"))
+        .item(
+            BreadcrumbItem::new(":id")
+                .href("/users/:id")
+                .on_press(|st: &mut GalleryState| {
+                    mutate_doc::<AnchorExtraState>(st, "breadcrumb", "extra", |e| {
+                        e.bc_param_id = match e.bc_param_id.as_str() {
+                            "1" => "42".into(),
+                            "42" => "me".into(),
+                            _ => "1".into(),
+                        };
+                    });
+                }),
         )
-        .child(
-            Breadcrumb::new()
-                .key("bc-doc-params")
-                .param("id", pid)
-                .item(BreadcrumbItem::new("Users").href("/users").on_press(|st: &mut GalleryState| st.feedback.message.info("导航至 /users")))
-                .item(BreadcrumbItem::new(":id").href("/users/:id"))
-                .build(cx),
-        );
+        .build(cx);
 
     // 7. Nested route definitions & dropdown menu (`demo/debug-routes.tsx`)
     let d_routes = Breadcrumb::new()

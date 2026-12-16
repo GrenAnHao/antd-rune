@@ -422,7 +422,7 @@ impl Progress {
     ) -> El {
         let theme = cx.theme();
         let sz = self.size;
-        let sw = self.stroke_width.unwrap_or((sz * 0.065).clamp(3.0, 10.0));
+        let sw = self.stroke_width.unwrap_or((sz * 0.06).clamp(3.0, 10.0));
         let is_dash = self.progress_type == ProgressType::Dashboard;
         let frac = (self.percent / 100.0).clamp(0.0, 1.0);
         let succ_frac = self.success_percent.map(|s| (s / 100.0).clamp(0.0, 1.0));
@@ -457,7 +457,7 @@ impl Progress {
 
         let center_info = if let Some(lbl) = custom_label {
             text(lbl)
-                .font(rune::TextStyle::new((sz * 0.14 + 4.0).clamp(11.0, 24.0), 500.0))
+                .font(rune::TextStyle::new((sz * 0.14 + 4.0).clamp(11.0, 24.0), 400.0))
                 .color(theme.color_text)
         } else {
             match effective_status {
@@ -470,7 +470,7 @@ impl Progress {
                     .color(theme.error.base)
                     .build(cx),
                 _ => text(format!("{:.0}%", self.percent))
-                    .font(rune::TextStyle::new((sz * 0.15 + 6.0).clamp(12.0, 28.0), 600.0))
+                    .font(rune::TextStyle::new((sz * 0.15 + 6.0).clamp(12.0, 28.0), 400.0))
                     .color(theme.color_text),
             }
         };

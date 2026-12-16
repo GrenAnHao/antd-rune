@@ -158,43 +158,7 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) 
     let d = read_demo(cx);
     let (wm_rot, wm_alpha, wm_fs, wm_gap) = (d.wm_rotate, d.wm_opacity, d.wm_font_size, d.wm_gap);
 
-    let d1 = Row::new()
-        .gutter(16.0, 16.0)
-        .col(Col::new(
-            12,
-            Watermark::new(
-                "Ant Design v6.7.3",
-                col()
-                    .w_full()
-                    .h(184.0)
-                    .padding(24.0)
-                    .gap(12.0)
-                    .radius(theme.border_radius_lg)
-                    .fill(theme.color_bg_container)
-                    .border(1.0, theme.color_border_secondary)
-                    .child(text("鼠标穿透的 -22° 倾斜平铺水印层，内部按钮与文本交互均不受阻挡。").font(theme.font_base()).color(theme.color_text_secondary).wrap())
-                    .child(row().child(Button::new("水印下可点击按钮").key("wm-doc-btn").size(ComponentSize::Small).on_press_tx(|st: &mut GalleryState, tx| st.feedback.message.push_timed(NoticeKind::Success, "水印层完全穿透，点击生效！", tx)).build(cx))),
-            )
-            .build(cx),
-        ))
-        .col(Col::new(
-            12,
-            Watermark::multi_line(
-                ["Ant Design", "Happy Working · v6.7.3"],
-                col()
-                    .w_full()
-                    .h(184.0)
-                    .padding(24.0)
-                    .gap(8.0)
-                    .radius(theme.border_radius_lg)
-                    .fill(theme.color_bg_container)
-                    .border(1.0, theme.color_border_secondary)
-                    .child(text("多行水印 (Multi-Line)").font(theme.font_lg_strong()).color(theme.color_text))
-                    .child(text("支持传入多行字符串数组，每枚水印印章自动居中堆叠主副文案。").font(theme.font_base()).color(theme.color_text_secondary).wrap()),
-            )
-            .build(cx),
-        ))
-        .build(cx);
+    let d1 = Watermark::new("Ant Design", el().w_full().h(500.0)).build(cx);
 
     let d2 = col()
         .gap(14.0)
@@ -229,8 +193,8 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) 
         );
 
     let mut wm_demos = vec![
-        CodeBoxSpec::new("wm-basic", "基本水印与多行水印", "默认 -22° 交错排布、裁剪边界且完全指针穿透；支持 multi_line 多行文本印章。", "Watermark::new(\"Ant Design v6.7.3\", box_el).build(&theme)\nWatermark::multi_line([\"Ant Design\", \"Happy Working\"], box_el).build(&theme)", d1),
-        CodeBoxSpec::new("wm-custom", "自定义配置 (角度 / 透明度 / 字号 / 间距)", "实时调节 rotate、opacity、font_size 与 gap 预览水印视觉密度。", "Watermark::multi_line([\"Ant Design\", \"Confidential\"], box_el)\n    .rotate(-22.0).opacity(0.15).font_size(16.0).gap(96.0)\n    .build(&theme)", d2),
+        CodeBoxSpec::new("wm-basic", "基本水印与多行水印", "默认 -22° 交错排布、裁剪边界且完全指针穿透；支持 multi_line 多行文本印章。", "Watermark::new(\"Ant Design\", box_el).build(cx)\nWatermark::multi_line([\"Ant Design\", \"Happy Working\"], box_el).build(cx)", d1),
+        CodeBoxSpec::new("wm-custom", "自定义配置 (角度 / 透明度 / 字号 / 间距)", "实时调节 rotate、opacity、font_size 与 gap 预览水印视觉密度。", "Watermark::multi_line([\"Ant Design\", \"Confidential\"], box_el)\n    .rotate(-22.0).opacity(0.15).font_size(16.0).gap(100.0)\n    .build(cx)", d2),
     ];
     wm_demos.extend(super::part6::watermark_extra_boxes(cx));
 
@@ -240,8 +204,8 @@ pub(super) fn doc_watermark(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) 
         vec![
             ApiRow::new("Watermark::new / multi_line", "单行或多行水印文字内容", "String / IntoIterator<String>", "-"),
             ApiRow::new("rotate / opacity", "倾斜旋转角度（度） / 文字不透明度", "f32 / f32", "-22.0 / 0.15"),
-            ApiRow::new("font_size / color", "水印字号 / 自定义前景色", "f32 / Option<Color>", "14.0 / colorText(0.15)"),
-            ApiRow::new("gap / gap_xy / offset", "水印横纵间距与左上角偏移", "f32 / (f32, f32)", "96.0 / (20.0, 20.0)"),
+            ApiRow::new("font_size / color", "水印字号 / 自定义前景色", "f32 / Option<Color>", "16.0 / colorText(0.15)"),
+            ApiRow::new("gap / gap_xy / offset", "水印横纵间距与左上角偏移", "f32 / (f32, f32)", "100.0 / (20.0, 28.0)"),
         ],
         vec![
             TokenRow::new("rotate", "官方默认倾斜角度", "f32", "-22deg"),

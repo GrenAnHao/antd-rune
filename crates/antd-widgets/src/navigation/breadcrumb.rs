@@ -202,20 +202,25 @@ impl Breadcrumb {
             .label("Breadcrumb")
             .flex_wrap()
             .center_y()
-            .gap(theme.margin_xxs);
+            .gap(0.0);
         if let Some(key) = &self.key {
             r = r.key(key.clone());
         }
 
         let item_h = theme.line_height_base;
         let icon_sz = theme.font_size;
+        let items = self.items;
+        let clickable_flags: Vec<bool> = items
+            .iter()
+            .map(|item| !item.menu_items.is_empty() || !item.acts.is_empty() || item.href.is_some())
+            .collect();
         let mut children = Vec::new();
-        for (idx, item) in self.items.into_iter().enumerate() {
+        for (idx, item) in items.into_iter().enumerate() {
             let is_last = idx + 1 == count;
             let has_menu = !item.menu_items.is_empty();
-            let has_href = item.href.as_ref().is_some_and(|h| !h.is_empty());
-            let clickable = has_menu || (!is_last && (!item.acts.is_empty() || has_href));
-            let fg = if is_last {
+            let clickable = clickable_flags[idx];
+            let next_clickable = clickable_flags.get(idx + 1).copied().unwrap_or(false);
+            let fg = if is_last && !clickable {
                 theme.color_text
             } else {
                 theme.color_text_tertiary
@@ -236,7 +241,7 @@ impl Breadcrumb {
                 .h(item_h)
                 .gap(theme.margin_xxs)
                 .center_y()
-                .px(theme.padding_xxs)
+                .px(if clickable { theme.padding_xxs } else { 0.0 })
                 .radius(theme.border_radius_sm);
 
             if let Some(k) = item.key {
@@ -267,7 +272,7 @@ impl Breadcrumb {
             if has_menu {
                 node = node.child(
                     AntIcon::new(&crate::icons::DOWN)
-                        .size(10.0)
+                        .size(theme.font_size_sm)
                         .color(fg)
                         .group_color(theme.color_text)
                         .build(cx),
@@ -310,9 +315,19 @@ impl Breadcrumb {
             if !is_last {
                 let sep_slot = item.separator.unwrap_or_else(|| self.separator.clone());
                 let sep_content = sep_slot.render_styled(cx, theme.font_base(), theme.color_text_tertiary);
+                let sep_pl = if clickable {
+                    (theme.margin_xs - theme.padding_xxs).max(0.0)
+                } else {
+                    theme.margin_xs
+                };
+                let sep_pr = if next_clickable {
+                    (theme.margin_xs - theme.padding_xxs).max(0.0)
+                } else {
+                    theme.margin_xs
+                };
                 let sep_el = self.parts.apply_part(
                     BreadcrumbPart::Separator,
-                    row().h(item_h).center_y().child(sep_content),
+                    row().h(item_h).pl(sep_pl).pr(sep_pr).center_y().child(sep_content),
                     theme,
                 );
                 children.push(sep_el);

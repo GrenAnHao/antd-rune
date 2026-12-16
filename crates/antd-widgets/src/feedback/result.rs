@@ -99,27 +99,27 @@ impl ResultView {
                     .color(theme.error.base)
                     .build(cx),
                 ResultStatus::Forbidden403 | ResultStatus::Http403 => el()
-                    .w(252.0)
-                    .h(268.0)
+                    .w(250.0)
+                    .h(295.0)
                     .center()
-                    .child(rune::icon(&crate::icons::RESULT_403, 252.0)),
+                    .child(rune::icon(&crate::icons::RESULT_403, 250.0)),
                 ResultStatus::NotFound404 | ResultStatus::Http404 => el()
-                    .w(252.0)
-                    .h(268.0)
+                    .w(250.0)
+                    .h(295.0)
                     .center()
-                    .child(rune::icon(&crate::icons::RESULT_404, 252.0)),
+                    .child(rune::icon(&crate::icons::RESULT_404, 250.0)),
                 ResultStatus::ServerError500 | ResultStatus::Http500 => el()
-                    .w(254.0)
-                    .h(268.0)
+                    .w(250.0)
+                    .h(295.0)
                     .center()
-                    .child(rune::icon(&crate::icons::RESULT_500, 254.0)),
+                    .child(rune::icon(&crate::icons::RESULT_500, 250.0)),
             }
         };
-        let icon_el = self.parts.apply_part(ResultPart::Icon, el().pb(8.0).child(badge), theme);
+        let icon_el = self.parts.apply_part(ResultPart::Icon, el().pb(16.0).child(badge), theme);
 
         let title_el = match self.title {
             Slot::Text(s) => text(s)
-                .font(theme.heading(3))
+                .font(rune::TextStyle::new(theme.font_size_heading_3, 400.0))
                 .color(theme.color_text)
                 .selectable(true)
                 .selection_color(sel_tint)
@@ -133,7 +133,7 @@ impl ResultView {
             .w_full()
             .selection_group(true)
             .px(pad_x)
-            .py(32.0)
+            .py(48.0)
             .center()
             .gap(8.0)
             .child(icon_el)
