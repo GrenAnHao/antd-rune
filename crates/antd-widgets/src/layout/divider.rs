@@ -148,7 +148,13 @@ impl Divider {
         };
 
         if self.direction == DividerDirection::Vertical {
-            let mut v = apply_stroke(el().w(1.0).h(14.0).mx(self.margin.unwrap_or(8.0)), true);
+            let mut v = apply_stroke(
+                el().role("separator")
+                    .w(1.0)
+                    .h((theme.font_size * 0.9).round().max(12.0))
+                    .mx(self.margin.unwrap_or(theme.margin_xs)),
+                true,
+            );
             if let Some(key) = self.key {
                 v = v.key(key);
             }
@@ -159,7 +165,13 @@ impl Divider {
             Some(ComponentSize::Small) => theme.margin_xs,
             Some(ComponentSize::Middle) => theme.margin,
             Some(ComponentSize::Large) => theme.margin_lg,
-            None => theme.margin_md,
+            None => {
+                if self.label.is_some() {
+                    theme.margin
+                } else {
+                    theme.margin_lg
+                }
+            }
         });
 
         let make_flex_line = |grow: f32| {
@@ -170,7 +182,7 @@ impl Divider {
         };
 
         let Some(label) = self.label else {
-            let mut line = apply_stroke(el().w_full().h(1.0).my(my), false);
+            let mut line = apply_stroke(el().role("separator").w_full().h(1.0).my(my), false);
             if let Some(key) = self.key {
                 line = line.key(key);
             }
@@ -202,7 +214,7 @@ impl Divider {
             .center_y()
             .child(text(label).font(style).color(theme.color_text));
 
-        let mut r = row().w_full().my(my).center_y();
+        let mut r = row().role("separator").w_full().my(my).center_y();
         match (self.orientation, self.orientation_margin) {
             (DividerOrientation::Left, Some(m)) => {
                 if m > 0.0 {

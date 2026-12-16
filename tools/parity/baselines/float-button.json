@@ -1,0 +1,15 @@
+{
+  "component": "float-button",
+  "mapped_demos": 13,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 17,
+  "total_findings": 228,
+  "findings_by_category": {
+    "missing-element": 36,
+    "extra-element": 116,
+    "layout-major": 37,
+    "color": 24,
+    "layout-minor": 15
+  }
+}

@@ -13,17 +13,16 @@ use crate::state::GalleryState;
 struct FlexLocal { is_vert: bool, just_str: String, align_str: String, gap_mode: String, gap_px: f32 }
 impl Default for FlexLocal {
     fn default() -> Self {
-        Self { is_vert: false, just_str: "space-between".into(), align_str: "center".into(), gap_mode: "small".into(), gap_px: 18.0 }
+        Self { is_vert: false, just_str: "flex-start".into(), align_str: "flex-start".into(), gap_mode: "small".into(), gap_px: 18.0 }
     }
 }
 
 pub fn doc_divider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
-    let para = "Ant Design 企业级中后台设计体系标准段落文本，用于区隔章节与视觉分组。";
+    let para = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed nonne merninisti licere mihi ista probare, quae sunt a te dicta? Refert tamen, quo modo.";
 
     // 1. Horizontal (solid + dashed)
     let d_horiz = col()
         .w_full()
-        .gap(2.0)
         .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-h-solid").build(cx))
         .child(Paragraph::new(para).build(cx))
@@ -33,7 +32,6 @@ pub fn doc_divider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 2. With text & orientationMargin
     let d_text = col()
         .w_full()
-        .gap(2.0)
         .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-t-center").text("Text").build(cx))
         .child(Paragraph::new(para).build(cx))
@@ -41,49 +39,53 @@ pub fn doc_divider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-t-right").orientation(DividerOrientation::Right).text("Right Text").build(cx))
         .child(Paragraph::new(para).build(cx))
-        .child(Divider::new().key("div-t-m0").orientation(DividerOrientation::Left).orientation_margin(0.0).text("Left Text with 0 orientationMargin").build(cx))
+        .child(Divider::new().key("div-t-m0").orientation(DividerOrientation::Left).orientation_margin(0.0).text("Left Text margin with 0").build(cx))
         .child(Paragraph::new(para).build(cx))
-        .child(Divider::new().key("div-t-r50").orientation(DividerOrientation::Right).orientation_margin(50.0).text("Right Text with 50px orientationMargin").build(cx));
+        .child(Divider::new().key("div-t-r50").orientation(DividerOrientation::Right).orientation_margin(50.0).text("Right Text margin with 50px").build(cx))
+        .child(Paragraph::new(para).build(cx));
 
     // 3. Size (v5.25.0: small / medium / large)
     let d_size = col()
         .w_full()
-        .child(Text::new("上方文本段落 — Small (8px) 间距").secondary().build(cx))
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-sz-sm").size(ComponentSize::Small).build(cx))
-        .child(Text::new("中间文本段落 — Medium (16px) 间距").secondary().build(cx))
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-sz-md").size(ComponentSize::Middle).build(cx))
-        .child(Text::new("下方文本段落 — Large (24px) 间距").secondary().build(cx))
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-sz-lg").size(ComponentSize::Large).build(cx))
-        .child(Text::new("底部正文内容").secondary().build(cx));
+        .child(Paragraph::new(para).build(cx));
 
     // 4. Plain text style
     let d_plain = col()
         .w_full()
-        .gap(2.0)
         .child(Paragraph::new(para).build(cx))
         .child(Divider::new().plain(true).text("Text").build(cx))
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().orientation(DividerOrientation::Left).plain(true).text("Left Text").build(cx))
-        .child(Divider::new().orientation(DividerOrientation::Right).plain(true).text("Right Text").build(cx));
+        .child(Paragraph::new(para).build(cx))
+        .child(Divider::new().orientation(DividerOrientation::Right).plain(true).text("Right Text").build(cx))
+        .child(Paragraph::new(para).build(cx));
 
     // 5. Variant (v5.20.0: solid / dotted / dashed with custom borderColor)
     let green = hex(0x7CB305);
     let d_variant = col()
         .w_full()
-        .gap(2.0)
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-v-solid").variant(DividerVariant::Solid).color(green).text("Solid").build(cx))
+        .child(Paragraph::new(para).build(cx))
         .child(Divider::new().key("div-v-dotted").variant(DividerVariant::Dotted).color(green).text("Dotted").build(cx))
-        .child(Divider::new().key("div-v-dashed").variant(DividerVariant::Dashed).color(green).text("Dashed").build(cx));
+        .child(Paragraph::new(para).build(cx))
+        .child(Divider::new().key("div-v-dashed").variant(DividerVariant::Dashed).color(green).text("Dashed").build(cx))
+        .child(Paragraph::new(para).build(cx));
 
     // 6. Vertical inline divider
     let d_vert = row()
         .center_y()
         .child(Text::new("Text").build(cx))
         .child(Divider::vertical().build(cx))
-        .child(Link::new("编辑").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 编辑")).build(cx))
+        .child(Link::new("Link").key("div-v-lnk1").on_press(|st: &mut GalleryState| st.feedback.message.info("Clicked Link 1")).build(cx))
         .child(Divider::vertical().build(cx))
-        .child(Link::new("发布").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 发布")).build(cx))
-        .child(Divider::vertical().dashed(true).build(cx))
-        .child(Link::new("归档").on_press(|st: &mut GalleryState| st.feedback.message.info("点击 归档")).build(cx));
+        .child(Link::new("Link").key("div-v-lnk2").on_press(|st: &mut GalleryState| st.feedback.message.info("Clicked Link 2")).build(cx));
 
     render_doc_page(
         meta,
@@ -167,9 +169,9 @@ pub fn doc_flex(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 .vertical(is_vert)
                 .full_width(true)
                 .children((0..4).map(|i| {
-                    let c = if i % 2 == 0 { theme.primary.base } else { theme.primary.hover };
+                    let c = if i % 2 == 0 { theme.primary.base.alpha(0.75) } else { theme.primary.base };
                     if is_vert {
-                        el().w_full().h(36.0).fill(c)
+                        el().w(170.0).h(54.0).fill(c)
                     } else {
                         el().w(0.0).grow(1.0).h(54.0).fill(c)
                     }
@@ -180,28 +182,27 @@ pub fn doc_flex(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 2. Align & Justify interactive matrix (demo/align.tsx)
     let d_align = col()
         .w_full()
-        .gap(10.0)
-        .child(Text::new("Select justify:").secondary().build(cx))
+        .gap(12.0)
+        .child(Paragraph::new("Select justify :").build(cx))
         .child(
             Segmented::new(
                 "flex-just-seg",
                 vec![
-                    SegmentedOption::new("flex-start", "start"),
+                    SegmentedOption::new("flex-start", "flex-start"),
                     SegmentedOption::new("center", "center"),
-                    SegmentedOption::new("flex-end", "end"),
-                    SegmentedOption::new("space-between", "between"),
-                    SegmentedOption::new("space-around", "around"),
-                    SegmentedOption::new("space-evenly", "evenly"),
+                    SegmentedOption::new("flex-end", "flex-end"),
+                    SegmentedOption::new("space-between", "space-between"),
+                    SegmentedOption::new("space-around", "space-around"),
+                    SegmentedOption::new("space-evenly", "space-evenly"),
                 ],
                 just_str,
             )
-            .size(ComponentSize::Small)
             .on_change(|st: &mut GalleryState, v, _| {
                 mutate_doc::<FlexLocal>(st, "flex", "flex", |f| f.just_str = v.to_owned());
             })
             .build(cx),
         )
-        .child(Text::new("Select align:").secondary().build(cx))
+        .child(Paragraph::new("Select align :").build(cx))
         .child(
             Segmented::new(
                 "flex-align-seg",
@@ -212,7 +213,6 @@ pub fn doc_flex(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                 ],
                 align_str,
             )
-            .size(ComponentSize::Small)
             .on_change(|st: &mut GalleryState, v, _| {
                 mutate_doc::<FlexLocal>(st, "flex", "flex", |f| f.align_str = v.to_owned());
             })
@@ -220,20 +220,19 @@ pub fn doc_flex(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         )
         .child(
             el().w_full()
-                .h(108.0)
-                .px(12.0)
+                .h(120.0)
                 .radius(theme.border_radius)
-                .border(1.0, theme.primary.base)
+                .border(1.0, hex(0x40A9FF))
                 .child(
                     Flex::new()
                         .key("flex-align-stage")
                         .full_width(true)
                         .justify(justify)
                         .align(align)
-                        .child(Button::new("Primary").primary().size(ComponentSize::Small).build(cx))
-                        .child(Button::new("Primary").primary().size(ComponentSize::Small).build(cx))
-                        .child(Button::new("Primary").primary().size(ComponentSize::Small).build(cx))
-                        .child(Button::new("Primary").primary().size(ComponentSize::Small).build(cx))
+                        .child(Button::new("Primary").key("flex-al-b1").primary().build(cx))
+                        .child(Button::new("Primary").key("flex-al-b2").primary().build(cx))
+                        .child(Button::new("Primary").key("flex-al-b3").primary().build(cx))
+                        .child(Button::new("Primary").key("flex-al-b4").primary().build(cx))
                         .build(cx)
                         .h_full(),
                 ),

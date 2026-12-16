@@ -1,0 +1,13 @@
+layout/side:
+  - name: collapse_sider
+    steps:
+      - capture: expanded
+      - click: { web_selector: ".ant-layout-sider-trigger", index: 0, rune_key: "lay-sider-main/trigger" }
+      - capture: { name: collapsed, at_ms: [0, 120, 280] }
+
+layout/custom-trigger:
+  - name: toggle_custom_trigger
+    steps:
+      - capture: expanded
+      - click: { web_selector: "button", index: 0, rune_key: "lay-ct-btn" }
+      - capture: collapsed

@@ -1,0 +1,11 @@
+{
+  "component": "icon",
+  "mapped_demos": 5,
+  "missing_demos": 0,
+  "passed_scenarios": 4,
+  "total_scenarios": 5,
+  "total_findings": 1,
+  "findings_by_category": {
+    "extra-element": 1
+  }
+}

@@ -1,0 +1,6 @@
+border-beam/hover:
+  - name: hover_activates_beam
+    steps:
+      - capture: resting
+      - hover: { web_selector: ".ant-card", index: 0, rune_key: "bb-hover" }
+      - capture: hovered

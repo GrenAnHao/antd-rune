@@ -39,75 +39,80 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 1. Basic (`demo/basic.tsx`)
     let d_basic = row()
         .flex_wrap()
-        .gap(20.0)
+        .gap(8.0)
         .center_y()
-        .child(AntIcon::new(&icons::HOME).size(22.0).build(cx))
-        .child(AntIcon::new(&icons::SETTING_FILLED).size(22.0).build(cx))
-        .child(AntIcon::new(&icons::SMILE).size(22.0).build(cx))
-        .child(AntIcon::new(&icons::SYNC).size(22.0).spin(true).build(cx))
-        .child(AntIcon::new(&icons::SMILE).size(22.0).rotate(180.0).build(cx))
-        .child(AntIcon::new(&icons::LOADING).size(22.0).spin(true).build(cx));
+        .child(AntIcon::new(&icons::HOME).size(16.0).build(cx))
+        .child(AntIcon::new(&icons::SETTING_FILLED).size(16.0).build(cx))
+        .child(AntIcon::new(&icons::SMILE).size(16.0).build(cx))
+        .child(AntIcon::new(&icons::SYNC).size(16.0).spin(true).build(cx))
+        .child(AntIcon::new(&icons::SMILE).size(16.0).rotate(180.0).build(cx))
+        .child(AntIcon::new(&icons::LOADING).size(16.0).spin(true).build(cx));
 
-    // 2. Two-Tone (`demo/two-tone.tsx`)
-    let dynamic_smile = recolor_two_tone(
-        "dynamic-smile-twotone",
-        &icons::SMILE_TWO_TONE,
+    // 2. Two-Tone (`demo/two-tone.tsx`) — click HeartTwoTone to cycle twoToneColor interactively
+    let palette = [("#EB2F96", "#FFF0F6"), ("#1677FF", "#E6F4FF"), ("#52C41A", "#F6FFED"), ("#722ED1", "#F9F0FF")];
+    let cur_idx = palette.iter().position(|(p, _)| *p == local.two_tone_hex).unwrap_or(0);
+    let next_hex = palette[(cur_idx + 1) % palette.len()].0;
+    let (_, cur_sec) = palette[cur_idx];
+    let dynamic_heart = recolor_two_tone(
+        "dynamic-heart-twotone",
+        &icons::HEART_TWO_TONE,
         &local.two_tone_hex,
-        "#FFF0F6",
+        cur_sec,
     );
-    let d_two_tone = col()
-        .gap(12.0)
+    let green_check = recolor_two_tone(
+        "green-check-twotone",
+        &icons::CHECK_CIRCLE_TWO_TONE,
+        "#52C41A",
+        "#F6FFED",
+    );
+    let d_two_tone = row()
+        .flex_wrap()
+        .gap(8.0)
+        .center_y()
+        .child(AntIcon::two_tone(&icons::SMILE_TWO_TONE).size(16.0).build(cx))
         .child(
-            row()
-                .flex_wrap()
-                .gap(20.0)
-                .center_y()
-                .child(AntIcon::two_tone(&icons::SMILE_TWO_TONE).size(26.0).build(cx))
-                .child(AntIcon::two_tone(&icons::HEART_TWO_TONE).size(26.0).build(cx))
-                .child(AntIcon::two_tone(&icons::CHECK_CIRCLE_TWO_TONE).size(26.0).build(cx))
-                .child(AntIcon::two_tone(&icons::EYE_TWO_TONE).size(26.0).build(cx))
-                .child(AntIcon::two_tone(dynamic_smile).size(26.0).build(cx)),
+            el().key("ic-tt-heart")
+                .w_fit()
+                .h_fit()
+                .cursor(Cursor::Pointer)
+                .help("Click to cycle twoToneColor")
+                .on_press(move |gs: &mut GalleryState| {
+                    mutate_doc::<IconDocState>(gs, "icon", "state", |i| {
+                        i.two_tone_hex = next_hex.to_owned();
+                    });
+                })
+                .child(AntIcon::two_tone(dynamic_heart).size(16.0).build(cx)),
         )
-        .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .center_y()
-                .child(Text::new("动态双色主色:").secondary().build(cx))
-                .children(["#EB2F96", "#1677FF", "#52C41A", "#722ED1"].into_iter().map(|hx| {
-                    let active = local.two_tone_hex == hx;
-                    Button::new(hx)
-                        .key(format!("ic-tt-{hx}"))
-                        .size(ComponentSize::Small)
-                        .variant(if active { ButtonVariant::Filled } else { ButtonVariant::Outlined })
-                        .color(if active { ButtonColor::Primary } else { ButtonColor::Default })
-                        .on_press(move |gs: &mut GalleryState| {
-                            mutate_doc::<IconDocState>(gs, "icon", "state", |i| i.two_tone_hex = hx.to_owned());
-                        })
-                        .build(cx)
-                })),
-        );
+        .child(AntIcon::two_tone(green_check).size(16.0).build(cx));
 
-    // 3. Custom SVG (`demo/custom.tsx`)
+    // 3. Custom SVG (`demo/custom.tsx`) — concentric borderless ring avoids circular border aliasing
     let panda_svg = IconSource::svg(
         "custom-panda-badge",
         r##"<svg viewBox="0 0 1024 1024"><circle cx="260" cy="240" r="110" fill="currentColor"/><circle cx="764" cy="240" r="110" fill="currentColor"/><circle cx="512" cy="540" r="320" fill="#FFFFFF" stroke="currentColor" stroke-width="56"/><circle cx="380" cy="490" r="56" fill="currentColor"/><circle cx="644" cy="490" r="56" fill="currentColor"/><ellipse cx="512" cy="610" rx="58" ry="38" fill="currentColor"/></svg>"##,
     );
     let badge_dot_src = IconSource::custom(|ctx, sz, c| {
+        let inner_ring = (sz - 3.0).max(2.0);
+        let core = (sz * 0.42).max(2.0);
         el().size(sz, sz)
             .radius(sz * 0.5)
-            .fill(ctx.theme().primary.bg)
-            .border(1.5, c)
+            .fill(c)
             .center()
-            .child(el().size(sz * 0.42, sz * 0.42).radius(sz * 0.21).fill(c))
+            .child(
+                el().size(inner_ring, inner_ring)
+                    .radius(inner_ring * 0.5)
+                    .fill(ctx.theme().primary.bg)
+                    .center()
+                    .child(el().size(core, core).radius(core * 0.5).fill(c)),
+            )
     });
     let d_custom = row()
         .flex_wrap()
-        .gap(20.0)
+        .gap(10.0)
         .center_y()
-        .child(AntIcon::new(panda_svg).size(30.0).color(hex(0xEB2F96)).build(cx))
-        .child(AntIcon::new(badge_dot_src).size(28.0).color(theme.primary.base).build(cx))
-        .child(AntIcon::new(&icons::ROCKET).size(26.0).rotate(45.0).color(theme.success.base).build(cx));
+        .child(AntIcon::new(&icons::HEART_FILLED).size(16.0).color(hex(0xEB2F96)).build(cx))
+        .child(AntIcon::new(panda_svg).size(24.0).color(theme.color_text).build(cx))
+        .child(AntIcon::new(badge_dot_src).size(18.0).color(theme.primary.base).build(cx))
+        .child(AntIcon::new(&icons::HOME).size(16.0).color(theme.color_text).build(cx));
 
     // 4. Iconfont & ScriptUrl (`demo/iconfont.tsx`, `demo/scriptUrl.tsx`)
     let iconfont_items = [
@@ -117,18 +122,12 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     ];
     let d_iconfont = row()
         .flex_wrap()
-        .gap(16.0)
+        .gap(8.0)
         .center_y()
         .children(iconfont_items.into_iter().map(|(lbl, ic, c)| {
-            row()
-                .gap(6.0)
-                .px(10.0)
-                .py(6.0)
-                .radius(theme.border_radius)
-                .fill(theme.color_fill_quaternary)
-                .center_y()
-                .child(AntIcon::new(ic).size(20.0).color(c).build(cx))
-                .child(text(lbl).font(theme.font_sm()).color(theme.color_text_secondary))
+            el().key(format!("ic-font-{lbl}"))
+                .help(lbl)
+                .child(AntIcon::new(ic).size(16.0).color(c).build(cx))
         }));
 
     let script_urls = [
@@ -138,18 +137,12 @@ pub fn doc_icon(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     ];
     let d_script_url = row()
         .flex_wrap()
-        .gap(16.0)
+        .gap(8.0)
         .center_y()
         .children(script_urls.into_iter().map(|(lbl, ic, c)| {
-            row()
-                .gap(6.0)
-                .px(10.0)
-                .py(6.0)
-                .radius(theme.border_radius)
-                .fill(theme.color_fill_quaternary)
-                .center_y()
-                .child(AntIcon::new(ic).size(20.0).color(c).build(cx))
-                .child(text(lbl).font(theme.font_sm()).color(theme.color_text_secondary))
+            el().key(format!("ic-script-{lbl}"))
+                .help(lbl)
+                .child(AntIcon::new(ic).size(16.0).color(c).build(cx))
         }));
 
     // 5. Built-in Icon Catalog (`icon-catalog`)

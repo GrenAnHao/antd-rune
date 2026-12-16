@@ -1,0 +1,6 @@
+affix/basic:
+  - name: click_affix_top
+    steps:
+      - capture: initial
+      - click: { role: button, text: "Affix top" }
+      - capture: affixed

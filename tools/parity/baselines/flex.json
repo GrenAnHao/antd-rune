@@ -1,0 +1,15 @@
+{
+  "component": "flex",
+  "mapped_demos": 5,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 9,
+  "total_findings": 420,
+  "findings_by_category": {
+    "layout-major": 220,
+    "missing-element": 45,
+    "layout-minor": 87,
+    "color": 26,
+    "extra-element": 42
+  }
+}

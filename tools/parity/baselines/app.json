@@ -1,0 +1,14 @@
+{
+  "component": "app",
+  "mapped_demos": 2,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 6,
+  "total_findings": 116,
+  "findings_by_category": {
+    "layout-minor": 32,
+    "color": 26,
+    "layout-major": 56,
+    "extra-element": 2
+  }
+}

@@ -95,6 +95,9 @@ impl Affix {
         if let (Some(y), Some(top)) = (self.scroll_offset, self.offset_top) {
             return y >= top;
         }
+        if let (Some(y), Some(bottom)) = (self.scroll_offset, self.offset_bottom) {
+            return y <= bottom;
+        }
         false
     }
 
@@ -118,7 +121,7 @@ impl Affix {
         if let Some(ref k) = self.key {
             cx.store().set(cx.scope(), k, AffixTrackedState(pinned));
         }
-        let mut wrap = col().child(self.child);
+        let mut wrap = col().items_start().child(self.child);
         if let Some(key) = self.key {
             wrap = wrap.key(key);
         }

@@ -1,0 +1,15 @@
+{
+  "component": "masonry",
+  "mapped_demos": 4,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 5,
+  "total_findings": 168,
+  "findings_by_category": {
+    "extra-element": 113,
+    "layout-major": 9,
+    "color": 9,
+    "layout-minor": 6,
+    "missing-element": 31
+  }
+}

@@ -33,9 +33,9 @@ impl TextType {
         match self {
             Self::Default => theme.color_text,
             Self::Secondary => theme.color_text_secondary,
-            Self::Success => theme.success.text,
-            Self::Warning => theme.warning.text,
-            Self::Danger => theme.error.text,
+            Self::Success => theme.success.base,
+            Self::Warning => theme.warning.base,
+            Self::Danger => theme.error.base,
         }
     }
 }
@@ -51,12 +51,12 @@ pub(crate) fn wrap_inline_decor(
         let (code_bg, code_border) = if theme.dark {
             (rgba(150, 150, 150, 0.14), rgba(150, 150, 150, 0.24))
         } else {
-            (hex(0xF5F5F5), rgba(100, 100, 100, 0.20))
+            (rgba(150, 150, 150, 0.10), rgba(100, 100, 100, 0.20))
         };
         t = el()
             .w_fit()
             .h_fit()
-            .px(6.0)
+            .px(5.0)
             .py(1.0)
             .radius(3.0)
             .fill(code_bg)
@@ -72,7 +72,7 @@ pub(crate) fn wrap_inline_decor(
         t = el()
             .w_fit()
             .h_fit()
-            .px(6.0)
+            .px(5.0)
             .py(1.0)
             .radius(3.0)
             .fill(kbd_bg)
@@ -83,7 +83,7 @@ pub(crate) fn wrap_inline_decor(
         t = el()
             .w_fit()
             .h_fit()
-            .px(3.0)
+            .px(2.0)
             .radius(2.0)
             .fill(hex(0xFFE58F))
             .center_y()
@@ -137,7 +137,7 @@ pub(crate) fn build_copy_button(
             h.call(s, tx);
         }
     });
-    let mut btn = el()
+    let btn = el()
         .key(format!("{key_prefix}-copy"))
         .role("button")
         .label(tip_label.unwrap_or("Copy").to_owned())
@@ -149,10 +149,23 @@ pub(crate) fn build_copy_button(
         .keyboard_focus_only()
         .on_press(wrapped_press)
         .child(AntIcon::new(glyph).size(13.0).color(icon_color).build(cx));
+    let btn = parts.apply_part(TypographyPart::CopyButton, btn, theme);
     if let Some(tip) = tip_label {
-        btn = btn.help(tip.to_owned());
+        #[cfg(any(feature = "data-display", feature = "__tooltip"))]
+        {
+            return crate::data_display::Tooltip::new(
+                format!("{key_prefix}-copy-tip"),
+                tip.to_owned(),
+                btn,
+            )
+            .build(cx);
+        }
+        #[cfg(not(any(feature = "data-display", feature = "__tooltip")))]
+        {
+            return btn.help(tip.to_owned());
+        }
     }
-    parts.apply_part(TypographyPart::CopyButton, btn, theme)
+    btn
 }
 
 /// Ant Design heading (`h1` .. `h5`) with inline `editable` and `TypographyPart` support.
@@ -239,7 +252,7 @@ impl Title {
                 .selection_color(theme.primary.base.alpha(0.22))
                 .wrap();
             if let Some(lines) = self.ellipsis_lines { t = t.max_lines(lines); }
-            if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+            if self.underline && len > 0 { t = t.spans([rune::Span::new(0, len).underline(fg)]); }
             if self.delete && len > 0 { t = t.strike(0, len, None); }
             let t = wrap_inline_decor(t, self.code, false, self.mark, theme);
             self.parts.apply_part(TypographyPart::Text, t, theme)
@@ -399,7 +412,7 @@ impl Text {
                 .selection_color(theme.primary.base.alpha(0.22));
             if self.ellipsis { t = t.truncate(); }
             if self.code || self.keyboard { t = t.trailing_space_on_double_click(false); }
-            if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+            if self.underline && len > 0 { t = t.spans([rune::Span::new(0, len).underline(fg)]); }
             if self.delete && len > 0 { t = t.strike(0, len, None); }
             t = wrap_inline_decor(t, self.code, self.keyboard, self.mark, theme);
             if self.shimmer {

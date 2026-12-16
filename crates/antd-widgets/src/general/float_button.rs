@@ -267,7 +267,7 @@ impl FloatButton {
                 };
                 btn = btn.border(2.0, ring_c);
             }
-        } else if !self.flat && (self.button_type == FloatButtonType::Default || self.disabled) {
+        } else if !self.flat && self.shape == FloatButtonShape::Square && self.disabled {
             btn = btn.border(1.0, theme.color_border_secondary);
         }
         if let Some(key) = &self.key {
@@ -280,8 +280,13 @@ impl FloatButton {
             .unwrap_or(&default_ic)
             .name()
             .unwrap_or("FloatButton");
-        if let Some(tip) = self.tooltip.as_deref().filter(|s| !s.trim().is_empty()) {
-            btn = btn.help(tip.to_owned()).label(tip.to_owned());
+        let tooltip_text = self
+            .tooltip
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned);
+        if let Some(tip) = tooltip_text.as_deref() {
+            btn = btn.label(tip.to_owned());
         } else if let Some(desc) = self.description.as_deref().filter(|s| !s.trim().is_empty()) {
             btn = btn.label(desc.to_owned());
         } else {
@@ -306,6 +311,7 @@ impl FloatButton {
         let mut out = self.acts.apply(btn, !self.disabled);
         let badge_bg = self.badge_color.unwrap_or(theme.error.base);
         if self.badge_dot {
+            let dot_inset = if self.shape == FloatButtonShape::Circle { 2.0 } else { 1.0 };
             let dot_inner = el().w(6.0).h(6.0).radius(3.0).fill(badge_bg);
             let dot = el()
                 .key(format!("{drag_key}-badge-dot"))
@@ -314,7 +320,7 @@ impl FloatButton {
                 .radius(4.0)
                 .fill(theme.color_bg_container)
                 .center()
-                .pin(None, Some(-1.0), Some(-1.0), None)
+                .pin(None, Some(dot_inset), Some(dot_inset), None)
                 .child(dot_inner);
             out = el()
                 .w_fit()
@@ -327,26 +333,45 @@ impl FloatButton {
             } else {
                 count.to_string()
             };
-            let dot = el()
-                .key(format!("{drag_key}-badge"))
+            let badge_pill = el()
                 .px(5.0)
                 .h(18.0)
                 .min_w(18.0)
                 .radius(9.0)
                 .fill(badge_bg)
-                .border(1.0, theme.color_bg_container)
                 .center()
-                .pin(None, Some(-4.0), Some(-4.0), None)
                 .child(
                     text(badge_txt)
                         .font(rune::TextStyle::new(11.0, 500.0).lh(14.0))
                         .color(theme.color_text_light_solid),
                 );
+            let dot = el()
+                .key(format!("{drag_key}-badge"))
+                .padding(1.0)
+                .radius(10.0)
+                .fill(theme.color_bg_container)
+                .center()
+                .pin(None, Some(0.0), Some(0.0), None)
+                .offset(5.0, -5.0)
+                .child(badge_pill);
             out = el()
                 .w_fit()
                 .h_fit()
                 .child(out)
                 .child(self.parts.apply_part(FloatButtonPart::Badge, dot, theme));
+        }
+
+        if let Some(tip) = tooltip_text {
+            #[cfg(any(feature = "data-display", feature = "__tooltip"))]
+            {
+                out = crate::data_display::Tooltip::new(format!("{drag_key}-tip"), tip, out)
+                    .placement(crate::types::Placement::Left)
+                    .build(cx);
+            }
+            #[cfg(not(any(feature = "data-display", feature = "__tooltip")))]
+            {
+                out = out.help(tip);
+            }
         }
 
         if self.draggable && !self.disabled {
@@ -469,7 +494,7 @@ impl FloatButtonGroup {
             let mut pill = col()
                 .key(self.key.clone())
                 .w_fit()
-                .gap(if self.shape == FloatButtonShape::Circle { 10.0 } else { 0.0 })
+                .gap(if self.shape == FloatButtonShape::Circle { theme.padding } else { 0.0 })
                 .items_center();
             if self.shape == FloatButtonShape::Square {
                 pill = pill
@@ -564,7 +589,7 @@ impl FloatButtonGroup {
         let item_group = |horizontal: bool| {
             let mut g = if horizontal { row() } else { col() }
                 .key(format!("{}/menu", self.key))
-                .gap(10.0)
+                .gap(theme.padding)
                 .items_center()
                 .children(motion_items);
             if theme.motion {
@@ -579,22 +604,22 @@ impl FloatButtonGroup {
 
         let mut stack = match self.placement {
             FloatButtonPlacement::Top => {
-                let mut c = col().key(self.key.clone()).gap(10.0).items_center();
+                let mut c = col().key(self.key.clone()).gap(theme.padding).items_center();
                 if is_open { c = c.child(item_group(false)); }
                 c.child(trigger_el)
             }
             FloatButtonPlacement::Bottom => {
-                let mut c = col().key(self.key.clone()).gap(10.0).items_center().child(trigger_el);
+                let mut c = col().key(self.key.clone()).gap(theme.padding).items_center().child(trigger_el);
                 if is_open { c = c.child(item_group(false)); }
                 c
             }
             FloatButtonPlacement::Left => {
-                let mut r = row().key(self.key.clone()).gap(10.0).center_y();
+                let mut r = row().key(self.key.clone()).gap(theme.padding).center_y();
                 if is_open { r = r.child(item_group(true)); }
                 r.child(trigger_el)
             }
             FloatButtonPlacement::Right => {
-                let mut r = row().key(self.key.clone()).gap(10.0).center_y().child(trigger_el);
+                let mut r = row().key(self.key.clone()).gap(theme.padding).center_y().child(trigger_el);
                 if is_open { r = r.child(item_group(true)); }
                 r
             }

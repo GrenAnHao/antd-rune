@@ -171,6 +171,7 @@ impl Paragraph {
             false
         };
 
+        let inline_actions = self.ellipsis_lines.is_none() && (self.copyable_enabled || self.editable.is_some());
         let suffix_val = self.suffix.clone();
         let make_para = |s_val: String| -> El {
             let display_content = if let Some(suf) = &suffix_val {
@@ -180,16 +181,20 @@ impl Paragraph {
             };
             let len = display_content.len();
             let mut t = text(display_content)
-                .w_full()
                 .font(style)
                 .color(fg)
                 .selectable(!self.disabled)
                 .selection_color(theme.primary.base.alpha(0.22))
                 .wrap();
+            if inline_actions {
+                t = t.min_w(0.0).shrink_by(1.0);
+            } else {
+                t = t.w_full();
+            }
             if let Some(lines) = self.ellipsis_lines && !is_expanded {
                 t = t.max_lines(lines);
             }
-            if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+            if self.underline && len > 0 { t = t.spans([rune::Span::new(0, len).underline(fg)]); }
             if self.delete && len > 0 { t = t.strike(0, len, None); }
             if self.code || self.mark { t = wrap_inline_decor(t, self.code, false, self.mark, theme); }
             if self.shimmer { t = apply_shimmer_shader(t, theme); }
@@ -272,13 +277,20 @@ impl Paragraph {
         let mut wrap_col = col().w_full().gap(4.0);
         if self.copy_placement == ActionPlacement::Start {
             if let Some(cb) = copy_btn {
-                wrap_col = wrap_col.child(row().gap(6.0).center_y().child(cb).child(t_node));
+                wrap_col = wrap_col.child(row().w_full().gap(4.0).center_y().child(cb).child(t_node));
             } else {
                 wrap_col = wrap_col.child(t_node);
             }
             if needs_expand || has_edit_btn {
                 wrap_col = wrap_col.child(actions);
             }
+        } else if inline_actions && !needs_expand {
+            if let Some(cb) = copy_btn {
+                actions = actions.child(cb);
+            }
+            let mut r = row().w_full().gap(4.0).center_y().child(t_node).child(actions);
+            if let Some(key) = self.key { r = r.key(key); }
+            return self.parts.apply_root(r, theme);
         } else {
             if let Some(cb) = copy_btn {
                 actions = actions.child(cb);
@@ -368,7 +380,7 @@ impl Link {
             self.content.clone()
         };
         let mut t = text(self.content).font(style).color(fg);
-        if self.underline && len > 0 { t = t.double_underline(0, len, None); }
+        if self.underline && len > 0 { t = t.spans([rune::Span::new(0, len).underline(fg)]); }
         if self.delete && len > 0 { t = t.strike(0, len, None); }
         if !self.disabled { t = t.group_color(hover_fg); }
         if self.code { t = wrap_inline_decor(t, true, false, false, theme); }

@@ -1,0 +1,6 @@
+masonry/dynamic:
+  - name: add_masonry_item
+    steps:
+      - capture: initial
+      - click: { role: button, text: "Add Item" }
+      - capture: after_add

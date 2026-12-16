@@ -2,7 +2,7 @@ typography/editable:
   - name: inspect_editable_text
     steps:
       - capture: initial
-      - hover: { web_selector: ".ant-typography-edit", index: 0, rune_key: "typo-doc-edit-1" }
+      - hover: { web_selector: ".ant-typography-edit", index: 0, rune_key: "typo-doc-edit-1-edit-btn" }
       - capture: hover_edit
 
 typography/ellipsis-controlled:

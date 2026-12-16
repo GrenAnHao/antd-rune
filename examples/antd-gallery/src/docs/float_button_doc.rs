@@ -110,11 +110,11 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
             row()
                 .gap(32.0)
                 .flex_wrap()
-                .center_y()
+                .items_end()
                 .child(
                     FloatButtonGroup::new("fb-doc-grp-ctrl")
                         .open(st.controlled_open)
-                        .button_type(FloatButtonType::Primary)
+                        .button_type(FloatButtonType::Default)
                         .trigger_icon(&icons::CUSTOMER_SERVICE)
                         .item(FloatButton::new().key("fbc-1").build(cx))
                         .item(FloatButton::new().key("fbc-2").icon(&icons::COMMENT).build(cx))
@@ -160,6 +160,8 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
         )
         .child(
             text("Drag button freely inside canvas (press Escape mid-drag to roll back 1:1)")
+                .grow(1.0)
+                .min_w(0.0)
                 .font(theme.font_base())
                 .color(theme.color_text_secondary)
                 .wrap(),
@@ -177,6 +179,7 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
                     Slider::new("fb-doc-prog-sl", st.progress_ratio)
                         .min(0.0)
                         .max(1.0)
+                        .width(220.0)
                         .on_change(|gs: &mut GalleryState, val, _| {
                             mutate_doc::<FloatDocState>(gs, "float-button", "state", |d| {
                                 d.progress_ratio = val;
@@ -216,22 +219,43 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
     let d_basic = FloatButton::new().key("fb-doc-basic-solo").build(cx);
 
     let d_badge_solo = row()
-        .gap(20.0)
-        .center_y()
+        .gap(24.0)
+        .items_end()
         .child(FloatButton::new().key("fb-doc-bs1").badge_dot(true).build(cx))
         .child(
-            FloatButton::new()
-                .key("fb-doc-bs2")
-                .badge(5)
+            FloatButtonGroup::new("fb-doc-bs-g1")
+                .static_group(true)
                 .shape(FloatButtonShape::Circle)
+                .item(
+                    FloatButton::new()
+                        .key("fb-doc-bs2-blue")
+                        .tooltip("custom badge color")
+                        .badge(5)
+                        .badge_color(theme.primary.base)
+                        .build(cx),
+                )
+                .item(FloatButton::new().key("fb-doc-bs2").badge(5).build(cx))
                 .build(cx),
         )
         .child(
-            FloatButton::new()
-                .key("fb-doc-bs3")
-                .badge(999)
-                .badge_overflow(99)
-                .shape(FloatButtonShape::Square)
+            FloatButtonGroup::new("fb-doc-bs-g2")
+                .static_group(true)
+                .shape(FloatButtonShape::Circle)
+                .item(
+                    FloatButton::new()
+                        .key("fb-doc-bs3-q")
+                        .badge(12)
+                        .icon(&icons::QUESTION_CIRCLE)
+                        .build(cx),
+                )
+                .item(
+                    FloatButton::new()
+                        .key("fb-doc-bs3")
+                        .badge(123)
+                        .badge_overflow(999)
+                        .build(cx),
+                )
+                .item(FloatButton::back_top().key("fb-doc-bs-bt").build(cx))
                 .build(cx),
         );
 
@@ -242,15 +266,37 @@ pub fn doc_float_button(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> E
         .child(
             FloatButtonGroup::new("fb-doc-plc-top")
                 .placement(FloatButtonPlacement::Top)
+                .button_type(FloatButtonType::Default)
                 .trigger_icon(&icons::UP)
                 .item(FloatButton::new().key("fbp-t1").build(cx))
+                .item(FloatButton::new().key("fbp-t2").icon(&icons::COMMENT).build(cx))
                 .build(cx),
         )
         .child(
             FloatButtonGroup::new("fb-doc-plc-right")
                 .placement(FloatButtonPlacement::Right)
+                .button_type(FloatButtonType::Default)
                 .trigger_icon(&icons::RIGHT)
                 .item(FloatButton::new().key("fbp-r1").build(cx))
+                .item(FloatButton::new().key("fbp-r2").icon(&icons::COMMENT).build(cx))
+                .build(cx),
+        )
+        .child(
+            FloatButtonGroup::new("fb-doc-plc-bottom")
+                .placement(FloatButtonPlacement::Bottom)
+                .button_type(FloatButtonType::Default)
+                .trigger_icon(&icons::DOWN)
+                .item(FloatButton::new().key("fbp-b1").build(cx))
+                .item(FloatButton::new().key("fbp-b2").icon(&icons::COMMENT).build(cx))
+                .build(cx),
+        )
+        .child(
+            FloatButtonGroup::new("fb-doc-plc-left")
+                .placement(FloatButtonPlacement::Left)
+                .button_type(FloatButtonType::Default)
+                .trigger_icon(&icons::LEFT)
+                .item(FloatButton::new().key("fbp-l1").build(cx))
+                .item(FloatButton::new().key("fbp-l2").icon(&icons::COMMENT).build(cx))
                 .build(cx),
         );
 

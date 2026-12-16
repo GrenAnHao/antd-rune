@@ -115,26 +115,81 @@ pub fn doc_layout(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     );
 
     // 5. Sider collapsible (`demo/side.tsx`, `demo/fixed-sider.tsx`)
-    let d_sider = el().w_full().h(220.0).child(
+    let d_sider = el().w_full().h(260.0).child(
         Layout::new()
             .key("lay-doc-sider")
             .has_sider(true)
             .child(
                 Sider::new("lay-sider-main")
-                    .width(160.0)
-                    .collapsed_width(56.0)
+                    .width(180.0)
+                    .collapsed_width(64.0)
                     .collapsible(true)
                     .collapsed(st.sider_collapsed)
                     .on_collapse(|gs: &mut GalleryState| {
                         mutate_doc::<LayoutDocState>(gs, "layout", "state", |l| l.sider_collapsed = !l.sider_collapsed);
                     })
-                    .child(col().padding(12.0).gap(6.0).child(block_lbl("Option 1", hex(0xFFFFFF))).child(block_lbl("Option 2", hex(0xFFFFFF).alpha(0.65))))
+                    .child(
+                        col()
+                            .w_full()
+                            .padding(8.0)
+                            .gap(4.0)
+                            .child(
+                                row()
+                                    .w_full()
+                                    .h(36.0)
+                                    .px(12.0)
+                                    .gap(8.0)
+                                    .center_y()
+                                    .radius(theme.border_radius)
+                                    .fill(theme.primary.base)
+                                    .child(AntIcon::new(&icons::PIE_CHART).size(14.0).color(hex(0xFFFFFF)).build(cx))
+                                    .children((!st.sider_collapsed).then(|| block_lbl("Option 1", hex(0xFFFFFF)))),
+                            )
+                            .child(
+                                row()
+                                    .w_full()
+                                    .h(36.0)
+                                    .px(12.0)
+                                    .gap(8.0)
+                                    .center_y()
+                                    .child(AntIcon::new(&icons::DESKTOP).size(14.0).color(hex(0xFFFFFF).alpha(0.65)).build(cx))
+                                    .children((!st.sider_collapsed).then(|| block_lbl("Option 2", hex(0xFFFFFF).alpha(0.65)))),
+                            )
+                            .child(
+                                row()
+                                    .w_full()
+                                    .h(36.0)
+                                    .px(12.0)
+                                    .gap(8.0)
+                                    .center_y()
+                                    .child(AntIcon::new(&icons::FILE_TEXT).size(14.0).color(hex(0xFFFFFF).alpha(0.65)).build(cx))
+                                    .children((!st.sider_collapsed).then(|| block_lbl("Files", hex(0xFFFFFF).alpha(0.65)))),
+                            ),
+                    )
                     .build(cx),
             )
             .child(
                 Layout::new()
-                    .child(Header::new().height(42.0).child(block_lbl("Collapsible Sider Header", theme.color_text)).build(cx))
-                    .child(Content::new().child(block_lbl("Content dynamically adapts to Sider width", theme.color_text)).build(cx))
+                    .child(Header::new().height(42.0).bg(theme.color_bg_container).build(cx))
+                    .child(
+                        Content::new()
+                            .padding(14.0)
+                            .child(
+                                col()
+                                    .w_full()
+                                    .gap(10.0)
+                                    .child(text("User  /  Bill").font(theme.font_sm()).color(theme.color_text_secondary))
+                                    .child(
+                                        el().w_full()
+                                            .padding(16.0)
+                                            .radius(theme.border_radius_lg)
+                                            .fill(theme.color_bg_container)
+                                            .child(block_lbl("Bill is a cat.", theme.color_text)),
+                                    ),
+                            )
+                            .build(cx),
+                    )
+                    .child(Footer::new().child(text("Ant Design Rune ©2026").font(theme.font_sm()).color(theme.color_text_tertiary)).build(cx))
                     .build(cx),
             )
             .build(cx),
@@ -212,7 +267,7 @@ pub fn doc_layout(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .gap(8.0)
         .child(Text::new(format!("Breakpoint collapsed: {}", st.resp_broken)).secondary().build(cx))
         .child(
-            el().w_full().h(170.0).child(
+            el().w_full().h(190.0).child(
                 Layout::new()
                     .key("lay-doc-resp")
                     .has_sider(true)
@@ -228,7 +283,21 @@ pub fn doc_layout(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                             .child(col().padding(12.0).child(block_lbl("Responsive", hex(0xFFFFFF))))
                             .build(cx),
                     )
-                    .child(Content::new().child(block_lbl("Auto collapses below Lg (992px)", theme.color_text)).build(cx))
+                    .child(
+                        Layout::new()
+                            .child(Header::new().height(44.0).bg(theme.color_bg_container).build(cx))
+                            .child(
+                                Content::new()
+                                    .padding(16.0)
+                                    .child(
+                                        el().w_full()
+                                            .pl(32.0)
+                                            .child(block_lbl("Auto collapses below Lg (992px)", theme.color_text)),
+                                    )
+                                    .build(cx),
+                            )
+                            .build(cx),
+                    )
                     .build(cx),
             ),
         );

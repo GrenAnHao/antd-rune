@@ -1,0 +1,16 @@
+{
+  "component": "typography",
+  "mapped_demos": 11,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 23,
+  "total_findings": 975,
+  "findings_by_category": {
+    "layout-minor": 147,
+    "layout-major": 452,
+    "color": 61,
+    "extra-element": 292,
+    "motion": 1,
+    "missing-element": 22
+  }
+}

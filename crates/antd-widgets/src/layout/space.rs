@@ -241,6 +241,48 @@ impl SpaceCompact {
         }
         box_el.gap(0.0).children(self.children)
     }
+
+    /// Corner radii `[tl, tr, br, bl]` for item `index` of `total` in a horizontal `SpaceCompact`.
+    pub fn horizontal_corners(index: usize, total: usize, radius: f32) -> [f32; 4] {
+        let first = index == 0;
+        let last = index + 1 >= total;
+        match (first, last) {
+            (true, true) => [radius; 4],
+            (true, false) => [radius, 0.0, 0.0, radius],
+            (false, true) => [0.0, radius, radius, 0.0],
+            (false, false) => [0.0; 4],
+        }
+    }
+
+    /// Corner radii `[tl, tr, br, bl]` for item `index` of `total` in a vertical `SpaceCompact`.
+    pub fn vertical_corners(index: usize, total: usize, radius: f32) -> [f32; 4] {
+        let first = index == 0;
+        let last = index + 1 >= total;
+        match (first, last) {
+            (true, true) => [radius; 4],
+            (true, false) => [radius, radius, 0.0, 0.0],
+            (false, true) => [0.0, 0.0, radius, radius],
+            (false, false) => [0.0; 4],
+        }
+    }
+
+    /// Collapsed border sides `[top, right, bottom, left]` preventing double seams in a horizontal `SpaceCompact`.
+    pub fn horizontal_border_sides(index: usize, _total: usize) -> [f32; 4] {
+        if index == 0 {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [1.0, 1.0, 1.0, 0.0]
+        }
+    }
+
+    /// Collapsed border sides `[top, right, bottom, left]` preventing double seams in a vertical `SpaceCompact`.
+    pub fn vertical_border_sides(index: usize, _total: usize) -> [f32; 4] {
+        if index == 0 {
+            [1.0, 1.0, 1.0, 1.0]
+        } else {
+            [0.0, 1.0, 1.0, 1.0]
+        }
+    }
 }
 
 impl Default for SpaceCompact {

@@ -9,5 +9,5 @@ config-provider/theme:
   - name: toggle_nested_dark_theme
     steps:
       - capture: light
-      - click: { web_selector: ".ant-switch, button", index: 0, rune_key: "cfg-dark-sw" }
+      - click: { web_selector: ".ant-switch", index: 0, rune_key: "cfg-dark-sw" }
       - capture: dark

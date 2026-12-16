@@ -12,6 +12,8 @@ use crate::state::GalleryState;
 #[derive(Clone)]
 struct AffixDocState {
     offset_top: f32,
+    offset_bottom: f32,
+    bottom_affixed: bool,
     on_change_scroll: f32,
     last_affixed: bool,
     change_count: usize,
@@ -22,6 +24,8 @@ impl Default for AffixDocState {
     fn default() -> Self {
         Self {
             offset_top: 100.0,
+            offset_bottom: 100.0,
+            bottom_affixed: false,
             on_change_scroll: 40.0,
             last_affixed: false,
             change_count: 0,
@@ -40,61 +44,51 @@ pub fn doc_affix(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 1. Basic (`demo/basic.tsx`)
     let d_basic = col()
+        .items_start()
         .gap(12.0)
         .child(
             Affix::new(
                 row()
-                    .w_full()
-                    .flex_wrap()
-                    .px(16.0)
-                    .py(12.0)
+                    .w_fit()
                     .gap(10.0)
-                    .justify_between()
                     .center_y()
                     .child(
-                        text(if s.affixed {
-                            format!("已吸顶固钉 (offsetTop = {:.0}px · Elevated)", st.offset_top)
-                        } else {
-                            format!("常规文档流 (offsetTop = {:.0}px)", st.offset_top)
-                        })
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .font(theme.font_base())
-                        .color(theme.color_text_secondary)
-                        .wrap(),
-                    )
-                    .child(
-                        row()
-                            .gap(8.0)
-                            .child(
-                                Button::new("Affix top +10px")
-                                    .key("aff-top-inc")
-                                    .size(ComponentSize::Small)
-                                    .on_press(|gs: &mut GalleryState| {
-                                        mutate_doc::<AffixDocState>(gs, "affix", "state", |a| a.offset_top += 10.0);
-                                    })
-                                    .build(cx),
-                            )
-                            .child(
-                                Button::new(if s.affixed { "Unpin" } else { "Affix Top" })
-                                    .key("aff-doc-btn")
-                                    .primary()
-                                    .size(ComponentSize::Small)
-                                    .on_press_tx(|gs: &mut GalleryState, tx| {
-                                        gs.affixed = !gs.affixed;
-                                        gs.feedback.message.push_timed(
-                                            NoticeKind::Info,
-                                            format!("Affix affixed={}", gs.affixed),
-                                            tx,
-                                        );
-                                    })
-                                    .build(cx),
-                            ),
+                        Button::new("Affix top")
+                            .key("aff-doc-btn")
+                            .primary()
+                            .on_press_tx(|gs: &mut GalleryState, tx| {
+                                gs.affixed = !gs.affixed;
+                                mutate_doc::<AffixDocState>(gs, "affix", "state", |a| a.offset_top += 10.0);
+                                gs.feedback.message.push_timed(
+                                    NoticeKind::Info,
+                                    format!("Affix top affixed={}", gs.affixed),
+                                    tx,
+                                );
+                            })
+                            .build(cx),
                     ),
             )
             .key("affix-doc-basic")
             .offset_top(st.offset_top)
             .affixed(s.affixed)
+            .build(cx),
+        )
+        .child(
+            Affix::new(
+                Button::new("Affix bottom")
+                    .key("aff-bot-btn")
+                    .primary()
+                    .on_press(|gs: &mut GalleryState| {
+                        mutate_doc::<AffixDocState>(gs, "affix", "state", |a| {
+                            a.offset_bottom += 10.0;
+                            a.bottom_affixed = !a.bottom_affixed;
+                        });
+                    })
+                    .build(cx),
+            )
+            .key("affix-doc-bottom")
+            .offset_bottom(st.offset_bottom)
+            .affixed(st.bottom_affixed)
             .build(cx),
         );
 
@@ -146,13 +140,21 @@ pub fn doc_affix(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(
             Affix::new(
                 row()
-                    .w_full()
-                    .px(14.0)
-                    .py(10.0)
-                    .justify_between()
+                    .w_fit()
+                    .gap(10.0)
                     .center_y()
-                    .child(Text::new("120px to affix top").strong(true).build(cx))
-                    .child(Text::new(if is_pinned { "Pinned" } else { "Unpinned" }).secondary().build(cx)),
+                    .child(
+                        Button::new("120px to affix top")
+                            .key("aff-onchange-btn")
+                            .on_press(|gs: &mut GalleryState| {
+                                mutate_doc::<AffixDocState>(gs, "affix", "state", |a| {
+                                    a.on_change_scroll = if a.on_change_scroll >= 120.0 { 40.0 } else { 160.0 };
+                                    a.last_affixed = a.on_change_scroll >= 120.0;
+                                    a.change_count += 1;
+                                });
+                            })
+                            .build(cx),
+                    ),
             )
             .key("affix-doc-onchange")
             .offset_top(threshold)
@@ -164,21 +166,6 @@ pub fn doc_affix(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     // 3. Target (`demo/target.tsx`)
     let d_target = col()
         .gap(10.0)
-        .child(
-            row()
-                .justify_between()
-                .center_y()
-                .child(Text::new("固定在限定滚动容器顶部").secondary().build(cx))
-                .child(
-                    Button::new(if st.target_pinned { "取消容器固钉" } else { "开启容器固钉" })
-                        .key("aff-tgt-btn")
-                        .size(ComponentSize::Small)
-                        .on_press(|gs: &mut GalleryState| {
-                            mutate_doc::<AffixDocState>(gs, "affix", "state", |a| a.target_pinned = !a.target_pinned);
-                        })
-                        .build(cx),
-                ),
-        )
         .child(
             col()
                 .w_full()
@@ -194,7 +181,15 @@ pub fn doc_affix(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
                             .py(10.0)
                             .justify_between()
                             .center_y()
-                            .child(Text::new("Sticky Toolbar").strong(true).build(cx))
+                            .child(
+                                Button::new("Fixed at the top of container")
+                                    .key("aff-tgt-btn")
+                                    .primary()
+                                    .on_press(|gs: &mut GalleryState| {
+                                        mutate_doc::<AffixDocState>(gs, "affix", "state", |a| a.target_pinned = !a.target_pinned);
+                                    })
+                                    .build(cx),
+                            )
                             .child(
                                 Tag::new(if st.target_pinned { "AFFIXED" } else { "STATIC" })
                                     .preset(if st.target_pinned { PresetColor::Blue } else { PresetColor::Cyan })

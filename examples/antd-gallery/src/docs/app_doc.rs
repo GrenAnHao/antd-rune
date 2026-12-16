@@ -1,8 +1,7 @@
 //! Dedicated 1:1 Official Ant Design v6.7.3 `App 包裹组件` documentation page.
 
-use antd_rune::other::border_beam::BorderBeam;
 use antd_rune::prelude::*;
-use rune::{El, col, row, text};
+use rune::{El, row, text};
 
 use crate::catalog::ComponentMeta;
 use crate::code_box::{ApiRow, CodeBoxSpec, TokenRow, render_doc_page};
@@ -23,110 +22,82 @@ pub fn doc_app(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let st: AppDocState = read_doc(cx, "state");
 
     // 1. Basic (`demo/basic.tsx`)
-    let d_basic = BorderBeam::new(
-        col()
-            .w_full()
-            .padding(18.0)
-            .gap(14.0)
-            .child(
-                col()
-                    .gap(4.0)
-                    .child(text("AntApp + AppFeedback (message / notification / modal)").font(theme.font_lg_strong()).color(theme.color_text).wrap())
-                    .child(
-                        text("在根节点用 AntApp 包裹应用视图，按 popups -> modals -> notifications -> messages 四层统一输出动态浮层。")
-                            .font(theme.font_base())
-                            .color(theme.color_text_secondary)
-                            .wrap(),
-                    ),
-            )
-            .child(
-                row()
-                    .flex_wrap()
-                    .gap(8.0)
-                    .child(
-                        Button::new("Open message")
-                            .key("app-doc-toast")
-                            .primary()
-                            .on_press_tx(|gs: &mut GalleryState, tx| {
-                                gs.feedback.message.push_timed(
-                                    NoticeKind::Success,
-                                    "Success! Rendered in root AntApp OverlayCollector",
-                                    tx,
-                                );
-                            })
-                            .build(cx),
-                    )
-                    .child(
-                        Button::new("Open modal")
-                            .key("app-doc-modal")
-                            .on_press(|gs: &mut GalleryState| {
-                                mutate_doc::<AppDocState>(gs, "app", "state", |a| a.modal_open = true);
-                            })
-                            .build(cx),
-                    )
-                    .child(
-                        Button::new("Open notification")
-                            .key("app-doc-notif")
-                            .on_press_tx(|gs: &mut GalleryState, tx| {
-                                gs.feedback.notification.open_placed(
-                                    NoticeKind::Info,
-                                    NotificationPlacement::TopLeft,
-                                    "Notification topLeft",
-                                    "Hello, Ant Design!!",
-                                    4.5,
-                                    tx,
-                                );
-                            })
-                            .build(cx),
-                    ),
-            ),
-    )
-    .border_width(2.0)
-    .duration(6.0)
-    .build(cx);
-
-    // 2. Config (`demo/config.tsx`)
-    let d_config = col()
-        .gap(12.0)
+    let d_basic = row()
+        .flex_wrap()
+        .gap(8.0)
         .child(
-            Paragraph::new("配置 <App message={{ maxCount: 1 }} notification={{ placement: 'bottomLeft' }}> 全局反馈预设：")
-                .secondary()
+            Button::new("Open message")
+                .key("app-doc-toast")
+                .primary()
+                .on_press_tx(|gs: &mut GalleryState, tx| {
+                    gs.feedback.message.push_timed(
+                        NoticeKind::Success,
+                        "Success!",
+                        tx,
+                    );
+                })
                 .build(cx),
         )
         .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .child(
-                    Button::new("Message for only one")
-                        .key("app-cfg-msg")
-                        .primary()
-                        .on_press_tx(|gs: &mut GalleryState, tx| {
-                            gs.feedback.message.push_or_update(
-                                "app-single",
-                                NoticeKind::Success,
-                                "Single-slot App message (maxCount: 1)",
-                                3.0,
-                                tx,
-                            );
-                        })
-                        .build(cx),
-                )
-                .child(
-                    Button::new("Notification for bottomLeft")
-                        .key("app-cfg-ntf")
-                        .on_press_tx(|gs: &mut GalleryState, tx| {
-                            gs.feedback.notification.open_placed(
-                                NoticeKind::Info,
-                                NotificationPlacement::BottomLeft,
-                                "Notification (bottomLeft)",
-                                "Hello, Ant Design!! 默认定向至左下角。",
-                                4.5,
-                                tx,
-                            );
-                        })
-                        .build(cx),
-                ),
+            Button::new("Open modal")
+                .key("app-doc-modal")
+                .primary()
+                .on_press(|gs: &mut GalleryState| {
+                    mutate_doc::<AppDocState>(gs, "app", "state", |a| a.modal_open = true);
+                })
+                .build(cx),
+        )
+        .child(
+            Button::new("Open notification")
+                .key("app-doc-notif")
+                .primary()
+                .on_press_tx(|gs: &mut GalleryState, tx| {
+                    gs.feedback.notification.open_placed(
+                        NoticeKind::Info,
+                        NotificationPlacement::TopLeft,
+                        "Notification topLeft",
+                        "Hello, Ant Design!!",
+                        4.5,
+                        tx,
+                    );
+                })
+                .build(cx),
+        );
+
+    // 2. Config (`demo/config.tsx`)
+    let d_config = row()
+        .flex_wrap()
+        .gap(8.0)
+        .child(
+            Button::new("Message for only one")
+                .key("app-cfg-msg")
+                .primary()
+                .on_press_tx(|gs: &mut GalleryState, tx| {
+                    gs.feedback.message.push_or_update(
+                        "app-single",
+                        NoticeKind::Success,
+                        "Success!",
+                        3.0,
+                        tx,
+                    );
+                })
+                .build(cx),
+        )
+        .child(
+            Button::new("Notification for bottomLeft")
+                .key("app-cfg-ntf")
+                .primary()
+                .on_press_tx(|gs: &mut GalleryState, tx| {
+                    gs.feedback.notification.open_placed(
+                        NoticeKind::Info,
+                        NotificationPlacement::BottomLeft,
+                        "Notification",
+                        "Hello, Ant Design!!",
+                        4.5,
+                        tx,
+                    );
+                })
+                .build(cx),
         );
 
     Modal::method(

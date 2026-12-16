@@ -27,7 +27,7 @@ pub fn doc_border_beam(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El
         .gap(16.0)
         .flex_wrap()
         .child(
-            el().w_full().child(
+            el().w(300.0).child(
                 BorderBeam::new(
                     Card::new()
                         .key("bb-doc-basic-c")
@@ -35,7 +35,7 @@ pub fn doc_border_beam(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El
                         .child(
                             text("Review task status, deployment health, and recent automation activity in one panel.")
                                 .font(theme.font_base())
-                                .color(theme.color_text_secondary)
+                                .color(theme.color_text)
                                 .wrap(),
                         )
                         .build(cx),
@@ -45,7 +45,7 @@ pub fn doc_border_beam(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El
             ),
         )
         .child(
-            el().w_full().child(
+            el().w(300.0).child(
                 BorderBeam::new(
                     col().w_full()
                         .min_h(116.0)

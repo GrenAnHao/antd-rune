@@ -16,11 +16,13 @@ use crate::state::GalleryState;
 #[derive(Clone)]
 struct TypoDocState {
     editable_str: String,
+    suffix_edit_str: String,
     custom_icon_str: String,
     trigger_str: String,
     trigger_mode: EditTrigger,
     custom_enter_str: String,
     no_enter_str: String,
+    hide_tooltip_str: String,
     len_limited_str: String,
     controlled_rows: f32,
     controlled_expanded: bool,
@@ -31,11 +33,13 @@ impl Default for TypoDocState {
     fn default() -> Self {
         Self {
             editable_str: "This is an editable text.".into(),
+            suffix_edit_str: "This is a loooooooooooooooooooooooooooooooong editable text with suffix.".into(),
             custom_icon_str: "Custom Edit icon and replace tooltip text.".into(),
             trigger_str: "Text or icon as trigger - click to start editing.".into(),
             trigger_mode: EditTrigger::Icon,
             custom_enter_str: "Editable text with a custom enter icon in edit field.".into(),
             no_enter_str: "Editable text with no enter icon in edit field.".into(),
+            hide_tooltip_str: "Hide Edit tooltip.".into(),
             len_limited_str: "This is an editable text with limited length.".into(),
             controlled_rows: 2.0,
             controlled_expanded: false,
@@ -52,37 +56,83 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
     let theme = cx.theme();
     let st: TypoDocState = read_doc(cx, "state");
 
-    // 1. Title + Text variants (`demo/basic.tsx`, `demo/title.tsx`, `demo/text.tsx`)
+    // 1. Basic (`demo/basic.tsx`)
+    let block_content = "AntV 是蚂蚁集团全新一代数据可视化解决方案，致力于提供一套简单方便、专业可靠、不限可能的数据可视化最佳实践。";
+    let bullet_link = |lbl: &str, key: &str| {
+        row()
+            .gap(8.0)
+            .pl(16.0)
+            .center_y()
+            .child(text("◦").font(theme.font_base()).color(theme.color_text_secondary))
+            .child(Link::new(lbl).key(key).build(cx))
+    };
     let d_basic = col()
-        .gap(8.0)
-        .child(Title::new("h1. Ant Design", 1).build(cx))
-        .child(Title::new("h2. Ant Design", 2).build(cx))
-        .child(Title::new("h3. Ant Design", 3).build(cx))
-        .child(Title::new("h4. Ant Design", 4).build(cx))
-        .child(Title::new("h5. Ant Design", 5).build(cx))
+        .w_full()
+        .gap(12.0)
+        .child(Title::new("Introduction", 1).build(cx))
         .child(
             Paragraph::new("In the process of internal desktop applications development, many different design specs and implementations would be involved, which might cause designers and developers difficulties and duplication and reduce the efficiency of development.")
                 .build(cx),
         )
         .child(
+            Paragraph::new("After massive project practice and summaries, Ant Design, a design language for background applications, is refined by Ant UED Team, which aims to uniform the user interface specs for internal background projects, lower the unnecessary cost of design differences and implementation and liberate the resources of design and front-end development.")
+                .build(cx),
+        )
+        .child(Title::new("Guidelines and Resources", 2).build(cx))
+        .child(
             row()
-                .gap(10.0)
                 .flex_wrap()
+                .gap(4.0)
                 .center_y()
-                .child(Text::new("Ant Design (default)").build(cx))
-                .child(Text::new("Secondary").secondary().build(cx))
-                .child(Text::new("Success").text_type(TextType::Success).build(cx))
-                .child(Text::new("Warning").text_type(TextType::Warning).build(cx))
-                .child(Text::new("Danger").text_type(TextType::Danger).build(cx))
-                .child(Text::new("Disabled").disabled(true).build(cx))
-                .child(Text::new("Mark").mark(true).build(cx))
-                .child(Text::new("Code").code(true).build(cx))
-                .child(Text::new("Keyboard").keyboard(true).build(cx))
-                .child(Text::new("Underline").underline(true).build(cx))
-                .child(Text::new("Delete").delete(true).build(cx))
-                .child(Text::new("Strong").strong(true).build(cx))
-                .child(Text::new("Italic").italic(true).build(cx))
-                .child(Link::new("Link").build(cx)),
+                .child(Text::new("We supply a series of design principles, practical patterns and high quality design resources (").build(cx))
+                .child(Text::new("Sketch").code(true).build(cx))
+                .child(Text::new("and").build(cx))
+                .child(Text::new("Axure").code(true).build(cx))
+                .child(Text::new("), to help people create their product prototypes beautifully and efficiently.").build(cx)),
+        )
+        .child(
+            col()
+                .gap(4.0)
+                .child(bullet_link("Principles", "typo-b-lnk-1"))
+                .child(bullet_link("Patterns", "typo-b-lnk-2"))
+                .child(bullet_link("Resource Download", "typo-b-lnk-3")),
+        )
+        .child(
+            row()
+                .gap(4.0)
+                .center_y()
+                .child(Text::new("Press").build(cx))
+                .child(Text::new("Esc").keyboard(true).build(cx))
+                .child(Text::new("to exit...").build(cx)),
+        )
+        .child(Divider::new().build(cx))
+        .child(Title::new("介绍", 1).build(cx))
+        .child(
+            Paragraph::new("蚂蚁的企业级产品是一个庞大且复杂的体系。这类产品不仅量级巨大且功能复杂，而且变动和并发频繁，常常需要设计与开发能够快速的做出响应。")
+                .build(cx),
+        )
+        .child(Title::new("设计资源", 2).build(cx))
+        .child(
+            col()
+                .gap(4.0)
+                .child(bullet_link("设计原则", "typo-b-lnk-4"))
+                .child(bullet_link("设计模式", "typo-b-lnk-5"))
+                .child(bullet_link("设计资源", "typo-b-lnk-6")),
+        )
+        .child(
+            rune::el()
+                .w_full()
+                .pl(12.0)
+                .border_sides([0.0, 0.0, 0.0, 4.0], theme.color_border)
+                .child(Paragraph::new(block_content).secondary().build(cx)),
+        )
+        .child(
+            row()
+                .gap(4.0)
+                .center_y()
+                .child(Text::new("按").build(cx))
+                .child(Text::new("Esc").keyboard(true).build(cx))
+                .child(Text::new("键退出阅读……").build(cx)),
         );
 
     // 2. Editable (`demo/editable.tsx`)
@@ -92,12 +142,21 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
         EditTrigger::Both => "both",
     };
     let d_editable = col()
+        .w_full()
         .gap(10.0)
         .child(
             Paragraph::new(st.editable_str.clone())
                 .key("typo-doc-edit-1")
                 .editable_cfg(TypographyEditable::new().on_change(|gs: &mut GalleryState, val, _| {
                     mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.editable_str = val);
+                }))
+                .build(cx),
+        )
+        .child(
+            Paragraph::new(st.suffix_edit_str.clone())
+                .key("typo-doc-edit-suf")
+                .editable_cfg(TypographyEditable::new().on_change(|gs: &mut GalleryState, val, _| {
+                    mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.suffix_edit_str = val);
                 }))
                 .build(cx),
         )
@@ -117,15 +176,16 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
         .child(
             row()
                 .gap(8.0)
+                .flex_wrap()
                 .center_y()
                 .child(text("Trigger edit with:").font(theme.font_base()).color(theme.color_text))
                 .child(
-                    Segmented::new(
-                        "typo-doc-trig-seg",
+                    RadioGroup::new(
+                        "typo-doc-trig-rg",
                         vec![
-                            SegmentedOption::new("icon", "icon"),
-                            SegmentedOption::new("text", "text"),
-                            SegmentedOption::new("both", "both"),
+                            ChoiceOption::new("icon", "icon"),
+                            ChoiceOption::new("text", "text"),
+                            ChoiceOption::new("both", "both"),
                         ],
                         trigger_str_val,
                     )
@@ -171,9 +231,22 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
                 .key("typo-doc-edit-5")
                 .editable_cfg(
                     TypographyEditable::new()
+                        .icon(&icons::HIGHLIGHT)
                         .enter_icon(None)
                         .on_change(|gs: &mut GalleryState, val, _| {
                             mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.no_enter_str = val);
+                        }),
+                )
+                .build(cx),
+        )
+        .child(
+            Paragraph::new(st.hide_tooltip_str.clone())
+                .key("typo-doc-edit-hide")
+                .editable_cfg(
+                    TypographyEditable::new()
+                        .tooltip(None)
+                        .on_change(|gs: &mut GalleryState, val, _| {
+                            mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.hide_tooltip_str = val);
                         }),
                 )
                 .build(cx),
@@ -190,11 +263,17 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
                         }),
                 )
                 .build(cx),
-        );
+        )
+        .child(Title::new("h1. Ant Design", 1).key("typo-doc-eh1").editable(true).build(cx))
+        .child(Title::new("h2. Ant Design", 2).key("typo-doc-eh2").editable(true).build(cx))
+        .child(Title::new("h3. Ant Design", 3).key("typo-doc-eh3").editable(true).build(cx))
+        .child(Title::new("h4. Ant Design", 4).key("typo-doc-eh4").editable(true).build(cx))
+        .child(Title::new("h5. Ant Design", 5).key("typo-doc-eh5").editable(true).build(cx));
 
     // 3. Copyable (`demo/copyable.tsx`)
     let d_copyable = col()
-        .gap(8.0)
+        .w_full()
+        .gap(12.0)
         .child(Paragraph::new("This is a copyable text.").key("typo-doc-cp-1").copyable_default().build(cx))
         .child(
             Paragraph::new("Replace copy text.")
@@ -216,6 +295,12 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
                 .build(cx),
         )
         .child(
+            Paragraph::new("Request copy text.")
+                .key("typo-doc-cp-req")
+                .copy_text("Request text")
+                .build(cx),
+        )
+        .child(
             Paragraph::new("Copy action at the start.")
                 .key("typo-doc-cp-5")
                 .copy_placement(ActionPlacement::Start)
@@ -233,9 +318,11 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
     let long_para = "Ant Design, a design language for background applications, is refined by Ant UED Team. ".repeat(6);
     let shakespeare = "To be, or not to be, that is the question: Whether it is nobler in the mind to suffer. The slings and arrows of outrageous fortune Or to take arms against a sea of troubles, And by opposing end them? To die: to sleep; No more; and by a sleep to say we end The heart-ache and the thousand natural shocks That flesh is heir to.";
     let d_ellipsis = col()
+        .w_full()
         .gap(12.0)
         .child(
             row()
+                .w_full()
                 .gap(16.0)
                 .center_y()
                 .child(
@@ -251,6 +338,7 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
                     Slider::new("typo-doc-ctrl-rows", st.controlled_rows)
                         .min(1.0)
                         .max(10.0)
+                        .width(240.0)
                         .on_change(|gs: &mut GalleryState, val, _| {
                             mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.controlled_rows = val);
                         })
@@ -276,6 +364,7 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
             Slider::new("typo-doc-suf-rows", st.suffix_rows)
                 .min(1.0)
                 .max(6.0)
+                .width(240.0)
                 .on_change(|gs: &mut GalleryState, val, _| {
                     mutate_doc::<TypoDocState>(gs, "typography", "state", |d| d.suffix_rows = val);
                 })
@@ -291,37 +380,39 @@ pub fn doc_typography(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El 
         );
 
     // 5. Shimmer (`demo/shimmer.tsx`)
-    let d_shimmer = row()
-        .gap(16.0)
-        .center_y()
-        .child(Text::new("Thinking...").key("typo-doc-shimmer").shimmer(true).build(cx))
-        .child(
-            Paragraph::new("Streaming AI reasoning sweep...")
-                .key("typo-doc-shimmer-p")
-                .shimmer(true)
-                .build(cx),
-        );
+    let d_shimmer = Text::new("Thinking...")
+        .key("typo-doc-shimmer")
+        .shimmer(true)
+        .build(cx);
 
+    // 6. Title (`demo/title.tsx`)
     let d_title_solo = col()
-        .gap(4.0)
+        .gap(16.0)
         .child(Title::new("h1. Ant Design", 1).build(cx))
         .child(Title::new("h2. Ant Design", 2).build(cx))
         .child(Title::new("h3. Ant Design", 3).build(cx))
         .child(Title::new("h4. Ant Design", 4).build(cx))
         .child(Title::new("h5. Ant Design", 5).build(cx));
 
-    let d_text_solo = row()
-        .gap(12.0)
-        .flex_wrap()
-        .center_y()
+    // 7. Text (`demo/text.tsx`)
+    let d_text_solo = Space::new()
+        .vertical()
+        .size(FlexGap::Small)
         .child(Text::new("Ant Design (default)").build(cx))
         .child(Text::new("Ant Design (secondary)").secondary().build(cx))
         .child(Text::new("Ant Design (success)").text_type(TextType::Success).build(cx))
         .child(Text::new("Ant Design (warning)").text_type(TextType::Warning).build(cx))
         .child(Text::new("Ant Design (danger)").text_type(TextType::Danger).build(cx))
+        .child(Text::new("Ant Design (disabled)").disabled(true).build(cx))
         .child(Text::new("Ant Design (mark)").mark(true).build(cx))
         .child(Text::new("Ant Design (code)").code(true).build(cx))
-        .child(Text::new("Ant Design (kbd)").keyboard(true).build(cx));
+        .child(Text::new("Ant Design (keyboard)").keyboard(true).build(cx))
+        .child(Text::new("Ant Design (underline)").underline(true).build(cx))
+        .child(Text::new("Ant Design (delete)").delete(true).build(cx))
+        .child(Text::new("Ant Design (strong)").strong(true).build(cx))
+        .child(Text::new("Ant Design (italic)").italic(true).build(cx))
+        .child(Link::new("Ant Design (Link)").key("typo-text-link").build(cx))
+        .build(cx);
 
     render_doc_page(
         meta,

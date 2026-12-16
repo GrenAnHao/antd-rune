@@ -2,7 +2,7 @@
 
 use rune::{El, GridTrack, col, el, row};
 
-use super::flex::FlexAlign;
+use super::flex::{FlexAlign, FlexJustify};
 use crate::context::UiCtx;
 use crate::primitives::PartModifiers;
 
@@ -135,6 +135,7 @@ pub struct Row {
     responsive_gutter_x: Option<[f32; 6]>,
     wrap: bool,
     align: FlexAlign,
+    justify: FlexJustify,
     cols: Vec<Col>,
     parts: PartModifiers<GridPart>,
 }
@@ -148,6 +149,7 @@ impl Row {
             responsive_gutter_x: None,
             wrap: true,
             align: FlexAlign::Stretch,
+            justify: FlexJustify::Start,
             cols: Vec::new(),
             parts: PartModifiers::default(),
         }
@@ -181,6 +183,12 @@ impl Row {
     /// Sets vertical alignment of columns inside each row track (`Start`, `Center`, `End`, `Stretch`).
     pub fn align(mut self, align: FlexAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    /// Sets horizontal alignment (`Start`, `Center`, `End`, `SpaceBetween`, `SpaceAround`, `SpaceEvenly`).
+    pub fn justify(mut self, justify: FlexJustify) -> Self {
+        self.justify = justify;
         self
     }
 
@@ -225,6 +233,14 @@ impl Row {
             if self.wrap {
                 r = r.flex_wrap();
             }
+            r = match self.justify {
+                FlexJustify::Start => r.justify_start(),
+                FlexJustify::Center => r.justify_center(),
+                FlexJustify::End => r.justify_end(),
+                FlexJustify::SpaceBetween => r.justify_between(),
+                FlexJustify::SpaceAround => r.justify_around(),
+                FlexJustify::SpaceEvenly => r.justify_evenly(),
+            };
             r = match self.align {
                 FlexAlign::Start => r.items_start(),
                 FlexAlign::Center => r.items_center(),

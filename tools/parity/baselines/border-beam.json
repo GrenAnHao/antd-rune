@@ -1,0 +1,14 @@
+{
+  "component": "border-beam",
+  "mapped_demos": 8,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 9,
+  "total_findings": 140,
+  "findings_by_category": {
+    "layout-major": 70,
+    "color": 2,
+    "layout-minor": 16,
+    "extra-element": 52
+  }
+}

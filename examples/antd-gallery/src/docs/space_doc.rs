@@ -40,7 +40,15 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .key("space-doc-basic")
         .child(Text::new("Space").build(cx))
         .child(Button::new("Button").key("sp-b1").primary().build(cx))
-        .child(Button::new("Confirm").key("sp-b2").build(cx))
+        .child(Button::new("Click to Upload").key("sp-b-up").icon(&icons::UPLOAD).build(cx))
+        .child(
+            Popconfirm::uncontrolled(
+                "sp-b2-pop",
+                "Are you sure delete this task?",
+                Button::new("Confirm").key("sp-b2").build(cx),
+            )
+            .build(cx),
+        )
         .build(cx);
 
     // 2. Vertical (`demo/vertical.tsx`)
@@ -138,6 +146,7 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
     let mut sp_parts = PartModifiers::default();
     sp_parts.push_part(SpacePart::Separator, |el, _| el.px(4.0));
     let _ = sp_parts;
+    let r = theme.border_radius;
     let d_compact = Space::new()
         .key("space-doc-compact")
         .vertical()
@@ -145,39 +154,100 @@ pub fn doc_space(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
         .child(
             SpaceCompact::new()
                 .key("sp-cmp-input")
-                .child(SpaceAddon::new("https://").build(cx))
-                .child(Input::new("sp-cmp-in", &st.cmp_inp).width(180.0).build(cx))
-                .child(Button::new("Submit").key("sp-cmp-sub").primary().build(cx))
+                .child(
+                    SpaceAddon::new("https://")
+                        .corners(SpaceCompact::horizontal_corners(0, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(0, 3))
+                        .build(cx),
+                )
+                .child(
+                    Input::new("sp-cmp-in", &st.cmp_inp)
+                        .width(180.0)
+                        .corners(SpaceCompact::horizontal_corners(1, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(1, 3))
+                        .build(cx),
+                )
+                .child(
+                    Button::new("Submit")
+                        .key("sp-cmp-sub")
+                        .primary()
+                        .corners(SpaceCompact::horizontal_corners(2, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(2, 3))
+                        .build(cx),
+                )
                 .build(cx),
         )
         .child(
             SpaceCompact::new()
                 .key("sp-cmp-btns")
-                .child(Button::icon_only(&icons::LIKE).key("sp-cb1").build(cx))
-                .child(Button::icon_only(&icons::COMMENT).key("sp-cb2").build(cx))
-                .child(Button::icon_only(&icons::STAR).key("sp-cb3").build(cx))
+                .child(
+                    Button::icon_only(&icons::LIKE)
+                        .key("sp-cb1")
+                        .corners(SpaceCompact::horizontal_corners(0, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(0, 3))
+                        .build(cx),
+                )
+                .child(
+                    Button::icon_only(&icons::COMMENT)
+                        .key("sp-cb2")
+                        .corners(SpaceCompact::horizontal_corners(1, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(1, 3))
+                        .build(cx),
+                )
+                .child(
+                    Button::icon_only(&icons::STAR)
+                        .key("sp-cb3")
+                        .corners(SpaceCompact::horizontal_corners(2, 3, r))
+                        .border_sides(SpaceCompact::horizontal_border_sides(2, 3))
+                        .build(cx),
+                )
                 .build(cx),
         )
         .build(cx);
 
+    let v_btn = |key: &str, idx: usize, total: usize, b: Button| {
+        b.key(key)
+            .corners(SpaceCompact::vertical_corners(idx, total, r))
+            .border_sides(SpaceCompact::vertical_border_sides(idx, total))
+            .build(cx)
+    };
     let d_compact_vert = row()
-        .gap(16.0)
+        .gap(8.0)
+        .flex_wrap()
         .child(
             SpaceCompact::new()
                 .key("sp-cv-1")
                 .vertical(true)
-                .child(Button::new("Button 1").key("sp-cv1-b1").build(cx))
-                .child(Button::new("Button 2").key("sp-cv1-b2").build(cx))
-                .child(Button::new("Button 3").key("sp-cv1-b3").build(cx))
+                .child(v_btn("sp-cv1-b1", 0, 3, Button::new("Button 1")))
+                .child(v_btn("sp-cv1-b2", 1, 3, Button::new("Button 2")))
+                .child(v_btn("sp-cv1-b3", 2, 3, Button::new("Button 3")))
+                .build(cx),
+        )
+        .child(
+            SpaceCompact::new()
+                .key("sp-cv-dash")
+                .vertical(true)
+                .child(v_btn("sp-cvd-b1", 0, 3, Button::new("Button 1").dashed()))
+                .child(v_btn("sp-cvd-b2", 1, 3, Button::new("Button 2").dashed()))
+                .child(v_btn("sp-cvd-b3", 2, 3, Button::new("Button 3").dashed()))
                 .build(cx),
         )
         .child(
             SpaceCompact::new()
                 .key("sp-cv-2")
                 .vertical(true)
-                .child(Button::new("Primary 1").key("sp-cv2-b1").primary().build(cx))
-                .child(Button::new("Primary 2").key("sp-cv2-b2").primary().build(cx))
-                .child(Button::new("Primary 3").key("sp-cv2-b3").primary().build(cx))
+                .child(v_btn("sp-cv2-b1", 0, 3, Button::new("Button 1").primary()))
+                .child(v_btn("sp-cv2-b2", 1, 3, Button::new("Button 2").primary()))
+                .child(v_btn("sp-cv2-b3", 2, 3, Button::new("Button 3").primary()))
+                .build(cx),
+        )
+        .child(
+            SpaceCompact::new()
+                .key("sp-cv-out")
+                .vertical(true)
+                .child(v_btn("sp-cvo-b1", 0, 3, Button::new("Button 1").variant(ButtonVariant::Outlined)))
+                .child(v_btn("sp-cvo-b2", 1, 3, Button::new("Button 2").variant(ButtonVariant::Outlined)))
+                .child(v_btn("sp-cvo-b3", 2, 3, Button::new("Button 3").variant(ButtonVariant::Outlined)))
                 .build(cx),
         );
 

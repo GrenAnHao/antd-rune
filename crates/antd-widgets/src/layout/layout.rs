@@ -183,8 +183,7 @@ impl Header {
             .h(h)
             .px(theme.padding_lg)
             .center_y()
-            .fill(bg)
-            .border_sides([0.0, 0.0, 1.0, 0.0], theme.color_border_secondary);
+            .fill(bg);
         if self.sticky {
             hdr = theme.apply_shadow(hdr, &theme.box_shadow_tertiary);
         }
@@ -358,13 +357,16 @@ impl Sider {
             ),
         };
 
+        let zero_collapsed = w <= 0.5;
         let mut body = col()
             .key(format!("{}/body", self.key))
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .clip_x()
-            .children(self.children);
+            .clip_rounded(0.0);
+        if !zero_collapsed {
+            body = body.children(self.children);
+        }
         if theme.motion {
             body = body.instant_changes();
         }
@@ -380,7 +382,7 @@ impl Sider {
             root = root.animated_changes();
         }
         if self.overlay && !is_collapsed {
-            root = theme.apply_shadow(root, &theme.box_shadow_secondary);
+            root = theme.apply_shadow(root, &theme.box_shadow_secondary).raise();
         }
 
         if self.sider_theme == SiderTheme::Light {
@@ -403,17 +405,18 @@ impl Sider {
                 .key(format!("{}/zero-trigger", self.key))
                 .role("button")
                 .label(if is_collapsed { "Expand sidebar" } else { "Collapse sidebar" })
-                .pin(Some(w), Some(12.0), None, None)
-                .w(28.0)
-                .h(36.0)
-                .corners([0.0, theme.border_radius_sm, theme.border_radius_sm, 0.0])
+                .pin(Some(w), Some(44.0), None, None)
+                .w(40.0)
+                .h(40.0)
+                .corners([0.0, theme.border_radius_lg, theme.border_radius_lg, 0.0])
                 .center()
-                .fill(trigger_bg)
+                .fill(bg)
                 .hover_fill(theme.primary.base)
                 .cursor(Cursor::Pointer)
                 .focusable(true)
                 .keyboard_focus_only()
-                .child(AntIcon::new(icon_glyph).size(13.0).color(trigger_fg).build(cx))
+                .raise()
+                .child(AntIcon::new(icon_glyph).size(15.0).color(trigger_fg).build(cx))
                 .on_press(rune::TxHandler::from_erased(move |mut s, tx| {
                     if !controlled {
                         store_toggle.update(

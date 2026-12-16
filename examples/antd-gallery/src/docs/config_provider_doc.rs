@@ -24,6 +24,7 @@ struct CfgDocState {
     density: DensityProfile,
     ext_zh: bool,
     ext_dark: bool,
+    holder_modal_open: bool,
 }
 
 impl Default for CfgDocState {
@@ -39,6 +40,7 @@ impl Default for CfgDocState {
             density: DensityProfile::Standard,
             ext_zh: true,
             ext_dark: false,
+            holder_modal_open: false,
         }
     }
 }
@@ -243,14 +245,31 @@ pub fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
 
     // 5. Holder Render (`demo/holderRender.tsx`)
     let d_holder = ConfigProvider::from_ctx(cx)
-        .component_size(ComponentSize::Small)
         .render_ctx(cx, |scx| {
             let t = scx.theme();
+            Modal::method(
+                ModalConfirmKind::Confirm,
+                "cfg-hr-modal-dlg",
+                st.holder_modal_open,
+                "ConfigProvider Holder Modal",
+                text("Modal opened under ConfigProvider subtree context.")
+                    .font(t.font_base())
+                    .color(t.color_text_secondary)
+                    .wrap(),
+            )
+            .focus_return("cfg-hr-modal")
+            .on_ok(|gs: &mut GalleryState, _| {
+                mutate_doc::<CfgDocState>(gs, "config-provider", "state", |c| c.holder_modal_open = false);
+            })
+            .on_cancel(|gs: &mut GalleryState, _| {
+                mutate_doc::<CfgDocState>(gs, "config-provider", "state", |c| c.holder_modal_open = false);
+            })
+            .build(scx);
             row()
                 .flex_wrap()
                 .gap(8.0)
                 .child(
-                    Button::new("Message")
+                    Button::new("message")
                         .key("cfg-hr-msg")
                         .primary()
                         .on_press_tx(|gs: &mut GalleryState, tx| {
@@ -259,7 +278,7 @@ pub fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
                         .build(scx),
                 )
                 .child(
-                    Button::new("Notification")
+                    Button::new("notification")
                         .key("cfg-hr-ntf")
                         .primary()
                         .on_press_tx(|gs: &mut GalleryState, tx| {
@@ -267,7 +286,15 @@ pub fn doc_config_provider(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -
                         })
                         .build(scx),
                 )
-                .child(text("Wrapped in ConfigProvider subtree context").font(t.font_sm()).color(t.color_text_secondary))
+                .child(
+                    Button::new("Modal")
+                        .key("cfg-hr-modal")
+                        .primary()
+                        .on_press(|gs: &mut GalleryState| {
+                            mutate_doc::<CfgDocState>(gs, "config-provider", "state", |c| c.holder_modal_open = true);
+                        })
+                        .build(scx),
+                )
         });
 
     // 6. Desktop-First Density & Extensibility Showcase (IdeDense + CustomToken/Locale + Slot/PartModifiers)

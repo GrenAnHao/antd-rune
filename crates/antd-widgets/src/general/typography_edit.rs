@@ -156,12 +156,13 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let hi = u_rune.params[0u].rgb;
     let spd = max(u_rune.params[0u].w, 0.25);
     let motion_on = u_rune.params[1u].x;
-    let phase = select(0.5, fract(u_rune.time / spd), motion_on > 0.5);
-    let band_center = mix(-0.35, 1.35, phase);
-    let diag = in.uv.x - in.uv.y * 0.14;
-    let dist = abs(diag - band_center) / 0.16;
-    let sheen = exp(-dist * dist * 2.8);
-    let out_rgb = mix(base.rgb, hi, sheen * 0.88 * motion_on);
+    let cycle = select(0.25, fract(u_rune.time / spd), motion_on > 0.5);
+    let active_p = clamp(cycle * 2.0, 0.0, 1.0);
+    let in_sweep = select(0.0, 1.0, cycle < 0.55);
+    let band_center = mix(-0.30, 1.30, active_p);
+    let dist = abs(in.uv.x - band_center) / 0.18;
+    let sheen = exp(-dist * dist * 2.6) * in_sweep;
+    let out_rgb = mix(base.rgb, hi, sheen * 0.92 * motion_on);
     return rune_from_srgb(vec4<f32>(out_rgb, base.a));
 }
 "#;
@@ -169,11 +170,7 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
 static SHIMMER_SHADER: OnceLock<ShaderSpec> = OnceLock::new();
 
 pub(crate) fn apply_shimmer_shader(el_node: El, theme: &AntTheme) -> El {
-    let hi = if theme.dark {
-        rgba(255, 255, 255, 1.0)
-    } else {
-        rgba(215, 232, 255, 1.0)
-    };
+    let hi = rgba(255, 255, 255, 1.0);
     let spec = SHIMMER_SHADER
         .get_or_init(|| ShaderSpec::new(SHIMMER_WGSL))
         .clone();
@@ -182,10 +179,108 @@ pub(crate) fn apply_shimmer_shader(el_node: El, theme: &AntTheme) -> El {
             linear_to_srgb(hi.r),
             linear_to_srgb(hi.g),
             linear_to_srgb(hi.b),
-            1.8,
+            2.0,
         ])
         .vec4([if theme.motion { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]);
     el_node.shader(ElementShader::new(spec).uniforms(uniforms).clock(theme.motion))
+}
+
+fn edit_selection_range(ed: &TextEdit) -> (usize, usize) {
+    let len = ed.text.len();
+    let mut a = ed.anchor.min(len);
+    let mut f = ed.focus.min(len);
+    while a > 0 && !ed.text.is_char_boundary(a) { a -= 1; }
+    while f > 0 && !ed.text.is_char_boundary(f) { f -= 1; }
+    if a <= f { (a, f) } else { (f, a) }
+}
+
+fn prev_char_pos(s: &str, pos: usize) -> usize {
+    s[..pos.min(s.len())].char_indices().next_back().map_or(0, |(i, _)| i)
+}
+
+fn next_char_pos(s: &str, pos: usize) -> usize {
+    let p = pos.min(s.len());
+    s[p..].chars().next().map_or(s.len(), |c| p + c.len_utf8())
+}
+
+fn apply_inline_edit_key(ed: &mut TextEdit, ev: &KeyEvent, max_len: Option<usize>) -> bool {
+    let shift = ev.mods.shift;
+    let ctrl = ev.mods.ctrl || ev.mods.cmd;
+    let (sel_a, sel_b) = edit_selection_range(ed);
+    match &ev.key {
+        Key::Text(ch) if !ctrl => {
+            if ch == "\r" || ch == "\n" { return false; }
+            let replaced = ed.text[sel_a..sel_b].chars().count();
+            let cur = ed.text.chars().count();
+            let add = ch.chars().count();
+            if max_len.is_some_and(|m| cur - replaced + add > m) { return false; }
+            ed.text.replace_range(sel_a..sel_b, ch);
+            let next = sel_a + ch.len();
+            ed.anchor = next;
+            ed.focus = next;
+            true
+        }
+        Key::Text(ch) if ctrl && ch.eq_ignore_ascii_case("a") => {
+            ed.anchor = 0;
+            ed.focus = ed.text.len();
+            true
+        }
+        Key::Backspace => {
+            if sel_a < sel_b {
+                ed.text.replace_range(sel_a..sel_b, "");
+                ed.anchor = sel_a;
+                ed.focus = sel_a;
+                true
+            } else if sel_a > 0 {
+                let prev = prev_char_pos(&ed.text, sel_a);
+                ed.text.replace_range(prev..sel_a, "");
+                ed.anchor = prev;
+                ed.focus = prev;
+                true
+            } else {
+                false
+            }
+        }
+        Key::Delete => {
+            if sel_a < sel_b {
+                ed.text.replace_range(sel_a..sel_b, "");
+                ed.anchor = sel_a;
+                ed.focus = sel_a;
+                true
+            } else if sel_b < ed.text.len() {
+                let next = next_char_pos(&ed.text, sel_b);
+                ed.text.replace_range(sel_b..next, "");
+                ed.anchor = sel_b;
+                ed.focus = sel_b;
+                true
+            } else {
+                false
+            }
+        }
+        Key::Left => {
+            let next = if !shift && sel_a < sel_b { sel_a } else { prev_char_pos(&ed.text, ed.focus) };
+            ed.focus = next;
+            if !shift { ed.anchor = next; }
+            true
+        }
+        Key::Right => {
+            let next = if !shift && sel_a < sel_b { sel_b } else { next_char_pos(&ed.text, ed.focus) };
+            ed.focus = next;
+            if !shift { ed.anchor = next; }
+            true
+        }
+        Key::Home => {
+            ed.focus = 0;
+            if !shift { ed.anchor = 0; }
+            true
+        }
+        Key::End => {
+            ed.focus = ed.text.len();
+            if !shift { ed.anchor = ed.focus; }
+            true
+        }
+        _ => false,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -273,26 +368,13 @@ pub(crate) fn build_editable_display(
                         tx.focus(&return_focus_key, false);
                         true
                     }
-                    Key::Text(ch) => {
+                    _ => {
                         let mut changed = false;
                         st_k.update(&sc_k, &key_k, TypographyEditState::default, |u| {
-                            let cur_len = u.draft.text.chars().count();
-                            let add_len = ch.chars().count();
-                            if max_len.is_none_or(|m| cur_len + add_len <= m) {
-                                u.draft.text.push_str(ch);
-                                changed = true;
-                            }
+                            changed = apply_inline_edit_key(&mut u.draft, ev, max_len);
                         });
                         changed
                     }
-                    Key::Backspace => {
-                        let mut changed = false;
-                        st_k.update(&sc_k, &key_k, TypographyEditState::default, |u| {
-                            changed = u.draft.text.pop().is_some();
-                        });
-                        changed
-                    }
-                    _ => false,
                 }
             }));
         if let Some(m) = max_len {
@@ -364,7 +446,7 @@ pub(crate) fn build_editable_display(
         let ic = editable
             .icon
             .unwrap_or_else(|| (&crate::icons::EDIT).into());
-        let mut btn = el()
+        let btn = el()
             .key(format!("{key}-edit-btn"))
             .role("button")
             .label(tip.clone().unwrap_or_else(|| "Edit".into()))
@@ -376,10 +458,20 @@ pub(crate) fn build_editable_display(
             .keyboard_focus_only()
             .on_press(start_edit_h)
             .child(AntIcon::new(ic).size(13.0).color(theme.primary.base).build(cx));
-        if let Some(tip_s) = tip {
-            btn = btn.help(tip_s);
-        }
-        Some(parts.apply_part(TypographyPart::EditButton, btn, theme))
+        let btn = parts.apply_part(TypographyPart::EditButton, btn, theme);
+        let btn = if let Some(tip_s) = tip {
+            #[cfg(any(feature = "data-display", feature = "__tooltip"))]
+            {
+                crate::data_display::Tooltip::new(format!("{key}-edit-tip"), tip_s, btn).build(cx)
+            }
+            #[cfg(not(any(feature = "data-display", feature = "__tooltip")))]
+            {
+                btn.help(tip_s)
+            }
+        } else {
+            btn
+        };
+        Some(btn)
     } else {
         None
     };

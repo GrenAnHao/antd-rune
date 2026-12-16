@@ -7,7 +7,7 @@ use rune::{Color, El, ElementShader, ShaderSpec, ShaderUniforms, col, el};
 use crate::context::UiCtx;
 use crate::primitives::PartModifiers;
 use crate::theme::AntTheme;
-use crate::types::{PresetColor, linear_to_srgb};
+use crate::types::linear_to_srgb;
 
 /// Semantic sub-part keys for customizing `BorderBeam`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -353,9 +353,9 @@ impl BorderBeam {
 
         let radii = self.radii.unwrap_or([theme.border_radius_lg; 4]);
         let def_stops = vec![
-            (0.0, theme.info.hover),
-            (0.5, theme.primary.base),
-            (1.0, theme.preset(PresetColor::Purple).base),
+            (0.0, theme.primary.hover),
+            (0.6, theme.primary.base),
+            (1.0, theme.primary.base),
         ];
         let stops = if self.color_stops.is_empty() {
             &def_stops

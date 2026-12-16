@@ -1,0 +1,13 @@
+flex/basic:
+  - name: toggle_vertical_direction
+    steps:
+      - capture: horizontal
+      - click: { role: radio, text: "vertical" }
+      - capture: vertical
+
+flex/align:
+  - name: switch_justify_space_between
+    steps:
+      - capture: initial
+      - click: { web_selector: ".ant-segmented-item", index: 3, rune_key: "flex-just-seg/space-between" }
+      - capture: space_between

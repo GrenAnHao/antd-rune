@@ -189,32 +189,33 @@ pub fn doc_grid(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 4. Flex Stretch (`demo/flex-stretch.tsx`)
     let d_flex_stretch = col()
-        .gap(10.0)
+        .w_full()
+        .gap(8.0)
+        .child(Divider::new().orientation(DividerOrientation::Left).text("Percentage columns").build(cx))
         .child(
             Row::new()
-                .gutter(8.0, 0.0)
                 .cols(vec![
-                    Col::new(0, grid_box("flex 2", c_a, 36.0)).flex(ColFlex::Grow(2.0)),
-                    Col::new(0, grid_box("flex 3", c_b, 36.0)).flex(ColFlex::Grow(3.0)),
+                    Col::new(0, grid_box("2 / 5", c_a, 36.0)).flex(ColFlex::Grow(2.0)),
+                    Col::new(0, grid_box("3 / 5", c_b, 36.0)).flex(ColFlex::Grow(3.0)),
                 ])
                 .build(cx),
         )
+        .child(Divider::new().orientation(DividerOrientation::Left).text("Fill rest").build(cx))
         .child(
             Row::new()
-                .gutter(8.0, 0.0)
                 .cols(vec![
-                    Col::new(0, grid_box("100px fixed", c_a, 36.0)).flex(ColFlex::Px(100.0)),
-                    Col::new(0, grid_box("Fill rest (Auto)", c_b, 36.0)).flex(ColFlex::Auto),
+                    Col::new(0, grid_box("100px", c_a, 36.0)).flex(ColFlex::Px(100.0)),
+                    Col::new(0, grid_box("Fill Rest", c_b, 36.0)).flex(ColFlex::Auto),
                 ])
                 .build(cx),
         )
+        .child(Divider::new().orientation(DividerOrientation::Left).text("Raw flex style").build(cx))
         .child(
             Row::new()
-                .gutter(8.0, 0.0)
                 .wrap(false)
                 .cols(vec![
-                    Col::new(0, grid_box("none", c_a, 36.0)).flex(ColFlex::None),
-                    Col::new(0, grid_box("Auto wrap(false)", c_b, 36.0)).flex(ColFlex::Auto),
+                    Col::new(0, el().px(16.0).h(36.0).center().fill(c_a).child(text("none").font(rune::TextStyle::new(13.0, 500.0)).color(hex(0xFFFFFF)))).flex(ColFlex::None),
+                    Col::new(0, grid_box("auto with no-wrap", c_b, 36.0)).flex(ColFlex::Auto),
                 ])
                 .build(cx),
         );
@@ -231,28 +232,14 @@ pub fn doc_grid(meta: &ComponentMeta, s: &GalleryState, cx: &UiCtx) -> El {
 
     // 6. UseBreakpoint (`demo/useBreakpoint.tsx`)
     let bp_list = active_breakpoints(theme);
-    let active_bp = theme.breakpoint();
-    let d_use_breakpoint = col()
-        .gap(10.0)
-        .child(
-            Text::new(format!(
-                "Current Breakpoint: {:?} ({:.0}px)",
-                active_bp,
-                theme.viewport_width
-            ))
-            .strong(true)
-            .build(cx),
-        )
-        .child(
-            row()
-                .flex_wrap()
-                .gap(8.0)
-                .children(bp_list.into_iter().map(|(tag, on)| {
-                    Tag::new(format!("{tag}: {}", if on { "true" } else { "false" }))
-                        .preset(if on { PresetColor::Blue } else { PresetColor::Cyan })
-                        .build(cx)
-                })),
-        );
+    let d_use_breakpoint = row()
+        .flex_wrap()
+        .gap(8.0)
+        .center_y()
+        .child(Text::new("Current break point:").build(cx))
+        .children(bp_list.into_iter().filter(|(_, on)| *on).map(|(tag, _)| {
+            Tag::new(tag).preset(PresetColor::Blue).build(cx)
+        }));
     let _ = Breakpoint::Md;
 
     let demos = vec![

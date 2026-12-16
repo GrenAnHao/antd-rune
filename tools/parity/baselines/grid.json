@@ -1,0 +1,14 @@
+{
+  "component": "grid",
+  "mapped_demos": 9,
+  "missing_demos": 0,
+  "passed_scenarios": 0,
+  "total_scenarios": 9,
+  "total_findings": 144,
+  "findings_by_category": {
+    "layout-major": 57,
+    "color": 7,
+    "layout-minor": 12,
+    "extra-element": 68
+  }
+}
